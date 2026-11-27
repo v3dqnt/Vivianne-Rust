@@ -39,6 +39,21 @@ impl ChatView {
         cx.notify();
     }
 
+    /// What a `/` command changes.
+    pub(super) fn run_command(&mut self, command: vivianne_runtime::mentions::Command, cx: &mut Context<Self>) {
+        use vivianne_runtime::mentions::Command;
+        match command {
+            Command::Mode(mode) => {
+                self.composer.mode = mode;
+                if let Ok(session) = self.session.as_mut() {
+                    session.set_mode(mode);
+                }
+            }
+            Command::Thinking(level) => self.composer.thinking = level,
+        }
+        cx.notify();
+    }
+
     /// Our own agent, whose jobs and subagents the side panel shows. `None` for a coding agent.
     #[must_use]
     pub fn live_agent(&self) -> Option<std::sync::Arc<vivianne_runtime::Agent>> {

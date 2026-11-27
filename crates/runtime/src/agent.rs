@@ -380,6 +380,14 @@ impl Agent {
         {
             sections.set("sandbox-policy", order::CONTEXT + 40, policy);
         }
+        if self.tools.get("read").is_some() {
+            // What an `@path` the person typed means.
+            sections.set(
+                "file-references",
+                order::CONTEXT + 44,
+                vivianne_context::file_ref::FILE_REFERENCE_PROMPT,
+            );
+        }
         if self.tools.get("team_task_list").is_some() {
             sections.set(
                 "team",

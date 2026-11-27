@@ -18,7 +18,8 @@ const MAX_CHARS: usize = 48;
 /// markdown gone, the first sentence only, cut at a word, never in the middle of one.
 #[must_use]
 pub fn fallback_title(text: &str) -> String {
-    let mut s = text.to_owned();
+    // A title is shown: a credential in the first message stays masked in it.
+    let mut s = crate::secrets::mask(text);
     // <tags>, ``` fences with their contents, inline code marks, urls, markdown marks.
     while let (Some(a), Some(b)) = (s.find('<'), s.find('>')) {
         if a < b {

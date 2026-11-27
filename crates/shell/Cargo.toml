@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "vivianne-shell"
 version.workspace = true
 edition.workspace = true
@@ -48,6 +48,10 @@ tokio-util = "0.7"
 [target.'cfg(windows)'.dependencies]
 # Win32 calls for the overlay spike.
 windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "UI_Notifications", "Data_Xml_Dom", "Foundation", "Foundation_Collections"] }
+
+[dev-dependencies]
+# The test window the composer menu's keys are checked in.
+gpui = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }
 
 [lints]
 workspace = true

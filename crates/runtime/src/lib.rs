@@ -37,6 +37,8 @@ mod repeats;
 pub mod resilience;
 pub mod schedule;
 pub mod sections;
+pub mod mentions;
+pub mod secrets;
 pub mod session;
 pub mod session_stats;
 pub mod store;

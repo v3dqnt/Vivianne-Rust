@@ -7,7 +7,6 @@ use gpui_kit::component::attachment::{
 };
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::combobox::Combobox;
-use gpui_kit::component::input::Textarea;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Icon, IconName, Sizable as _};
@@ -63,7 +62,7 @@ pub fn render(
         .when(!composer.attachments.is_empty(), |card| {
             card.child(chips(chat, cx))
         })
-        .child(Textarea::new(&composer.input).appearance(false))
+        .child(chat.menu.clone())
         .child(toolbar(chat, can_send, cx))
 }
 

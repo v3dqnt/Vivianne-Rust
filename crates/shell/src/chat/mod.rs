@@ -2,6 +2,7 @@
 
 mod composer;
 mod items;
+mod menu;
 mod models;
 mod own_tools;
 mod run;
@@ -58,6 +59,7 @@ const EVENT_BATCH_INTERVAL: std::time::Duration = std::time::Duration::from_mill
 pub struct ChatView {
     items: Vec<Item>,
     composer: Composer,
+    menu: gpui_kit::Entity<menu::MenuBox>,
     /// Which rows of the transcript are on screen; only those are laid out and drawn.
     scroller: Entity<MessageScrollerState>,
     /// `Err` holds what is wrong with the setup, shown as the composer hint.
@@ -112,6 +114,16 @@ impl ChatView {
             Err(problem) => problem.clone(),
         };
         let composer = Composer::new(hint, window, cx);
+        // The `@` and `/` menu around the text box; a command changes the composer's setting.
+        let menu = cx.new(|cx| menu::MenuBox::new(composer.input.clone(), cx));
+        cx.subscribe_in(&menu, window, |chat, _menu, command, _window, cx| {
+            chat.run_command(*command, cx);
+        })
+        .detach();
+        if let Ok(session) = &session {
+            let completer = vivianne_runtime::mentions::Completer::new(session.folder(), session.thread_id());
+            menu.update(cx, |menu, _| menu.set_completer(completer));
+        }
         let input_events = cx.subscribe_in(
             &composer.input,
             window,
@@ -160,6 +172,7 @@ impl ChatView {
         Self {
             items: Vec::new(),
             composer,
+            menu,
             scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
             session,
             selection,
