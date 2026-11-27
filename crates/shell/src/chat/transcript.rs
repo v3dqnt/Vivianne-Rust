@@ -21,7 +21,7 @@ pub fn render_item(
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
     match item {
-        Item::User(text) => user(&vivianne_runtime::secrets::mask(text)),
+        Item::User(text) => super::masked::said(index, text, folded, user, cx),
         Item::Assistant(text) => assistant_with_quote(index, text, cx),
         // A tool call shows one line until it is opened; a failure shows its output, since that is what to read.
         Item::Tool(tool) => {

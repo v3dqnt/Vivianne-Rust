@@ -48,11 +48,14 @@ pub fn token(text: &str, cursor: usize) -> Option<Token> {
     })
 }
 
-/// A setting a command changes.
+/// What a command does: always something the app already has a control for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     Mode(Mode),
     Thinking(Thinking),
+    Attach,
+    Export,
+    NewThread,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,39 +86,32 @@ pub struct Pick {
     pub command: Option<Command>,
 }
 
-const COMMANDS: [(&str, &str, Command); 7] = [
-    (
-        "ask",
-        "Ask before changing anything",
-        Command::Mode(Mode::Ask),
-    ),
-    ("auto", "Act without asking", Command::Mode(Mode::Auto)),
-    (
-        "plan",
-        "Read and plan, change nothing",
-        Command::Mode(Mode::Plan),
-    ),
-    (
-        "think-off",
-        "No extended thinking",
-        Command::Thinking(Thinking::Off),
-    ),
-    (
-        "think-low",
-        "A little thinking",
-        Command::Thinking(Thinking::Low),
-    ),
-    (
-        "think-medium",
-        "More thinking",
-        Command::Thinking(Thinking::Medium),
-    ),
-    (
-        "think-high",
-        "The most thinking",
-        Command::Thinking(Thinking::High),
-    ),
-];
+/// Every command: its name, a line about it, and what it does. Modes and levels are core's own lists (R1.6).
+fn all_commands() -> impl Iterator<Item = (String, String, Command)> {
+    let modes = Mode::ALL.map(|mode| {
+        let name = format!("{mode:?}").to_lowercase();
+        (name, mode.hint().to_owned(), Command::Mode(mode))
+    });
+    let levels = Thinking::ALL.map(|level| {
+        let effort = level.effort().unwrap_or("off");
+        (
+            format!("think-{effort}"),
+            format!("Thinking: {effort}"),
+            Command::Thinking(level),
+        )
+    });
+    let actions = [
+        ("file", "Attach files", Command::Attach),
+        (
+            "export",
+            "Save this conversation to a file, secrets removed",
+            Command::Export,
+        ),
+        ("new", "Start a new conversation", Command::NewThread),
+    ]
+    .map(|(name, detail, command)| (name.to_owned(), detail.to_owned(), command));
+    modes.into_iter().chain(levels).chain(actions)
+}
 
 /// The commands whose name holds the query's letters in order, those starting with it first.
 #[must_use]
@@ -125,8 +121,7 @@ pub fn commands(query: &str) -> Vec<Pick> {
         let mut rest = name.chars();
         query.chars().all(|q| rest.any(|c| c == q))
     };
-    let mut found: Vec<&(&str, &str, Command)> = COMMANDS
-        .iter()
+    let mut found: Vec<_> = all_commands()
         .filter(|(name, ..)| subsequence(name))
         .collect();
     found.sort_by_key(|(name, ..)| !name.starts_with(&query));
@@ -135,9 +130,9 @@ pub fn commands(query: &str) -> Vec<Pick> {
         .map(|(name, detail, command)| Pick {
             group: Group::Commands,
             label: format!("/{name}"),
-            detail: (*detail).to_owned(),
+            detail,
             insert: String::new(),
-            command: Some(*command),
+            command: Some(command),
         })
         .collect()
 }
@@ -264,7 +259,7 @@ mod tests {
         assert_eq!(labels("pl"), ["/plan"]);
         assert_eq!(labels("a")[..2], ["/ask", "/auto"]);
         assert!(labels("zzz").is_empty());
-        assert_eq!(labels("").len(), COMMANDS.len());
+        assert_eq!(labels("").len(), Mode::ALL.len() + Thinking::ALL.len() + 3);
     }
 
     #[test]

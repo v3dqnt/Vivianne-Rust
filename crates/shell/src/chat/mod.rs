@@ -2,6 +2,7 @@
 
 mod composer;
 mod items;
+mod masked;
 mod menu;
 mod models;
 mod own_tools;
@@ -41,6 +42,9 @@ pub use session::{RESUME_PROMPT, Session as ChatSession};
 pub enum ChatEvent {
     /// Work in another project: its folder.
     SwitchProject(PathBuf),
+    /// Save this conversation to a file.
+    Export,
+    NewThread,
 }
 
 impl gpui_kit::EventEmitter<ChatEvent> for ChatView {}
@@ -120,10 +124,6 @@ impl ChatView {
             chat.run_command(*command, cx);
         })
         .detach();
-        if let Ok(session) = &session {
-            let completer = vivianne_runtime::mentions::Completer::new(session.folder(), session.thread_id());
-            menu.update(cx, |menu, _| menu.set_completer(completer));
-        }
         let input_events = cx.subscribe_in(
             &composer.input,
             window,
@@ -1007,7 +1007,8 @@ impl ChatView {
         });
         match first {
             None => NEW_THREAD_TITLE.to_owned(),
-            Some(text) => shorten(text, TITLE_MAX_CHARS),
+            // A title is shown, so a credential in it is masked.
+            Some(text) => shorten(&vivianne_runtime::secrets::mask(text), TITLE_MAX_CHARS),
         }
     }
 

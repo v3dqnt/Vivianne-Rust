@@ -36,27 +36,108 @@ impl Default for Options {
 
 const HIDDEN: &str = "[REDACTED]";
 
-/// Takes secrets out of `text` (see [`crate::secrets`]), and the home folder's path, which says whose machine it was.
+/// Starts of tokens that are credentials, with the shortest length one of them has.
+const SECRET_PREFIXES: [&str; 11] = [
+    "sk-",
+    "sk_",
+    "ghp_",
+    "gho_",
+    "ghs_",
+    "github_pat_",
+    "xoxb-",
+    "xoxp-",
+    "AKIA",
+    "AIza",
+    "eyJ",
+];
+/// Words that name a value as secret in `name=value` and `name: value`.
+const SECRET_NAMES: [&str; 7] = [
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "authorization",
+];
+
+fn is_separator(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(
+            c,
+            '"' | '\'' | ',' | ';' | '(' | ')' | '<' | '>' | '[' | ']' | '{' | '}' | '`'
+        )
+}
+
+fn looks_secret(token: &str) -> bool {
+    token.len() >= 20 && SECRET_PREFIXES.iter().any(|p| token.starts_with(p))
+}
+
+/// Takes secrets out of `text`: tokens that start like a known credential, the value after `Bearer`, the value in
+/// `password=...` and the like, private key blocks, the home folder's path (which says whose machine it was), and whatever the screen would
+/// mask ([`crate::secrets`]). It errs towards taking out, where the screen errs towards showing.
 #[must_use]
 pub fn redact(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut done = 0;
-    for span in crate::secrets::spans(text) {
-        if span.start >= done {
-            out.push_str(&text[done..span.start]);
-            out.push_str(HIDDEN);
-            done = span.end;
-        }
+    let mut text = text.to_owned();
+    while let Some(start) = text.find("-----BEGIN ") {
+        let Some(end) = text[start..]
+            .find("PRIVATE KEY-----")
+            .map(|e| start + e + "PRIVATE KEY-----".len())
+        else {
+            break;
+        };
+        // Past the closing line when there is one, so a whole block goes.
+        let end = text[end..]
+            .find("-----END ")
+            .and_then(|e| {
+                text[end + e..]
+                    .find("-----\n")
+                    .or_else(|| text[end + e..].rfind("-----"))
+                    .map(|c| end + e + c + 5)
+            })
+            .unwrap_or(end);
+        text.replace_range(start..end.min(text.len()), HIDDEN);
     }
-    out.push_str(&text[done..]);
     if let Some(home) = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .and_then(|h| h.into_string().ok())
         .filter(|h| h.len() > 3)
     {
-        out = out
+        text = text
             .replace(&home, "~")
             .replace(&home.replace('\\', "/"), "~");
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut after_bearer = false;
+    let mut rest = text.as_str();
+    while !rest.is_empty() {
+        let split = rest.find(|c| !is_separator(c)).unwrap_or(rest.len());
+        out.push_str(&rest[..split]);
+        rest = &rest[split..];
+        let end = rest.find(is_separator).unwrap_or(rest.len());
+        let token = &rest[..end];
+        rest = &rest[end..];
+        if token.is_empty() {
+            continue;
+        }
+        let named = token.find(['=', ':']).filter(|&i| {
+            i + 1 < token.len()
+                && SECRET_NAMES
+                    .iter()
+                    .any(|n| token[..i].to_lowercase().contains(n))
+        });
+        if after_bearer || looks_secret(token) {
+            out.push_str(HIDDEN);
+        } else if let Some(i) = named {
+            out.push_str(&token[..=i]);
+            out.push_str(HIDDEN);
+        } else {
+            out.push_str(token);
+        }
+        after_bearer = token.eq_ignore_ascii_case("bearer");
+    }
+    for span in crate::secrets::spans(&out).into_iter().rev() {
+        out.replace_range(span, HIDDEN);
     }
     out
 }
@@ -238,6 +319,23 @@ mod tests {
             redact("the token budget is 5 and a sk-short"),
             "the token budget is 5 and a sk-short"
         );
+    }
+
+    #[test]
+    fn what_was_taken_out_before_still_is_and_the_screens_formats_are_too() {
+        let secret = "sk-abcdefghij1234567890abcd";
+        let address = "postgres://me:s3cret@db.local/x";
+        for text in [
+            format!("OPENAI_KEY={secret}"),
+            format!("?key={secret}"),
+            address.to_owned(),
+            "ghp_abcdefghijklmnopqrstuvwxyz".to_owned(),
+            "password=s3cret".to_owned(),
+            "Bearer s3cret".to_owned(),
+        ] {
+            let got = redact(&text);
+            assert!(got.contains(HIDDEN) && !got.contains("s3cret") && !got.contains(secret), "{got}");
+        }
     }
 
     #[test]

@@ -185,6 +185,8 @@ impl AppView {
         cx.observe(&chat, |_app, _chat, cx| cx.notify()).detach();
         cx.subscribe_in(&chat, window, |app, _chat, event, window, cx| match event {
             ChatEvent::SwitchProject(folder) => app.switch_project(folder.clone(), window, cx),
+            ChatEvent::Export => app.export_thread(false, window, cx),
+            ChatEvent::NewThread => app.new_thread(window, cx),
         })
         .detach();
         chat.update(cx, ChatView::refresh_branch);

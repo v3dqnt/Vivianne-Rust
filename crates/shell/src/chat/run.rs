@@ -39,19 +39,23 @@ impl ChatView {
         cx.notify();
     }
 
-    /// What a `/` command changes.
+    /// What a `/` command does: the same as the control it stands for.
     pub(super) fn run_command(&mut self, command: vivianne_runtime::mentions::Command, cx: &mut Context<Self>) {
         use vivianne_runtime::mentions::Command;
         match command {
-            Command::Mode(mode) => {
-                self.composer.mode = mode;
-                if let Ok(session) = self.session.as_mut() {
-                    session.set_mode(mode);
-                }
-            }
-            Command::Thinking(level) => self.composer.thinking = level,
+            Command::Mode(mode) => self.set_mode(mode, cx),
+            Command::Thinking(level) => self.set_thinking(level, cx),
+            Command::Attach => Self::pick_files(cx),
+            Command::Export => cx.emit(super::ChatEvent::Export),
+            Command::NewThread => cx.emit(super::ChatEvent::NewThread),
         }
-        cx.notify();
+    }
+
+    /// Keeps `@` on this thread's project and id, which a model switch or a loaded thread can change.
+    pub(super) fn point_menu(&self, cx: &mut gpui_kit::App) {
+        if let Ok(session) = &self.session {
+            self.menu.update(cx, |menu, _| menu.point_at(session.folder(), session.thread_id()));
+        }
     }
 
     /// Our own agent, whose jobs and subagents the side panel shows. `None` for a coding agent.

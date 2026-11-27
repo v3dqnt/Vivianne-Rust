@@ -51,7 +51,7 @@ No screen is built over made-up data.
 ## Phases
 
 1. **Activity in the Overview:** job output and stop, subagents and stop, task board. 
-2. **Composer:** `@` files and conversations, `/` mode and thinking, secrets masked in sent messages and titles. Not built: skills in `/` (the agent cannot load skills), revealing a masked value.
+2. **Composer:** `@` files and conversations; `/` mode, thinking, attach, export, new; credentials masked in sent messages and titles, shown on request. Not built: `/model`, `/compact`, `/goal`, `/feedback` and skills (no action or backend to run), a reveal per value (it is per message), masks set in monospace.
 3. Controls: sandbox mode, `team` switch, plan chip, permission presets.
 4. Trace view and schedule management.
 5. Gap pass over class B, one area at a time.

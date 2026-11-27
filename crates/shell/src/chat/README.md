@@ -9,6 +9,8 @@ unit tested.
 - `session.rs`: the mode (sent to a coding agent as its plan and bypass settings; our own agent asks through `Agent::answer`), the context breakdown,
   conversation history plus the agent run on tokio; hands the UI an event channel.
 - `composer/`: the composer card (attachments, mode, thinking and model menus, voice, send and stop); see its README.
+- `menu.rs`: the text box with its `@` and `/` menu (keys tested in `menu_tests.rs`).
+- `masked.rs`: a message with a credential in it, masked until shown.
 - `items.rs`: transcript items and how agent events change them (tested).
 - `transcript.rs`: draws one item: user bubble, assistant reply as markdown (Kit `TextView`, selectable,
   with code blocks), tool row with scrollable output, notice.

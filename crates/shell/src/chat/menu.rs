@@ -1,6 +1,7 @@
 //! The text box with its `@` and `/` menu. What is offered comes from `vivianne_runtime::mentions`; this draws it and
 //! takes the keys while it is open, so Enter picks instead of sending.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::base::input::{Enter, Escape, IndentInline, MoveDown, MoveUp};
@@ -14,6 +15,8 @@ use crate::theme::{self, color};
 pub struct MenuBox {
     input: Entity<TextareaState>,
     completer: Option<Arc<Completer>>,
+    /// The project and thread the completer is for.
+    pointed: Option<(PathBuf, String)>,
     token: Option<Token>,
     picks: Vec<Pick>,
     selected: usize,
@@ -35,6 +38,7 @@ impl MenuBox {
         Self {
             input,
             completer: None,
+            pointed: None,
             token: None,
             picks: Vec::new(),
             selected: 0,
@@ -46,8 +50,16 @@ impl MenuBox {
     }
 
     /// Says whose files and conversations `@` offers.
-    pub fn set_completer(&mut self, completer: Completer) {
-        self.completer = Some(Arc::new(completer));
+    pub fn point_at(&mut self, folder: &Path, thread: &str) {
+        if self
+            .pointed
+            .as_ref()
+            .is_some_and(|(f, t)| f == folder && t == thread)
+        {
+            return;
+        }
+        self.pointed = Some((folder.to_path_buf(), thread.to_owned()));
+        self.completer = Some(Arc::new(Completer::new(folder, thread)));
     }
 
     #[cfg(test)]

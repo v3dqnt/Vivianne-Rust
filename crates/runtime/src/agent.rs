@@ -2182,6 +2182,14 @@ mod tests {
         );
     }
 
+    #[test]
+    fn an_agent_that_can_read_is_told_what_an_at_path_means() {
+        let tools = Toolbox::coding(std::path::Path::new("."));
+        let agent = Agent::new(Scripted::new(Vec::new()), "m", None, tools);
+        let sent = agent.system_prompt(Mode::Ask).unwrap_or_default();
+        assert!(sent.contains(vivianne_context::file_ref::FILE_REFERENCE_PROMPT), "{sent}");
+    }
+
     #[tokio::test]
     async fn a_prompt_section_can_be_added_in_order_replaced_by_name_and_taken_back_out() {
         let provider = Scripted::new(

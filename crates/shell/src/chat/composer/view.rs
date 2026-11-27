@@ -62,7 +62,10 @@ pub fn render(
         .when(!composer.attachments.is_empty(), |card| {
             card.child(chips(chat, cx))
         })
-        .child(chat.menu.clone())
+        .child({
+            chat.point_menu(cx);
+            chat.menu.clone()
+        })
         .child(toolbar(chat, can_send, cx))
 }
 
