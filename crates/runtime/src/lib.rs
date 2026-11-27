@@ -6,6 +6,7 @@
 //! the old loop are ported on top of this: retrying, backing off and falling back to
 //! other models live in [`resilience`].
 
+pub mod activity;
 mod agent;
 pub mod archive;
 pub mod attachments;

@@ -482,6 +482,19 @@ impl Agent {
         Some(said)
     }
 
+    /// The conversation this agent answers, once a surface has said.
+    pub(crate) fn thread_name(&self) -> Option<String> {
+        self.thread.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub(crate) fn has_tool(&self, name: &str) -> bool {
+        self.tools.get(name).is_some()
+    }
+
+    pub(crate) fn jobs(&self) -> &vivianne_tools::jobs::Jobs {
+        self.tools.jobs()
+    }
+
     /// The background jobs started by this agent's tools that have not ended, oldest first.
     #[must_use]
     pub fn background_jobs(&self) -> Vec<vivianne_tools::jobs::JobView> {

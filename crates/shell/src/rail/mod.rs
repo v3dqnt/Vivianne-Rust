@@ -1,6 +1,6 @@
 //! The project rail on the right of a chat: Overview, Files, Preview, Terminal.
 
-mod jobs;
+mod activity;
 mod debugger;
 mod file_icons;
 mod files;
@@ -20,7 +20,6 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{ClipboardItem, Context, Entity, SharedString, Window, div, img, px};
 
-pub use self::jobs::JobRow;
 use self::debugger::DebuggerView;
 use self::files::Content;
 use self::git::{ChangeKind, Snapshot};
@@ -107,8 +106,8 @@ pub struct Rail {
     terminal: Option<Entity<TerminalView>>,
     /// Started the first time the tab is opened; it reads the project's debug session while it exists.
     debug: Option<Entity<DebuggerView>>,
-    /// The active chat's running background jobs, pushed in by the app.
-    jobs: Vec<JobRow>,
+    /// The active chat's jobs, subagents and task board.
+    activity: activity::State,
     /// What the newest run changed, with the means to undo it.
     changes: Option<vivianne_runtime::checkpoints::LastRun>,
     /// The newest run per file with line counts; preferred over `changes` for what is listed.
@@ -139,7 +138,7 @@ impl Rail {
             git,
             terminal: None,
             debug: None,
-            jobs: Vec::new(),
+            activity: activity::State::default(),
             changes: None,
             summary: None,
             open_apps: vivianne_tools::open_apps::list(),
@@ -319,14 +318,6 @@ impl Rail {
                         .child(*label)
                 }),
             ))
-    }
-
-    /// Shows the active chat's running jobs. Redraws only when something changed.
-    pub fn set_jobs(&mut self, jobs: Vec<JobRow>, cx: &mut Context<Self>) {
-        if self.jobs != jobs {
-            self.jobs = jobs;
-            cx.notify();
-        }
     }
 
     /// Shows the repository's standing from the Git tab. Redraws only when it changed.
@@ -583,7 +574,7 @@ impl Rail {
             .flex_col()
             // The first section's top rule would sit right under the tabs: it is clipped away.
             .mt(px(-1.0))
-            .children(jobs::section_of(&self.jobs))
+            .children(self.activity_sections(cx))
             .children(self.last_run(cx))
             .children(self.dev_server(cx))
             .child(self.version_control(cx))

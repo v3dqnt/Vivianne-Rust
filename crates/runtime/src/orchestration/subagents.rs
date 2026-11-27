@@ -67,6 +67,15 @@ impl Handle {
         self.finished.send_replace(true);
     }
 
+    /// Tool calls so far, and seconds since it started.
+    #[must_use]
+    pub fn progress(&self) -> (u32, u64) {
+        (
+            self.tool_calls.load(Ordering::Relaxed),
+            self.started.elapsed().as_secs(),
+        )
+    }
+
     pub(super) fn count_tool_call(&self) {
         self.tool_calls.fetch_add(1, Ordering::Relaxed);
     }

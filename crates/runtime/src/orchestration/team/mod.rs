@@ -9,7 +9,7 @@ mod tools;
 #[cfg(test)]
 mod tests;
 
-pub use board::{Action, Actor, Create, Status, Task, TeamError, Update, View};
+pub use board::{Action, Actor, Board, Create, Status, Task, TeamError, Update, View};
 pub use store::Store;
 pub use tools::{Kind, TeamTool};
 
