@@ -258,7 +258,7 @@ impl Agent {
     }
 
     /// Who a tool is told is calling: nothing is changed inside a subagent, which has been told already.
-    fn caller(&self) -> Option<crate::orchestration::Caller> {
+    pub(crate) fn caller(&self) -> Option<crate::orchestration::Caller> {
         if crate::orchestration::caller().is_some() {
             return None;
         }
@@ -271,7 +271,8 @@ impl Agent {
             provider: Some(crate::orchestration::ParentProvider(
                 self.targets[0].provider.clone(),
             )),
-            confined: self.tools.confinement().is_confined(),
+            confinement: self.tools.confinement().clone(),
+            team: self.has_team(),
             depth: 0,
             member: None,
         })
@@ -497,6 +498,10 @@ impl Agent {
 
     pub(crate) fn has_tool(&self, name: &str) -> bool {
         self.tools.get(name).is_some()
+    }
+
+    pub(crate) fn confinement(&self) -> &vivianne_tools::confinement::Confinement {
+        self.tools.confinement()
     }
 
     pub(crate) fn jobs(&self) -> &vivianne_tools::jobs::Jobs {

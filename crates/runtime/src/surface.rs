@@ -22,16 +22,15 @@ pub fn prepare(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolved) -> 
     toolbox.add(orchestration::WaitTasks);
     toolbox.add(orchestration::KillTask);
     toolbox.add(orchestration::ListSubagentProfiles);
-    prepare_child(toolbox, workspace, settings)
+    prepare_child(toolbox, workspace, settings);
+    let (mode, warning) = mode_from_setting(settings.sandbox.value.as_deref());
+    toolbox.confinement().set(mode);
+    warning
 }
 
-/// [`prepare`] for a subagent's toolbox: everything but the tools that start and collect subagents.
-#[must_use]
-pub fn prepare_child(
-    toolbox: &mut Toolbox,
-    workspace: &Path,
-    settings: &Resolved,
-) -> Option<String> {
+/// [`prepare`] for a subagent's toolbox: everything but the tools that start and collect subagents. The standing
+/// sandbox mode is left alone: a subagent's is its parent's, not the setting's.
+pub fn prepare_child(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolved) {
     let folder = workspace.display().to_string();
     toolbox.add(ListThreads::new(&folder));
     toolbox.add(ReadThread::new(&folder));
@@ -41,8 +40,6 @@ pub fn prepare_child(
     toolbox.add(tools::ScheduleList(schedules.clone()));
     toolbox.add(tools::ScheduleView(schedules.clone()));
     toolbox.add(tools::ScheduleEdit(schedules));
-    let (mode, warning) = mode_from_setting(settings.sandbox.value.as_deref());
-    toolbox.confinement().set(mode);
     // Only when asked for: four more tools in every request.
     if settings.team.value {
         let boards = orchestration::team::Store::standard();
@@ -51,7 +48,6 @@ pub fn prepare_child(
         }
     }
     toolbox.jobs().keep_output();
-    warning
 }
 
 #[cfg(test)]
@@ -98,7 +94,7 @@ mod tests {
         let _ = prepare(&mut team, &dir, &settings);
         assert!(has_board(&team));
         let mut child = Toolbox::coding(&dir);
-        let _ = prepare_child(&mut child, &dir, &settings);
+        prepare_child(&mut child, &dir, &settings);
         assert!(has_board(&child) && child.get("task").is_none());
         settings.team.value = false;
         settings.sandbox.value = Some("read-only".to_owned());

@@ -12,6 +12,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
+use vivianne_tools::confinement::SandboxMode;
 use vivianne_ai::ai::types::{CostBreakdown, Usage};
 use vivianne_ai::host::ModelRef;
 use vivianne_ai::inference::usage_store;
@@ -58,6 +59,10 @@ pub struct Session {
     lease: Option<vivianne_runtime::lease::Lease>,
     /// Why the last send was not started, for the person.
     refused: Option<String>,
+    /// The file access mode this thread is set to, put on every agent it is given.
+    sandbox: Option<SandboxMode>,
+    /// Whether it wants agent teamwork, which its agents are built with.
+    team: Option<bool>,
 }
 
 /// A started run: events as they happen, then the final state.
@@ -75,7 +80,11 @@ impl Session {
     #[must_use]
     pub fn new(agent: Agent, runtime: Arc<Runtime>, folder: PathBuf) -> Self {
         agent.set_mode(Mode::default());
+        // What it starts with is what it keeps: changing a default later does not rewrite an open thread.
+        let (sandbox, team) = (Some(agent.sandbox()), Some(agent.has_team()));
         Self {
+            sandbox,
+            team,
             engine: Engine::Own(Arc::new(agent)),
             runtime,
             thread: uuid::Uuid::new_v4().to_string(),
@@ -131,6 +140,50 @@ impl Session {
         }
     }
 
+    /// The file access mode in force; none for a coding agent, which nothing here holds to one.
+    #[must_use]
+    pub fn sandbox(&self) -> Option<SandboxMode> {
+        match &self.engine {
+            Engine::Own(agent) => Some(agent.sandbox()),
+            Engine::Harness { .. } => None,
+        }
+    }
+
+    pub fn set_sandbox(&mut self, mode: SandboxMode) {
+        self.sandbox = Some(mode);
+        if let Engine::Own(agent) = &self.engine {
+            agent.set_sandbox(mode);
+        }
+    }
+
+    /// Whether the agent has the task board; none for a coding agent.
+    #[must_use]
+    pub fn team(&self) -> Option<bool> {
+        match &self.engine {
+            Engine::Own(agent) => Some(agent.has_team()),
+            Engine::Harness { .. } => None,
+        }
+    }
+
+    /// What the next agent built for this thread should have.
+    #[must_use]
+    pub fn team_wanted(&self) -> Option<bool> {
+        self.team
+    }
+
+    pub fn want_team(&mut self, on: bool) {
+        self.team = Some(on);
+    }
+
+    /// What is remembered with the thread.
+    #[must_use]
+    pub fn controls(&self) -> crate::ui_state::ThreadControls {
+        crate::ui_state::ThreadControls {
+            sandbox: self.sandbox.map(|mode| mode.as_str().to_owned()),
+            team: self.team,
+        }
+    }
+
     /// Starts from a saved conversation: its id (so usage and the file stay one thread) and what was said.
     pub fn restore(&mut self, id: String, history: Vec<Message>) {
         self.thread = id;
@@ -162,6 +215,9 @@ impl Session {
     /// Answer from now on with `agent` (another model); the conversation so far is kept.
     pub fn switch_agent(&mut self, agent: Agent, window: Option<u32>) {
         agent.set_mode(self.mode);
+        if let Some(mode) = self.sandbox {
+            agent.set_sandbox(mode);
+        }
         agent.set_context_window(window);
         self.engine = Engine::Own(Arc::new(agent));
     }

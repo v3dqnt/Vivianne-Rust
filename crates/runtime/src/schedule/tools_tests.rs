@@ -21,7 +21,8 @@ fn from(depth: usize) -> Caller {
         folder: PathBuf::from("/project"),
         model: None,
         provider: None,
-        confined: false,
+        confinement: vivianne_tools::confinement::Confinement::default(),
+        team: false,
         depth,
         member: None,
     }

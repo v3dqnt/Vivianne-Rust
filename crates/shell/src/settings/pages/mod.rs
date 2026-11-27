@@ -12,6 +12,7 @@ mod components;
 mod computer;
 mod connections;
 mod diagnostics;
+mod file_access;
 mod layout;
 mod local;
 mod machines;

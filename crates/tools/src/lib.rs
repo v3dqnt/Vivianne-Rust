@@ -139,7 +139,14 @@ impl Toolbox {
     /// The coding tools, working in `root`.
     #[must_use]
     pub fn coding(root: &Path) -> Self {
+        Self::coding_under(root, confinement::Confinement::default())
+    }
+
+    /// [`Self::coding`] held to a standing mode someone else sets: a subagent's box follows its parent's.
+    #[must_use]
+    pub fn coding_under(root: &Path, standing: confinement::Confinement) -> Self {
         let mut toolbox = Self::new(root);
+        toolbox.confinement = standing;
         let cwd = toolbox.cwd.clone();
         let workspace = simple::Workspace::new(root);
         toolbox.add(builtin::ReadTool::new(cwd.clone()));

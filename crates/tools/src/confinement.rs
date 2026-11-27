@@ -8,6 +8,36 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use serde_json::Value;
 use vivianne_sandbox::policy::{Mode, Policy, check_escalation_args};
 
+/// The file modes, under the name the surfaces use (they have a `Mode` of their own).
+pub use vivianne_sandbox::policy::Mode as SandboxMode;
+
+/// The mode's name as a person reads it.
+#[must_use]
+pub fn label(mode: Mode) -> &'static str {
+    match mode {
+        Mode::ReadOnly => "Read Only",
+        Mode::WorkspaceWrite => "Workspace Write",
+        Mode::DangerFullAccess => "Full access",
+    }
+}
+
+/// One line on what it holds.
+#[must_use]
+pub fn hint(mode: Mode) -> &'static str {
+    match mode {
+        Mode::ReadOnly => "Commands and edits may read, and write nothing.",
+        Mode::WorkspaceWrite => "Commands and edits may write only inside the project.",
+        Mode::DangerFullAccess => "Commands and edits may write anywhere you can.",
+    }
+}
+
+/// Whether this machine can hold a confined mode. Without it, a confined mode refuses every command. May start a
+/// process: call it off the UI thread.
+#[must_use]
+pub fn enforceable() -> bool {
+    vivianne_sandbox::confine::usable_backend().is_some()
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Confinement(Arc<AtomicU8>);
 

@@ -15,6 +15,7 @@ use gpui_kit::{Anchor, Context, ExternalPaths, Focusable as _, Hsla, Window, div
 
 use super::attachments::size_label;
 use super::{Mode, Thinking, thinking_label};
+use crate::chat::controls;
 use crate::chat::{ChatEvent, ChatView, shorten};
 use crate::settings;
 use crate::theme::{self, color};
@@ -30,6 +31,7 @@ pub fn render(
     window: &mut Window,
     cx: &mut Context<ChatView>,
 ) -> impl IntoElement {
+    chat.sync_placeholder(window, cx);
     let composer = &chat.composer;
     let input = composer.input.read(cx);
     let focused = input.focus_handle(cx).is_focused(window);
@@ -113,6 +115,8 @@ fn toolbar(chat: &ChatView, can_send: bool, cx: &mut Context<ChatView>) -> impl 
                         ),
                 )
                 .child(mode_menu(chat, cx))
+                .children(controls::plan_chip(chat, cx))
+                .children(controls::sandbox_menu(chat, cx))
                 .child(project_menu(chat, cx)),
         )
         .child(
@@ -215,13 +219,14 @@ fn project_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement
 fn thinking_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
     let me = cx.entity().downgrade();
     let current = chat.composer.thinking;
+    let team = chat.team();
     Button::new("thinking")
         .ghost()
         .xsmall()
         .label(thinking_label(current))
         .tooltip("Thinking: how much the model thinks before answering")
         .dropdown_menu_with_anchor(Anchor::BottomRight, move |menu, _window, _cx| {
-            Thinking::ALL.iter().fold(menu, |menu, &level| {
+            let levels = Thinking::ALL.iter().fold(menu, |menu, &level| {
                 let me = me.clone();
                 menu.item(
                     PopupMenuItem::new(thinking_label(level))
@@ -230,7 +235,21 @@ fn thinking_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElemen
                             me.update(app, |chat, cx| chat.set_thinking(level, cx)).ok();
                         }),
                 )
-            })
+            });
+            let Some(on) = team else {
+                return levels;
+            };
+            let me = me.clone();
+            levels
+                .separator()
+                .item(
+                    PopupMenuItem::new("Enable agent teamwork")
+                        .checked(on)
+                        .on_click(move |_event, window, app| {
+                            me.update(app, |chat, cx| chat.toggle_team(window, cx)).ok();
+                        }),
+                )
+                .label("A shared task board; uses more tokens")
         })
 }
 

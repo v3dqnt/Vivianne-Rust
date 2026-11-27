@@ -40,10 +40,16 @@ impl ChatView {
     }
 
     /// What a `/` command does: the same as the control it stands for.
-    pub(super) fn run_command(&mut self, command: vivianne_runtime::mentions::Command, cx: &mut Context<Self>) {
+    pub(super) fn run_command(
+        &mut self,
+        command: vivianne_runtime::mentions::Command,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<Self>,
+    ) {
         use vivianne_runtime::mentions::Command;
         match command {
             Command::Mode(mode) => self.set_mode(mode, cx),
+            Command::Sandbox(mode) => self.pick_sandbox(mode, window, cx),
             Command::Thinking(level) => self.set_thinking(level, cx),
             Command::Attach => Self::pick_files(cx),
             Command::Export => cx.emit(super::ChatEvent::Export),

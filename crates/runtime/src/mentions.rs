@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use vivianne_context::file_ref::{self, Kind, WorkspaceSearch};
 use vivianne_core::{Mode, Thinking};
+use vivianne_tools::confinement::{SandboxMode, hint, label};
 
 pub use vivianne_context::file_ref::Stop;
 
@@ -53,6 +54,7 @@ pub fn token(text: &str, cursor: usize) -> Option<Token> {
 pub enum Command {
     Mode(Mode),
     Thinking(Thinking),
+    Sandbox(SandboxMode),
     Attach,
     Export,
     NewThread,
@@ -110,7 +112,11 @@ fn all_commands() -> impl Iterator<Item = (String, String, Command)> {
         ("new", "Start a new conversation", Command::NewThread),
     ]
     .map(|(name, detail, command)| (name.to_owned(), detail.to_owned(), command));
-    modes.into_iter().chain(levels).chain(actions)
+    let access = SandboxMode::ALL.map(|mode| {
+        let name = label(mode).to_lowercase().replace(' ', "-");
+        (name, format!("File access: {}", hint(mode)), Command::Sandbox(mode))
+    });
+    modes.into_iter().chain(levels).chain(access).chain(actions)
 }
 
 /// The commands whose name holds the query's letters in order, those starting with it first.
@@ -259,7 +265,8 @@ mod tests {
         assert_eq!(labels("pl"), ["/plan"]);
         assert_eq!(labels("a")[..2], ["/ask", "/auto"]);
         assert!(labels("zzz").is_empty());
-        assert_eq!(labels("").len(), Mode::ALL.len() + Thinking::ALL.len() + 3);
+        assert_eq!(labels("").len(), Mode::ALL.len() + Thinking::ALL.len() + SandboxMode::ALL.len() + 3);
+        assert_eq!(labels("full"), ["/full-access"]);
     }
 
     #[test]

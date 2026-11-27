@@ -180,7 +180,8 @@ mod tests {
             folder: std::env::temp_dir(),
             model: None,
             provider: None,
-            confined: false,
+            confinement: vivianne_tools::confinement::Confinement::default(),
+        team: false,
             depth: 0,
             member: None,
         }

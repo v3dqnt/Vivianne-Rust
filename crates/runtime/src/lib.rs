@@ -37,6 +37,7 @@ mod repeats;
 pub mod resilience;
 pub mod schedule;
 pub mod sections;
+mod controls;
 pub mod mentions;
 pub mod secrets;
 pub mod session;

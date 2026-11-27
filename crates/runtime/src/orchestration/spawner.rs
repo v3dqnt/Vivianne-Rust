@@ -6,6 +6,7 @@ use vivianne_tools::Toolbox;
 
 use super::{AgentSpec, Spawner};
 use crate::Agent;
+use crate::config::Resolved;
 use crate::sections::order;
 
 /// A read-only subagent runs in Plan mode, for what Plan mode allows. The person's Plan mode text would tell it to
@@ -19,6 +20,15 @@ fn set_standing(agent: &Agent, mode: Mode) {
         // Replaces the built-in section of the same name.
         agent.set_section("mode", order::MODE, READ_ONLY);
     }
+}
+
+/// The parent's tools and sandbox mode, without the tools that start more agents. What the parent thread was set
+/// to wins over what the settings say now.
+fn tools_for(spec: &AgentSpec, mut settings: Resolved) -> Toolbox {
+    let mut tools = Toolbox::coding_under(&spec.folder, spec.confinement.clone());
+    settings.team.value = spec.team;
+    crate::surface::prepare_child(&mut tools, &spec.folder, &settings);
+    tools
 }
 
 /// Builds subagents from the keys and settings on this machine.
@@ -42,11 +52,7 @@ impl Spawner for Standard {
             })?,
         };
         let settings = crate::config::resolve(&spec.folder, None);
-        let mut tools = Toolbox::coding(&spec.folder);
-        // The same tools and sandbox mode, without the tools that start more agents.
-        if let Some(warning) = crate::surface::prepare_child(&mut tools, &spec.folder, &settings) {
-            vivianne_core::debuglog::log("subagent", warning);
-        }
+        let tools = tools_for(spec, settings.clone());
         let system = format!(
             "You are a subagent working in {}. Do the task you are given and answer with what you found or did.\n{}",
             spec.folder.display(),
@@ -67,6 +73,7 @@ mod tests {
     use async_trait::async_trait;
     use vivianne_core::{Message, Role, Thinking};
     use vivianne_providers::{ChatEvent, ChatRequest, EventStream, Provider, ProviderError};
+    use vivianne_tools::confinement::{Confinement, SandboxMode};
 
     use super::*;
 
@@ -84,6 +91,32 @@ mod tests {
             *self.0.lock().unwrap() = request.system.clone().unwrap_or_default();
             Ok(Box::pin(futures::stream::iter([Ok(ChatEvent::Done)])))
         }
+    }
+
+    #[test]
+    fn a_subagent_keeps_its_parents_mode_and_board_whatever_the_settings_say() {
+        let folder = std::env::temp_dir();
+        let settings = crate::config::resolve_with(
+            &folder,
+            None,
+            &|_| None,
+            &serde_json::json!({ "sandbox": "danger-full-access", "team": false }),
+            &crate::config::ProjectConfig::default(),
+        );
+        let parent = Confinement::default();
+        parent.set(SandboxMode::ReadOnly);
+        let spec = AgentSpec {
+            folder,
+            mode: Mode::Auto,
+            system: String::new(),
+            model: None,
+            provider: None,
+            confinement: parent,
+            team: true,
+        };
+        let tools = tools_for(&spec, settings);
+        assert_eq!(tools.confinement().get(), SandboxMode::ReadOnly);
+        assert!(tools.get("team_task_list").is_some() && tools.get("task").is_none());
     }
 
     #[tokio::test]

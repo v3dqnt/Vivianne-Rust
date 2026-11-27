@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use vivianne_tools::confinement::Confinement;
 use vivianne_core::Mode;
 use vivianne_providers::Provider;
 
@@ -51,8 +52,10 @@ pub struct Caller {
     pub model: Option<(String, String)>,
     /// The connection that model is reached over, keys and all: a subagent uses the same one.
     pub provider: Option<ParentProvider>,
-    /// A sandbox mode is standing.
-    pub confined: bool,
+    /// The thread's standing sandbox mode, which what it starts is held to.
+    pub confinement: Confinement,
+    /// The thread has the shared task board.
+    pub team: bool,
     /// The subagent this is, when it is one; `None` is the conversation's own agent.
     pub member: Option<Member>,
     /// How many agents deep: 0 is a thread's own agent, 1 a subagent it started.
@@ -95,6 +98,10 @@ pub struct AgentSpec {
     pub model: Option<(String, String)>,
     /// The parent's connection to it; `None` looks one up by the provider's id.
     pub provider: Option<ParentProvider>,
+    /// The parent's standing sandbox mode, shared: narrowing it narrows the subagent.
+    pub confinement: Confinement,
+    /// Give it the shared task board.
+    pub team: bool,
 }
 
 /// A parent's provider, handed to what it starts.

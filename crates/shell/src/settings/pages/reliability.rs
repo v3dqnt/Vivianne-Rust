@@ -22,6 +22,7 @@ pub fn page(values: &Shared) -> SettingPage {
         .group(retry_group(values))
         .group(fallback_group(values))
         .group(limits_group(values))
+        .group(super::file_access::group())
 }
 
 fn retry_group(values: &Shared) -> SettingGroup {

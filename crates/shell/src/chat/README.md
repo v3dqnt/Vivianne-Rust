@@ -10,6 +10,7 @@ unit tested.
   conversation history plus the agent run on tokio; hands the UI an event channel.
 - `composer/`: the composer card (attachments, mode, thinking and model menus, voice, send and stop); see its README.
 - `menu.rs`: the text box with its `@` and `/` menu (keys tested in `menu_tests.rs`).
+- `controls.rs`: file access, the plan chip and agent teamwork, with their confirmations (`controls_tests.rs`).
 - `masked.rs`: a message with a credential in it, masked until shown.
 - `items.rs`: transcript items and how agent events change them (tested).
 - `transcript.rs`: draws one item: user bubble, assistant reply as markdown (Kit `TextView`, selectable,

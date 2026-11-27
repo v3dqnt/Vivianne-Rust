@@ -156,6 +156,8 @@ impl Tool for Task {
             system: profile.system.clone(),
             model: caller.model.clone(),
             provider: caller.provider.clone(),
+            confinement: caller.confinement.clone(),
+            team: caller.team,
         };
         let request = Start {
             name,
@@ -200,7 +202,7 @@ fn may_delegate(caller: &Caller) -> Result<(), String> {
     if caller.mode != Mode::Auto {
         return Err("a coding agent can only be started in Auto mode; ask the user to switch, or use a subagent without 'agent'.".to_owned());
     }
-    if caller.confined {
+    if caller.confinement.is_confined() {
         return Err("a coding agent cannot be held to a sandbox mode, so it is not started while one is set; use a subagent without 'agent'.".to_owned());
     }
     Ok(())
@@ -422,15 +424,21 @@ mod delegate_tests {
 
     use super::*;
     use crate::orchestration::scope;
+    use vivianne_tools::confinement::Confinement;
 
     async fn refused(mode: Mode, confined: bool, thread: &str) -> String {
+        let standing = Confinement::default();
+        if confined {
+            standing.set(vivianne_tools::confinement::SandboxMode::ReadOnly);
+        }
         let caller = Caller {
             thread: thread.to_owned(),
             mode,
             folder: std::env::temp_dir(),
             model: None,
             provider: None,
-            confined,
+            confinement: standing,
+            team: false,
             depth: 0,
             member: None,
         };
@@ -467,6 +475,7 @@ mod real_agent_tests {
 
     use super::*;
     use crate::orchestration::scope;
+    use vivianne_tools::confinement::Confinement;
 
     /// Spends the person's quota with that agent, so it runs only when asked for by name:
     /// `VIV_TEST_CODING_AGENT=claude-acp cargo test -p vivianne-runtime a_real_coding_agent -- --ignored --nocapture`
@@ -485,7 +494,8 @@ mod real_agent_tests {
             folder: dir.clone(),
             model: None,
             provider: None,
-            confined: false,
+            confinement: Confinement::default(),
+            team: false,
             depth: 0,
             member: None,
         };

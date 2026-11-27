@@ -14,6 +14,9 @@ pub enum Mode {
 }
 
 impl Mode {
+    /// Narrowest first.
+    pub const ALL: [Self; 3] = [Self::ReadOnly, Self::WorkspaceWrite, Self::DangerFullAccess];
+
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -25,7 +28,7 @@ impl Mode {
 
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        [Self::ReadOnly, Self::WorkspaceWrite, Self::DangerFullAccess]
+        Self::ALL
             .into_iter()
             .find(|m| m.as_str() == text)
     }

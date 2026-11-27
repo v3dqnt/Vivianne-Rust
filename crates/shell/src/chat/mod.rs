@@ -1,6 +1,7 @@
 //! The chat screen: transcript (or the empty state), composer, status line.
 
 mod composer;
+mod controls;
 mod items;
 mod masked;
 mod menu;
@@ -11,6 +12,8 @@ mod session;
 mod thread_usage;
 mod toolcalls;
 mod transcript;
+
+pub use controls::needs_risk_ok;
 
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
@@ -64,6 +67,7 @@ pub struct ChatView {
     items: Vec<Item>,
     composer: Composer,
     menu: gpui_kit::Entity<menu::MenuBox>,
+    controls: controls::Controls,
     /// Which rows of the transcript are on screen; only those are laid out and drawn.
     scroller: Entity<MessageScrollerState>,
     /// `Err` holds what is wrong with the setup, shown as the composer hint.
@@ -120,8 +124,8 @@ impl ChatView {
         let composer = Composer::new(hint, window, cx);
         // The `@` and `/` menu around the text box; a command changes the composer's setting.
         let menu = cx.new(|cx| menu::MenuBox::new(composer.input.clone(), cx));
-        cx.subscribe_in(&menu, window, |chat, _menu, command, _window, cx| {
-            chat.run_command(*command, cx);
+        cx.subscribe_in(&menu, window, |chat, _menu, command, window, cx| {
+            chat.run_command(*command, window, cx);
         })
         .detach();
         let input_events = cx.subscribe_in(
@@ -173,6 +177,7 @@ impl ChatView {
             items: Vec::new(),
             composer,
             menu,
+            controls: controls::Controls::default(),
             scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
             session,
             selection,
@@ -266,7 +271,8 @@ impl ChatView {
             self.use_coding_agent(&choice, window, cx);
             return;
         }
-        match crate::agent_setup::agent_for(&choice.provider, &choice.id, &self.host.workspace) {
+        let team = self.session.as_ref().ok().and_then(|s| s.team_wanted());
+        match crate::agent_setup::agent_for(&choice.provider, &choice.id, &self.host.workspace, team) {
             Ok(agent) => {
                 // The next thread starts on this model.
                 crate::ui_state::save_model(&choice.provider, &choice.id);
@@ -982,6 +988,9 @@ impl ChatView {
     }
 
     fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        if mode == Mode::Plan && self.composer.mode != Mode::Plan {
+            self.controls.before_plan = self.composer.mode;
+        }
         self.composer.mode = mode;
         if let Ok(session) = self.session.as_mut() {
             session.set_mode(mode);
@@ -1024,9 +1033,11 @@ impl ChatView {
             return;
         };
         self.items = items::from_history(&saved.history);
+        let stored = crate::ui_state::thread(&saved.id);
         session.restore(saved.id, saved.history);
         session.set_mode(saved.mode);
         self.composer.mode = saved.mode;
+        self.restore_controls(&stored, cx);
         self.title = Some((
             saved.title,
             if saved.title_source == vivianne_runtime::title::USER {
@@ -1048,6 +1059,7 @@ impl ChatView {
         let Some(history) = session.history().filter(|h| !h.is_empty()) else {
             return;
         };
+        self.remember_controls();
         let (title, source) = vivianne_runtime::title::decide(
             self.title.as_ref().map(|(t, s)| (t.as_str(), *s)),
             vivianne_runtime::title::first_ask(history),

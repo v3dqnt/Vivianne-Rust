@@ -236,7 +236,8 @@ fn caller(thread: &str) -> Caller {
         folder: std::env::temp_dir(),
         model: None,
         provider: None,
-        confined: false,
+        confinement: vivianne_tools::confinement::Confinement::default(),
+        team: false,
         depth: 0,
         member: None,
     }
@@ -276,6 +277,8 @@ async fn a_read_only_subagent_claims_and_completes_a_task_the_lead_made() {
                 system: String::new(),
                 model: None,
                 provider: None,
+                confinement: vivianne_tools::confinement::Confinement::default(),
+                team: false,
             },
         },
     )
