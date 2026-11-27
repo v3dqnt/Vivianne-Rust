@@ -13,7 +13,7 @@ mod thread_usage;
 mod toolcalls;
 mod transcript;
 
-pub use controls::needs_risk_ok;
+pub use controls::{confirm, needs_risk_ok};
 
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;

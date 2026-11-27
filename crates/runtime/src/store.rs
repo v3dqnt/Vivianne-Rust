@@ -59,6 +59,12 @@ fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
+/// Whether a conversation is still saved.
+#[must_use]
+pub fn exists(id: &str) -> bool {
+    default_dir().is_ok_and(|dir| dir.join(format!("{id}.json")).is_file())
+}
+
 fn default_dir() -> Result<PathBuf, String> {
     Ok(vivianne_ai::paths::viv_agent_dir()?.join("threads"))
 }

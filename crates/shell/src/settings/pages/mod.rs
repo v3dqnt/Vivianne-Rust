@@ -21,6 +21,7 @@ mod mods;
 mod providers;
 mod reliability;
 mod skills;
+mod tasks;
 mod updates;
 mod vault;
 mod web;

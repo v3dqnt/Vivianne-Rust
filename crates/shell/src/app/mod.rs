@@ -1,5 +1,6 @@
 //! The app window: title bar, then Home or a chat with its rail.
 
+pub mod requests;
 mod session_actions;
 mod titlebar;
 
@@ -78,6 +79,7 @@ impl AppView {
         crate::backend::start_memory(vec![app.workspace.display().to_string()]);
         app.new_thread(window, cx);
         Self::start_scheduler(window, cx);
+        Self::start_requests(window, cx);
         app.offer_resumable(window, cx);
         app
     }

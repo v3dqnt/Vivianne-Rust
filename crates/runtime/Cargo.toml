@@ -24,6 +24,8 @@ chrono = "0.4"
 # Time zones by name for daily, weekly and cron schedules (already in the tree through the cron schedule crate).
 chrono-tz = "0.10"
 cron = "0.12"
+# This machine's zone by name, for a new task (already in the tree through chrono).
+iana-time-zone = "0.1"
 uuid = { version = "1", features = ["v4"] }
 rand = "0.9"
 similar = "2"

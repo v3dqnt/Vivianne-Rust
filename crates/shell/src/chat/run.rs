@@ -64,6 +64,16 @@ impl ChatView {
         }
     }
 
+    /// Puts text in the box for the person to finish.
+    pub fn draft_message(&mut self, text: &str, window: &mut gpui_kit::Window, cx: &mut Context<Self>) {
+        let text = text.to_owned();
+        self.composer.input.update(cx, |input, cx| {
+            input.set_value(text, window, cx);
+            input.focus(window, cx);
+        });
+        cx.notify();
+    }
+
     /// Our own agent, whose jobs and subagents the side panel shows. `None` for a coding agent.
     #[must_use]
     pub fn live_agent(&self) -> Option<std::sync::Arc<vivianne_runtime::Agent>> {

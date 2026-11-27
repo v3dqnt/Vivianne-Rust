@@ -97,6 +97,8 @@ impl AppView {
         .detach();
     }
 
+    /// Whether it was sent; not while its conversation is busy or still opening.
+    ///
     /// A scheduled task is due: it is sent to the conversation it names (waiting while that one is busy or still
     /// opening) or to a new one, and only then marked as delivered.
     pub(super) fn run_scheduled(
@@ -104,7 +106,7 @@ impl AppView {
         due: vivianne_runtime::schedule::store::Due,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         use vivianne_runtime::schedule::{domain, store::Store};
         let task = &due.entry.task;
         let reused = match &task.target {
@@ -125,7 +127,7 @@ impl AppView {
                     None if vivianne_runtime::store::load(&id).is_some() => {
                         // Opens in the background; the next tick sends it.
                         self.open_saved(&id, window, cx);
-                        return;
+                        return false;
                     }
                     // The conversation it named is gone: it gets a new one.
                     None => self.add_thread(window, cx),
@@ -135,7 +137,7 @@ impl AppView {
         };
         let chat = self.threads[index].chat.clone();
         if chat.read(cx).is_running() {
-            return;
+            return false;
         }
         let message = domain::reminder(&task.id, &task.prompt, &domain::iso(due.occurrence_at));
         let (title, empty) = (task.title.clone(), chat.read(cx).is_empty());
@@ -149,6 +151,7 @@ impl AppView {
             let _ = Store::standard().delivered(&due, &session, now);
         }
         cx.notify();
+        true
     }
 }
 
