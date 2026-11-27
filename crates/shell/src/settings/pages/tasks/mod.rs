@@ -5,6 +5,7 @@
 
 mod editor;
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use chrono::{DateTime, Local};
@@ -26,6 +27,8 @@ const REFRESH: Duration = Duration::from_secs(2);
 pub struct TasksView {
     store: Store,
     entries: Vec<Entry>,
+    /// The delivered-to conversations that are still saved, looked up with the tasks.
+    kept: HashSet<String>,
     loaded: bool,
     /// `None` lists every state.
     filter: Option<State>,
@@ -84,6 +87,7 @@ impl TasksView {
         let mut view = Self {
             store,
             entries: Vec::new(),
+            kept: HashSet::new(),
             loaded: false,
             filter: Some(State::Enabled),
             search,
@@ -97,13 +101,23 @@ impl TasksView {
     /// Reads off the UI thread.
     pub(super) fn load(&mut self, cx: &mut Context<Self>) {
         let store = self.store.clone();
-        let found = cx.background_executor().spawn(async move { read(&store) });
+        let found = cx.background_executor().spawn(async move {
+            let entries = read(&store)?;
+            let kept: HashSet<String> = entries
+                .iter()
+                .flat_map(|e| &e.deliveries)
+                .map(|d| d.session_id.clone())
+                .filter(|id| vivianne_runtime::store::exists(id))
+                .collect();
+            Ok::<_, StoreError>((entries, kept))
+        });
         cx.spawn(async move |this, cx| {
             let found = found.await;
             this.update(cx, |view, cx| match found {
-                Ok(entries) => {
+                Ok((entries, kept)) => {
                     view.loaded = true;
-                    if view.entries != entries {
+                    if view.entries != entries || view.kept != kept {
+                        view.kept = kept;
                         view.entries = entries;
                         cx.notify();
                     }
@@ -158,7 +172,7 @@ impl TasksView {
         );
     }
 
-    fn delete(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn delete(id: String, window: &mut Window, cx: &mut Context<Self>) {
         crate::chat::confirm(
             window,
             cx,

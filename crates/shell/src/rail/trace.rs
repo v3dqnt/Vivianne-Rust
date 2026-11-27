@@ -199,10 +199,22 @@ impl TraceView {
     }
 
     fn show(&mut self, records: Vec<Record>, cx: &mut Context<Self>) {
-        self.spans = Rc::new(trajectory::spans(&records));
         self.records = Rc::new(records);
         self.selected = self.selected.filter(|&i| i < self.records.len());
+        self.restrip();
         self.relist(cx);
+    }
+
+    /// The turn the timing strip shows: the picked record's, else the newest.
+    fn strip_turn(&self) -> u32 {
+        self.selected
+            .and_then(|i| self.records.get(i))
+            .or_else(|| self.records.last())
+            .map_or(0, |r| r.turn)
+    }
+
+    fn restrip(&mut self) {
+        self.spans = Rc::new(trajectory::spans(&self.records, self.strip_turn()));
     }
 
     fn relist(&mut self, cx: &mut Context<Self>) {
@@ -223,6 +235,7 @@ impl TraceView {
     /// Picks a record from the strip or the list, unfolding its turn and bringing it into view.
     fn select(&mut self, record: usize, reveal: bool, cx: &mut Context<Self>) {
         self.selected = Some(record);
+        self.restrip();
         self.follow = false;
         if reveal {
             if let Some(turn) = self.records.get(record).map(|r| r.turn) {
@@ -417,7 +430,7 @@ impl TraceView {
         }
     }
 
-    fn inspector(&self, record: &Record, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn inspector(record: &Record, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let mut facts = vec![format!(
             "{} · turn {}, step {}",
             record.kind.label(),
@@ -505,6 +518,7 @@ impl TraceView {
                             .label("Close")
                             .on_click(cx.listener(|view, _, _, cx| {
                                 view.selected = None;
+                                view.restrip();
                                 cx.notify();
                             })),
                     ),
@@ -562,12 +576,18 @@ impl Render for TraceView {
         .min_h_0();
         let picked = self.selected.and_then(|i| self.records.get(i)).cloned();
         page.child(self.toolbar(cx))
+            .child(
+                div()
+                    .text_size(px(theme::TEXT_XS))
+                    .text_color(color(theme::FAINT))
+                    .child(format!("Timing of turn {}", self.strip_turn())),
+            )
             .child(self.strip(cx))
             .when(lines.is_empty(), |page| {
                 page.child(note("Nothing matches.".to_owned()))
             })
             .child(list)
-            .children(picked.map(|record| self.inspector(&record, cx)))
+            .children(picked.map(|record| Self::inspector(&record, cx)))
     }
 }
 

@@ -38,9 +38,8 @@ pub fn state(entry: &Entry, now: i64) -> State {
     let task = &entry.task;
     if task.active {
         State::Enabled
-    } else if !is_recurring(&task.timing)
-        && (task.scheduled_at <= now || !entry.deliveries.is_empty())
-    {
+    } else if !is_recurring(&task.timing) && task.scheduled_at <= now {
+        // Its time has gone, delivered or not. One run early with "run now" and then paused still has it ahead.
         State::Ended
     } else {
         State::Paused

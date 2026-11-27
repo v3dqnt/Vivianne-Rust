@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use gpui_kit::{Context, Window};
 use vivianne_runtime::schedule::board;
-use vivianne_runtime::schedule::store::Store;
+use vivianne_runtime::schedule::store::{Entry, Store};
 
 use super::{AppView, Page};
 
@@ -42,12 +42,25 @@ impl AppView {
                 if asked.is_empty() && queued.is_empty() {
                     continue;
                 }
+                // The tasks are read off the UI thread.
+                let read = cx.background_executor().spawn(async move {
+                    let store = Store::standard();
+                    queued
+                        .into_iter()
+                        .map(|id| (store.view(&id), id))
+                        .collect::<Vec<_>>()
+                });
+                let queued = read.await;
                 let done = this.update_in(cx, |app, window, cx| {
                     for what in asked {
                         app.do_asked(what, window, cx);
                     }
-                    for id in queued {
-                        app.run_queued(&id, window, cx);
+                    for (entry, id) in queued {
+                        match entry {
+                            Ok(entry) => app.run_queued(entry, &id, window, cx),
+                            // Deleted since it was asked for.
+                            Err(_) => board::dequeue(&id),
+                        }
                     }
                 });
                 if done.is_err() {
@@ -77,12 +90,8 @@ impl AppView {
     }
 
     /// A task the person asked to run now: it stays queued while its conversation is busy or still opening.
-    fn run_queued(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn run_queued(&mut self, entry: Entry, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let now = i64::try_from(vivianne_runtime::automation::now_ms()).unwrap_or(i64::MAX);
-        let Ok(entry) = Store::standard().view(id) else {
-            board::dequeue(id);
-            return;
-        };
         if self.run_scheduled(board::run_now(entry, now), window, cx) {
             board::dequeue(id);
         }

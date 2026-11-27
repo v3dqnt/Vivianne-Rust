@@ -281,7 +281,7 @@ impl TasksView {
             .enumerate()
             .map(|(index, delivery)| {
                 let session = delivery.session_id.clone();
-                let there = vivianne_runtime::store::exists(&session);
+                let there = self.kept.contains(&session);
                 div()
                     .flex()
                     .items_center()
@@ -302,7 +302,7 @@ impl TasksView {
                             })
                             .disabled(!there)
                             .on_click(move |_, window, cx| {
-                                open_conversation(session.clone(), window, cx)
+                                open_conversation(session.clone(), window, cx);
                             }),
                     )
             });
@@ -463,7 +463,7 @@ impl TasksView {
                 )
             })
             .children(entry.map(|entry| {
-                let state = board::state(&entry, now());
+                let status = board::state(&entry, now());
                 let active = entry.task.active;
                 let id = entry.task.id.clone();
                 let queued = board::is_queued(&id);
@@ -476,9 +476,9 @@ impl TasksView {
                             .outline()
                             .small()
                             .label(if active { "Pause" } else { "Resume" })
-                            .disabled(dirty || state == board::State::Ended)
+                            .disabled(dirty || status == board::State::Ended)
                             .on_click(cx.listener(move |view, _, _, cx| {
-                                view.set_active(&entry, !active, cx)
+                                view.set_active(&entry, !active, cx);
                             })),
                     )
                     .child(
@@ -499,8 +499,8 @@ impl TasksView {
                             .small()
                             .label("Delete…")
                             .disabled(dirty)
-                            .on_click(cx.listener(move |view, _, window, cx| {
-                                view.delete(delete.clone(), window, cx)
+                            .on_click(cx.listener(move |_, _, window, cx| {
+                                Self::delete(delete.clone(), window, cx);
                             })),
                     )
             }));

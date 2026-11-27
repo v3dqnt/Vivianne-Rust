@@ -106,9 +106,21 @@ fn folding_hides_a_turns_records_and_a_search_looks_inside_them() {
 #[test]
 fn the_timing_strip_places_what_has_a_start_and_a_length() {
     let all = records(&history(), false);
-    let got = spans(&all);
+    let got = spans(&all, 1);
     assert_eq!(got.iter().map(|s| s.record).collect::<Vec<_>>(), [1, 4, 5]);
     assert!(got[0].start.abs() < f32::EPSILON);
     assert!((got[2].start + got[2].width - 1.0).abs() < 0.001);
     assert!(got[0].waited < got[0].width);
+}
+
+#[test]
+fn an_idle_gap_between_turns_does_not_squeeze_the_strip() {
+    let mut said = history();
+    said.push(reply(Vec::new(), 3_600_000));
+    let got = spans(&records(&said, false), 2);
+    assert_eq!(got.len(), 1);
+    assert!(
+        (got[0].width - 1.0).abs() < 0.001,
+        "the turn's own time fills it"
+    );
 }

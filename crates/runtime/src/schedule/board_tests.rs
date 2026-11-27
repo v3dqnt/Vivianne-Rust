@@ -90,7 +90,7 @@ fn the_form_refuses_what_the_schedule_would() {
 }
 
 #[test]
-fn a_delivered_one_time_task_is_ended_and_only_ended_ones_are_cleared() {
+fn a_one_time_task_past_its_time_is_ended_and_only_ended_ones_are_cleared() {
     let (dir, store) = store("clear");
     for (id, repeat) in [
         ("once", Repeat::Once),
@@ -112,12 +112,13 @@ fn a_delivered_one_time_task_is_ended_and_only_ended_ones_are_cleared() {
     store
         .delivered(once, "s", NOW + 86_400_000 * 2)
         .expect("delivered");
-    let at = |id: &str| state(&store.view(id).expect("there"), NOW);
+    let later = NOW + 86_400_000 * 2;
+    let at = |id: &str| state(&store.view(id).expect("there"), later);
     assert_eq!(
         (at("once"), at("paused"), at("on")),
         (State::Ended, State::Paused, State::Enabled)
     );
-    assert_eq!(clear_ended(&store, NOW).expect("cleared"), 1);
+    assert_eq!(clear_ended(&store, later).expect("cleared"), 1);
     assert!(
         store.view("once").is_err() && store.view("paused").is_ok() && store.view("on").is_ok()
     );
@@ -173,4 +174,21 @@ fn reviewing_after_a_conflict_keeps_their_change_and_mine() {
     theirs.title = "Theirs".into();
     let got = mine.over(&base, theirs);
     assert_eq!((got.title.as_str(), got.time.as_str()), ("Theirs", "17:00"));
+}
+
+#[test]
+fn a_one_time_task_run_early_and_then_paused_is_paused_not_ended() {
+    let (dir, store) = store("early");
+    let added = store.add(entry(Repeat::Once, "t").task).expect("added");
+    store
+        .delivered(&run_now(added, NOW), "s", NOW)
+        .expect("delivered");
+    let off = Patch {
+        active: Some(false),
+        ..Patch::default()
+    };
+    store.edit("t", &off, None, NOW).expect("paused");
+    assert_eq!(state(&store.view("t").expect("there"), NOW), State::Paused);
+    assert_eq!(clear_ended(&store, NOW).expect("cleared"), 0);
+    let _ = std::fs::remove_dir_all(dir);
 }

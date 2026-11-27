@@ -61,6 +61,8 @@ pub struct Record {
     pub running: bool,
     pub images: usize,
     pub files: usize,
+    /// Everything shown for it, lower case: built once so typing in the search box stays quick.
+    searched: String,
 }
 
 impl Record {
@@ -80,15 +82,14 @@ impl Record {
             running: false,
             images: 0,
             files: 0,
+            searched: String::new(),
         }
     }
 
     /// Whether `query` (lower case) is in anything shown for it.
     #[must_use]
     pub fn matches(&self, query: &str) -> bool {
-        [&self.name, &self.summary, &self.input, &self.output]
-            .iter()
-            .any(|text| text.to_lowercase().contains(query))
+        self.searched.contains(query)
     }
 }
 
@@ -119,7 +120,7 @@ pub fn records(history: &[Message], running: bool) -> Vec<Record> {
     for (seq, message) in history.iter().enumerate() {
         match (kind_of(message), message.role) {
             // Results are shown with their calls.
-            (EventKind::ToolResult, _) => continue,
+            (EventKind::ToolResult, _) => {}
             (EventKind::Context, _) => {
                 let mut record = Record::new(Kind::Context, turn, step, &message.text);
                 record.input = detail(&message.text);
@@ -160,6 +161,11 @@ pub fn records(history: &[Message], running: bool) -> Vec<Record> {
                 tool_records(history, seq, running, (turn, step), &mut out);
             }
         }
+    }
+    for record in &mut out {
+        record.searched = [&record.name, &record.summary, &record.input, &record.output]
+            .map(|text| text.to_lowercase())
+            .join("\n");
     }
     out
 }
@@ -225,9 +231,9 @@ pub enum Line {
 /// What to list. A folded turn shows its heading alone; `calls` off leaves tool calls out; a `query` shows what
 /// matches, folded or not.
 #[must_use]
-pub fn lines(
+pub fn lines<S: std::hash::BuildHasher>(
     records: &[Record],
-    folded: &std::collections::HashSet<u32>,
+    folded: &std::collections::HashSet<u32, S>,
     calls: bool,
     query: &str,
 ) -> Vec<Line> {
@@ -269,12 +275,14 @@ pub struct Span {
     pub waited: f32,
 }
 
-/// The records whose start and length are both recorded, in real time.
+/// One turn's records whose start and length are both recorded, in real time. A turn at a time: across a whole
+/// conversation an idle hour would leave every span a sliver.
 #[must_use]
-pub fn spans(records: &[Record]) -> Vec<Span> {
+pub fn spans(records: &[Record], turn: u32) -> Vec<Span> {
     let timed: Vec<(usize, u64, u64, u64)> = records
         .iter()
         .enumerate()
+        .filter(|(_, r)| r.turn == turn)
         .filter_map(|(i, r)| {
             let (end, took) = r.at.zip(r.took_ms)?;
             Some((
