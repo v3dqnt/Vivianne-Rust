@@ -75,6 +75,25 @@ impl ChatView {
         self.session.as_ref().ok()?.sandbox()
     }
 
+    /// What an agent built to replace this thread's is built with.
+    pub(super) fn kept_controls(&self) -> (Option<bool>, Option<confinement::Confinement>) {
+        self.session
+            .as_ref()
+            .ok()
+            .map_or((None, None), |s| (s.team_wanted(), Some(s.access())))
+    }
+
+    /// What to add when handing a confined thread to a coding agent.
+    pub(super) fn unheld_notice(&self) -> String {
+        match self.sandbox() {
+            Some(mode) if mode != SandboxMode::DangerFullAccess => format!(
+                " The {} file access mode does not hold it.",
+                confinement::label(mode)
+            ),
+            _ => String::new(),
+        }
+    }
+
     /// Whether the thread's agent has the task board; none for a coding agent.
     pub(super) fn team(&self) -> Option<bool> {
         self.session.as_ref().ok()?.team()
@@ -159,6 +178,7 @@ impl ChatView {
                 &self.selection.model,
                 &self.host.workspace,
                 Some(on),
+                self.kept_controls().1,
             )
         };
         match built {

@@ -88,6 +88,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_threads_controls_come_back_and_a_garbled_mode_restricts() {
+        use vivianne_tools::confinement::{SandboxMode, mode_from_setting};
+
+        let path = std::env::temp_dir().join(format!("viv-ui-threads-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let set = ThreadControls {
+            sandbox: Some("workspace-write".to_owned()),
+            team: Some(true),
+        };
+        update_at(&path, |s| {
+            s.threads.insert("t".to_owned(), set.clone());
+        });
+        update_at(&path, |s| s.rail_tab = Some("files".into()));
+        assert_eq!(read_at(&path).threads.get("t"), Some(&set));
+        assert_eq!(mode_from_setting(Some("wide-open")).0, SandboxMode::ReadOnly);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn each_thing_remembered_leaves_the_other_alone_and_a_broken_file_is_empty() {
         let path = std::env::temp_dir().join(format!("viv-ui-state-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&path);

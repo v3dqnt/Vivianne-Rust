@@ -271,8 +271,8 @@ impl ChatView {
             self.use_coding_agent(&choice, window, cx);
             return;
         }
-        let team = self.session.as_ref().ok().and_then(|s| s.team_wanted());
-        match crate::agent_setup::agent_for(&choice.provider, &choice.id, &self.host.workspace, team) {
+        let (team, access) = self.kept_controls();
+        match crate::agent_setup::agent_for(&choice.provider, &choice.id, &self.host.workspace, team, access) {
             Ok(agent) => {
                 // The next thread starts on this model.
                 crate::ui_state::save_model(&choice.provider, &choice.id);
@@ -435,6 +435,8 @@ impl ChatView {
             return;
         };
         let workspace = self.host.workspace.clone();
+        // A coding agent runs its own tools, which nothing here holds to the thread's mode.
+        let unheld = self.unheld_notice();
         match self.session.as_mut() {
             Ok(session) => session.use_harness(&choice.id, backend.acp.clone(), workspace),
             Err(_) => {
@@ -459,7 +461,7 @@ impl ChatView {
             "model.switch",
             serde_json::json!({ "provider": choice.provider, "model": choice.id }),
         );
-        self.push_item(Item::Notice(format!("{} will work in this project's folder with its own tools, and asks before it acts.", choice.name)), cx);
+        self.push_item(Item::Notice(format!("{} will work in this project's folder with its own tools, and asks before it acts.{unheld}", choice.name)), cx);
     }
 
     /// The user's answer to a coding agent's request.

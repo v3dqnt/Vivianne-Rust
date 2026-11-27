@@ -10,6 +10,7 @@ use vivianne_providers::env::{self, Selection};
 use vivianne_runtime::resilience::RetryPolicy;
 use vivianne_runtime::{Agent, ContextSource, Target, coding_system_prompt};
 use vivianne_tools::Toolbox;
+use vivianne_tools::confinement::Confinement;
 
 use crate::chat::ChatSession;
 use crate::demo::Demo;
@@ -40,7 +41,7 @@ pub fn new_session(runtime: &Arc<Runtime>, workspace: &std::path::Path) -> Setup
     } else {
         fallback_targets(&selection)
     };
-    let agent = build_agent(provider, &selection.model, workspace, fallbacks, None);
+    let agent = build_agent(provider, &selection.model, workspace, fallbacks, None, None);
     Ok((
         ChatSession::new(agent, runtime.clone(), workspace.to_path_buf()),
         selection,
@@ -59,12 +60,13 @@ fn last_used() -> Option<Selection> {
 }
 
 /// An agent for `model` of `provider`, for switching a thread to another model. `team` is what the thread was set
-/// to; `None` takes the setting.
+/// to and `access` its standing file mode; `None` takes the settings'.
 pub fn agent_for(
     provider: &str,
     model: &str,
     workspace: &std::path::Path,
     team: Option<bool>,
+    access: Option<Confinement>,
 ) -> Result<Agent, String> {
     let chosen = Selection {
         provider: provider.to_owned(),
@@ -76,12 +78,13 @@ pub fn agent_for(
         workspace,
         fallback_targets(&chosen),
         team,
+        access,
     ))
 }
 
 /// An agent that is never asked: a session needs one, but a coding agent answers instead.
 pub fn placeholder_agent(workspace: &std::path::Path) -> Result<Agent, String> {
-    Ok(build_agent(Arc::new(Demo), "none", workspace, Vec::new(), None))
+    Ok(build_agent(Arc::new(Demo), "none", workspace, Vec::new(), None, None))
 }
 
 fn build_agent(
@@ -90,13 +93,14 @@ fn build_agent(
     workspace: &std::path::Path,
     fallbacks: Vec<Target>,
     team: Option<bool>,
+    access: Option<Confinement>,
 ) -> Agent {
     let retry = if env::auto_retry() {
         RetryPolicy::default()
     } else {
         RetryPolicy::once()
     };
-    let mut tools = Toolbox::coding(workspace);
+    let mut tools = Toolbox::coding_under(workspace, access.clone().unwrap_or_default());
     tools.add(vivianne_runtime::automation::CreateAutomation);
     tools.add(vivianne_runtime::automation::ListAutomations);
     tools.add(vivianne_runtime::automation::DeleteAutomation);
@@ -132,6 +136,10 @@ fn build_agent(
     // The layered settings (flag, environment, settings.json, the repository's .viv.json, default) for this project.
     let mut settings = vivianne_runtime::config::resolve(workspace, None);
     settings.team.value = team.unwrap_or(settings.team.value);
+    if let Some(access) = access {
+        // The thread's mode stands; the settings must not widen it.
+        settings.sandbox.value = Some(access.get().as_str().to_owned());
+    }
     vivianne_tools::results::set_limit(settings.max_tool_result_bytes.value);
     if let Some(warning) = vivianne_runtime::surface::prepare(&mut tools, workspace, &settings) {
         vivianne_core::debuglog::log("app", warning);

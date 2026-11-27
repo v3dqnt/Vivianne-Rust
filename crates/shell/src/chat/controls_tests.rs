@@ -5,6 +5,7 @@ use std::sync::Arc;
 use gpui::TestAppContext;
 use vivianne_runtime::Agent;
 use vivianne_tools::Toolbox;
+use vivianne_tools::confinement::Confinement;
 
 use super::*;
 use crate::chat::session::Session;
@@ -51,20 +52,20 @@ fn what_is_confirmed_runs_only_on_yes(cx: &mut TestAppContext) {
 fn a_model_switch_keeps_the_file_access_mode_and_the_wish_for_teamwork() {
     let runtime = Arc::new(tokio::runtime::Runtime::new().expect("a runtime"));
     let folder = std::env::temp_dir();
-    let agent = || {
-        Agent::new(
-            Arc::new(Demo),
-            "m",
-            None,
-            Toolbox::coding(&std::env::temp_dir()),
-        )
+    let agent = |access: Confinement| {
+        let tools = Toolbox::coding_under(&std::env::temp_dir(), access);
+        Agent::new(Arc::new(Demo), "m", None, tools)
     };
-    let mut session = Session::new(agent(), runtime, folder);
+    let mut session = Session::new(agent(Confinement::default()), runtime, folder);
+    // What a subagent started before the switch shares.
+    let first = session.agent().expect("our own agent");
     assert_eq!(session.sandbox(), Some(SandboxMode::DangerFullAccess));
-    session.set_sandbox(SandboxMode::ReadOnly);
     session.want_team(true);
-    // A freshly built agent comes with the settings' mode, here full access.
-    session.switch_agent(agent(), None);
+    session.switch_agent(agent(session.access()), None);
+    session.set_sandbox(SandboxMode::ReadOnly);
+    assert_eq!(first.sandbox(), SandboxMode::ReadOnly, "narrowing reaches it");
+    // An agent built apart from the thread is still put in its mode.
+    session.switch_agent(agent(Confinement::default()), None);
     assert_eq!(session.sandbox(), Some(SandboxMode::ReadOnly));
     assert_eq!(session.team_wanted(), Some(true));
     assert_eq!(

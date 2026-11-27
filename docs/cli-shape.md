@@ -64,7 +64,7 @@ While a sandbox mode is standing, `write` and `edit` refuse under `read-only`, `
 
 `viv acp` (no arguments) serves the Agent Client Protocol, version 1, on standard input and output: other programs create sessions in a folder, prompt them and answer permission requests. Standard output carries only protocol messages. The model is chosen as for `viv` itself.
 
-`task`, `task_output`, `wait_tasks`, `kill_task` (asks) and `list_subagent_profiles` run subagents on every surface. A subagent is read-only unless the thread is in Auto mode. `task` takes `agent`, an Agent Client Protocol registry id, to have that coding agent do the work; this is refused outside Auto mode and while a sandbox mode is set.
+`task`, `task_output`, `wait_tasks`, `kill_task` (asks) and `list_subagent_profiles` run subagents on every surface. A subagent is read-only unless the thread is in Auto mode. `task` takes `agent`, an Agent Client Protocol registry id, to have that coding agent do the work; this is refused outside Auto mode and while a sandbox mode is set. A subagent is held to the sandbox mode of the thread that started it, not to the `sandbox` setting. The app can set that mode per thread and remembers it in its own state; `viv` resuming the thread uses the setting.
 
 With the `team` setting on, `team_task_create`, `team_task_list`, `team_task_get` and `team_task_update` (none ask) keep a task board the conversation's agent and its subagents share, in `~/.viv/agent/teams/<thread>.json`.
 

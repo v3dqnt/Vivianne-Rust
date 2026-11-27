@@ -12,7 +12,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
-use vivianne_tools::confinement::SandboxMode;
+use vivianne_tools::confinement::{Confinement, SandboxMode};
 use vivianne_ai::ai::types::{CostBreakdown, Usage};
 use vivianne_ai::host::ModelRef;
 use vivianne_ai::inference::usage_store;
@@ -59,8 +59,8 @@ pub struct Session {
     lease: Option<vivianne_runtime::lease::Lease>,
     /// Why the last send was not started, for the person.
     refused: Option<String>,
-    /// The file access mode this thread is set to, put on every agent it is given.
-    sandbox: Option<SandboxMode>,
+    /// The thread's one standing file access mode: its agents are built under it and its subagents share it.
+    access: Confinement,
     /// Whether it wants agent teamwork, which its agents are built with.
     team: Option<bool>,
 }
@@ -81,9 +81,9 @@ impl Session {
     pub fn new(agent: Agent, runtime: Arc<Runtime>, folder: PathBuf) -> Self {
         agent.set_mode(Mode::default());
         // What it starts with is what it keeps: changing a default later does not rewrite an open thread.
-        let (sandbox, team) = (Some(agent.sandbox()), Some(agent.has_team()));
+        let (access, team) = (agent.access(), Some(agent.has_team()));
         Self {
-            sandbox,
+            access,
             team,
             engine: Engine::Own(Arc::new(agent)),
             runtime,
@@ -149,8 +149,14 @@ impl Session {
         }
     }
 
+    /// What an agent replacing this thread's is built under.
+    #[must_use]
+    pub fn access(&self) -> Confinement {
+        self.access.clone()
+    }
+
     pub fn set_sandbox(&mut self, mode: SandboxMode) {
-        self.sandbox = Some(mode);
+        self.access.set(mode);
         if let Engine::Own(agent) = &self.engine {
             agent.set_sandbox(mode);
         }
@@ -179,7 +185,7 @@ impl Session {
     #[must_use]
     pub fn controls(&self) -> crate::ui_state::ThreadControls {
         crate::ui_state::ThreadControls {
-            sandbox: self.sandbox.map(|mode| mode.as_str().to_owned()),
+            sandbox: Some(self.access.get().as_str().to_owned()),
             team: self.team,
         }
     }
@@ -215,9 +221,9 @@ impl Session {
     /// Answer from now on with `agent` (another model); the conversation so far is kept.
     pub fn switch_agent(&mut self, agent: Agent, window: Option<u32>) {
         agent.set_mode(self.mode);
-        if let Some(mode) = self.sandbox {
-            agent.set_sandbox(mode);
-        }
+        agent.set_sandbox(self.access.get());
+        // The Overview reads the agent's board and subagents by thread before the next message.
+        agent.set_thread(&self.thread);
         agent.set_context_window(window);
         self.engine = Engine::Own(Arc::new(agent));
     }

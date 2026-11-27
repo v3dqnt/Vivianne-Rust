@@ -1,7 +1,7 @@
 //! What a person changes about one thread's agent while it exists: the file access mode, and whether it has the
 //! shared task board (fixed when the agent is built, so changing it means building another).
 
-use vivianne_tools::confinement::SandboxMode;
+use vivianne_tools::confinement::{Confinement, SandboxMode};
 
 use crate::Agent;
 
@@ -10,6 +10,13 @@ impl Agent {
     #[must_use]
     pub fn sandbox(&self) -> SandboxMode {
         self.confinement().get()
+    }
+
+    /// The standing mode itself. An agent built to replace this one is built under it, so narrowing it still reaches
+    /// whatever this one started.
+    #[must_use]
+    pub fn access(&self) -> Confinement {
+        self.confinement().clone()
     }
 
     /// Takes effect from the next tool call, for this agent and the subagents it started.
