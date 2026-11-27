@@ -1,6 +1,6 @@
 # shell/src/rail
 
-The project rail beside a chat, with Overview, Files, Preview and Terminal tabs.
+The project rail beside a chat, with Overview, Files, Preview, Terminal, Debug and Trace tabs.
 
 - `mod.rs`: the `Rail` view and its tabs.
   - Overview: activity (jobs, subagents, task board), folder, branch, last commit and the changed files (click one to preview it).
@@ -9,6 +9,7 @@ The project rail beside a chat, with Overview, Files, Preview and Terminal tabs.
   - Files: an expandable tree with git change marks.
   - Preview: numbered text, rendered markdown or an image, with Copy path and Open in (an editor on this machine, the default app, or the folder).
   - Terminal: starts a shell the first time the tab opens.
+- `trace.rs`: the Trace tab: the conversation's turns, replies and tool calls, a timing strip and an inspector. Tests in `trace_tests.rs`.
 - `files.rs`: the tree and the file reader/classifier. No UI types, so it is unit tested.
 - `git.rs`: branch, last commit and `git status`, parsed. No UI types.
 - `terminal/`: the shell view. See its README.

@@ -53,7 +53,7 @@ No screen is built over made-up data.
 1. **Activity in the Overview:** job output and stop, subagents and stop, task board. 
 2. **Composer:** `@` files and conversations; `/` mode, thinking, attach, export, new; credentials masked in sent messages and titles, shown on request. Not built: `/model`, `/compact`, `/goal`, `/feedback` and skills (no action or backend to run), a reveal per value (it is per message), masks set in monospace.
 3. **Controls:** file access (the three permission presets, per conversation in the composer and `/`, the default on Settings, Reliability), agent teamwork in the thinking menu, the plan chip. Not built: the Auto review preset (no reviewer), plan cards and review (no `submit_plan` tool).
-4. Trace view and schedule management.
+4. **Trace view:** a Trace tab with the ledger, folding, search, a timing strip and an inspector. Not built: zoom, pan and drag on the strip, subcalls, tokens per record (only totals are kept), images in the inspector. Then schedule management.
 5. Gap pass over class B, one area at a time.
 6. Class D, with each backend, as chosen.
 

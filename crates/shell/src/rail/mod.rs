@@ -7,6 +7,7 @@ mod files;
 mod git;
 pub mod performance;
 pub(crate) mod terminal;
+mod trace;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -24,6 +25,7 @@ use self::debugger::DebuggerView;
 use self::files::Content;
 use self::git::{ChangeKind, Snapshot};
 use self::terminal::TerminalView;
+use self::trace::TraceView;
 use crate::theme::{self, color};
 
 /// Width of the rail.
@@ -38,6 +40,7 @@ enum RailTab {
     Preview,
     Terminal,
     Debug,
+    Trace,
 }
 
 impl RailTab {
@@ -49,6 +52,7 @@ impl RailTab {
             Self::Preview => "preview",
             Self::Terminal => "terminal",
             Self::Debug => "debug",
+            Self::Trace => "trace",
         }
     }
 
@@ -62,12 +66,13 @@ impl RailTab {
     }
 }
 
-const TABS: [(RailTab, &str); 5] = [
+const TABS: [(RailTab, &str); 6] = [
     (RailTab::Overview, "Overview"),
     (RailTab::Files, "Files"),
     (RailTab::Preview, "Preview"),
     (RailTab::Terminal, "Terminal"),
     (RailTab::Debug, "Debug"),
+    (RailTab::Trace, "Trace"),
 ];
 
 struct Preview {
@@ -106,6 +111,10 @@ pub struct Rail {
     terminal: Option<Entity<TerminalView>>,
     /// Started the first time the tab is opened; it reads the project's debug session while it exists.
     debug: Option<Entity<DebuggerView>>,
+    /// Made the first time the tab is opened.
+    trace: Option<Entity<TraceView>>,
+    /// The open conversation, and whether a run is working in it.
+    thread: (Option<String>, bool),
     /// The active chat's jobs, subagents and task board.
     activity: activity::State,
     /// What the newest run changed, with the means to undo it.
@@ -138,6 +147,8 @@ impl Rail {
             git,
             terminal: None,
             debug: None,
+            trace: None,
+            thread: (None, false),
             activity: activity::State::default(),
             changes: None,
             summary: None,
@@ -157,6 +168,15 @@ impl Rail {
                 .and_then(|m| m.peer_display_name)
                 .unwrap_or_else(|| "a partner".to_owned())
         });
+    }
+
+    /// Which conversation the Trace tab shows.
+    pub fn set_thread(&mut self, thread: Option<String>, running: bool, cx: &mut Context<Self>) {
+        self.thread = (thread, running);
+        if let Some(trace) = &self.trace {
+            let (thread, running) = self.thread.clone();
+            trace.update(cx, |trace, cx| trace.set_thread(thread, running, cx));
+        }
     }
 
     fn open_row(
@@ -230,6 +250,16 @@ impl Rail {
                     .get_or_insert_with(|| cx.new(|cx| DebuggerView::new(&root, cx)));
             }
             RailTab::Preview => {}
+            RailTab::Trace => {
+                let (thread, running) = self.thread.clone();
+                let trace = self
+                    .trace
+                    .get_or_insert_with(|| cx.new(|cx| TraceView::new(window, cx)));
+                trace.update(cx, |trace, cx| trace.set_thread(thread, running, cx));
+            }
+        }
+        if let Some(trace) = &self.trace {
+            trace.update(cx, |trace, cx| trace.set_showing(tab == RailTab::Trace, cx));
         }
         cx.notify();
     }
@@ -951,11 +981,15 @@ impl Render for Rail {
                 Some(debug) => debug.clone().into_any_element(),
                 None => muted("Opening the debug pane…").into_any_element(),
             },
+            RailTab::Trace => match &self.trace {
+                Some(trace) => trace.clone().into_any_element(),
+                None => muted("Opening the trace…").into_any_element(),
+            },
         };
         // The terminal and the preview fill the tab and scroll themselves; the rest is a padded page.
         let terminal_tab = matches!(
             self.tab,
-            RailTab::Terminal | RailTab::Preview | RailTab::Debug
+            RailTab::Terminal | RailTab::Preview | RailTab::Debug | RailTab::Trace
         );
         div()
             .size_full()

@@ -6,6 +6,7 @@ pub mod extract;
 pub mod filters;
 pub mod search;
 pub mod trace;
+pub mod trajectory;
 
 use std::path::{Path, PathBuf};
 
