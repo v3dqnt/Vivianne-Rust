@@ -319,3 +319,88 @@ async fn a_browser_sign_in_over_real_http() {
         "user_1"
     );
 }
+
+#[tokio::test]
+async fn an_owner_runs_a_project_from_making_it_to_handing_it_on() {
+    use vivianne_projects::membership::Status;
+    use vivianne_projects::model::{Lifecycle, Visibility};
+    use vivianne_projects::wire::{Create, EditListing};
+
+    let hub = hub();
+    let (owner, ann) = (
+        Client::new(hub.clone(), Some(hub.token("owner"))),
+        Client::new(hub.clone(), Some(hub.token("ann"))),
+    );
+    let new = Create {
+        slug: "tools".to_owned(),
+        name: "Tools".to_owned(),
+        summary: String::new(),
+        visibility: Visibility::Public,
+        join_policy: vivianne_projects::model::JoinPolicy::Approval,
+        about: vivianne_projects::About::default(),
+    };
+    let made = owner.create(&new, "make-1").await.expect("made");
+    assert_eq!(
+        owner.create(&new, "make-1").await.expect("same").id,
+        made.id
+    );
+    let id = made.id.clone();
+    owner
+        .set_lifecycle(&id, Lifecycle::Active)
+        .await
+        .expect("active");
+    let read = owner.project(&id).await.expect("read");
+    let edit = EditListing {
+        revision: read.revision().expect("a member reads the revision"),
+        name: "Tools, renamed".to_owned(),
+        summary: "Now with a summary".to_owned(),
+        about: vivianne_projects::About::default(),
+    };
+    owner.edit_listing(&id, &edit).await.expect("edited");
+    assert!(
+        matches!(
+            owner.edit_listing(&id, &edit).await,
+            Err(Error::Conflict(_))
+        ),
+        "an old revision"
+    );
+
+    let asked = ann.join(&id, "hi", "ask-1").await.expect("asked");
+    let waiting = owner.waiting(&id).await.expect("waiting").requests;
+    assert_eq!(waiting.len(), 1);
+    owner
+        .decide(&asked.id, waiting[0].revision, Some(Role::Admin))
+        .await
+        .expect("approved");
+    owner
+        .set_role(&id, "ann", Role::Maintainer)
+        .await
+        .expect("role");
+    let members = owner.members(&id).await.expect("members").members;
+    assert!(
+        members
+            .iter()
+            .any(|m| m.user.0 == "ann" && m.role == Role::Maintainer)
+    );
+    owner.set_role(&id, "ann", Role::Admin).await.expect("role");
+
+    owner.offer_ownership(&id, "ann").await.expect("offered");
+    assert!(ann.standing(&id).await.expect("standing").offered_ownership);
+    ann.accept_ownership(&id).await.expect("accepted");
+    assert_eq!(
+        ann.standing(&id).await.expect("standing").role,
+        Some(Role::Owner)
+    );
+    owner
+        .set_status(&id, "owner", Status::Removed, false)
+        .await
+        .expect("left");
+    assert_eq!(owner.standing(&id).await.map(|s| s.role), Ok(None));
+    assert!(!ann.audit(&id).await.expect("audit").events.is_empty());
+    ann.set_visibility(&id, Visibility::Private)
+        .await
+        .expect("hidden");
+    ann.set_lifecycle(&id, Lifecycle::Archived)
+        .await
+        .expect("archived");
+}

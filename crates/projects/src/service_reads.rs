@@ -73,6 +73,15 @@ impl<S: Store> Projects<'_, S> {
         Ok(found)
     }
 
+    /// Whether ownership has been offered to the caller and the offer still stands.
+    pub fn offered_to_me(&self, call: &Call, id: &ProjectId) -> Result<bool, Error> {
+        self.seen(call, id)?;
+        Ok(self
+            .store
+            .transfer(id)?
+            .is_some_and(|t| t.to == call.user && call.now < t.expires_at))
+    }
+
     /// What the caller is to a project they can see: their membership, and a request of theirs still waiting.
     pub fn my_standing(
         &self,

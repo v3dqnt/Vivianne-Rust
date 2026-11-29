@@ -199,6 +199,9 @@ pub struct Standing {
     pub role: Option<Role>,
     pub status: Option<Status>,
     pub request: Option<OwnRequest>,
+    /// The owner has offered the caller ownership; accepting finishes it.
+    #[serde(default)]
+    pub offered_ownership: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

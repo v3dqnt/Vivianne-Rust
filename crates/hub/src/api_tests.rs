@@ -114,6 +114,48 @@ fn the_directory_is_searched_as_typed_and_what_is_mine_is_only_mine() {
 }
 
 #[test]
+fn only_the_person_offered_ownership_is_told_of_it() {
+    let hub = Hub::new();
+    let (owner, ann) = (hub.token("owner"), hub.token("ann"));
+    let id = hub.project(&owner, "demo");
+    let invite = json!({ "user": "ann", "role": "admin" });
+    assert_eq!(
+        hub.send(
+            &owner,
+            "POST",
+            &format!("/v1/projects/{id}/invitations"),
+            &invite
+        )
+        .status,
+        200
+    );
+    let accepted = hub.send(
+        &ann,
+        "POST",
+        &format!("/v1/projects/{id}/invitations/accept"),
+        &json!({}),
+    );
+    assert_eq!(accepted.status, 200, "{:?}", accepted.body);
+    let offer = json!({ "user": "ann", "confirmed": true });
+    let made = hub.send(
+        &owner,
+        "POST",
+        &format!("/v1/projects/{id}/owner/offer"),
+        &offer,
+    );
+    assert_eq!(made.status, 200, "{:?}", made.body);
+    let me = format!("/v1/projects/{id}/me");
+    assert_eq!(
+        hub.send(&ann, "GET", &me, &json!({})).body["offered_ownership"],
+        true
+    );
+    assert_eq!(
+        hub.send(&owner, "GET", &me, &json!({})).body["offered_ownership"],
+        false
+    );
+}
+
+#[test]
 fn signing_out_ends_that_token_only() {
     let hub = Hub::new();
     let (first, second) = (hub.token("ann"), hub.token("ann"));

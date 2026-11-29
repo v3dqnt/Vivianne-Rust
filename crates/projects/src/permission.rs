@@ -5,6 +5,28 @@ use serde::{Deserialize, Serialize};
 use crate::membership::{Membership, Status};
 use crate::model::{Lifecycle, Policy, Project, Share, UserId, Visibility};
 
+impl Role {
+    /// Lowest first.
+    pub const ALL: [Self; 5] = [
+        Self::Viewer,
+        Self::Contributor,
+        Self::Maintainer,
+        Self::Admin,
+        Self::Owner,
+    ];
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Viewer => "viewer",
+            Self::Contributor => "contributor",
+            Self::Maintainer => "maintainer",
+            Self::Admin => "admin",
+            Self::Owner => "owner",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -145,6 +167,20 @@ pub fn authorize(
         return Err(Denied::Lifecycle);
     }
     Ok(())
+}
+
+/// Whether someone with `role` and `status` in `project` may use `permission`: the same answer as [`authorize`], for
+/// a screen to decide which controls to offer. The service checks again; this only hides what would be refused.
+#[must_use]
+pub fn can(project: &Project, role: Role, status: Status, permission: Permission) -> bool {
+    let membership = Membership {
+        project: project.id.clone(),
+        user: UserId(String::new()),
+        role,
+        status,
+        revision: 0,
+    };
+    authorize(project, Some(&membership), permission).is_ok()
 }
 
 /// Whether the listing and public profile may be shown to this person (who may be nobody).
@@ -327,5 +363,43 @@ mod tests {
             &UserId::from("z"),
             Some(&admin)
         ));
+    }
+
+    #[test]
+    fn what_a_screen_offers_is_what_authorize_would_allow() {
+        let mut p = project();
+        p.lifecycle = Lifecycle::Active;
+        assert!(can(
+            &p,
+            Role::Admin,
+            Status::Active,
+            Permission::ChangeRoles
+        ));
+        assert!(!can(
+            &p,
+            Role::Contributor,
+            Status::Active,
+            Permission::ChangeRoles
+        ));
+        assert!(!can(
+            &p,
+            Role::Owner,
+            Status::Suspended,
+            Permission::ViewContent
+        ));
+        p.lifecycle = Lifecycle::Archived;
+        assert!(!can(
+            &p,
+            Role::Owner,
+            Status::Active,
+            Permission::EditSettings
+        ));
+        assert!(can(
+            &p,
+            Role::Owner,
+            Status::Active,
+            Permission::ChangeLifecycle
+        ));
+        assert_eq!(Role::ALL.map(Role::label).len(), 5);
     }
 }

@@ -253,13 +253,17 @@ fn project_route(
                 }
             })
         }
-        ("GET", ["me"]) => answer(projects.my_standing(call, id), |(membership, request)| {
-            record(&Standing {
-                role: membership.as_ref().map(|m| m.role),
-                status: membership.as_ref().map(|m| m.status),
-                request: request.as_ref().map(OwnRequest::from),
+        ("GET", ["me"]) => {
+            let offered = projects.offered_to_me(call, id).map_err(|e| refused(&e))?;
+            answer(projects.my_standing(call, id), |(membership, request)| {
+                record(&Standing {
+                    role: membership.as_ref().map(|m| m.role),
+                    status: membership.as_ref().map(|m| m.status),
+                    request: request.as_ref().map(OwnRequest::from),
+                    offered_ownership: offered,
+                })
             })
-        }),
+        }
         ("PUT", ["listing"]) => {
             let to: EditListing = body(request)?;
             let done = projects.edit_listing(call, id, to.revision, to.name, &to.summary, to.about);

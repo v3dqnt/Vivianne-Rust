@@ -95,7 +95,7 @@ HTTP, JSON in and out. Every call but the directory and sign-in needs `Authoriza
 |---|---|
 | `GET /v1/directory?q=TEXT&category=NAME&after=SLUG` | |
 | `GET /v1/mine` | (your projects, invitations and waiting requests) |
-| `GET /v1/projects/{id}/me` | (your role, status and waiting request) |
+| `GET /v1/projects/{id}/me` | (your role, status, waiting request and `offered_ownership`) |
 | `PUT /v1/projects/{id}/listing` | `revision`, `name`, `summary?`, `about?` |
 | `GET /v1/sign-in` | (no token: the provider's sign-in page, client id and scope; 404 when not set up) |
 | `POST /v1/sign-in` | `code`, `code_verifier`, `redirect_uri` (a loopback callback); returns a 30-day `token`, `user`, `name?` |
