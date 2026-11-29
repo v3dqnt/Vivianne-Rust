@@ -23,7 +23,7 @@ declare -A ALLOWED=(
   [multiplayer]="ai core tools"
   [remote]="ai core providers runtime tools"
   [cli]="core providers runtime tools remote ai attachments"
-  [shell]="memory multiplayer remote core ai telemetry providers runtime tools attachments"
+  [shell]="hub-client projects memory multiplayer remote core ai telemetry providers runtime tools attachments"
 )
 
 fail=0

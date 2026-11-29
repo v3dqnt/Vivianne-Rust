@@ -49,6 +49,13 @@ pub trait Transport: Send + Sync {
     async fn send(&self, request: &Request, bearer: Option<&str>) -> Result<(u16, Value), String>;
 }
 
+#[async_trait]
+impl Transport for std::sync::Arc<dyn Transport> {
+    async fn send(&self, request: &Request, bearer: Option<&str>) -> Result<(u16, Value), String> {
+        self.as_ref().send(request, bearer).await
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     #[error("the service can't be reached: {0}")]

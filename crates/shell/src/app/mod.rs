@@ -27,6 +27,8 @@ enum Page {
     Git,
     /// Working on the project with a partner.
     Pair,
+    /// Shared projects on the service.
+    Explore,
     /// Index into `AppView::threads`.
     Thread(usize),
 }
@@ -51,6 +53,8 @@ pub struct AppView {
     threads: Vec<Thread>,
     page: Page,
     views: Views,
+    /// Not part of `views`: shared projects are the same whichever folder is open.
+    explore: Entity<crate::explore::ExploreView>,
     rail_open: bool,
     /// Threads kept on disk for this project, read when Home is shown.
     saved: Vec<vivianne_runtime::store::Summary>,
@@ -72,6 +76,7 @@ impl AppView {
             threads: Vec::new(),
             page: Page::Home,
             views,
+            explore: cx.new(|cx| crate::explore::ExploreView::new(window, cx)),
             rail_open: true,
             saved: Vec::new(),
         };
@@ -385,6 +390,17 @@ impl AppView {
         }
     }
 
+    /// The Explore page: show it, or go back to the last thread.
+    fn toggle_explore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == Page::Explore {
+            self.leave_git(window, cx);
+        } else {
+            self.page = Page::Explore;
+            self.explore.update(cx, crate::explore::ExploreView::open_page);
+            cx.notify();
+        }
+    }
+
     /// The Pair page.
     fn open_pair(&mut self, cx: &mut Context<Self>) {
         self.page = Page::Pair;
@@ -476,6 +492,12 @@ impl AppView {
                 .min_h_0()
                 .bg(color(theme::BG))
                 .child(self.views.git.clone())
+                .into_any_element(),
+            Page::Explore => div()
+                .flex_1()
+                .min_h_0()
+                .bg(color(theme::BG))
+                .child(self.explore.clone())
                 .into_any_element(),
             Page::Thread(index) => {
                 let mut row = div().flex_1().min_h_0().flex();

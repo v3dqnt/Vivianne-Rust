@@ -148,6 +148,15 @@ fn actions(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
             )
         })
         .child(
+            Button::new("explore")
+                .ghost()
+                .small()
+                .icon(IconName::Globe)
+                .tooltip("Explore shared projects")
+                .selected(app.page == Page::Explore)
+                .on_click(cx.listener(|app, _event, window, cx| app.toggle_explore(window, cx))),
+        )
+        .child(
             Button::new("home")
                 .ghost()
                 .small()

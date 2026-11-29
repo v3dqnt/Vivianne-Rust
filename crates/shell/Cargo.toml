@@ -21,6 +21,8 @@ path = "src/bin/spike_terminal.rs"
 [dependencies]
 vivianne-memory.workspace = true
 vivianne-multiplayer.workspace = true
+vivianne-hub-client.workspace = true
+vivianne-projects.workspace = true
 vivianne-remote.workspace = true
 uuid = { version = "1", features = ["v4"] }
 vivianne-core.workspace = true
@@ -50,6 +52,7 @@ tokio-util = "0.7"
 windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "UI_Notifications", "Data_Xml_Dom", "Foundation", "Foundation_Collections"] }
 
 [dev-dependencies]
+async-trait.workspace = true
 # The test window the composer menu's keys are checked in.
 gpui = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }
 

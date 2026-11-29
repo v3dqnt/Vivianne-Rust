@@ -7,6 +7,7 @@
 - `demo.rs`: offline provider (`VIV_DEMO=1`) so the app can be run and checked without a key.
 - `app/`: window, title bar with thread tabs, page switching.
 - `chat/`: one chat (transcript and composer).
+- `explore/`: shared projects: the directory, a project's page, asking to join.
 - `git/`: the Git tab: changes with diffs, pull requests, Actions, issues, releases, history.
 - `home/`: the Home page.
 - `rail/`: Overview, Files, Preview and Terminal beside a chat.

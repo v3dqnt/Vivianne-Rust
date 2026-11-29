@@ -58,6 +58,7 @@ graph TD
   projects --> core
   hub --> projects
   hub-client --> projects & ai
+  shell --> hub-client & projects
   tools --> sandbox
   context --> core
   providers --> core & ai
