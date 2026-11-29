@@ -237,3 +237,85 @@ async fn over_real_http() {
     let wrong = Client::new(http, Some("not-a-token".to_owned()));
     assert_eq!(wrong.me().await.map(|_| ()), Err(Error::SignedOut));
 }
+
+struct StandInProvider;
+
+#[async_trait]
+impl vivianne_hub::signin::IdentityProvider for StandInProvider {
+    async fn settings(
+        &self,
+    ) -> Result<vivianne_projects::wire::SignInSettings, vivianne_hub::signin::Failed> {
+        Ok(vivianne_projects::wire::SignInSettings {
+            authorize_endpoint: "https://id.test/oauth/authorize".to_owned(),
+            client_id: "client".to_owned(),
+            scope: "openid profile".to_owned(),
+        })
+    }
+
+    async fn identify(
+        &self,
+        sign_in: &vivianne_projects::wire::SignIn,
+    ) -> Result<vivianne_hub::signin::Identity, vivianne_hub::signin::Failed> {
+        assert_eq!(sign_in.code, "from-the-browser");
+        Ok(vivianne_hub::signin::Identity {
+            subject: "user_1".to_owned(),
+            name: None,
+        })
+    }
+}
+
+/// `cargo test -p vivianne-hub-client a_browser_sign_in -- --ignored`
+#[tokio::test]
+#[ignore = "opens loopback sockets"]
+async fn a_browser_sign_in_over_real_http() {
+    let db = Arc::new(Database::in_memory().expect("opens"));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bound");
+    let address = format!("http://{}", listener.local_addr().expect("address"));
+    let sign_ins = Arc::new(vivianne_hub::signin::SignIns::new(Some(Box::new(
+        StandInProvider,
+    ))));
+    tokio::spawn(vivianne_hub::server::serve_with(
+        listener,
+        db,
+        sign_ins,
+        std::future::pending(),
+    ));
+    let client = Client::new(Http::new(&address).expect("loopback"), None);
+    let settings = client.sign_in_settings().await.expect("set up");
+    let attempt = signin::Attempt::begin(&settings).await.expect("listening");
+    let part = |name: &str| {
+        let url = reqwest::Url::parse(&attempt.url).expect("url");
+        url.query_pairs()
+            .find(|(k, _)| k == name)
+            .expect("there")
+            .1
+            .into_owned()
+    };
+    let back = format!(
+        "{}?code=from-the-browser&state={}",
+        part("redirect_uri"),
+        part("state")
+    );
+    let browser =
+        tokio::spawn(async move { reqwest::get(back).await.expect("reached").text().await });
+    let done = attempt.finish(&client).await.expect("signed in");
+    assert_eq!(done.user, "user_1");
+    assert!(
+        browser
+            .await
+            .expect("ran")
+            .expect("page")
+            .contains("Signed in")
+    );
+    let http = Http::new(&address).expect("loopback");
+    assert_eq!(
+        Client::new(http, Some(done.token))
+            .me()
+            .await
+            .expect("me")
+            .user,
+        "user_1"
+    );
+}

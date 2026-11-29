@@ -220,3 +220,28 @@ pub struct Requests {
 pub struct Audit {
     pub events: Vec<audit::Event>,
 }
+
+// Sign-in.
+
+/// Where the app sends the person to sign in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignInSettings {
+    pub authorize_endpoint: String,
+    pub client_id: String,
+    pub scope: String,
+}
+
+/// What the browser brought back, for the hub to exchange.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SignIn {
+    pub code: String,
+    pub code_verifier: String,
+    pub redirect_uri: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SignedIn {
+    pub token: String,
+    pub user: String,
+    pub name: Option<String>,
+}

@@ -4,4 +4,5 @@ pub mod api;
 mod schema;
 pub mod server;
 pub mod sessions;
+pub mod signin;
 pub mod sqlite;

@@ -3,15 +3,22 @@
 
 use std::sync::Arc;
 
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
+use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Window, div, px};
+use vivianne_hub_client::signin::Attempt;
 use vivianne_hub_client::{Client, Http, Transport, config};
 
 use super::{ExploreView, Service};
 use crate::theme::{self, color};
+
+/// The host a sign-in page is on, to be shown before it is opened.
+pub fn host_of(address: &str) -> &str {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    rest.split(['/', '?', '#']).next().unwrap_or(rest)
+}
 
 fn service(address: &str, token: Option<String>) -> Result<Service, String> {
     let http: Arc<dyn Transport> = Arc::new(Http::new(address)?);
@@ -51,6 +58,8 @@ impl ExploreView {
                 self.service = Some(made);
                 self.address = Some(address.to_owned());
                 self.user = None;
+                self.sign_in = None;
+                self.waiting = None;
                 self.open = None;
                 self.listings.clear();
                 self.connecting = false;
@@ -98,6 +107,65 @@ impl ExploreView {
         );
     }
 
+    /// Asks the service how to sign in, while signed out. Not offering it is not a problem.
+    pub(super) fn load_sign_in(&mut self, cx: &mut Context<Self>) {
+        let Some(service) = self.service.clone().filter(|s| !s.signed_in()) else {
+            return;
+        };
+        self.run(
+            async move { service.sign_in_settings().await },
+            |view, found, _| view.sign_in = found.ok(),
+            cx,
+        );
+    }
+
+    /// Listens on this machine, opens the browser, and keeps the token the service answers with.
+    fn browser_sign_in(&mut self, cx: &mut Context<Self>) {
+        let (Some(settings), Some(service), Some(address)) = (
+            self.sign_in.clone(),
+            self.service.clone(),
+            self.address.clone(),
+        ) else {
+            return;
+        };
+        self.problem = None;
+        self.run(
+            async move { Attempt::begin(&settings).await },
+            move |view, begun, cx| {
+                let attempt = match begun {
+                    Ok(attempt) => attempt,
+                    Err(why) => {
+                        view.problem = Some(why);
+                        return;
+                    }
+                };
+                view.waiting = Some(attempt.url.clone());
+                cx.open_url(&attempt.url);
+                let asked = address.clone();
+                view.run(
+                    async move {
+                        let done = attempt.finish(&service).await?;
+                        config::save_token(&address, Some(&done.token)).await?;
+                        config::token(&address).await
+                    },
+                    move |view, signed, cx| {
+                        // The person may have moved to another service meanwhile.
+                        if view.address.as_deref() != Some(asked.as_str()) {
+                            return;
+                        }
+                        view.waiting = None;
+                        match signed {
+                            Ok(token) => view.use_service(&asked, token, cx),
+                            Err(why) => view.problem = Some(why),
+                        }
+                    },
+                    cx,
+                );
+            },
+            cx,
+        );
+    }
+
     fn sign_out(&mut self, cx: &mut Context<Self>) {
         let Some(address) = self.address.clone() else {
             return;
@@ -115,6 +183,42 @@ impl ExploreView {
         );
     }
 
+    /// The browser sign-in, when the service offers it and no token is in use.
+    fn browser_row(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let settings = self.sign_in.as_ref().filter(|_| self.user.is_none())?;
+        let said = if self.waiting.is_some() {
+            "Waiting for you to finish in the browser…".to_owned()
+        } else {
+            format!(
+                "Opens {} in your browser.",
+                host_of(&settings.authorize_endpoint)
+            )
+        };
+        let again = self.waiting.clone();
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    Button::new("explore-browser-sign-in")
+                        .primary()
+                        .small()
+                        .label("Sign in")
+                        .disabled(self.waiting.is_some())
+                        .on_click(cx.listener(|view, _, _, cx| view.browser_sign_in(cx))),
+                )
+                .child(div().text_color(color(theme::MUTED)).child(said))
+                .children(again.map(|url| {
+                    Button::new("explore-open-again")
+                        .ghost()
+                        .xsmall()
+                        .label("Open the page again")
+                        .on_click(move |_, _, cx| cx.open_url(&url))
+                })),
+        )
+    }
+
     pub(super) fn connection_form(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         div()
             .flex()
@@ -125,8 +229,9 @@ impl ExploreView {
             .bg(color(theme::SURFACE))
             .child(div().text_color(color(theme::TEXT)).child("Connect to a shared-projects service"))
             .child(div().whitespace_normal().text_color(color(theme::MUTED)).child(
-                "Give its address. Browsing needs nothing else; to join projects, add the token its operator gave you.",
+                "Give its address. Browsing needs nothing else. To join projects, sign in, or add a token its operator gave you.",
             ))
+            .children(self.browser_row(cx))
             .child(Input::new(&self.address_input))
             .child(Input::new(&self.token_input).mask_toggle())
             .child(

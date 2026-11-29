@@ -1,6 +1,7 @@
 //! `viv-hub`: runs the service, and lets the person who runs it issue and revoke tokens.
 //!
-//! - `viv-hub serve [--db FILE] [--addr HOST:PORT] [--tls-in-front]`
+//! - `viv-hub serve [--db FILE] [--addr HOST:PORT] [--tls-in-front]
+//!   [--sign-in-issuer URL --sign-in-client-id ID]`
 //! - `viv-hub token issue <user> [--db FILE] [--days N]`
 //! - `viv-hub token revoke <user> [--db FILE]`
 
@@ -12,9 +13,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use vivianne_hub::server;
 use vivianne_hub::sessions::valid_user;
+use vivianne_hub::signin::{IdentityProvider, Oidc, SignIns};
 use vivianne_hub::sqlite::Database;
 
-const USAGE: &str = "usage: viv-hub serve [--db FILE] [--addr HOST:PORT] [--tls-in-front]
+const USAGE: &str = "usage: viv-hub serve [--db FILE] [--addr HOST:PORT] [--tls-in-front] [--sign-in-issuer URL --sign-in-client-id ID]
        viv-hub token issue <user> [--db FILE] [--days N]
        viv-hub token revoke <user> [--db FILE]";
 const DEFAULT_ADDR: &str = "127.0.0.1:8787";
@@ -53,6 +55,19 @@ async fn run(mut args: Vec<String>) -> Result<(), Failed> {
     let addr = value(&mut args, "--addr")?.unwrap_or_else(|| DEFAULT_ADDR.to_owned());
     let days = value(&mut args, "--days")?;
     let tls_in_front = switch(&mut args, "--tls-in-front");
+    let issuer = value(&mut args, "--sign-in-issuer")?;
+    let client_id = value(&mut args, "--sign-in-client-id")?;
+    let provider: Option<Box<dyn IdentityProvider>> = match (issuer, client_id) {
+        (None, None) => None,
+        (Some(issuer), Some(client_id)) => Some(Box::new(
+            Oidc::new(&issuer, &client_id).map_err(Failed::Usage)?,
+        )),
+        _ => {
+            return Err(Failed::Usage(
+                "--sign-in-issuer and --sign-in-client-id go together".to_owned(),
+            ));
+        }
+    };
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["serve"] => {
@@ -74,7 +89,7 @@ async fn run(mut args: Vec<String>) -> Result<(), Failed> {
             let stop = async {
                 let _ = tokio::signal::ctrl_c().await;
             };
-            server::serve(listener, db, stop)
+            server::serve_with(listener, db, Arc::new(SignIns::new(provider)), stop)
                 .await
                 .map_err(|e| Failed::Run(e.to_string()))
         }

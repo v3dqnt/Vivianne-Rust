@@ -81,15 +81,15 @@ With the `team` setting on, `team_task_create`, `team_task_list`, `team_task_get
 
 Commands (a usage error exits 2, a failure 1):
 
-- `viv-hub serve [--db FILE] [--addr HOST:PORT] [--tls-in-front]`: serves until Ctrl+C. Defaults: `viv-hub.db` here, `127.0.0.1:8787`. It speaks plain HTTP and refuses a non-loopback address without `--tls-in-front`.
-- `viv-hub token issue <user> [--db FILE] [--days N]`: prints a new token once (30 days by default, at most 365). `<user>` is letters, digits, `-`, `_`, `.`, at most 64. This is the operator's bootstrap; sign-in is not built.
+- `viv-hub serve [--db FILE] [--addr HOST:PORT] [--tls-in-front]`: serves until Ctrl+C. Defaults: `viv-hub.db` here, `127.0.0.1:8787`. It speaks plain HTTP and refuses a non-loopback address without `--tls-in-front`. `--sign-in-issuer https://HOST` with `--sign-in-client-id ID` (both or neither) turns on browser sign-in through an OpenID Connect provider such as Clerk: a public client with PKCE, so no secret is configured, and a value starting `sk_` is refused.
+- `viv-hub token issue <user> [--db FILE] [--days N]`: prints a new token once (30 days by default, at most 365). `<user>` is letters, digits, `-`, `_`, `.`, at most 64. This is the operator's bootstrap and still works with sign-in on.
 - `viv-hub token revoke <user> [--db FILE]`: removes all of a person's tokens.
 
 The app keeps the service's address as `projects_hub_url` in `settings.json` (a user setting only; a repository cannot set it) and the person's token in the system keychain under that address. `https://` is required except for a service on this machine.
 
 State: one SQLite file (`user_version` 2, upgraded in place from 1; a newer one is refused and left as it is), with its `-wal` and `-shm` files. No environment variables or settings.
 
-HTTP, JSON in and out. Every call but the directory needs `Authorization: Bearer <token>`. `Idempotency-Key` (1 to 64 letters, digits, hyphens) makes a repeated create or join request return the first result. Bodies are at most 64 KiB. Errors are `{"error": text}` with 400, 401, 403, 404, 408, 409, 413, 429, 500 or 503; a project the caller may not see answers like a missing one.
+HTTP, JSON in and out. Every call but the directory and sign-in needs `Authorization: Bearer <token>`. `Idempotency-Key` (1 to 64 letters, digits, hyphens) makes a repeated create or join request return the first result. Bodies are at most 64 KiB. Errors are `{"error": text}` with 400, 401, 403, 404, 408, 409, 413, 429, 500 or 503; a project the caller may not see answers like a missing one.
 
 | Call | Body |
 |---|---|
@@ -97,6 +97,8 @@ HTTP, JSON in and out. Every call but the directory needs `Authorization: Bearer
 | `GET /v1/mine` | (your projects, invitations and waiting requests) |
 | `GET /v1/projects/{id}/me` | (your role, status and waiting request) |
 | `PUT /v1/projects/{id}/listing` | `revision`, `name`, `summary?`, `about?` |
+| `GET /v1/sign-in` | (no token: the provider's sign-in page, client id and scope; 404 when not set up) |
+| `POST /v1/sign-in` | `code`, `code_verifier`, `redirect_uri` (a loopback callback); returns a 30-day `token`, `user`, `name?` |
 | `GET /v1/me` | |
 | `POST /v1/projects` | `slug`, `name`, `summary?`, `visibility?`, `join_policy?`, `about?` |
 | `GET /v1/projects/{id}` | |

@@ -3,12 +3,15 @@
 
 pub mod config;
 mod http;
+pub mod signin;
 
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use vivianne_projects::model::ProjectId;
-use vivianne_projects::wire::{Directory, Me, Mine, OwnRequest, Seen, Standing};
+use vivianne_projects::wire::{
+    Directory, Me, Mine, OwnRequest, Seen, SignIn, SignInSettings, SignedIn, Standing,
+};
 
 pub use http::Http;
 
@@ -181,6 +184,19 @@ impl<T: Transport> Client<T> {
             .collect::<Vec<_>>()
             .join("&");
         self.call(request, false).await
+    }
+
+    /// How to sign in here; `NotFound` when the service has no sign-in set up.
+    pub async fn sign_in_settings(&self) -> Result<SignInSettings, Error> {
+        self.call(Request::get("/v1/sign-in".to_owned()), false)
+            .await
+    }
+
+    /// Hands the hub what the browser brought back.
+    pub async fn sign_in(&self, sign_in: &SignIn) -> Result<SignedIn, Error> {
+        let body = serde_json::to_value(sign_in).map_err(|_| Error::BadReply)?;
+        self.call(Request::post("/v1/sign-in".to_owned(), body), false)
+            .await
     }
 
     /// Who the token belongs to.

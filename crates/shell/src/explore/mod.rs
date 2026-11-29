@@ -17,7 +17,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, Subscription, Window};
 use vivianne_hub_client::{Client, Error, Transport};
 use vivianne_projects::model::ProjectId;
-use vivianne_projects::wire::{Listing, Mine, Seen, Standing};
+use vivianne_projects::wire::{Listing, Mine, Seen, SignInSettings, Standing};
 
 /// What the service returns in one page of the directory.
 const PAGE: usize = 50;
@@ -53,6 +53,10 @@ pub struct ExploreView {
     mine: Mine,
     category: &'static str,
     open: Option<Open>,
+    /// How to sign in here, when the service offers it.
+    sign_in: Option<SignInSettings>,
+    /// The sign-in page opened in the browser, while its answer is awaited.
+    waiting: Option<String>,
     /// The connection form is showing.
     connecting: bool,
     /// The search last answered; behind `asked` while one is running.
@@ -109,6 +113,8 @@ impl ExploreView {
             mine: Mine::default(),
             category: "",
             open: None,
+            sign_in: None,
+            waiting: None,
             connecting: false,
             answered: 0,
             problem: None,
@@ -178,6 +184,7 @@ impl ExploreView {
             self.problem = None;
             self.search_again(cx);
             self.load_mine(cx);
+            self.load_sign_in(cx);
         }
     }
 

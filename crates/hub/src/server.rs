@@ -16,6 +16,7 @@ use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
 use crate::api::{self, Request};
+use crate::signin::SignIns;
 use crate::sqlite::Database;
 
 pub const MAX_BODY: usize = 64 * 1024;
@@ -52,6 +53,7 @@ fn error(status: u16, message: &str) -> hyper::Response<Full<Bytes>> {
 
 async fn serve_one(
     db: Arc<Database>,
+    sign_ins: Arc<SignIns>,
     request: hyper::Request<Incoming>,
 ) -> hyper::Response<Full<Bytes>> {
     let (head, body) = request.into_parts();
@@ -61,6 +63,13 @@ async fn serve_one(
         Ok(Err(_)) => return error(413, "the request body is too large or was cut off"),
         Ok(Ok(collected)) => collected.to_bytes(),
     };
+    // Signing in waits on the provider, so it is answered here rather than on a blocking thread.
+    if head.uri.path() == "/v1/sign-in" {
+        let done = sign_ins
+            .handle(&db, now_ms(), head.method.as_str(), &body)
+            .await;
+        return respond(done.status, &done.body);
+    }
     // The database is synchronous, so it works on a thread that may block.
     let handled = tokio::task::spawn_blocking(move || {
         let header = |name: &str| head.headers.get(name).and_then(|v| v.to_str().ok());
@@ -83,10 +92,20 @@ async fn serve_one(
     }
 }
 
-/// Serves until `stop` completes.
+/// Serves until `stop` completes, without a sign-in provider.
 pub async fn serve(
     listener: TcpListener,
     db: Arc<Database>,
+    stop: impl Future<Output = ()> + Send,
+) -> std::io::Result<()> {
+    serve_with(listener, db, Arc::new(SignIns::new(None)), stop).await
+}
+
+/// Serves until `stop` completes.
+pub async fn serve_with(
+    listener: TcpListener,
+    db: Arc<Database>,
+    sign_ins: Arc<SignIns>,
     stop: impl Future<Output = ()> + Send,
 ) -> std::io::Result<()> {
     let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
@@ -110,10 +129,11 @@ pub async fn serve(
             continue;
         };
         let db = Arc::clone(&db);
+        let sign_ins = Arc::clone(&sign_ins);
         tokio::spawn(async move {
             let service = service_fn(move |request| {
-                let db = Arc::clone(&db);
-                async move { Ok::<_, Infallible>(serve_one(db, request).await) }
+                let (db, sign_ins) = (Arc::clone(&db), Arc::clone(&sign_ins));
+                async move { Ok::<_, Infallible>(serve_one(db, sign_ins, request).await) }
             });
             let connection = http1::Builder::new()
                 .timer(TokioTimer::new())

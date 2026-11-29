@@ -10344,15 +10344,18 @@ dependencies = [
 name = "vivianne-hub"
 version = "0.0.1"
 dependencies = [
+ "async-trait",
  "bytes",
  "http-body-util",
  "hyper",
  "hyper-util",
  "rand 0.9.5",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "thiserror 2.0.21",
  "tokio",
  "vivianne-projects",
 ]
@@ -10362,9 +10365,12 @@ name = "vivianne-hub-client"
 version = "0.0.1"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
+ "rand 0.9.5",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
  "tokio",
  "vivianne-ai",

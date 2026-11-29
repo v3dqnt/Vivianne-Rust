@@ -40,6 +40,10 @@ impl Transport for StandIn {
             "created_at": 1, "expires_at": 2 });
         let body = match (request.method, request.path.as_str()) {
             ("GET", "/v1/directory") => json!({ "projects": [listing()] }),
+            ("GET", "/v1/sign-in") => {
+                json!({ "authorize_endpoint": "https://id.test/oauth/authorize",
+                "client_id": "c", "scope": "openid profile" })
+            }
             ("GET", "/v1/me") => json!({ "user": "ann" }),
             ("GET", "/v1/mine") => json!({ "projects": [], "requests": if waiting {
                 json!([{ "request": own, "project": listing() }])
@@ -162,4 +166,23 @@ fn a_note_typed_for_one_project_is_not_carried_to_the_next(cx: &mut TestAppConte
         cx.read(|cx| view.read(cx).note.read(cx).value().to_string()),
         ""
     );
+}
+
+#[gpui::test]
+fn signed_out_the_page_offers_the_services_sign_in_and_names_its_host(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let stand_in: Arc<dyn Transport> = Arc::new(StandIn::default());
+    let service = Client::new(stand_in, None);
+    let (view, cx) = cx
+        .add_window_view(|window, cx| ExploreView::build(Some(service), Runner::Here, window, cx));
+    cx.update(|_, cx| view.update(cx, ExploreView::open_page));
+    cx.run_until_parked();
+    let page = cx.read(|cx| {
+        view.read(cx)
+            .sign_in
+            .clone()
+            .expect("offered")
+            .authorize_endpoint
+    });
+    assert_eq!(connect::host_of(&page), "id.test");
 }

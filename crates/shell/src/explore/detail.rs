@@ -101,7 +101,7 @@ impl ExploreView {
                 .into_any_element()
         };
         if self.user.is_none() {
-            return note("Add your token under Connection to ask to join.".to_owned());
+            return note("Sign in under Connection to ask to join.".to_owned());
         }
         let Some(standing) = &open.standing else {
             return note("Loading…".to_owned());

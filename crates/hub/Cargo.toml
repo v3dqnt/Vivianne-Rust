@@ -25,6 +25,10 @@ bytes.workspace = true
 # Tokens and ids come from the operating system's randomness; only a token's hash is kept.
 rand = "0.9"
 sha2 = "0.10"
+# Asking the sign-in provider who someone is.
+reqwest.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 vivianne-projects = { workspace = true, features = ["scenarios"] }

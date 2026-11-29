@@ -1,5 +1,8 @@
 # supabase
 
+Sign-in does not use Supabase Auth: it goes through Clerk (`docs/plans/projects.md`, section 8). The schema here has been
+applied once and nothing in the app reads it yet.
+
 Vivianne's accounts live in a Supabase project: Supabase Auth signs people in, and the SQL here adds what Vivianne
 needs on top. `migrations/` holds the schema, one numbered file per change.
 
