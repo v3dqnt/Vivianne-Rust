@@ -9,10 +9,10 @@
 | `team_task_create`, `list`, `get`, `update` with filters and pages | **Ported.** They never ask and work in Plan mode, so a read-only subagent can claim its task. They change no project file. |
 | Team guidance | **Rewritten** for this app's tools (`task`, `task_output`, `wait_tasks`). |
 | Kept in the lead's session log | **Replaced:** one file per conversation, `~/.viv/agent/teams/<thread>.json`, under a file lock. |
-| Mode switched per session from a menu; saved per session | **Not ported:** one setting, read when the agent is built. No switch in the app. |
+| Mode switched per session from a menu; saved per session | **Ported in the app:** a switch in the thinking menu, remembered per conversation. Elsewhere the setting. |
 | Teammates that continue, receive messages and nest | **Not ported.** Subagents here run once, cannot message each other and cannot start more. The lead can hand a task only to itself or a subagent still working. |
 | Coding agents as members | **Not possible:** they get none of Vivianne's tools. |
-| A board view in the UI, a projection for clients | **Not ported.** |
+| A board view in the UI, a projection for clients | **Board in the app's Overview.** No projection for other clients. |
 | `maxTasks` setting | **Not ported:** 256. |
 
 ## Limits to know

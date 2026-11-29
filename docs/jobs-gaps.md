@@ -16,7 +16,7 @@ Original: `jobs/jobs`, `jobs/jobs-local`, `jobs/tool-jobs`, and the job half of 
 | Controllers, scoped event subscriptions, loader composition | **Not applicable:** the original's plugin host. |
 | `job/registered` and `job/settled` session records, archive admission | **Not ported.** |
 | Configurable limits, wait cap, wake cap | **Not ported:** fixed values. |
-| Job rows in the UI, a person's own kill button | **Not ported.** A notice that arrives mid-run is not drawn in the transcript until the thread is reopened. |
+| Job rows in the UI, a person's own kill button | **Ported:** the Overview lists jobs with output and Stop. A notice that arrives mid-run is not drawn in the transcript until the thread is reopened. |
 | Jobs from other producers (workflows, terminals) | **Not ported:** only `shell` starts jobs. |
 
 ## Tests

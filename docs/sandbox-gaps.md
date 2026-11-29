@@ -10,7 +10,7 @@ backends, the shared policy resolver, and the Windows write restriction. Code he
 | Writable roots; additional folders given by physical path only | `Policy::workspace_roots`, `writable_roots` | **Ported.** |
 | One strictly wider mode per call, with a justification and approval | `tools::confinement`, `shell`, the agent loop | **Ported and wired:** offered only while a mode is standing; asks the user in every approval mode. |
 | What the model is told | `Policy::describe`, `denial_marker`, `escalation_hint` | **Ported and wired** (a `sandbox-policy` prompt section while a mode is standing). |
-| Standing default and per-session override | `VIV_SANDBOX`, `settings.json` `sandbox` | **Default only, wired.** No per-session switch and no control in the app's Settings. |
+| Standing default and per-session override | `VIV_SANDBOX`, `settings.json` `sandbox` | **Wired.** The app sets it per conversation (composer and `/`), subagents share their parent's, and Settings, Reliability holds the default. `viv` has the setting and `VIV_SANDBOX` only. |
 | Linux `bwrap` profile | `confine::bwrap_args` | **Ported, not run.** Argument lists are tested; no Linux machine has executed them. |
 | Linux Landlock fallback | none | **Not ported** (needs its helper binary). |
 | macOS Seatbelt profile | `confine::seatbelt_args` | **Ported, not run.** |
