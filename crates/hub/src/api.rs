@@ -2,15 +2,19 @@
 //! a `user` or `role` a body claims for the caller is not read. A project the caller may not see answers exactly
 //! like one that does not exist.
 
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use vivianne_projects::Filter;
 use vivianne_projects::join::JoinError;
+use vivianne_projects::join::JoinRequest;
 use vivianne_projects::membership::{RuleError, Status};
-use vivianne_projects::model::{JoinPolicy, Lifecycle, Project, ProjectId, UserId, Visibility};
-use vivianne_projects::permission::Role;
+use vivianne_projects::model::{Project, ProjectId, UserId};
 use vivianne_projects::service::{Call, Error, NewProject, Projects};
 use vivianne_projects::store::{Store as _, StoreError};
+use vivianne_projects::wire::{
+    Create, Decide, EditListing, Invite, Join, Offer, SetLifecycle, SetRole, SetStatus,
+    SetVisibility,
+};
 
 use crate::sessions::{random_hex, valid_user};
 use crate::sqlite::Database;
@@ -70,11 +74,44 @@ fn record(value: &impl serde::Serialize) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
+/// A query value as typed: `+` is a space and `%XX` a byte. Anything malformed stays as written.
+fn decoded(value: &str) -> String {
+    let mut out = Vec::with_capacity(value.len());
+    let mut rest = value.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        rest = tail;
+        match byte {
+            b'+' => out.push(b' '),
+            b'%' => match tail
+                .get(..2)
+                .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok())
+            {
+                Some(read) => {
+                    out.push(read);
+                    rest = &tail[2..];
+                }
+                None => out.push(b'%'),
+            },
+            other => out.push(other),
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// A request of the caller's own, without who decided or how.
+fn own_request(r: &JoinRequest) -> Value {
+    json!({
+        "id": r.id, "project": r.project, "note": r.note, "revision": r.revision,
+        "created_at": r.created_at, "expires_at": r.expires_at,
+    })
+}
+
 /// What anyone may know of a listed project.
 fn listing(p: &Project) -> Value {
     json!({
         "id": p.id, "slug": p.slug, "name": p.name, "summary": p.summary,
         "visibility": p.visibility, "lifecycle": p.lifecycle, "join_policy": p.join_policy,
+        "about": p.about,
     })
 }
 
@@ -89,68 +126,6 @@ fn parameter<'a>(query: &'a str, name: &str) -> Option<&'a str> {
         .filter_map(|pair| pair.split_once('='))
         .find(|(key, _)| *key == name)
         .map(|(_, value)| value)
-}
-
-#[derive(Deserialize)]
-struct Create {
-    slug: String,
-    name: String,
-    #[serde(default)]
-    summary: String,
-    #[serde(default)]
-    visibility: Visibility,
-    #[serde(default)]
-    join_policy: JoinPolicy,
-}
-
-#[derive(Deserialize)]
-struct SetVisibility {
-    visibility: Visibility,
-}
-
-#[derive(Deserialize)]
-struct SetLifecycle {
-    lifecycle: Lifecycle,
-}
-
-/// `user` here is the person being invited or offered, never the caller.
-#[derive(Deserialize)]
-struct Invite {
-    user: String,
-    role: Role,
-}
-
-#[derive(Deserialize)]
-struct SetRole {
-    role: Role,
-}
-
-#[derive(Deserialize)]
-struct SetStatus {
-    status: Status,
-    #[serde(default)]
-    block: bool,
-}
-
-#[derive(Deserialize)]
-struct Join {
-    #[serde(default)]
-    note: String,
-}
-
-#[derive(Deserialize)]
-struct Decide {
-    revision: u64,
-    /// The role to approve with; absent or null rejects.
-    #[serde(default)]
-    approve_as: Option<Role>,
-}
-
-#[derive(Deserialize)]
-struct Offer {
-    user: String,
-    #[serde(default)]
-    confirmed: bool,
 }
 
 /// Handles one request at time `now` (milliseconds since the Unix epoch).
@@ -177,7 +152,11 @@ pub fn handle(db: &Database, now: u64, request: Request<'_>) -> Response {
     let segments: Vec<&str> = request.path.split('/').filter(|s| !s.is_empty()).collect();
     // The public directory is the one call that needs no sign-in.
     if request.method == "GET" && segments == ["v1", "directory"] {
-        let found = projects.directory(parameter(request.query, "after"), 50);
+        let filter = Filter::new(
+            &decoded(parameter(request.query, "q").unwrap_or_default()),
+            &decoded(parameter(request.query, "category").unwrap_or_default()),
+        );
+        let found = projects.directory(&filter, parameter(request.query, "after"), 50);
         return answer(
             found,
             |list| json!({ "projects": list.iter().map(listing).collect::<Vec<_>>() }),
@@ -211,6 +190,25 @@ fn route(
     let key = request.idempotency_key;
     Ok(match (request.method, segments) {
         ("GET", ["v1", "me"]) => reply(200, json!({ "user": call.user })),
+        ("GET", ["v1", "mine"]) => {
+            let mine = projects.mine(call).map_err(|e| refused(&e))?;
+            let mine: Vec<Value> = mine
+                .iter()
+                .map(|m| {
+                    json!({
+                        "project": if m.inside() { record(&m.project) } else { listing(&m.project) },
+                        "role": m.membership.role,
+                        "status": m.membership.status,
+                    })
+                })
+                .collect();
+            let requests = projects.my_requests(call).map_err(|e| refused(&e))?;
+            let requests: Vec<Value> = requests
+                .iter()
+                .map(|(r, p)| json!({ "request": own_request(r), "project": p.as_ref().map(listing) }))
+                .collect();
+            reply(200, json!({ "projects": mine, "requests": requests }))
+        }
         ("POST", ["v1", "projects"]) => {
             let new: Create = body(request)?;
             let new = NewProject {
@@ -219,6 +217,7 @@ fn route(
                 summary: new.summary,
                 visibility: new.visibility,
                 join_policy: new.join_policy,
+                about: new.about,
             };
             answer(projects.create(call, new, key), |p| record(&p))
         }
@@ -255,6 +254,18 @@ fn project_route(
             answer(projects.view(call, id), |p| {
                 if inside { record(&p) } else { listing(&p) }
             })
+        }
+        ("GET", ["me"]) => answer(projects.my_standing(call, id), |(membership, request)| {
+            json!({
+                "role": membership.as_ref().map(|m| m.role),
+                "status": membership.as_ref().map(|m| m.status),
+                "request": request.as_ref().map(own_request),
+            })
+        }),
+        ("PUT", ["listing"]) => {
+            let to: EditListing = body(request)?;
+            let done = projects.edit_listing(call, id, to.revision, to.name, to.summary, to.about);
+            answer(done, |p| record(&p))
         }
         ("PUT", ["visibility"]) => {
             let to: SetVisibility = body(request)?;

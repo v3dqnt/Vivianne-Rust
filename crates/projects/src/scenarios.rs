@@ -9,6 +9,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::about::{About, Filter};
 use crate::join::{self, JoinError};
 use crate::membership::{RuleError, Status};
 use crate::model::{JoinPolicy, Lifecycle, ProjectId, UserId, Visibility};
@@ -36,6 +37,7 @@ fn new(slug: &str, visibility: Visibility) -> NewProject {
         summary: String::new(),
         visibility,
         join_policy: JoinPolicy::Approval,
+        about: About::default(),
     }
 }
 
@@ -86,7 +88,13 @@ fn member<S: Store>(store: &S, id: &ProjectId, user: &str) -> Option<(Role, Stat
 fn asked_and_approved<S: Store>(store: &S) {
     let id = project(store, Visibility::Public);
     let projects = service(store);
-    assert_eq!(projects.directory(None, 10).expect("listed").len(), 1);
+    assert_eq!(
+        projects
+            .directory(&Filter::default(), None, 10)
+            .expect("listed")
+            .len(),
+        1
+    );
     let request = projects
         .request_join(&call("ann"), &id, "I can help", Some("k1"))
         .expect("asked");
@@ -144,7 +152,12 @@ fn asked_and_approved<S: Store>(store: &S) {
 fn private_looks_missing<S: Store>(store: &S) {
     let id = project(store, Visibility::Private);
     let projects = service(store);
-    assert_eq!(projects.directory(None, 10).map(|d| d.len()), Ok(0));
+    assert_eq!(
+        projects
+            .directory(&Filter::default(), None, 10)
+            .map(|d| d.len()),
+        Ok(0)
+    );
     let missing = projects.view(&call("eve"), &"nope".into());
     assert_eq!(projects.view(&call("eve"), &id), missing);
     assert_eq!(
@@ -230,7 +243,12 @@ fn lifecycle<S: Store>(store: &S) {
     }
     let closed = store.join(&request.id).expect("readable").map(|j| j.state);
     assert_eq!(closed, Some(join::State::Cancelled));
-    assert_eq!(projects.directory(None, 10).map(|d| d.len()), Ok(0));
+    assert_eq!(
+        projects
+            .directory(&Filter::default(), None, 10)
+            .map(|d| d.len()),
+        Ok(0)
+    );
     assert!(
         projects
             .set_lifecycle(&call("owner"), &id, Lifecycle::Suspended)
@@ -362,7 +380,7 @@ fn pages<S: Store>(store: &S) {
     }
     let slugs = |after| {
         service(store)
-            .directory(after, 2)
+            .directory(&Filter::default(), after, 2)
             .expect("listed")
             .into_iter()
             .map(|p| p.slug)
@@ -396,6 +414,97 @@ fn expired_requests_leave_the_queue<S: Store>(store: &S) {
     );
 }
 
+fn found<S: Store>(store: &S, text: &str, category: &str) -> usize {
+    service(store)
+        .directory(&Filter::new(text, category), None, 10)
+        .expect("listed")
+        .len()
+}
+
+fn listing_edits_and_search<S: Store>(store: &S) {
+    let id = project(store, Visibility::Public);
+    let revision = service(store)
+        .view(&call("owner"), &id)
+        .expect("seen")
+        .revision;
+    let about = About {
+        description: "Draws 100% of the _charts_".to_owned(),
+        category: "tool".to_owned(),
+        tags: vec!["plotting".to_owned()],
+        guidance: String::new(),
+    };
+    let edit = |user: &str, revision| {
+        service(store).edit_listing(
+            &call(user),
+            &id,
+            revision,
+            "Chart Maker".to_owned(),
+            String::new(),
+            about.clone(),
+        )
+    };
+    assert!(edit("stranger", revision).is_err());
+    assert_eq!(
+        edit("owner", revision + 5).map(|p| p.name),
+        Err(Error::Store(StoreError::Conflict))
+    );
+    edit("owner", revision).expect("edited");
+    assert_eq!(found(store, "CHART", ""), 1);
+    assert_eq!(found(store, "plotting", "tool"), 1);
+    assert_eq!(found(store, "plotting", "game"), 0);
+    // What is typed is text, not a pattern.
+    assert_eq!(found(store, "100% of the _charts_", ""), 1);
+    assert_eq!(found(store, "%", ""), 1);
+    assert_eq!(found(store, "ch_rt maker", ""), 0);
+    assert_eq!(found(store, "nothing here", ""), 0);
+    service(store)
+        .set_visibility(&call("owner"), &id, Visibility::Private)
+        .expect("hidden");
+    assert_eq!(
+        found(store, "chart", ""),
+        0,
+        "a private project never matches"
+    );
+}
+
+fn only_my_own_are_listed_to_me<S: Store>(store: &S) {
+    let id = project(store, Visibility::Public);
+    service(store)
+        .invite(&call("owner"), &id, &"invited".into(), Role::Viewer)
+        .expect("invited");
+    service(store)
+        .request_join(&call("asker"), &id, "hello", None)
+        .expect("asked");
+    let mine = |user: &str| {
+        service(store)
+            .mine(&call(user))
+            .expect("listed")
+            .into_iter()
+            .map(|m| (m.membership.role, m.membership.status))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(mine("owner"), [(Role::Owner, Status::Active)]);
+    assert_eq!(mine("invited"), [(Role::Viewer, Status::Invited)]);
+    assert!(mine("asker").is_empty() && mine("stranger").is_empty());
+    let asked = |user: &str| {
+        service(store)
+            .my_requests(&call(user))
+            .expect("listed")
+            .len()
+    };
+    assert_eq!(
+        (asked("asker"), asked("owner"), asked("stranger")),
+        (1, 0, 0)
+    );
+    let standing = |user: &str| {
+        let (membership, request) = service(store).my_standing(&call(user), &id).expect("seen");
+        (membership.map(|m| m.role), request.is_some())
+    };
+    assert_eq!(standing("asker"), (None, true));
+    assert_eq!(standing("invited"), (Some(Role::Viewer), false));
+    assert_eq!(standing("stranger"), (None, false));
+}
+
 /// Runs every scenario, each on a fresh store.
 pub fn all<S: Store>(fresh: impl Fn() -> S) {
     asked_and_approved(&fresh());
@@ -408,4 +517,6 @@ pub fn all<S: Store>(fresh: impl Fn() -> S) {
     races_and_refusals(&fresh());
     pages(&fresh());
     expired_requests_leave_the_queue(&fresh());
+    listing_edits_and_search(&fresh());
+    only_my_own_are_listed_to_me(&fresh());
 }

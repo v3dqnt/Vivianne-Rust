@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The format of a saved project record; a higher number is a newer build's and is not rewritten (R3.5).
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 
 pub const MAX_NAME: usize = 100;
 pub const MAX_SUMMARY: usize = 500;
@@ -114,6 +114,8 @@ pub struct Project {
     pub slug: String,
     pub name: String,
     pub summary: String,
+    #[serde(default)]
+    pub about: crate::about::About,
     pub visibility: Visibility,
     pub lifecycle: Lifecycle,
     pub join_policy: JoinPolicy,
@@ -136,6 +138,16 @@ pub enum Invalid {
         "a summary is at most {MAX_SUMMARY} characters, with no control characters but new lines"
     )]
     Summary,
+    #[error("a description is at most 4000 characters, with no control characters but new lines")]
+    Description,
+    #[error(
+        "contribution guidance is at most 4000 characters, with no control characters but new lines"
+    )]
+    Guidance,
+    #[error("that is not one of the categories")]
+    Category,
+    #[error("up to 8 different tags, each lower-case letters, digits or hyphens, at most 24 long")]
+    Tags,
 }
 
 /// Checks the text a person typed before it becomes a public listing.

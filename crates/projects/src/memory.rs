@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
+use crate::about::Filter;
 use crate::audit;
 use crate::join::{JoinRequest, State};
 use crate::membership::{Membership, Status, Transfer};
@@ -122,16 +123,46 @@ impl Store for MemoryStore {
         self.read(|d| d.projects.get(id).cloned())
     }
 
-    fn public_projects(&self, after: Option<&str>, limit: usize) -> Stored<Vec<Project>> {
+    fn public_projects(
+        &self,
+        filter: &Filter,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Stored<Vec<Project>> {
         self.read(|d| {
             let mut found: Vec<Project> = d
                 .projects
                 .values()
                 .filter(|p| p.lifecycle == Lifecycle::Active && p.visibility == Visibility::Public)
-                .filter(|p| after.is_none_or(|a| p.slug.as_str() > a))
+                .filter(|p| after.is_none_or(|a| p.slug.as_str() > a) && filter.matches(p))
                 .cloned()
                 .collect();
             found.sort_by(|a, b| a.slug.cmp(&b.slug));
+            found.truncate(limit.min(MAX_PAGE));
+            found
+        })
+    }
+
+    fn memberships_of(&self, user: &UserId, limit: usize) -> Stored<Vec<Membership>> {
+        self.read(|d| {
+            d.members
+                .values()
+                .filter(|m| m.user == *user && m.status != Status::Removed)
+                .take(limit.min(MAX_PAGE))
+                .cloned()
+                .collect()
+        })
+    }
+
+    fn pending_joins_by(&self, user: &UserId, now: u64, limit: usize) -> Stored<Vec<JoinRequest>> {
+        self.read(|d| {
+            let mut found: Vec<JoinRequest> = d
+                .joins
+                .values()
+                .filter(|j| j.user == *user && j.state == State::Pending && j.expires_at > now)
+                .cloned()
+                .collect();
+            found.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
             found.truncate(limit.min(MAX_PAGE));
             found
         })

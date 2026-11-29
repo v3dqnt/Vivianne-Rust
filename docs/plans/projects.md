@@ -92,7 +92,7 @@ What is built next, in order. Each step is its own commit with tests; the app sc
 
 | # | Step | Proposal | Needs from the owner |
 |---|---|---|---|
-| P1 | A listing says what a project is: description, category, tags, contribution guidance; editing them; the directory searches and filters | 2.1, 2.2, 3.1 | nothing |
+| P1 (done) | A listing says what a project is: description, category, tags, contribution guidance; editing them; the directory searches and filters; a person reads their own projects, invitations, requests and role | 2.1, 2.2, 3.1 | nothing |
 | P2 | A client for `viv-hub` and where its address and the person's token are kept | 11 | nothing (a token issued by `viv-hub token issue`) |
 | P3 | The app's **Explore** page: the public directory with search and category, a project's page, ask to join, withdraw | 2.2, Phase 1 | nothing |
 | P4 | The app's own projects: create and edit, join requests and invitations, members and roles, leave, transfer, archive and restore, the audit trail | 2.3, 2.5, 4, 5 | nothing |

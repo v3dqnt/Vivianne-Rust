@@ -7,6 +7,7 @@
 //!
 //! This file holds the project operations; `service_members.rs` the people and `service_reads.rs` the lists.
 
+use crate::about::About;
 use crate::audit::{self, Actor};
 use crate::join::{self, JoinError, JoinRequest, MAX_PENDING};
 use crate::membership::{Membership, RuleError};
@@ -53,6 +54,7 @@ pub struct NewProject {
     pub summary: String,
     pub visibility: Visibility,
     pub join_policy: JoinPolicy,
+    pub about: About,
 }
 
 /// Makes ids that cannot be guessed. Passed in, like the clock.
@@ -156,12 +158,14 @@ impl<S: Store> Projects<'_, S> {
             return self.view(call, &ProjectId(made));
         }
         model::check_listing(&new.slug, &new.name, &new.summary)?;
+        new.about.check()?;
         let project = Project {
             format: FORMAT,
             id: ProjectId((self.ids)()),
             slug: new.slug,
             name: new.name,
             summary: new.summary,
+            about: new.about,
             visibility: new.visibility,
             lifecycle: Lifecycle::Draft,
             join_policy: new.join_policy,
@@ -185,6 +189,33 @@ impl<S: Store> Projects<'_, S> {
 
     pub fn view(&self, call: &Call, id: &ProjectId) -> Result<Project, Error> {
         self.seen(call, id).map(|(project, _)| project)
+    }
+
+    /// Rewrites what the listing says. `revision` is the one the caller read, so two editors cannot both win. The
+    /// slug stays: links name it.
+    pub fn edit_listing(
+        &self,
+        call: &Call,
+        id: &ProjectId,
+        revision: u64,
+        name: String,
+        summary: String,
+        about: About,
+    ) -> Result<Project, Error> {
+        let (mut project, actor) = self.allowed(call, id, Permission::EditSettings)?;
+        if project.revision != revision {
+            return Err(Error::Store(crate::store::StoreError::Conflict));
+        }
+        model::check_listing(&project.slug, &name, &summary)?;
+        about.check()?;
+        let guards = guards(&project, &actor);
+        (project.name, project.summary, project.about) = (name, summary, about);
+        project.format = FORMAT;
+        project.revision += 1;
+        let log = event(call, &project, "project.edit", &id.0, &[]);
+        self.store
+            .commit(guards, vec![Write::Project(project.clone())], vec![log])?;
+        Ok(project)
     }
 
     pub fn set_visibility(

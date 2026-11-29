@@ -199,6 +199,7 @@ mod tests {
             slug: "abc".into(),
             name: "n".into(),
             summary: String::new(),
+            about: crate::about::About::default(),
             visibility: Visibility::Public,
             lifecycle: Lifecycle::Active,
             join_policy: JoinPolicy::Approval,

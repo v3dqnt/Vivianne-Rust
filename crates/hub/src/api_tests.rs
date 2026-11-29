@@ -52,6 +52,68 @@ impl Hub {
 }
 
 #[test]
+fn the_directory_is_searched_as_typed_and_what_is_mine_is_only_mine() {
+    let hub = Hub::new();
+    let (owner, ann) = (hub.token("owner"), hub.token("ann"));
+    let id = hub.project(&owner, "demo");
+    let listing = format!("/v1/projects/{id}/listing");
+    let edit = json!({
+        "revision": 2, "name": "Chart maker", "description": "Draws charts",
+        "category": "tool", "tags": ["plotting"],
+    });
+    assert_eq!(hub.send(&ann, "PUT", &listing, &edit).status, 403);
+    assert_eq!(hub.send(&owner, "PUT", &listing, &edit).status, 200);
+    assert_eq!(
+        hub.send(&owner, "PUT", &listing, &edit).status,
+        409,
+        "the revision moved on"
+    );
+    let search = |query: &str| {
+        let found = handle(
+            &hub.db,
+            1000,
+            Request {
+                method: "GET",
+                path: "/v1/directory",
+                query,
+                bearer: None,
+                idempotency_key: None,
+                body: b"",
+            },
+        );
+        assert_eq!(found.status, 200);
+        found.body["projects"].as_array().expect("list").clone()
+    };
+    let hit = search("q=chart+m%61ker&category=tool");
+    assert_eq!(hit.len(), 1);
+    assert_eq!(hit[0]["about"]["tags"], json!(["plotting"]));
+    assert!(hit[0].get("policy").is_none(), "only the listing is public");
+    assert!(search("q=chart&category=game").is_empty());
+
+    let asked = hub.send(
+        &ann,
+        "POST",
+        &format!("/v1/projects/{id}/join-requests"),
+        &json!({}),
+    );
+    assert_eq!(asked.status, 200, "{:?}", asked.body);
+    let mine = hub.send(&ann, "GET", "/v1/mine", &json!({}));
+    assert_eq!(mine.body["projects"], json!([]));
+    assert_eq!(mine.body["requests"][0]["project"]["slug"], "demo");
+    assert!(
+        mine.body["requests"][0]["request"]
+            .get("decided_by")
+            .is_none()
+    );
+    let owners = hub.send(&owner, "GET", "/v1/mine", &json!({}));
+    assert_eq!(owners.body["projects"][0]["role"], "owner");
+    assert_eq!(owners.body["requests"], json!([]));
+    let standing = hub.send(&ann, "GET", &format!("/v1/projects/{id}/me"), &json!({}));
+    assert_eq!(standing.body["role"], Value::Null);
+    assert!(standing.body["request"]["id"].is_string());
+}
+
+#[test]
 fn ask_approve_and_two_reviewers_racing() {
     let hub = Hub::new();
     let (owner, ann) = (hub.token("owner"), hub.token("ann"));

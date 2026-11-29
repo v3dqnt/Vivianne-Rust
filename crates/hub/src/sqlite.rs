@@ -10,13 +10,14 @@ use rusqlite::{
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use vivianne_projects::about::{Filter, searchable};
 use vivianne_projects::audit;
 use vivianne_projects::join::{JoinRequest, State};
 use vivianne_projects::membership::{Membership, Status, Transfer};
 use vivianne_projects::model::{Lifecycle, Project, ProjectId, UserId, Visibility};
 use vivianne_projects::store::{Guard, MAX_PAGE, Store, StoreError, Stored, Write};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 const SCHEMA: &str = "
 CREATE TABLE projects (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, listed INTEGER NOT NULL,
@@ -37,6 +38,39 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 
 CREATE TABLE sessions (hash BLOB PRIMARY KEY, user TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE INDEX sessions_of ON sessions (user);
 ";
+
+/// 1 to 2: what the directory is searched by, filled from the records already there.
+fn to_two(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "ALTER TABLE projects ADD COLUMN category TEXT NOT NULL DEFAULT '';
+         ALTER TABLE projects ADD COLUMN search TEXT NOT NULL DEFAULT '';
+         CREATE INDEX members_by ON members (user, removed, project);
+         CREATE INDEX joins_by ON joins (user, pending, created_at, id);",
+    )?;
+    let rows: Vec<(String, String)> = tx
+        .prepare("SELECT id, data FROM projects")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, data) in rows {
+        // A record this build cannot read stays unsearchable rather than stopping the service.
+        if let Ok(project) = serde_json::from_str::<Project>(&data) {
+            tx.execute(
+                "UPDATE projects SET category = ?2, search = ?3 WHERE id = ?1",
+                params![id, project.about.category, searchable(&project)],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// `text` as a `LIKE` pattern that finds it anywhere, with nothing in it read as a wildcard.
+fn containing(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
 
 #[derive(Debug)]
 pub struct Database(Mutex<Connection>);
@@ -161,9 +195,19 @@ fn apply(tx: &Transaction<'_>, write: Write) -> Stored<()> {
             let listed = p.visibility == Visibility::Public && p.lifecycle == Lifecycle::Active;
             run(
                 tx,
-                "INSERT INTO projects (id, slug, listed, revision, data) VALUES (?1, ?2, ?3, ?4, ?5) \
-                 ON CONFLICT(id) DO UPDATE SET slug = ?2, listed = ?3, revision = ?4, data = ?5",
-                params![p.id.0, p.slug, listed, number(p.revision)?, encode(&p)?],
+                "INSERT INTO projects (id, slug, listed, revision, data, category, search) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                 ON CONFLICT(id) DO UPDATE SET slug = ?2, listed = ?3, revision = ?4, data = ?5, category = ?6, \
+                 search = ?7",
+                params![
+                    p.id.0,
+                    p.slug,
+                    listed,
+                    number(p.revision)?,
+                    encode(&p)?,
+                    p.about.category,
+                    searchable(&p)
+                ],
             )
         }
         Write::Member(m) => {
@@ -273,9 +317,12 @@ impl Database {
         }
         // `journal_mode` answers with a row, so it is queried and not executed.
         connection.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
-        if version == 0 {
+        if version < SCHEMA_VERSION {
             let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            tx.execute_batch(SCHEMA)?;
+            if version == 0 {
+                tx.execute_batch(SCHEMA)?;
+            }
+            to_two(&tx)?;
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }
@@ -297,11 +344,39 @@ impl Store for Database {
         )
     }
 
-    fn public_projects(&self, after: Option<&str>, limit: usize) -> Stored<Vec<Project>> {
+    fn public_projects(
+        &self,
+        filter: &Filter,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Stored<Vec<Project>> {
         rows(
             &self.connection(),
-            "SELECT data FROM projects WHERE listed = 1 AND slug > ?1 ORDER BY slug LIMIT ?2",
-            params![after.unwrap_or(""), page(limit)?],
+            "SELECT data FROM projects WHERE listed = 1 AND slug > ?1 AND (?2 = '' OR category = ?2) \
+             AND search LIKE ?3 ESCAPE '\\' ORDER BY slug LIMIT ?4",
+            params![
+                after.unwrap_or(""),
+                filter.category(),
+                containing(filter.text()),
+                page(limit)?
+            ],
+        )
+    }
+
+    fn memberships_of(&self, user: &UserId, limit: usize) -> Stored<Vec<Membership>> {
+        rows(
+            &self.connection(),
+            "SELECT data FROM members WHERE user = ?1 AND removed = 0 ORDER BY project LIMIT ?2",
+            params![user.0, page(limit)?],
+        )
+    }
+
+    fn pending_joins_by(&self, user: &UserId, now: u64, limit: usize) -> Stored<Vec<JoinRequest>> {
+        rows(
+            &self.connection(),
+            "SELECT data FROM joins WHERE user = ?1 AND pending = 1 AND expires_at > ?2 \
+             ORDER BY created_at, id LIMIT ?3",
+            params![user.0, number(now)?, page(limit)?],
         )
     }
 
@@ -466,6 +541,30 @@ mod tests {
         drop(raw);
         assert!(matches!(Database::open(&path), Err(OpenError::Newer(99))));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_database_from_before_search_is_filled_in_as_it_opens() {
+        let old = Connection::open_in_memory().expect("opens");
+        old.execute_batch(SCHEMA).expect("schema");
+        old.pragma_update(None, "user_version", 1)
+            .expect("version 1");
+        let record = serde_json::json!({
+            "format": 1, "id": "p", "slug": "old-one", "name": "Old Charts", "summary": "",
+            "visibility": "public", "lifecycle": "active", "join_policy": "approval",
+            "policy": {}, "policy_version": 1, "revision": 1,
+        });
+        old.execute(
+            "INSERT INTO projects (id, slug, listed, revision, data) VALUES ('p', 'old-one', 1, 1, ?1)",
+            [record.to_string()],
+        )
+        .expect("a version 1 row");
+        let db = Database::prepare(old).expect("upgraded");
+        let found = db
+            .public_projects(&Filter::new("charts", ""), None, 10)
+            .expect("searched");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].about.category, "");
     }
 
     #[test]

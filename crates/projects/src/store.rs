@@ -2,6 +2,7 @@
 //! it follows, so two writers cannot both win. Reads can fail and say so: a failed read is never "no such thing",
 //! which would let a block or a suspension pass unseen (R4.2). Lists are bounded (R3.7).
 
+use crate::about::Filter;
 use crate::audit;
 use crate::join::JoinRequest;
 use crate::membership::{Membership, Transfer};
@@ -49,8 +50,17 @@ pub type Stored<T> = Result<T, StoreError>;
 
 pub trait Store: Send + Sync {
     fn project(&self, id: &ProjectId) -> Stored<Option<Project>>;
-    /// Public, active projects ordered by slug, starting after `after`.
-    fn public_projects(&self, after: Option<&str>, limit: usize) -> Stored<Vec<Project>>;
+    /// Public, active projects that pass `filter`, ordered by slug, starting after `after`.
+    fn public_projects(
+        &self,
+        filter: &Filter,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Stored<Vec<Project>>;
+    /// One person's memberships that are not removed (invitations among them), by project.
+    fn memberships_of(&self, user: &UserId, limit: usize) -> Stored<Vec<Membership>>;
+    /// One person's requests still waiting at `now`, oldest first.
+    fn pending_joins_by(&self, user: &UserId, now: u64, limit: usize) -> Stored<Vec<JoinRequest>>;
     fn member(&self, project: &ProjectId, user: &UserId) -> Stored<Option<Membership>>;
     /// Memberships that are not removed.
     fn member_count(&self, project: &ProjectId) -> Stored<usize>;
