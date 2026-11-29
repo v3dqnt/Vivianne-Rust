@@ -55,8 +55,8 @@ pub struct ExploreView {
     open: Option<Open>,
     /// How to sign in here, when the service offers it.
     sign_in: Option<SignInSettings>,
-    /// The sign-in page opened in the browser, while its answer is awaited.
-    waiting: Option<String>,
+    /// The sign-in page opened in the browser while its answer is awaited; dropping the sender stops waiting.
+    waiting: Option<(String, futures::channel::oneshot::Sender<()>)>,
     /// The connection form is showing.
     connecting: bool,
     /// The search last answered; behind `asked` while one is running.

@@ -9,7 +9,7 @@ use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Window, div, px};
 use vivianne_hub_client::signin::Attempt;
-use vivianne_hub_client::{Client, Http, Transport, config};
+use vivianne_hub_client::{Client, Error, Http, Transport, config};
 
 use super::{ExploreView, Service};
 use crate::theme::{self, color};
@@ -114,7 +114,12 @@ impl ExploreView {
         };
         self.run(
             async move { service.sign_in_settings().await },
-            |view, found, _| view.sign_in = found.ok(),
+            |view, found, _| match found {
+                Ok(settings) => view.sign_in = Some(settings),
+                // This service has no sign-in: not a problem.
+                Err(Error::NotFound) => view.sign_in = None,
+                Err(error) => view.problem = Some(format!("Couldn't load sign-in: {error}")),
+            },
             cx,
         );
     }
@@ -139,25 +144,32 @@ impl ExploreView {
                         return;
                     }
                 };
-                view.waiting = Some(attempt.url.clone());
+                let (stop, stopped) = futures::channel::oneshot::channel::<()>();
+                view.waiting = Some((attempt.url.clone(), stop));
                 cx.open_url(&attempt.url);
                 let asked = address.clone();
                 view.run(
                     async move {
-                        let done = attempt.finish(&service).await?;
+                        let finishing = Box::pin(attempt.finish(&service));
+                        let done = match futures::future::select(finishing, stopped).await {
+                            futures::future::Either::Left((done, _)) => done?,
+                            futures::future::Either::Right(_) => return Ok(None),
+                        };
                         config::save_token(&address, Some(&done.token)).await?;
-                        config::token(&address).await
+                        config::token(&address).await.map(Some)
                     },
                     move |view, signed, cx| {
                         // The person may have moved to another service meanwhile.
                         if view.address.as_deref() != Some(asked.as_str()) {
                             return;
                         }
-                        view.waiting = None;
                         match signed {
-                            Ok(token) => view.use_service(&asked, token, cx),
+                            // Cancelled: nothing to say.
+                            Ok(None) => return,
+                            Ok(Some(token)) => view.use_service(&asked, token, cx),
                             Err(why) => view.problem = Some(why),
                         }
+                        view.waiting = None;
                     },
                     cx,
                 );
@@ -170,13 +182,28 @@ impl ExploreView {
         let Some(address) = self.address.clone() else {
             return;
         };
+        let service = self.service.clone();
         self.run(
             async move {
+                let ended = match &service {
+                    Some(service) => service.sign_out().await,
+                    None => Ok(()),
+                };
+                // Forgotten here even when the service can't be told.
                 config::save_token(&address, None).await?;
-                Ok::<_, String>(address)
+                Ok::<_, String>((address, ended))
             },
             |view, done, cx| match done {
-                Ok(address) => view.use_service(&address, None, cx),
+                Ok((address, ended)) => {
+                    view.use_service(&address, None, cx);
+                    if let Err(error) = ended
+                        && error != Error::SignedOut
+                    {
+                        view.problem = Some(format!(
+                            "Forgotten here, but the service still holds the token: {error}"
+                        ));
+                    }
+                }
                 Err(why) => view.problem = Some(format!("Couldn't forget the token: {why}")),
             },
             cx,
@@ -194,7 +221,7 @@ impl ExploreView {
                 host_of(&settings.authorize_endpoint)
             )
         };
-        let again = self.waiting.clone();
+        let again = self.waiting.as_ref().map(|(url, _)| url.clone());
         Some(
             div()
                 .flex()
@@ -215,7 +242,19 @@ impl ExploreView {
                         .xsmall()
                         .label("Open the page again")
                         .on_click(move |_, _, cx| cx.open_url(&url))
-                })),
+                }))
+                .when(self.waiting.is_some(), |row| {
+                    row.child(
+                        Button::new("explore-cancel-sign-in")
+                            .ghost()
+                            .xsmall()
+                            .label("Cancel")
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.waiting = None;
+                                cx.notify();
+                            })),
+                    )
+                }),
         )
     }
 

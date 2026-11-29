@@ -114,6 +114,18 @@ fn the_directory_is_searched_as_typed_and_what_is_mine_is_only_mine() {
 }
 
 #[test]
+fn signing_out_ends_that_token_only() {
+    let hub = Hub::new();
+    let (first, second) = (hub.token("ann"), hub.token("ann"));
+    assert_eq!(
+        hub.send(&first, "POST", "/v1/sign-out", &json!({})).status,
+        200
+    );
+    assert_eq!(hub.send(&first, "GET", "/v1/me", &json!({})).status, 401);
+    assert_eq!(hub.send(&second, "GET", "/v1/me", &json!({})).status, 200);
+}
+
+#[test]
 fn ask_approve_and_two_reviewers_racing() {
     let hub = Hub::new();
     let (owner, ann) = (hub.token("owner"), hub.token("ann"));

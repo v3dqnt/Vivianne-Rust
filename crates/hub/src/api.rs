@@ -150,6 +150,14 @@ pub fn handle(db: &Database, now: u64, request: Request<'_>) -> Response {
         Some(Err(error)) => return refused(&error.into()),
         None | Some(Ok(None)) => return failure(401, "sign in first"),
     };
+    // Signing out ends the token that asks, and no other.
+    if request.method == "POST" && segments == ["v1", "sign-out"] {
+        return answer(
+            db.revoke_token(request.bearer.unwrap_or_default())
+                .map_err(Error::from),
+            |()| json!({}),
+        );
+    }
     let correlation = match random_hex(8) {
         Ok(id) => id,
         Err(error) => return refused(&error.into()),

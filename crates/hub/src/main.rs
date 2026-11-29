@@ -59,9 +59,16 @@ async fn run(mut args: Vec<String>) -> Result<(), Failed> {
     let client_id = value(&mut args, "--sign-in-client-id")?;
     let provider: Option<Box<dyn IdentityProvider>> = match (issuer, client_id) {
         (None, None) => None,
-        (Some(issuer), Some(client_id)) => Some(Box::new(
-            Oidc::new(&issuer, &client_id).map_err(Failed::Usage)?,
-        )),
+        (Some(issuer), Some(client_id)) => {
+            let provider = Oidc::new(&issuer, &client_id).map_err(Failed::Usage)?;
+            // A wrong issuer is the operator's error now, not a person's later.
+            provider.settings().await.map_err(|_| {
+                Failed::Run(format!(
+                    "couldn't read the sign-in settings of {issuer}; check the address (the reason is above)"
+                ))
+            })?;
+            Some(Box::new(provider))
+        }
         _ => {
             return Err(Failed::Usage(
                 "--sign-in-issuer and --sign-in-client-id go together".to_owned(),

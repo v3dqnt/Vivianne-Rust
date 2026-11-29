@@ -7,7 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use reqwest::Url;
 use serde_json::{Value, json};
-use tokio::sync::Semaphore;
+use tokio::sync::{OnceCell, Semaphore};
 use vivianne_projects::wire::{SignIn, SignInSettings, SignedIn};
 
 use crate::api::Response;
@@ -50,8 +50,11 @@ pub struct Oidc {
     issuer: Url,
     client_id: String,
     client: reqwest::Client,
+    /// Read once: a signed-out page must not make the hub call the provider each time it is opened.
+    found: OnceCell<Endpoints>,
 }
 
+#[derive(Debug)]
 struct Endpoints {
     authorize: Url,
     token: Url,
@@ -86,13 +89,14 @@ impl Oidc {
             issuer,
             client_id: client_id.to_owned(),
             client,
+            found: OnceCell::new(),
         })
     }
 
     /// Sends and reads a JSON reply of limited size. A failure is said on stderr without codes or tokens.
-    async fn json(&self, request: reqwest::RequestBuilder) -> Result<Value, Failed> {
+    async fn json(&self, step: &str, request: reqwest::RequestBuilder) -> Result<Value, Failed> {
         let unavailable = |e: reqwest::Error| {
-            eprintln!("viv-hub: sign-in provider: {}", e.without_url());
+            eprintln!("viv-hub: sign-in, {step}: {}", e.without_url());
             Failed::Unavailable
         };
         let mut reply = request.send().await.map_err(unavailable)?;
@@ -100,42 +104,71 @@ impl Oidc {
         let mut bytes = Vec::new();
         while let Some(chunk) = reply.chunk().await.map_err(unavailable)? {
             if bytes.len() + chunk.len() > MAX_REPLY {
+                eprintln!("viv-hub: sign-in, {step}: the reply was too large");
                 return Err(Failed::Unavailable);
             }
             bytes.extend_from_slice(&chunk);
         }
         if !status.is_success() {
-            eprintln!("viv-hub: sign-in provider answered {status}");
+            eprintln!("viv-hub: sign-in, {step}: the provider answered {status}");
             return Err(if status.is_client_error() {
                 Failed::Refused
             } else {
                 Failed::Unavailable
             });
         }
-        serde_json::from_slice(&bytes).map_err(|_| Failed::Unavailable)
+        serde_json::from_slice(&bytes).map_err(|_| {
+            eprintln!("viv-hub: sign-in, {step}: the reply was not JSON");
+            Failed::Unavailable
+        })
     }
 
-    async fn endpoints(&self) -> Result<Endpoints, Failed> {
-        let at = format!(
-            "{}/.well-known/openid-configuration",
-            self.issuer.as_str().trim_end_matches('/')
-        );
-        let found = self.json(self.client.get(at)).await?;
-        let endpoint = |name: &str| {
-            found[name]
-                .as_str()
-                .and_then(|text| Url::parse(text).ok())
-                // Only where the operator pointed: a document cannot send codes or tokens elsewhere.
-                .filter(|u| u.origin() == self.issuer.origin())
-                .ok_or_else(|| {
-                    eprintln!("viv-hub: the provider's discovery document has no usable {name}");
+    async fn endpoints(&self) -> Result<&Endpoints, Failed> {
+        self.found
+            .get_or_try_init(|| async {
+                let at = format!(
+                    "{}/.well-known/openid-configuration",
+                    self.issuer.as_str().trim_end_matches('/')
+                );
+                let document = self.json("discovery", self.client.get(at)).await?;
+                Endpoints::read(&document, &self.issuer).map_err(|missing| {
+                    eprintln!("viv-hub: sign-in, discovery: no usable {missing}");
                     Failed::Unavailable
                 })
+            })
+            .await
+    }
+}
+
+impl Endpoints {
+    /// From a discovery document. Each must be where the operator pointed, so a document cannot send codes or tokens
+    /// elsewhere. `Err` names the first that is missing or somewhere else.
+    fn read(document: &Value, issuer: &Url) -> Result<Self, &'static str> {
+        let endpoint = |name: &'static str| {
+            document[name]
+                .as_str()
+                .and_then(|text| Url::parse(text).ok())
+                .filter(|u| u.origin() == issuer.origin())
+                .ok_or(name)
         };
-        Ok(Endpoints {
+        Ok(Self {
             authorize: endpoint("authorization_endpoint")?,
             token: endpoint("token_endpoint")?,
             userinfo: endpoint("userinfo_endpoint")?,
+        })
+    }
+}
+
+impl Identity {
+    /// From a userinfo reply: `sub`, and a name where there is one.
+    fn read(reply: &Value) -> Option<Self> {
+        let name = ["name", "preferred_username", "username"]
+            .iter()
+            .find_map(|key| reply[*key].as_str().filter(|n| !n.trim().is_empty()))
+            .map(str::to_owned);
+        Some(Self {
+            subject: reply["sub"].as_str().filter(|s| !s.is_empty())?.to_owned(),
+            name,
         })
     }
 }
@@ -155,7 +188,7 @@ impl IdentityProvider for Oidc {
     async fn settings(&self) -> Result<SignInSettings, Failed> {
         let endpoints = self.endpoints().await?;
         Ok(SignInSettings {
-            authorize_endpoint: endpoints.authorize.to_string(),
+            authorize_endpoint: endpoints.authorize.as_str().to_owned(),
             client_id: self.client_id.clone(),
             scope: SCOPE.to_owned(),
         })
@@ -172,23 +205,28 @@ impl IdentityProvider for Oidc {
         ]);
         let tokens = self
             .json(
+                "token",
                 self.client
-                    .post(endpoints.token)
+                    .post(endpoints.token.clone())
                     .header("content-type", "application/x-www-form-urlencoded")
                     .body(body),
             )
             .await?;
-        let token = tokens["access_token"].as_str().ok_or(Failed::Refused)?;
+        let Some(token) = tokens["access_token"].as_str() else {
+            eprintln!("viv-hub: sign-in, token: no access token in the reply");
+            return Err(Failed::Refused);
+        };
         let who = self
-            .json(self.client.get(endpoints.userinfo).bearer_auth(token))
+            .json(
+                "userinfo",
+                self.client
+                    .get(endpoints.userinfo.clone())
+                    .bearer_auth(token),
+            )
             .await?;
-        let name = ["name", "preferred_username", "username"]
-            .iter()
-            .find_map(|key| who[*key].as_str().filter(|n| !n.trim().is_empty()))
-            .map(str::to_owned);
-        Ok(Identity {
-            subject: who["sub"].as_str().ok_or(Failed::Refused)?.to_owned(),
-            name,
+        Identity::read(&who).ok_or_else(|| {
+            eprintln!("viv-hub: sign-in, userinfo: no `sub`");
+            Failed::Refused
         })
     }
 }
@@ -281,6 +319,9 @@ impl SignIns {
                     Err(failed) => return refused(&failed),
                 };
                 if !valid_user(&who.subject) {
+                    eprintln!(
+                        "viv-hub: sign-in: the provider's id is not one the service can hold"
+                    );
                     return refused(&Failed::Refused);
                 }
                 match db.issue_token(&who.subject.as_str().into(), now, LIFETIME_MS) {

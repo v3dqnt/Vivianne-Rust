@@ -199,6 +199,14 @@ impl<T: Transport> Client<T> {
             .await
     }
 
+    /// Ends this token at the service.
+    pub async fn sign_out(&self) -> Result<(), Error> {
+        let _: Value = self
+            .call(Request::post("/v1/sign-out".to_owned(), json!({})), true)
+            .await?;
+        Ok(())
+    }
+
     /// Who the token belongs to.
     pub async fn me(&self) -> Result<Me, Error> {
         self.call(Request::get("/v1/me".to_owned()), true).await

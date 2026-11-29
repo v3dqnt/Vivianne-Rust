@@ -77,6 +77,14 @@ impl Database {
             .map_err(unavailable)
     }
 
+    /// This one token stops working.
+    pub fn revoke_token(&self, token: &str) -> Stored<()> {
+        self.connection()
+            .execute("DELETE FROM sessions WHERE hash = ?1", params![hash(token)])
+            .map(|_| ())
+            .map_err(unavailable)
+    }
+
     /// Every token of `user` stops working. Returns how many there were.
     pub fn revoke_user(&self, user: &UserId) -> Stored<usize> {
         self.connection()

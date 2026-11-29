@@ -92,3 +92,57 @@ fn only_an_https_issuer_and_a_public_client_id_are_taken() {
     }
     assert_eq!(form(&[("a", "x y&z"), ("b", "1")]), "a=x+y%26z&b=1");
 }
+
+#[test]
+fn a_discovery_document_must_name_every_endpoint_on_the_issuers_own_origin() {
+    let issuer = Url::parse("https://id.test").expect("url");
+    let document = json!({
+        "authorization_endpoint": "https://id.test/oauth/authorize",
+        "token_endpoint": "https://id.test/oauth/token",
+        "userinfo_endpoint": "https://id.test/oauth/userinfo",
+    });
+    let found = Endpoints::read(&document, &issuer).expect("all there");
+    assert_eq!(found.userinfo.as_str(), "https://id.test/oauth/userinfo");
+    let mut missing = document.clone();
+    missing
+        .as_object_mut()
+        .expect("object")
+        .remove("userinfo_endpoint");
+    assert_eq!(
+        Endpoints::read(&missing, &issuer).err(),
+        Some("userinfo_endpoint")
+    );
+    for elsewhere in [
+        "https://evil.test/oauth/token",
+        "http://id.test/oauth/token",
+        "https://id.test:444/t",
+    ] {
+        let mut moved = document.clone();
+        moved["token_endpoint"] = elsewhere.into();
+        assert_eq!(
+            Endpoints::read(&moved, &issuer).err(),
+            Some("token_endpoint"),
+            "{elsewhere}"
+        );
+    }
+}
+
+#[test]
+fn who_signed_in_is_the_sub_with_a_name_where_there_is_one() {
+    let read = |reply: Value| Identity::read(&reply).map(|i| (i.subject, i.name));
+    assert_eq!(
+        read(json!({ "sub": "user_1", "name": " ", "preferred_username": "ann" })),
+        Some(("user_1".to_owned(), Some("ann".to_owned())))
+    );
+    assert_eq!(
+        read(json!({ "sub": "user_1" })),
+        Some(("user_1".to_owned(), None))
+    );
+    for none in [
+        json!({ "name": "Ann" }),
+        json!({ "sub": "" }),
+        json!({ "sub": 7 }),
+    ] {
+        assert_eq!(read(none), None);
+    }
+}
