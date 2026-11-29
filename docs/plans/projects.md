@@ -83,7 +83,7 @@ are stored. Supabase Auth is not used; its `profiles` table waits for a use.
 | Phase | Status |
 |---|---|
 | 0 Groundwork | This document. |
-| 1 Identity and membership | Rules, SQLite storage, token sessions and the HTTP API for create, editing a listing, visibility, lifecycle, directory with search, join request/withdraw/decide, invite/accept, roles, suspend/remove/leave/block, ownership transfer and audit. A client (`crates/hub-client`) and the app's Explore page (browse, ask to join, accept an invitation). Browser sign-in through Clerk is built and not yet tried against a real instance. Not built: `viv project`, creating and managing projects in the app, reports, rate limits, platform suspension, notifications, deployment. Exit criteria are therefore **not** met. |
+| 1 Identity and membership | Rules, SQLite storage, token sessions and the HTTP API for create, editing a listing, visibility, lifecycle, directory with search, join request/withdraw/decide, invite/accept, roles, suspend/remove/leave/block, ownership transfer and audit. A client (`crates/hub-client`) and the app's Explore page (browse, ask to join, accept an invitation). Browser sign-in through Clerk works (tried against a development instance). Not built: `viv project`, creating and managing projects in the app, reports, rate limits, platform suspension, notifications, deployment. Exit criteria are therefore **not** met. |
 | 2 GitHub connection and sync | Not started (sync state machine only). |
 | 3 Agent contribution | Not started (permission intersection only); needs a sandbox. |
 | 4 Collaboration depth | Not started. |
@@ -102,7 +102,7 @@ What is built next, in order. Each step is its own commit with tests; the app sc
 | P4 | The app's own projects: create and edit, join requests and invitations, members and roles, leave, transfer, archive and restore, the audit trail | 2.3, 2.5, 4, 5 | nothing |
 | P5 | `viv project` | Phase 1 | nothing |
 | P6 | Rate limits, reports, blocking a person, platform suspension | 13, Phase 1 | who handles reports |
-| P7 (built, not yet run against Clerk) | Sign-in through Clerk: the browser flow, the hub's `/v1/sign-in` | 4.2 | the Clerk Frontend API URL and an OAuth client id |
+| P7 (done; tried by the owner against a Clerk development instance on 2026-11-29) | Sign-in through Clerk: the browser flow, the hub's `/v1/sign-in` | 4.2 | the Clerk Frontend API URL and an OAuth client id |
 | P8 | `viv-hub` deployed with TLS and backups | section 8 | a host |
 | P9 | GitHub App: repository connection, access sync, webhooks, reconciliation | Phase 2 | an app registered under the owner's account |
 | P10 | Tasks, agent runs, isolated workspaces, change review | Phase 3 | a real sandbox first (threat model, section 4) |
