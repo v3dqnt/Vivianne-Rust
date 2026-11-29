@@ -80,7 +80,7 @@ identities and needs an OAuth app registered by the owner; email links need a ma
 | Phase | Status |
 |---|---|
 | 0 Groundwork | This document. |
-| 1 Identity and membership | Rules, SQLite storage, token sessions and the HTTP API for create, visibility, lifecycle, directory, join request/withdraw/decide, invite/accept, roles, suspend/remove/leave/block, ownership transfer and audit. Not built: sign-in, the client, `viv project`, app screens, reports, rate limits, platform suspension, notifications, deployment. Exit criteria are therefore **not** met. |
+| 1 Identity and membership | Rules, SQLite storage, token sessions and the HTTP API for create, editing a listing, visibility, lifecycle, directory with search, join request/withdraw/decide, invite/accept, roles, suspend/remove/leave/block, ownership transfer and audit. A client (`crates/hub-client`) and the app's Explore page (browse, ask to join, accept an invitation). Not built: sign-in, `viv project`, creating and managing projects in the app, reports, rate limits, platform suspension, notifications, deployment. Exit criteria are therefore **not** met. |
 | 2 GitHub connection and sync | Not started (sync state machine only). |
 | 3 Agent contribution | Not started (permission intersection only); needs a sandbox. |
 | 4 Collaboration depth | Not started. |

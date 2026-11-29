@@ -113,6 +113,18 @@ impl<T: Transport> Client<T> {
         Self { transport, token }
     }
 
+    /// The same service without the token: browsing only.
+    #[must_use]
+    pub fn signed_out(&self) -> Self
+    where
+        T: Clone,
+    {
+        Self {
+            transport: self.transport.clone(),
+            token: None,
+        }
+    }
+
     #[must_use]
     pub fn signed_in(&self) -> bool {
         self.token.is_some()

@@ -18,7 +18,7 @@ reqwest.workspace = true
 [dev-dependencies]
 # The tests talk to the real API, in memory.
 vivianne-hub = { path = "../hub" }
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "time"] }
 
 [lints]
 workspace = true

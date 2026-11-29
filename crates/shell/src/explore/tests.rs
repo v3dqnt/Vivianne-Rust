@@ -13,6 +13,8 @@ use super::*;
 #[derive(Default)]
 struct StandIn {
     asked: Mutex<Vec<String>>,
+    /// The token has run out.
+    refusing: bool,
     waiting: Mutex<bool>,
 }
 
@@ -30,6 +32,9 @@ impl Transport for StandIn {
             request.path,
             bearer.is_some()
         ));
+        if self.refusing && bearer.is_some() {
+            return Ok((401, json!({ "error": "sign in first" })));
+        }
         let waiting = *self.waiting.lock().unwrap();
         let own = json!({ "id": "r1", "project": "p1", "note": "", "revision": 1,
             "created_at": 1, "expires_at": 2 });
@@ -61,8 +66,8 @@ fn browsing_then_asking_to_join_shows_the_request_waiting(cx: &mut TestAppContex
     let stand_in = Arc::new(StandIn::default());
     let transport: Arc<dyn Transport> = stand_in.clone();
     let service = Client::new(transport, Some("t".to_owned()));
-    let (view, cx) =
-        cx.add_window_view(|window, cx| ExploreView::build(Some(service), false, window, cx));
+    let (view, cx) = cx
+        .add_window_view(|window, cx| ExploreView::build(Some(service), Runner::Here, window, cx));
     cx.update(|_, cx| view.update(cx, ExploreView::open_page));
     cx.run_until_parked();
     let listing = cx.read(|cx| {
@@ -105,4 +110,56 @@ fn how_to_join_is_said_for_every_policy() {
     ] {
         assert!(!detail::joining(policy).is_empty());
     }
+}
+
+#[gpui::test]
+fn a_token_that_ran_out_leaves_the_page_browsing(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let stand_in: Arc<dyn Transport> = Arc::new(StandIn {
+        refusing: true,
+        ..StandIn::default()
+    });
+    let service = Client::new(stand_in, Some("old".to_owned()));
+    let (view, cx) = cx
+        .add_window_view(|window, cx| ExploreView::build(Some(service), Runner::Here, window, cx));
+    cx.update(|_, cx| view.update(cx, ExploreView::open_page));
+    cx.run_until_parked();
+    cx.read(|cx| {
+        let view = view.read(cx);
+        assert!(!view.service.as_ref().expect("kept").signed_in());
+        assert!(
+            view.problem
+                .as_deref()
+                .is_some_and(|p| p.contains("no longer accepts"))
+        );
+    });
+    // Opened again, it browses without complaint.
+    cx.update(|_, cx| view.update(cx, ExploreView::open_page));
+    cx.run_until_parked();
+    cx.read(|cx| {
+        let view = view.read(cx);
+        assert_eq!((view.problem.clone(), view.listings.len()), (None, 1));
+    });
+}
+
+#[gpui::test]
+fn a_note_typed_for_one_project_is_not_carried_to_the_next(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let stand_in: Arc<dyn Transport> = Arc::new(StandIn::default());
+    let service = Client::new(stand_in, Some("t".to_owned()));
+    let (view, cx) = cx
+        .add_window_view(|window, cx| ExploreView::build(Some(service), Runner::Here, window, cx));
+    cx.update(|_, cx| view.update(cx, ExploreView::open_page));
+    cx.run_until_parked();
+    let first = cx.read(|cx| view.read(cx).listings[0].clone());
+    cx.update(|window, cx| {
+        let note = view.read(cx).note.clone();
+        note.update(cx, |note, cx| note.set_value("for the first", window, cx));
+        view.update(cx, |view, cx| view.show(first, cx));
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        cx.read(|cx| view.read(cx).note.read(cx).value().to_string()),
+        ""
+    );
 }

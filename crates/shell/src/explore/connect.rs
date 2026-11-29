@@ -22,7 +22,7 @@ impl ExploreView {
     /// Reads the saved connection, then the lists. Called each time the page is opened.
     pub fn open_page(&mut self, cx: &mut Context<Self>) {
         // A stand-in service (a test) has nothing saved to read.
-        if !self.on_runtime || self.service.is_some() {
+        if self.runner != super::Runner::App || self.service.is_some() {
             self.refresh(cx);
             return;
         }
@@ -38,7 +38,7 @@ impl ExploreView {
                 Ok(Some((address, token))) => view.use_service(&address, token, cx),
                 Ok(None) => {}
                 Err(why) => {
-                    view.problem = Some(format!("Couldn't read the saved connection: {why}"))
+                    view.problem = Some(format!("Couldn't read the saved connection: {why}"));
                 }
             },
             cx,
@@ -62,7 +62,11 @@ impl ExploreView {
 
     /// Saves what was typed and connects. An empty token keeps the one saved for that address.
     fn connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let typed = self.address_input.read(cx).value().to_string();
+        let mut typed = self.address_input.read(cx).value().to_string();
+        // Adding or changing a token for the service already in use needs no retyping.
+        if typed.trim().is_empty() {
+            typed = self.address.clone().unwrap_or_default();
+        }
         let address = match config::check_address(&typed) {
             Ok(address) => address,
             Err(why) => {
@@ -73,8 +77,9 @@ impl ExploreView {
         };
         let token = self.token_input.read(cx).value().trim().to_owned();
         // The token is not left on the screen.
-        self.token_input
-            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.token_input.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+        });
         self.problem = None;
         self.run(
             async move {

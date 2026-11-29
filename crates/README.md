@@ -11,6 +11,7 @@ Dependency direction: `shell` -> `runtime` -> `providers`, `tools`, `plugins` ->
 | `runtime` | The one agent loop |
 | `projects` | Shared projects: roles, membership and permission rules |
 | `hub` | `viv-hub`, the service that stores and serves them |
+| `hub-client` | A person's side of that service |
 | `sandbox` | Starting and confining other programs; the only crate with OS-level `unsafe` |
 | `app-api` | API for micro-app processes |
 | `cli` | `viv`, headless chat through `runtime` |

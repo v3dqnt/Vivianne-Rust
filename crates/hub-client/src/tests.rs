@@ -180,3 +180,60 @@ async fn what_goes_wrong_is_told_apart() {
     );
     assert_eq!(segment(".."), "%2E%2E");
 }
+
+/// The whole path the app takes: HTTP to the real server on this machine, with a database in memory.
+/// `cargo test -p vivianne-hub-client over_real_http -- --ignored`
+#[tokio::test]
+#[ignore = "opens a loopback socket"]
+async fn over_real_http() {
+    let db = Arc::new(Database::in_memory().expect("opens"));
+    let now = u64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis(),
+    )
+    .expect("fits");
+    let owner = db
+        .issue_token(&"owner".into(), now, 600_000)
+        .expect("issued");
+    let ann = db.issue_token(&"ann".into(), now, 600_000).expect("issued");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bound");
+    let address = format!("http://{}", listener.local_addr().expect("address"));
+    tokio::spawn(vivianne_hub::server::serve(
+        listener,
+        db,
+        std::future::pending(),
+    ));
+    let http = Http::new(&address).expect("loopback");
+
+    // The two calls that make a project appear, as an operator would send them.
+    let made = Request::post(
+        "/v1/projects".to_owned(),
+        json!({ "slug": "charts", "name": "Chart Maker", "visibility": "public", "about": { "category": "tool" } }),
+    );
+    let (status, made) = http.send(&made, Some(&owner)).await.expect("sent");
+    assert_eq!(status, 200, "{made}");
+    let id = ProjectId(made["id"].as_str().expect("id").to_owned());
+    let mut active = Request::post(
+        format!("/v1/projects/{}/lifecycle", id.0),
+        json!({ "lifecycle": "active" }),
+    );
+    active.method = "PUT";
+    assert_eq!(http.send(&active, Some(&owner)).await.expect("sent").0, 200);
+
+    let visitor = Client::new(http.clone(), None);
+    let found = visitor
+        .directory("chart maker", "tool", None)
+        .await
+        .expect("listed");
+    assert_eq!(found.projects.len(), 1, "a search with a space");
+    let ann = Client::new(http.clone(), Some(ann));
+    let asked = ann.join(&id, "hello", "key-1").await.expect("asked");
+    assert_eq!(ann.mine().await.expect("mine").requests.len(), 1);
+    ann.withdraw(&asked.id).await.expect("withdrawn");
+    let wrong = Client::new(http, Some("not-a-token".to_owned()));
+    assert_eq!(wrong.me().await.map(|_| ()), Err(Error::SignedOut));
+}
