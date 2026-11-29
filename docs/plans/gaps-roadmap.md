@@ -4,6 +4,12 @@ Every open row of the thirteen `docs/*-gaps.md` files, in the order they are bei
 do harm first, then what behaves wrongly, then what is built but unreachable, then breadth. One gap is one commit, and
 its row in the gap file changes in the same commit. Read the original's source and tests before building a row.
 
+**Paused on 2026-11-29** for the projects work (`projects.md`, section 10). Nothing below is built yet.
+
+Design for 1.1, agreed on paper: while a mode is standing, a tool that is neither look-only nor held by the sandbox
+(`shell`, `write`, `edit`, the terminal) is refused under `read-only` and asked about every time under
+`workspace-write`, in the one place the loop checks the mode. The list lives in `core` (R1.6).
+
 ## 1. Safety
 
 | # | Gap | From |

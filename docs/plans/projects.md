@@ -1,7 +1,7 @@
 # Projects: Phase 0 (groundwork)
 
 The owner's proposal "Vivianne Public Projects & Collaborative Agent Development" (sections cited as §n) is the roadmap;
-all its phases are intended. This file is its Phase 0: how it maps onto this repository, the vocabulary and state
+all its phases are intended. The proposal itself is `public-projects-proposal.md`. This file is its Phase 0: how it maps onto this repository, the vocabulary and state
 machines, the threat model, and what must be decided before the later steps.
 
 ## 1. What exists and what does not
@@ -85,3 +85,26 @@ identities and needs an OAuth app registered by the owner; email links need a ma
 | 4 Collaboration depth | Not started. |
 | 5 Native hosting | Not started. |
 | 6 Continuous sync research | Not started. |
+
+## 10. Build plan (written 2026-11-29)
+
+What is built next, in order. Each step is its own commit with tests; the app screens are checked by a person.
+
+| # | Step | Proposal | Needs from the owner |
+|---|---|---|---|
+| P1 | A listing says what a project is: description, category, tags, contribution guidance; editing them; the directory searches and filters | 2.1, 2.2, 3.1 | nothing |
+| P2 | A client for `viv-hub` and where its address and the person's token are kept | 11 | nothing (a token issued by `viv-hub token issue`) |
+| P3 | The app's **Explore** page: the public directory with search and category, a project's page, ask to join, withdraw | 2.2, Phase 1 | nothing |
+| P4 | The app's own projects: create and edit, join requests and invitations, members and roles, leave, transfer, archive and restore, the audit trail | 2.3, 2.5, 4, 5 | nothing |
+| P5 | `viv project` | Phase 1 | nothing |
+| P6 | Rate limits, reports, blocking a person, platform suspension | 13, Phase 1 | who handles reports |
+| P7 | Sign-in with Supabase accounts (`supabase/migrations/0001_accounts.sql` is written) | 4.2 | the project URL and publishable key; the migration run once |
+| P8 | `viv-hub` deployed with TLS and backups | section 8 | a host |
+| P9 | GitHub App: repository connection, access sync, webhooks, reconciliation | Phase 2 | an app registered under the owner's account |
+| P10 | Tasks, agent runs, isolated workspaces, change review | Phase 3 | a real sandbox first (threat model, section 4) |
+| P11 | Shared context, thread sharing, task dependencies, review comments | Phase 4 | after P10 |
+| P12 | Native Git hosting; continuous sync research | Phases 5, 6 | after use shows the need |
+
+Decisions the proposal (section 18) asks for, taken as written unless the owner says otherwise: one repository per
+project; Vivianne membership is separate from GitHub access; agent changes are proposals, never merged by themselves;
+threads private by default; one workspace per run.
