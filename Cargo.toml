@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/core",
+    "crates/hub-client",
     "crates/attachments",
     "crates/context",
     "crates/runtime",
@@ -50,6 +51,7 @@ vivianne-tools = { path = "crates/tools" }
 vivianne-plugins = { path = "crates/plugins" }
 vivianne-app-api = { path = "crates/app-api" }
 vivianne-projects = { path = "crates/projects" }
+vivianne-hub-client = { path = "crates/hub-client" }
 vivianne-sandbox = { path = "crates/sandbox" }
 
 # gpui-component's Settings dialog is restyled (a flat sidebar, a real page header, headings that read as headings).

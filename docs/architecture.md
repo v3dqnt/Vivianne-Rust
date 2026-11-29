@@ -13,6 +13,7 @@
 | `runtime` | The single agent loop for chats and 24/7 agents, saved threads (an append-only log per thread), checkpoints, and the views folded from a thread's history. `orchestration`: subagents (its own and coding agents over ACP) and their shared task board. |
 | `projects` | Shared projects: roles and the one permission check, membership and join-request rules, agent-run permissions, audit events. Pure, with storage behind a trait (`docs/plans/projects.md`). |
 | `hub` | `viv-hub`, the hosted service for shared projects: `projects` over SQLite, bearer sessions and an HTTP API. Nothing else depends on it. |
+| `hub-client` | A person's side of `viv-hub`: the calls, the saved address and the token in the keychain. |
 | `sandbox` | Starting, owning and confining other programs. The only crate besides the shell's window glue that uses `unsafe`. |
 | `remote` | The machine-to-machine server and client, and `viv acp`, the Agent Client Protocol server. |
 | `app-api` | Local versioned API for micro-app processes. |
@@ -56,6 +57,7 @@ graph TD
   attachments --> core
   projects --> core
   hub --> projects
+  hub-client --> projects & ai
   tools --> sandbox
   context --> core
   providers --> core & ai

@@ -9,6 +9,7 @@ declare -A ALLOWED=(
   [core]=""
   [projects]="core"
   [hub]="projects"
+  [hub-client]="projects ai"
   [sandbox]=""
   [attachments]="core"
   [context]="core"

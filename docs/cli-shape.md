@@ -85,6 +85,8 @@ Commands (a usage error exits 2, a failure 1):
 - `viv-hub token issue <user> [--db FILE] [--days N]`: prints a new token once (30 days by default, at most 365). `<user>` is letters, digits, `-`, `_`, `.`, at most 64. This is the operator's bootstrap; sign-in is not built.
 - `viv-hub token revoke <user> [--db FILE]`: removes all of a person's tokens.
 
+The app keeps the service's address as `projects_hub_url` in `settings.json` (a user setting only; a repository cannot set it) and the person's token in the system keychain under that address. `https://` is required except for a service on this machine.
+
 State: one SQLite file (`user_version` 2, upgraded in place from 1; a newer one is refused and left as it is), with its `-wal` and `-shm` files. No environment variables or settings.
 
 HTTP, JSON in and out. Every call but the directory needs `Authorization: Bearer <token>`. `Idempotency-Key` (1 to 64 letters, digits, hyphens) makes a repeated create or join request return the first result. Bodies are at most 64 KiB. Errors are `{"error": text}` with 400, 401, 403, 404, 408, 409, 413, 429, 500 or 503; a project the caller may not see answers like a missing one.
