@@ -62,7 +62,8 @@ confirmed against GitHub's documentation when built: repository `metadata` read,
 
 ## 7. Migration and rollback
 
-Nothing existing changes format. A project record carries a `format` number; once records are saved, one from a newer
+The project record and the hub database are at format 2 (a listing gained `about`); an older database is upgraded as it
+opens, and an older `viv-hub` then refuses it. A project record carries a `format` number; once records are saved, one from a newer
 build must be refused and never rewritten (R3.5). `viv-hub` refuses a newer database; it does not yet check each record's `format`. Removing the feature is removing the crate and its files.
 
 ## 8. Where state lives

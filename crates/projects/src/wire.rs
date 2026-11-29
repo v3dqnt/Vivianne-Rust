@@ -1,10 +1,13 @@
-//! The bodies of the hub's calls, said once for the server and its clients (R1.6). A caller never sends who it is.
+//! The bodies of the hub's calls and replies, said once for the server and its clients (R1.6). A caller never sends
+//! who it is.
 
 use serde::{Deserialize, Serialize};
 
 use crate::about::About;
-use crate::membership::Status;
-use crate::model::{JoinPolicy, Lifecycle, Visibility};
+use crate::audit;
+use crate::join::JoinRequest;
+use crate::membership::{Membership, Status};
+use crate::model::{JoinPolicy, Lifecycle, Project, ProjectId, Visibility};
 use crate::permission::Role;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -17,7 +20,7 @@ pub struct Create {
     pub visibility: Visibility,
     #[serde(default)]
     pub join_policy: JoinPolicy,
-    #[serde(default, flatten)]
+    #[serde(default)]
     pub about: About,
 }
 
@@ -28,7 +31,7 @@ pub struct EditListing {
     pub name: String,
     #[serde(default)]
     pub summary: String,
-    #[serde(default, flatten)]
+    #[serde(default)]
     pub about: About,
 }
 
@@ -80,4 +83,140 @@ pub struct Offer {
     pub user: String,
     #[serde(default)]
     pub confirmed: bool,
+}
+
+// Replies.
+
+/// What anyone may know of a listed project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listing {
+    pub id: ProjectId,
+    pub slug: String,
+    pub name: String,
+    #[serde(default)]
+    pub summary: String,
+    pub visibility: Visibility,
+    pub lifecycle: Lifecycle,
+    pub join_policy: JoinPolicy,
+    #[serde(default)]
+    pub about: About,
+}
+
+impl From<&Project> for Listing {
+    fn from(p: &Project) -> Self {
+        Self {
+            id: p.id.clone(),
+            slug: p.slug.clone(),
+            name: p.name.clone(),
+            summary: p.summary.clone(),
+            visibility: p.visibility,
+            lifecycle: p.lifecycle,
+            join_policy: p.join_policy,
+            about: p.about.clone(),
+        }
+    }
+}
+
+/// One project as asked for: an active member gets the record, anyone else the listing.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Seen {
+    Record(Box<Project>),
+    Listing(Listing),
+}
+
+impl Seen {
+    #[must_use]
+    pub fn listing(&self) -> Listing {
+        match self {
+            Self::Record(project) => Listing::from(project.as_ref()),
+            Self::Listing(listing) => listing.clone(),
+        }
+    }
+
+    /// The revision an edit follows; only a member is told it.
+    #[must_use]
+    pub fn revision(&self) -> Option<u64> {
+        match self {
+            Self::Record(project) => Some(project.revision),
+            Self::Listing(_) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Directory {
+    pub projects: Vec<Listing>,
+}
+
+/// A request of the caller's own, without who decided or how.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnRequest {
+    pub id: String,
+    pub project: ProjectId,
+    pub note: String,
+    pub revision: u64,
+    pub created_at: u64,
+    pub expires_at: u64,
+}
+
+impl From<&JoinRequest> for OwnRequest {
+    fn from(r: &JoinRequest) -> Self {
+        Self {
+            id: r.id.clone(),
+            project: r.project.clone(),
+            note: r.note.clone(),
+            revision: r.revision,
+            created_at: r.created_at,
+            expires_at: r.expires_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MineEntry {
+    pub project: Listing,
+    pub role: Role,
+    pub status: Status,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Requested {
+    pub request: OwnRequest,
+    /// Absent when the caller may no longer see the project.
+    pub project: Option<Listing>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Mine {
+    pub projects: Vec<MineEntry>,
+    pub requests: Vec<Requested>,
+}
+
+/// What the caller is to one project.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Standing {
+    pub role: Option<Role>,
+    pub status: Option<Status>,
+    pub request: Option<OwnRequest>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Me {
+    pub user: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Members {
+    pub members: Vec<Membership>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Requests {
+    pub requests: Vec<JoinRequest>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Audit {
+    pub events: Vec<audit::Event>,
 }

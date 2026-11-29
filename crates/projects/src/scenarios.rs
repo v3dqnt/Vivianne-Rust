@@ -439,7 +439,7 @@ fn listing_edits_and_search<S: Store>(store: &S) {
             &id,
             revision,
             "Chart Maker".to_owned(),
-            String::new(),
+            "",
             about.clone(),
         )
     };
@@ -464,6 +464,18 @@ fn listing_edits_and_search<S: Store>(store: &S) {
         found(store, "chart", ""),
         0,
         "a private project never matches"
+    );
+    service(store)
+        .set_visibility(&call("owner"), &id, Visibility::Public)
+        .expect("shown");
+    assert_eq!(found(store, "chart", ""), 1);
+    service(store)
+        .set_lifecycle(&call("owner"), &id, Lifecycle::Archived)
+        .expect("archived");
+    assert_eq!(
+        found(store, "chart", ""),
+        0,
+        "an archived project is not listed"
     );
 }
 

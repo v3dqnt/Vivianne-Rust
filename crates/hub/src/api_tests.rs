@@ -58,8 +58,8 @@ fn the_directory_is_searched_as_typed_and_what_is_mine_is_only_mine() {
     let id = hub.project(&owner, "demo");
     let listing = format!("/v1/projects/{id}/listing");
     let edit = json!({
-        "revision": 2, "name": "Chart maker", "description": "Draws charts",
-        "category": "tool", "tags": ["plotting"],
+        "revision": 2, "name": "Chart maker",
+        "about": { "description": "Draws charts", "category": "tool", "tags": ["plotting"] },
     });
     assert_eq!(hub.send(&ann, "PUT", &listing, &edit).status, 403);
     assert_eq!(hub.send(&owner, "PUT", &listing, &edit).status, 200);

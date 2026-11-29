@@ -62,7 +62,12 @@ impl<S: Store> Projects<'_, S> {
             .store
             .pending_joins_by(&call.user, call.now, MAX_PAGE)?
         {
-            let project = self.seen(call, &request.project).ok().map(|(p, _)| p);
+            // Out of sight is no project; a store that failed is a failure, not an absence (R4.2).
+            let project = match self.seen(call, &request.project) {
+                Ok((project, _)) => Some(project),
+                Err(Error::NotFound) => None,
+                Err(other) => return Err(other),
+            };
             found.push((request, project));
         }
         Ok(found)

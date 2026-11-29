@@ -162,7 +162,7 @@ pub fn check_listing(slug: &str, name: &str, summary: &str) -> Result<(), Invali
         return Err(Invalid::Slug);
     }
     let named = !name.trim().is_empty() && name.chars().count() <= MAX_NAME;
-    if !named || name.chars().any(char::is_control) {
+    if !named || name.contains('\n') || has_controls(name) {
         return Err(Invalid::Name);
     }
     if summary.chars().count() > MAX_SUMMARY || has_controls(summary) {
@@ -171,10 +171,14 @@ pub fn check_listing(slug: &str, name: &str, summary: &str) -> Result<(), Invali
     Ok(())
 }
 
-/// Control characters other than new lines, which would act on a terminal that printed them (R4.6).
+/// Control characters other than new lines, which would act on a terminal that printed them (R4.6), and the
+/// characters that reorder what is read, which would let one name pass for another.
 #[must_use]
 pub fn has_controls(text: &str) -> bool {
-    text.chars().any(|c| c.is_control() && c != '\n')
+    text.chars().any(|c| {
+        (c.is_control() && c != '\n')
+            || matches!(c, '\u{200e}' | '\u{200f}' | '\u{061c}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    })
 }
 
 /// Who a thread, trace, log or artifact is shared with. Private to its creator unless shared on purpose.
@@ -201,6 +205,22 @@ mod tests {
         assert!(!Draft.can_become(Archived));
         assert!(!Active.can_become(Deleted), "deletion goes through pending");
         assert!(Draft.can_become(Active) && Active.can_become(Archived));
+    }
+
+    #[test]
+    fn a_name_cannot_reorder_what_is_read() {
+        for hidden in ['\u{202e}', '\u{2067}', '\u{200f}'] {
+            let text = format!("safe{hidden}name");
+            assert_eq!(
+                check_listing("ok-slug", &text, ""),
+                Err(Invalid::Name),
+                "{hidden:?}"
+            );
+            assert_eq!(
+                check_listing("ok-slug", "Name", &text),
+                Err(Invalid::Summary)
+            );
+        }
     }
 
     #[test]

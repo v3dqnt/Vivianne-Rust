@@ -6,14 +6,13 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use vivianne_projects::Filter;
 use vivianne_projects::join::JoinError;
-use vivianne_projects::join::JoinRequest;
 use vivianne_projects::membership::{RuleError, Status};
-use vivianne_projects::model::{Project, ProjectId, UserId};
+use vivianne_projects::model::{ProjectId, UserId};
 use vivianne_projects::service::{Call, Error, NewProject, Projects};
 use vivianne_projects::store::{Store as _, StoreError};
 use vivianne_projects::wire::{
-    Create, Decide, EditListing, Invite, Join, Offer, SetLifecycle, SetRole, SetStatus,
-    SetVisibility,
+    self, Create, Decide, Directory, EditListing, Invite, Join, Listing, MineEntry, Offer,
+    OwnRequest, Requested, SetLifecycle, SetRole, SetStatus, SetVisibility, Standing,
 };
 
 use crate::sessions::{random_hex, valid_user};
@@ -98,23 +97,6 @@ fn decoded(value: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// A request of the caller's own, without who decided or how.
-fn own_request(r: &JoinRequest) -> Value {
-    json!({
-        "id": r.id, "project": r.project, "note": r.note, "revision": r.revision,
-        "created_at": r.created_at, "expires_at": r.expires_at,
-    })
-}
-
-/// What anyone may know of a listed project.
-fn listing(p: &Project) -> Value {
-    json!({
-        "id": p.id, "slug": p.slug, "name": p.name, "summary": p.summary,
-        "visibility": p.visibility, "lifecycle": p.lifecycle, "join_policy": p.join_policy,
-        "about": p.about,
-    })
-}
-
 fn body<T: DeserializeOwned>(request: &Request<'_>) -> Result<T, Response> {
     serde_json::from_slice(request.body)
         .map_err(|_| failure(400, "the request body is not what this call takes"))
@@ -157,10 +139,11 @@ pub fn handle(db: &Database, now: u64, request: Request<'_>) -> Response {
             &decoded(parameter(request.query, "category").unwrap_or_default()),
         );
         let found = projects.directory(&filter, parameter(request.query, "after"), 50);
-        return answer(
-            found,
-            |list| json!({ "projects": list.iter().map(listing).collect::<Vec<_>>() }),
-        );
+        return answer(found, |list| {
+            record(&Directory {
+                projects: list.iter().map(Listing::from).collect(),
+            })
+        });
     }
     let user = match request.bearer.map(|token| db.user_of(token, now)) {
         Some(Ok(Some(user))) => user,
@@ -192,22 +175,25 @@ fn route(
         ("GET", ["v1", "me"]) => reply(200, json!({ "user": call.user })),
         ("GET", ["v1", "mine"]) => {
             let mine = projects.mine(call).map_err(|e| refused(&e))?;
-            let mine: Vec<Value> = mine
-                .iter()
-                .map(|m| {
-                    json!({
-                        "project": if m.inside() { record(&m.project) } else { listing(&m.project) },
-                        "role": m.membership.role,
-                        "status": m.membership.status,
-                    })
-                })
-                .collect();
             let requests = projects.my_requests(call).map_err(|e| refused(&e))?;
-            let requests: Vec<Value> = requests
-                .iter()
-                .map(|(r, p)| json!({ "request": own_request(r), "project": p.as_ref().map(listing) }))
-                .collect();
-            reply(200, json!({ "projects": mine, "requests": requests }))
+            let shown = wire::Mine {
+                projects: mine
+                    .iter()
+                    .map(|m| MineEntry {
+                        project: Listing::from(&m.project),
+                        role: m.membership.role,
+                        status: m.membership.status,
+                    })
+                    .collect(),
+                requests: requests
+                    .iter()
+                    .map(|(r, p)| Requested {
+                        request: OwnRequest::from(r),
+                        project: p.as_ref().map(Listing::from),
+                    })
+                    .collect(),
+            };
+            reply(200, record(&shown))
         }
         ("POST", ["v1", "projects"]) => {
             let new: Create = body(request)?;
@@ -252,19 +238,23 @@ fn project_route(
                 .map_err(|e| refused(&e.into()))?;
             let inside = member.is_some_and(|m| m.status == Status::Active);
             answer(projects.view(call, id), |p| {
-                if inside { record(&p) } else { listing(&p) }
+                if inside {
+                    record(&p)
+                } else {
+                    record(&Listing::from(&p))
+                }
             })
         }
         ("GET", ["me"]) => answer(projects.my_standing(call, id), |(membership, request)| {
-            json!({
-                "role": membership.as_ref().map(|m| m.role),
-                "status": membership.as_ref().map(|m| m.status),
-                "request": request.as_ref().map(own_request),
+            record(&Standing {
+                role: membership.as_ref().map(|m| m.role),
+                status: membership.as_ref().map(|m| m.status),
+                request: request.as_ref().map(OwnRequest::from),
             })
         }),
         ("PUT", ["listing"]) => {
             let to: EditListing = body(request)?;
-            let done = projects.edit_listing(call, id, to.revision, to.name, to.summary, to.about);
+            let done = projects.edit_listing(call, id, to.revision, to.name, &to.summary, to.about);
             answer(done, |p| record(&p))
         }
         ("PUT", ["visibility"]) => {

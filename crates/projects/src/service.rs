@@ -7,7 +7,7 @@
 //!
 //! This file holds the project operations; `service_members.rs` the people and `service_reads.rs` the lists.
 
-use crate::about::About;
+use crate::about::{About, pasted};
 use crate::audit::{self, Actor};
 use crate::join::{self, JoinError, JoinRequest, MAX_PENDING};
 use crate::membership::{Membership, RuleError};
@@ -157,15 +157,16 @@ impl<S: Store> Projects<'_, S> {
         {
             return self.view(call, &ProjectId(made));
         }
-        model::check_listing(&new.slug, &new.name, &new.summary)?;
-        new.about.check()?;
+        let (summary, about) = (pasted(&new.summary), new.about.tidied());
+        model::check_listing(&new.slug, &new.name, &summary)?;
+        about.check()?;
         let project = Project {
             format: FORMAT,
             id: ProjectId((self.ids)()),
             slug: new.slug,
             name: new.name,
-            summary: new.summary,
-            about: new.about,
+            summary,
+            about,
             visibility: new.visibility,
             lifecycle: Lifecycle::Draft,
             join_policy: new.join_policy,
@@ -199,13 +200,14 @@ impl<S: Store> Projects<'_, S> {
         id: &ProjectId,
         revision: u64,
         name: String,
-        summary: String,
+        summary: &str,
         about: About,
     ) -> Result<Project, Error> {
         let (mut project, actor) = self.allowed(call, id, Permission::EditSettings)?;
         if project.revision != revision {
             return Err(Error::Store(crate::store::StoreError::Conflict));
         }
+        let (summary, about) = (pasted(summary), about.tidied());
         model::check_listing(&project.slug, &name, &summary)?;
         about.check()?;
         let guards = guards(&project, &actor);

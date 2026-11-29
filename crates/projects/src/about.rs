@@ -37,7 +37,23 @@ pub struct About {
     pub guidance: String,
 }
 
+/// Text as pasted, made what a listing holds: one kind of line end, and spaces for tabs.
+#[must_use]
+pub fn pasted(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\t', "    ")
+}
+
 impl About {
+    /// [`pasted`] over its long texts.
+    #[must_use]
+    pub fn tidied(mut self) -> Self {
+        self.description = pasted(&self.description);
+        self.guidance = pasted(&self.guidance);
+        self
+    }
+
     /// Checks the text a person typed before it becomes part of a listing.
     pub fn check(&self) -> Result<(), Invalid> {
         let long = |text: &str, max| text.chars().count() > max || has_controls(text);
@@ -125,6 +141,18 @@ impl Filter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pasted_text_with_windows_line_ends_and_tabs_is_accepted() {
+        let about = About {
+            description: "a\r\n\tb\rc".into(),
+            ..About::default()
+        };
+        assert!(about.check().is_err());
+        let tidy = about.tidied();
+        assert_eq!(tidy.description, "a\n    b\nc");
+        assert_eq!(tidy.check(), Ok(()));
+    }
 
     #[test]
     fn hostile_or_oversized_listing_text_is_refused() {
