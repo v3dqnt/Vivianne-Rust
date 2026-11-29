@@ -16,6 +16,10 @@ use crate::{Client, Error, Transport, encoded};
 /// How long the person has to finish in the browser.
 const WAIT: Duration = Duration::from_mins(5);
 const REQUEST_BYTES: usize = 8 * 1024;
+/// The port the browser comes back to. One fixed address, because a provider may match the registered one exactly
+/// (Clerk refused a changing port). It must be registered there as [`REDIRECT`].
+const PORT: u16 = 47_831;
+pub const REDIRECT: &str = "http://127.0.0.1:47831/callback";
 
 fn random() -> String {
     let mut bytes = [0u8; 32];
@@ -93,11 +97,10 @@ impl Attempt {
             .ok()
             .filter(|u| u.scheme() == "https" && u.query().is_none())
             .ok_or("The service gave a sign-in page that isn't https.")?;
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .await
-            .map_err(|e| format!("Couldn't wait for the browser: {e}"))?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let redirect_uri = format!("http://127.0.0.1:{port}/callback");
+        let listener = TcpListener::bind(("127.0.0.1", PORT)).await.map_err(|e| {
+            format!("Couldn't wait for the browser on port {PORT}; another sign-in or program may be using it: {e}")
+        })?;
+        let redirect_uri = REDIRECT.to_owned();
         let (state, verifier) = (random(), random());
         let url = format!(
             "{endpoint}?response_type=code&client_id={}&redirect_uri={}&scope={}&state={state}&code_challenge={}&code_challenge_method=S256",
@@ -187,6 +190,11 @@ mod tests {
         );
         let cancelled = callback("GET /callback?error=access_denied&state=s1 HTTP/1.1", "s1");
         assert!(cancelled.is_some_and(|c| c.is_err_and(|why| why.contains("cancelled"))));
+    }
+
+    #[test]
+    fn the_registered_address_is_the_one_listened_on() {
+        assert_eq!(REDIRECT, format!("http://127.0.0.1:{PORT}/callback"));
     }
 
     #[test]
