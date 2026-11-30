@@ -167,6 +167,7 @@ impl<S: Store> Projects<'_, S> {
             name: new.name,
             summary,
             about,
+            repository: None,
             visibility: new.visibility,
             lifecycle: Lifecycle::Draft,
             join_policy: new.join_policy,

@@ -236,6 +236,7 @@ mod tests {
             name: "n".into(),
             summary: String::new(),
             about: crate::about::About::default(),
+            repository: None,
             visibility: Visibility::Public,
             lifecycle: Lifecycle::Active,
             join_policy: JoinPolicy::Approval,

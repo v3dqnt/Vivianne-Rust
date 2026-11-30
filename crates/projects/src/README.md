@@ -2,6 +2,7 @@
 
 - `model.rs`: ids, the project record, visibility, lifecycle, join policy and per-resource sharing.
 - `about.rs`: what a listing says (description, category, tags, guidance), its checks, and how the directory is searched.
+- `repository.rs`: the name of a project's repository on github.com, from what a person typed.
 - `wire.rs`: the bodies of the hub's calls, shared with clients.
 - `permission.rs`: roles, permissions and the one `authorize` check. Deny by default.
 - `membership.rs`: membership states, role-change and removal rules, ownership transfer.

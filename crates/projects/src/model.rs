@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The format of a saved project record; a higher number is a newer build's and is not rewritten (R3.5).
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = 3;
 
 pub const MAX_NAME: usize = 100;
 pub const MAX_SUMMARY: usize = 500;
@@ -116,6 +116,9 @@ pub struct Project {
     pub summary: String,
     #[serde(default)]
     pub about: crate::about::About,
+    /// `owner/name` on github.com, as [`crate::repository::parse`] gives it. For members only: never in a listing.
+    #[serde(default)]
+    pub repository: Option<String>,
     pub visibility: Visibility,
     pub lifecycle: Lifecycle,
     pub join_policy: JoinPolicy,
@@ -148,6 +151,8 @@ pub enum Invalid {
     Category,
     #[error("up to 8 different tags, each lower-case letters, digits or hyphens, at most 24 long")]
     Tags,
+    #[error("a repository is owner/name on github.com, or its address")]
+    Repository,
 }
 
 /// Checks the text a person typed before it becomes a public listing.
@@ -195,6 +200,17 @@ pub enum Share {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_record_from_format_two_reads_with_no_repository() {
+        let old = serde_json::json!({
+            "format": 2, "id": "p", "slug": "old-one", "name": "Old", "summary": "",
+            "visibility": "public", "lifecycle": "active", "join_policy": "approval",
+            "policy": {}, "policy_version": 1, "revision": 1,
+        });
+        let read: Project = serde_json::from_value(old).expect("reads");
+        assert_eq!(read.repository, None);
+    }
 
     #[test]
     fn deleted_is_final_and_a_draft_cannot_be_archived() {
