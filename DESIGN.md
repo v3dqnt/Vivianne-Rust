@@ -92,15 +92,11 @@ components:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
     typography: "{typography.body}"
-  title-tab:
-    backgroundColor: "{colors.canvas}"
+  sidebar:
+    backgroundColor: "{colors.surface-1}"
     textColor: "{colors.ink-muted}"
     typography: "{typography.body-sm}"
-    rounded: "{rounded.sm}"
-    padding: 4px 12px
-  title-tab-selected:
-    backgroundColor: "{colors.surface-2}"
-    textColor: "{colors.ink}"
+    padding: "{spacing.xs}"
   rail:
     backgroundColor: "{colors.surface-1}"
     textColor: "{colors.ink}"
@@ -266,7 +262,7 @@ Every other colour is derived from these. No screen picks its own.
 | Token | Use |
 |---|---|
 | `canvas` | The window, transcript and title bar |
-| `surface-1` | Rail, side list, cards, composer, inputs, dialogs |
+| `surface-1` | Sidebar, rail, side list, cards, composer, inputs, dialogs |
 | `surface-2` | Your messages, selected rows and tabs, menus, secondary buttons, badges, row hover |
 | `surface-3` | Hover on anything already on `surface-2`, selected segment, meter track |
 | `recess` | Code, diffs, terminal, tool output |
@@ -342,7 +338,7 @@ Depth comes from the surface steps and hairlines above. No drop shadows. A dialo
 | Token | Use |
 |---|---|
 | `xs` 4 | Small marks, meter ends |
-| `sm` 6 | Title tabs, selected segment |
+| `sm` 6 | Selected segment |
 | `md` 8 | Buttons, inputs, rows, code blocks, segmented track |
 | `lg` 12 | Cards, bubbles, menus |
 | `xl` 16 | Composer, dialogs |
@@ -350,7 +346,9 @@ Depth comes from the surface steps and hairlines above. No drop shadows. A dialo
 
 ## Components
 
-**Title bar.** Wordless icon buttons and thread tabs on `canvas`, a `hairline` below. The open thread uses `title-tab-selected`.
+**Title bar.** The sidebar button and the name on the left, wordless icon buttons on the right, on `canvas` with a `hairline` below.
+
+**Sidebar.** Left, `surface-1` with a `hairline`. New chat and Home; a "Shared projects" section (the way to the directory, then the projects you belong to); a "Chats" section where each chat has its project's name under it; Settings at the foot. Rows are `list-row-selected` when open.
 
 **Transcript.** Your message is a `user-bubble` on the right. The reply is plain markdown on `canvas`, with no bubble.
 

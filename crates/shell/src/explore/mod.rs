@@ -322,6 +322,29 @@ impl ExploreView {
         );
     }
 
+    /// The projects you belong to, as listed.
+    pub fn memberships(&self) -> Vec<Listing> {
+        self.mine
+            .projects
+            .iter()
+            .map(|entry| entry.project.clone())
+            .collect()
+    }
+
+    /// The project whose page is open.
+    pub fn viewing(&self) -> Option<ProjectId> {
+        self.open.as_ref().map(|open| open.listing.id.clone())
+    }
+
+    /// The page, at one project when given, otherwise at the directory.
+    pub fn go_to(&mut self, listing: Option<Listing>, cx: &mut Context<Self>) {
+        self.back(cx);
+        self.open_page(cx);
+        if let Some(listing) = listing {
+            self.show(listing, cx);
+        }
+    }
+
     /// Opens a project's page.
     fn show(&mut self, listing: Listing, cx: &mut Context<Self>) {
         let id = listing.id.clone();

@@ -41,6 +41,24 @@ async fn prepare() -> Result<Option<Ready>, String> {
 }
 
 impl ExploreView {
+    /// Reads your memberships for the sidebar, only if you have signed in before: nothing is sent otherwise.
+    pub fn connect_if_signed_in(&mut self, cx: &mut Context<Self>) {
+        if self.runner != Runner::App || self.service.is_some() {
+            return;
+        }
+        self.run(
+            prepare(),
+            |view, ready, cx| {
+                if let Ok(Some(ready)) = ready
+                    && ready.token.is_some()
+                {
+                    view.use_service(&ready.address, ready.token, cx);
+                }
+            },
+            cx,
+        );
+    }
+
     /// Connects, then reads the lists. Called each time the page is opened.
     pub fn open_page(&mut self, cx: &mut Context<Self>) {
         // A stand-in service (a test) has nothing to prepare.

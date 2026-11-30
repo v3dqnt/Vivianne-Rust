@@ -26,12 +26,15 @@ mod ui_state;
 
 use std::sync::Arc;
 
+use gpui_kit::KeyBinding;
 use gpui_kit::component::TitleBar;
 use gpui_kit::prelude::*;
 use gpui_kit::{Bounds, WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size};
 use tokio::runtime::Runtime;
 
 use app::AppView;
+
+gpui_kit::actions!(vivianne, [ToggleSidebar]);
 
 fn main() {
     // Before anything else: a start as the sandbox runner does only that.
@@ -70,6 +73,7 @@ fn main() {
         }
         backend::flush_on_quit(cx);
         theme::apply(cx);
+        cx.bind_keys([KeyBinding::new("secondary-b", ToggleSidebar, None)]);
         let bounds = Bounds::centered(None, size(px(1100.0), px(680.0)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),

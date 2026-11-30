@@ -1,7 +1,9 @@
-//! The app window: title bar, then Home or a chat with its rail.
+//! The app window: title bar, then the sidebar beside Home, a chat with its rail, or another page.
 
+mod pages;
 pub mod requests;
 mod session_actions;
+mod sidebar;
 mod titlebar;
 
 use std::path::{Path, PathBuf};
@@ -12,6 +14,7 @@ use gpui_kit::{Context, Entity, Focusable, Subscription, Window, div, px};
 use tokio::runtime::Runtime;
 use vivianne_providers::env::Selection;
 
+use crate::ToggleSidebar;
 use crate::agent_setup;
 use crate::chat::{ChatEvent, ChatHost, ChatView};
 use crate::git::{GitEvent, GitView};
@@ -56,6 +59,9 @@ pub struct AppView {
     /// Not part of `views`: shared projects are the same whichever folder is open.
     explore: Entity<crate::explore::ExploreView>,
     rail_open: bool,
+    sidebar_open: bool,
+    /// Chats kept on disk from every project, newest first, for the sidebar.
+    recent: Vec<(String, vivianne_runtime::store::Summary)>,
     /// Threads kept on disk for this project, read when Home is shown.
     saved: Vec<vivianne_runtime::store::Summary>,
 }
@@ -78,8 +84,17 @@ impl AppView {
             views,
             explore: cx.new(|cx| crate::explore::ExploreView::new(window, cx)),
             rail_open: true,
+            sidebar_open: true,
+            recent: Vec::new(),
             saved: Vec::new(),
         };
+        // The sidebar shows the projects you belong to, so it redraws as they arrive. Nothing is asked of the
+        // service unless you have signed in before.
+        cx.observe(&app.explore, |_app, _explore, cx| cx.notify())
+            .detach();
+        app.explore
+            .update(cx, crate::explore::ExploreView::connect_if_signed_in);
+        app.refresh_recent(cx);
         app.reload_saved();
         crate::backend::start_memory(vec![app.workspace.display().to_string()]);
         app.new_thread(window, cx);
@@ -359,6 +374,7 @@ impl AppView {
             return;
         }
         self.threads.remove(index);
+        self.refresh_recent(cx);
         self.page = match self.page {
             _ if self.threads.is_empty() => Page::Home,
             Page::Thread(open) if open == index => Page::Thread(index.min(self.threads.len() - 1)),
@@ -369,59 +385,6 @@ impl AppView {
             window.focus(&self.threads[open].chat.focus_handle(cx), cx);
         }
         cx.notify();
-    }
-
-    /// The Home button: show Home, or go back to the last thread.
-    fn toggle_home(&mut self, cx: &mut Context<Self>) {
-        self.reload_saved();
-        self.page = match (self.page, self.threads.len()) {
-            (Page::Home, count) if count > 0 => Page::Thread(count - 1),
-            _ => Page::Home,
-        };
-        cx.notify();
-    }
-
-    /// The Git tab: show the repository, or go back to the last thread.
-    fn toggle_git(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page == Page::Git {
-            self.leave_git(window, cx);
-        } else {
-            self.page = Page::Git;
-            cx.notify();
-        }
-    }
-
-    /// The Explore page: show it, or go back to the last thread.
-    fn toggle_explore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page == Page::Explore {
-            self.leave_git(window, cx);
-        } else {
-            self.page = Page::Explore;
-            self.explore
-                .update(cx, crate::explore::ExploreView::open_page);
-            cx.notify();
-        }
-    }
-
-    /// The Pair page.
-    fn open_pair(&mut self, cx: &mut Context<Self>) {
-        self.page = Page::Pair;
-        self.views.pair.update(cx, PairView::reload);
-        cx.notify();
-    }
-
-    fn leave_pair(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.leave_git(window, cx);
-    }
-
-    fn leave_git(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.threads.len() {
-            0 => {
-                self.page = Page::Home;
-                cx.notify();
-            }
-            count => self.open_thread(count - 1, window, cx),
-        }
     }
 
     /// Hands the open thread a job and shows it; a thread is started if there is none.
@@ -437,11 +400,6 @@ impl AppView {
         self.threads[index]
             .chat
             .update(cx, |chat, cx| chat.ask(&text, window, cx));
-    }
-
-    fn toggle_rail(&mut self, cx: &mut Context<Self>) {
-        self.rail_open = !self.rail_open;
-        cx.notify();
     }
 
     fn thread_rows(&self, cx: &Context<Self>) -> Vec<ThreadRow> {
@@ -551,13 +509,33 @@ impl Render for AppView {
                 rail.set_changes(changes, summary, cx);
             });
         }
+        let sidebar = self
+            .sidebar_open
+            .then(|| sidebar::render(self, cx).into_any_element());
         div()
             .size_full()
             .flex()
             .flex_col()
             .text_color(color(theme::palette().ink))
             .text_size(px(14.0))
+            .on_action(cx.listener(|app, _: &ToggleSidebar, _, cx| app.toggle_sidebar(cx)))
             .child(titlebar::render(self, cx))
-            .child(self.body())
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .children(sidebar)
+                    // The pages size themselves to the space left, so they sit in a column of their own.
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .child(self.body()),
+                    ),
+            )
     }
 }
