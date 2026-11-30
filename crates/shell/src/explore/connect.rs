@@ -7,7 +7,7 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Window, div};
+use gpui_kit::{Context, Window, div, px};
 use vivianne_hub_client::signin::Attempt;
 use vivianne_hub_client::{Client, Error, Http, Transport, config};
 
@@ -237,13 +237,31 @@ impl ExploreView {
             .child(Input::new(&self.address_input))
             .child(Input::new(&self.token_input).mask_toggle())
             .child(
-                div().flex().child(
-                    Button::new("explore-connect")
-                        .primary()
-                        .small()
-                        .label("Connect")
-                        .on_click(cx.listener(|view, _, window, cx| view.connect(window, cx))),
-                ),
+                div()
+                    .flex()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new("explore-connect")
+                            .primary()
+                            .small()
+                            .label("Connect")
+                            .on_click(cx.listener(|view, _, window, cx| view.connect(window, cx))),
+                    )
+                    .when(
+                        self.address.as_deref() != Some(config::DEFAULT_ADDRESS),
+                        |row| {
+                            row.child(
+                                Button::new("explore-default")
+                                    .ghost()
+                                    .small()
+                                    .label("Use the default service")
+                                    .on_click(cx.listener(|view, _, _, cx| {
+                                        let address = config::DEFAULT_ADDRESS.to_owned();
+                                        view.save_and_use(address, String::new(), cx);
+                                    })),
+                            )
+                        },
+                    ),
             )
     }
 }

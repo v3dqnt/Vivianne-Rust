@@ -51,6 +51,25 @@ impl std::fmt::Debug for Postgres {
     }
 }
 
+/// What went wrong with the database, for the log: its code and message, or the chain of causes. Never the
+/// detail, which can repeat a row's values.
+fn lost(error: &tokio_postgres::Error) -> StoreError {
+    if let Some(db) = error.as_db_error() {
+        return unavailable(format_args!(
+            "database {}: {}",
+            db.code().code(),
+            db.message()
+        ));
+    }
+    let mut said = error.to_string();
+    let mut cause = std::error::Error::source(error);
+    while let Some(next) = cause {
+        said = format!("{said}: {next}");
+        cause = next.source();
+    }
+    unavailable(said)
+}
+
 fn tls(extra_root: Option<&str>) -> Result<MakeRustlsConnect, String> {
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
@@ -98,24 +117,27 @@ fn containing(text: &str) -> String {
 }
 
 async fn texts(c: &impl GenericClient, sql: &str, args: Params<'_>) -> Stored<Vec<String>> {
-    let rows = c.query(sql, args).await.map_err(unavailable)?;
+    let rows = c.query(sql, args).await.map_err(|e| lost(&e))?;
     rows.iter()
-        .map(|row| row.try_get(0).map_err(unavailable))
+        .map(|row| row.try_get(0).map_err(|e| lost(&e)))
         .collect()
 }
 
 async fn scalar(c: &impl GenericClient, sql: &str, args: Params<'_>) -> Stored<Option<i64>> {
-    let row = c.query_opt(sql, args).await.map_err(unavailable)?;
-    row.map(|row| row.try_get(0).map_err(unavailable))
+    let row = c.query_opt(sql, args).await.map_err(|e| lost(&e))?;
+    row.map(|row| row.try_get(0).map_err(|e| lost(&e)))
         .transpose()
 }
 
 async fn run(c: &impl GenericClient, sql: &str, args: Params<'_>) -> Stored<u64> {
-    c.execute(sql, args).await.map_err(unavailable)
+    c.execute(sql, args).await.map_err(|e| lost(&e))
 }
 
 async fn found(c: &impl GenericClient, sql: &str, args: Params<'_>) -> Stored<bool> {
-    Ok(c.query_opt(sql, args).await.map_err(unavailable)?.is_some())
+    Ok(c.query_opt(sql, args)
+        .await
+        .map_err(|e| lost(&e))?
+        .is_some())
 }
 
 async fn member_count(c: &impl GenericClient, project: &ProjectId) -> Stored<usize> {
@@ -321,16 +343,16 @@ impl Postgres {
             .config
             .connect(self.tls.clone())
             .await
-            .map_err(unavailable)?;
+            .map_err(|e| lost(&e))?;
         self.runtime.spawn(async move {
             if let Err(error) = connection.await {
-                unavailable(error);
+                lost(&error);
             }
         });
         client
             .batch_execute(&format!("SET search_path TO \"{}\"", self.schema))
             .await
-            .map_err(unavailable)?;
+            .map_err(|e| lost(&e))?;
         Ok(client)
     }
 
@@ -548,7 +570,7 @@ impl Store for Postgres {
     ) -> Stored<()> {
         self.with(async |client| {
             // Dropping the transaction on any early return rolls it back.
-            let tx = client.transaction().await.map_err(unavailable)?;
+            let tx = client.transaction().await.map_err(|e| lost(&e))?;
             run(&tx, "SELECT pg_advisory_xact_lock($1)", &[&WRITING]).await?;
             for guard in &guards {
                 if !holds(&tx, guard).await? {
@@ -562,7 +584,7 @@ impl Store for Postgres {
                 let sql = "INSERT INTO hub_audit (project, data) VALUES ($1, $2)";
                 run(&tx, sql, &[&event.project.0, &encode(event)?]).await?;
             }
-            tx.commit().await.map_err(unavailable)
+            tx.commit().await.map_err(|e| lost(&e))
         })
     }
 }
