@@ -11,7 +11,7 @@ use vivianne_projects::membership::Status;
 use vivianne_projects::model::{JoinPolicy, Lifecycle, Visibility};
 use vivianne_projects::permission::{Permission, Role, can};
 
-use super::ui::{card, chip, label, loading, muted, title, warning_chip};
+use super::ui::{card, chip, field, loading, muted, title, warning_chip};
 use super::{ExploreView, Open, Section};
 use crate::theme::{self, color};
 
@@ -28,13 +28,13 @@ pub fn joining(policy: JoinPolicy) -> &'static str {
 fn section(name: &'static str, text: &str) -> Option<AnyElement> {
     (!text.trim().is_empty()).then(|| {
         card()
-            .child(label(name))
-            .child(
+            .child(field(
+                name,
                 div()
                     .whitespace_normal()
                     .text_color(color(theme::TEXT))
                     .child(text.to_owned()),
-            )
+            ))
             .into_any_element()
     })
 }

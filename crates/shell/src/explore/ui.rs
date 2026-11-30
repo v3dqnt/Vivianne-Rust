@@ -86,6 +86,16 @@ pub fn label(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
+/// A label and what it names, kept together: a card spaces its children widely.
+pub fn field(name: impl Into<SharedString>, what: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(4.0))
+        .child(label(name))
+        .child(what)
+}
+
 pub fn title(text: impl Into<SharedString>) -> Div {
     div()
         .min_w_0()

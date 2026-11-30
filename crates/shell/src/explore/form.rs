@@ -12,7 +12,7 @@ use vivianne_projects::wire::{Create, EditListing, Listing};
 
 use super::ExploreView;
 use super::detail::joining;
-use super::ui::{card, label, muted, title};
+use super::ui::{card, field, muted, title};
 
 /// A link name from what the project is called: lower-case words joined by hyphens, 3 to 48 long.
 pub fn slug_of(name: &str) -> String {
@@ -253,23 +253,26 @@ impl ExploreView {
             } else {
                 "New project"
             }))
-            .child(label("Name"))
-            .child(Input::new(&form.name))
-            .child(label("Summary"))
-            .child(Input::new(&form.summary))
-            .child(label("About"))
-            .child(Textarea::new(&form.description))
-            .child(label("How to contribute"))
-            .child(Textarea::new(&form.guidance))
-            .child(label("Category"))
-            .child(div().flex().flex_wrap().gap(px(4.0)).children(categories))
-            .child(label("Tags"))
-            .child(Input::new(&form.tags))
+            .child(field("Name", Input::new(&form.name)))
+            .child(field("Summary", Input::new(&form.summary)))
+            .child(field("About", Textarea::new(&form.description)))
+            .child(field("How to contribute", Textarea::new(&form.guidance)))
+            .child(field(
+                "Category",
+                div().flex().flex_wrap().gap(px(4.0)).children(categories),
+            ))
+            .child(field("Tags", Input::new(&form.tags)))
             // How people join is fixed once made: the service has no call to change it yet.
             .when(!editing, |card| {
-                card.child(label("Who can join"))
-                    .child(div().flex().flex_wrap().gap(px(4.0)).children(policies))
-                    .child(muted(joining(form.join_policy)))
+                card.child(field(
+                    "Who can join",
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .child(div().flex().flex_wrap().gap(px(4.0)).children(policies))
+                        .child(muted(joining(form.join_policy))),
+                ))
             })
             .child(
                 div()
