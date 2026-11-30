@@ -40,6 +40,14 @@ pub struct SetVisibility {
     pub visibility: Visibility,
 }
 
+/// The repository as typed, or absent or null for none. `revision` is the project's as the caller read it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SetRepository {
+    pub revision: u64,
+    #[serde(default)]
+    pub repository: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetLifecycle {
     pub lifecycle: Lifecycle,

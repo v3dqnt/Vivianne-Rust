@@ -12,5 +12,5 @@
 - `audit.rs`: audit events, with secrets taken out.
 - `provider.rs`: the boundary a repository host is behind.
 - `store.rs`: the `Store` trait. `memory.rs`: the in-memory one.
-- `scenarios.rs`: the acceptance scenarios every backend runs (feature `scenarios`).
+- `scenarios.rs`: the acceptance scenarios every backend runs (feature `scenarios`); those about the repository are in `scenarios_repository.rs`.
 - `service.rs`, `service_members.rs`, `service_reads.rs`: the operations; each loads the actor's membership and checks it before acting.

@@ -57,7 +57,7 @@ fn refused(error: &Error) -> Response {
         Error::Invalid(_) | Error::Key | Error::Join(JoinError::Note) => 400,
         Error::Join(JoinError::Cooldown | JoinError::Queue) => 429,
         Error::Store(StoreError::Unavailable) => 503,
-        Error::Join(_) | Error::Store(_) | Error::Lifecycle { .. } => 409,
+        Error::Join(_) | Error::Store(_) | Error::Lifecycle { .. } | Error::Newer => 409,
     };
     failure(status, &error.to_string())
 }
