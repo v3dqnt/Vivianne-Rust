@@ -2,6 +2,8 @@
 
 pub mod api;
 pub mod backend;
+#[cfg(feature = "postgres")]
+pub mod postgres;
 #[cfg(feature = "sqlite")]
 mod schema;
 #[cfg(feature = "server")]

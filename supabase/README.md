@@ -1,7 +1,11 @@
 # supabase
 
-Sign-in does not use Supabase Auth: it goes through Clerk (`docs/plans/projects.md`, section 8). The schema here has been
-applied once and nothing in the app reads it yet.
+Sign-in does not use Supabase Auth: it goes through Clerk (`docs/plans/projects.md`, section 8). The shared-projects
+service keeps its tables here (migration 2); the app never talks to Supabase itself. Migration 1's accounts are not
+read by anything.
+
+The service connects with the database's connection string, as the session pooler gives it (port 5432). Its tests use
+the same kind of string: `crates/hub/src/postgres_tests.rs`.
 
 Vivianne's accounts live in a Supabase project: Supabase Auth signs people in, and the SQL here adds what Vivianne
 needs on top. `migrations/` holds the schema, one numbered file per change.

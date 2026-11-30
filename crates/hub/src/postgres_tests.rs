@@ -1,0 +1,132 @@
+//! The Postgres store against a real database. Ignored by default: it needs one, over the network (R7).
+//!
+//! Set `VIV_HUB_TEST_DATABASE_URL` to a connection string (and `VIV_HUB_DATABASE_CA` to the provider's certificate,
+//! PEM, if it has its own authority), then:
+//! `cargo test -p vivianne-hub --features postgres postgres -- --ignored`
+//!
+//! Each store gets a new schema named `viv_test_…`, and only those are dropped afterwards.
+
+use std::cell::RefCell;
+
+use super::*;
+use crate::sessions::random_hex;
+
+const MIGRATION: &str = include_str!("../../../supabase/migrations/0002_hub.sql");
+
+/// The migration's table definitions, which it shares with these tests.
+fn tables() -> &'static str {
+    let (_, after) = MIGRATION
+        .split_once("-- tables:begin")
+        .expect("start marker");
+    let (_, from_next_line) = after.split_once('\n').expect("a line");
+    let (tables, _) = from_next_line
+        .split_once("-- tables:end")
+        .expect("end marker");
+    tables
+}
+
+fn connect(schema: &str) -> Postgres {
+    let address = std::env::var("VIV_HUB_TEST_DATABASE_URL")
+        .expect("set VIV_HUB_TEST_DATABASE_URL to run these");
+    let certificate = std::env::var("VIV_HUB_DATABASE_CA").ok();
+    Postgres::new(&address, schema, certificate.as_deref()).expect("configured")
+}
+
+fn batch(db: &Postgres, sql: &str) -> Stored<()> {
+    db.with(async |c| c.batch_execute(sql).await.map_err(unavailable))
+}
+
+/// The schemas this run made, dropped when it ends, also when it fails.
+#[derive(Default)]
+struct Schemas(RefCell<Vec<String>>);
+
+impl Schemas {
+    fn fresh(&self) -> Postgres {
+        let schema = format!("viv_test_{}", random_hex(8).expect("random"));
+        let db = connect(&schema);
+        batch(&db, &format!("CREATE SCHEMA {schema}")).expect("schema");
+        self.0.borrow_mut().push(schema);
+        batch(&db, tables()).expect("tables");
+        db
+    }
+}
+
+impl Drop for Schemas {
+    fn drop(&mut self) {
+        let db = connect("public");
+        for schema in self.0.borrow().iter() {
+            if batch(&db, &format!("DROP SCHEMA {schema} CASCADE")).is_err() {
+                eprintln!("left behind: drop schema {schema} cascade");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_migration_has_the_tables_between_its_markers() {
+    for table in [
+        "projects",
+        "members",
+        "joins",
+        "transfers",
+        "blocks",
+        "keys",
+        "audit",
+        "sessions",
+        "people",
+    ] {
+        assert!(
+            tables().contains(&format!("create table hub_{table} (")),
+            "{table}"
+        );
+        assert!(
+            tables().contains(&format!(
+                "alter table hub_{table} enable row level security;"
+            )),
+            "{table} is closed"
+        );
+    }
+}
+
+#[test]
+fn a_password_is_not_repeated_when_the_string_is_wrong() {
+    let refused =
+        Postgres::new("host=db password=hunter2 nonsense", "private", None).expect_err("refused");
+    assert!(!refused.contains("hunter2"), "{refused}");
+    assert!(Postgres::new("host=db", "private; drop", None).is_err());
+}
+
+#[test]
+#[ignore = "needs a Postgres database"]
+fn postgres_passes_the_same_scenarios_as_the_memory_store() {
+    let schemas = Schemas::default();
+    vivianne_projects::scenarios::all(|| schemas.fresh());
+}
+
+#[test]
+#[ignore = "needs a Postgres database"]
+fn tokens_names_and_the_audit_log_behave_as_on_sqlite() {
+    let schemas = Schemas::default();
+    let db = schemas.fresh();
+    let ann = UserId::from("ann");
+    let token = db.issue_token(&ann, 100, 50).expect("issued");
+    assert_eq!(db.user_of(&token, 149), Ok(Some(ann.clone())));
+    assert_eq!(db.user_of(&token, 150), Ok(None), "expired");
+    db.revoke_token(&token).expect("revoked");
+    assert_eq!(db.user_of(&token, 101), Ok(None));
+    db.set_name(&ann, "Ann").expect("kept");
+    db.set_name(&ann, "two\nlines").expect("ignored");
+    assert_eq!(db.name_of(&ann), Ok(Some("Ann".to_owned())));
+    batch(
+        &db,
+        "INSERT INTO hub_audit (project, data) VALUES ('p', '{}')",
+    )
+    .expect("appended");
+    for sql in [
+        "UPDATE hub_audit SET data = 'x'",
+        "DELETE FROM hub_audit",
+        "TRUNCATE hub_audit",
+    ] {
+        assert!(batch(&db, sql).is_err(), "{sql}");
+    }
+}
