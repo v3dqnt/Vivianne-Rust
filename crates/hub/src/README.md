@@ -1,5 +1,6 @@
 # hub/src
 
+- `backend.rs`: what request handling needs from storage.
 - `sqlite.rs`: `projects::store::Store` on SQLite; a commit is one transaction.
 - `schema.rs`: the tables and the upgrades from older files.
 - `sessions.rs`: bearer tokens, hashed, expiring, revocable.

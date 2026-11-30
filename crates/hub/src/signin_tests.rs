@@ -1,6 +1,7 @@
 //! The sign-in route against a stand-in provider: no network (R7).
 
 use super::*;
+use crate::sqlite::Database;
 
 struct StandIn(&'static str);
 

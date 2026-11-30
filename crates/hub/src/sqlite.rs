@@ -17,6 +17,7 @@ use vivianne_projects::membership::{Membership, Status, Transfer};
 use vivianne_projects::model::{Lifecycle, Project, ProjectId, UserId, Visibility};
 use vivianne_projects::store::{Guard, MAX_PAGE, Store, StoreError, Stored, Write};
 
+use crate::backend::{Backend, unavailable};
 use crate::schema::{SCHEMA_VERSION, upgrade};
 
 /// `text` as a `LIKE` pattern that finds it anywhere, with nothing in it read as a wildcard.
@@ -55,12 +56,6 @@ impl From<rusqlite::Error> for OpenError {
     fn from(e: rusqlite::Error) -> Self {
         Self::Sql(e)
     }
-}
-
-/// A database failure, said on stderr without any record's contents.
-pub(crate) fn unavailable(e: impl std::fmt::Display) -> StoreError {
-    eprintln!("viv-hub: storage: {e}");
-    StoreError::Unavailable
 }
 
 fn number(value: u64) -> Stored<i64> {
@@ -280,6 +275,29 @@ impl Database {
     pub(crate) fn connection(&self) -> MutexGuard<'_, Connection> {
         // A panic mid-transaction rolls it back, so the connection is still sound.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+// The methods themselves are on `Database` (in `sessions`), so callers need no trait in scope.
+impl Backend for Database {
+    fn issue_token(&self, user: &UserId, now: u64, lifetime_ms: u64) -> Stored<String> {
+        Self::issue_token(self, user, now, lifetime_ms)
+    }
+
+    fn user_of(&self, token: &str, now: u64) -> Stored<Option<UserId>> {
+        Self::user_of(self, token, now)
+    }
+
+    fn revoke_token(&self, token: &str) -> Stored<()> {
+        Self::revoke_token(self, token)
+    }
+
+    fn set_name(&self, user: &UserId, name: &str) -> Stored<()> {
+        Self::set_name(self, user, name)
+    }
+
+    fn name_of(&self, user: &UserId) -> Stored<Option<String>> {
+        Self::name_of(self, user)
     }
 }
 

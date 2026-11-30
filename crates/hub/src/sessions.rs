@@ -6,12 +6,15 @@ use vivianne_projects::model::{MAX_NAME, has_controls};
 
 use rand::TryRngCore as _;
 use rand::rngs::OsRng;
+#[cfg(feature = "sqlite")]
 use rusqlite::{OptionalExtension as _, params};
 use sha2::{Digest as _, Sha256};
 use vivianne_projects::model::UserId;
 use vivianne_projects::store::{StoreError, Stored};
 
-use crate::sqlite::{Database, unavailable};
+use crate::backend::unavailable;
+#[cfg(feature = "sqlite")]
+use crate::sqlite::Database;
 
 const PREFIX: &str = "vivs_";
 pub const MAX_USER: usize = 64;
@@ -28,8 +31,29 @@ pub fn random_hex(bytes: usize) -> Stored<String> {
         }))
 }
 
-fn hash(token: &str) -> Vec<u8> {
+/// What is stored of a token.
+#[must_use]
+pub fn token_hash(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
+}
+
+/// A new token for `user`, to be shown once; keep only its [`token_hash`].
+pub fn new_token(user: &UserId) -> Stored<String> {
+    if !valid_user(&user.0) {
+        return Err(StoreError::Unavailable);
+    }
+    Ok(format!("{PREFIX}{}", random_hex(32)?))
+}
+
+/// The name to keep from what a person signed in with. One that could pass for something else is not kept: it is
+/// only ever shown beside the id, which is what permissions go by.
+#[must_use]
+pub fn plain_name(name: &str) -> Option<&str> {
+    let name = name.trim();
+    let plain = (1..=MAX_NAME).contains(&name.chars().count())
+        && !name.contains('\n')
+        && !has_controls(name);
+    plain.then_some(name)
 }
 
 /// A user id is what other people type to invite someone, so it is kept to plain characters.
@@ -41,22 +65,21 @@ pub fn valid_user(user: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
+#[cfg(feature = "sqlite")]
 fn millis(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
+#[cfg(feature = "sqlite")]
 impl Database {
     /// A new token for `user`, good until `now + lifetime_ms`.
     pub fn issue_token(&self, user: &UserId, now: u64, lifetime_ms: u64) -> Stored<String> {
-        if !valid_user(&user.0) {
-            return Err(StoreError::Unavailable);
-        }
-        let token = format!("{PREFIX}{}", random_hex(32)?);
+        let token = new_token(user)?;
         self.connection()
             .execute(
                 "INSERT INTO sessions (hash, user, expires_at) VALUES (?1, ?2, ?3)",
                 params![
-                    hash(&token),
+                    token_hash(&token),
                     user.0,
                     millis(now.saturating_add(lifetime_ms))
                 ],
@@ -70,7 +93,7 @@ impl Database {
         self.connection()
             .query_row(
                 "SELECT user FROM sessions WHERE hash = ?1 AND expires_at > ?2",
-                params![hash(token), millis(now)],
+                params![token_hash(token), millis(now)],
                 |r| r.get::<_, String>(0),
             )
             .optional()
@@ -78,16 +101,11 @@ impl Database {
             .map_err(unavailable)
     }
 
-    /// Keeps the name a person signed in with. A name that could pass for something else is not kept: it is only
-    /// ever shown beside the id, which is what permissions go by.
+    /// Keeps the name a person signed in with, if [`plain_name`] accepts it.
     pub fn set_name(&self, user: &UserId, name: &str) -> Stored<()> {
-        let name = name.trim();
-        let plain = (1..=MAX_NAME).contains(&name.chars().count())
-            && !name.contains('\n')
-            && !has_controls(name);
-        if !plain {
+        let Some(name) = plain_name(name) else {
             return Ok(());
-        }
+        };
         self.connection()
             .execute(
                 "INSERT OR REPLACE INTO people (user, name) VALUES (?1, ?2)",
@@ -109,7 +127,10 @@ impl Database {
     /// This one token stops working.
     pub fn revoke_token(&self, token: &str) -> Stored<()> {
         self.connection()
-            .execute("DELETE FROM sessions WHERE hash = ?1", params![hash(token)])
+            .execute(
+                "DELETE FROM sessions WHERE hash = ?1",
+                params![token_hash(token)],
+            )
             .map(|_| ())
             .map_err(unavailable)
     }
@@ -122,7 +143,7 @@ impl Database {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "sqlite"))]
 mod tests {
     use super::*;
 

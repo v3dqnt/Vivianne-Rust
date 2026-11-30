@@ -11,8 +11,8 @@ use tokio::sync::{OnceCell, Semaphore};
 use vivianne_projects::wire::{SignIn, SignInSettings, SignedIn};
 
 use crate::api::Response;
+use crate::backend::Backend;
 use crate::sessions::valid_user;
-use crate::sqlite::Database;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_REPLY: usize = 64 * 1024;
@@ -292,7 +292,13 @@ impl SignIns {
         }
     }
 
-    pub async fn handle(&self, db: &Database, now: u64, method: &str, body: &[u8]) -> Response {
+    pub async fn handle<B: Backend>(
+        &self,
+        db: &B,
+        now: u64,
+        method: &str,
+        body: &[u8],
+    ) -> Response {
         let Some(provider) = &self.provider else {
             return said(
                 404,

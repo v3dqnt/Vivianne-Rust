@@ -9,14 +9,14 @@ use vivianne_projects::join::JoinError;
 use vivianne_projects::membership::{RuleError, Status};
 use vivianne_projects::model::{ProjectId, UserId};
 use vivianne_projects::service::{Call, Error, NewProject, Projects};
-use vivianne_projects::store::{Store as _, StoreError};
+use vivianne_projects::store::StoreError;
 use vivianne_projects::wire::{
     self, Create, Decide, Directory, EditListing, Invite, Join, Listing, MineEntry, Offer,
     OwnRequest, Requested, SetLifecycle, SetRole, SetStatus, SetVisibility, Standing,
 };
 
+use crate::backend::Backend;
 use crate::sessions::{random_hex, valid_user};
-use crate::sqlite::Database;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Request<'a> {
@@ -112,7 +112,7 @@ fn parameter<'a>(query: &'a str, name: &str) -> Option<&'a str> {
 
 /// Handles one request at time `now` (milliseconds since the Unix epoch).
 #[must_use]
-pub fn handle(db: &Database, now: u64, request: Request<'_>) -> Response {
+pub fn handle<B: Backend>(db: &B, now: u64, request: Request<'_>) -> Response {
     // Drawn before anything is done: without randomness there is no id that could not be guessed or collide.
     let drawn: Result<Vec<String>, StoreError> =
         (0..IDS_PER_CALL).map(|_| random_hex(16)).collect();
@@ -173,8 +173,8 @@ pub fn handle(db: &Database, now: u64, request: Request<'_>) -> Response {
 }
 
 /// The known names of `users`, by id.
-fn names<'a>(
-    db: &Database,
+fn names<'a, B: Backend>(
+    db: &B,
     users: impl Iterator<Item = &'a UserId>,
 ) -> Result<std::collections::BTreeMap<String, String>, Response> {
     let mut found = std::collections::BTreeMap::new();
@@ -186,8 +186,8 @@ fn names<'a>(
     Ok(found)
 }
 
-fn route(
-    projects: &Projects<'_, Database>,
+fn route<B: Backend>(
+    projects: &Projects<'_, B>,
     call: &Call,
     segments: &[&str],
     request: &Request<'_>,
@@ -250,8 +250,8 @@ fn route(
     })
 }
 
-fn project_route(
-    projects: &Projects<'_, Database>,
+fn project_route<B: Backend>(
+    projects: &Projects<'_, B>,
     call: &Call,
     id: &ProjectId,
     rest: &[&str],

@@ -32,7 +32,7 @@ impl Transport for InMemory {
             ));
         }
         let done = api::handle(
-            &self.0,
+            &*self.0,
             1_000,
             HubRequest {
                 method: request.method,

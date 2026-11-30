@@ -1,6 +1,7 @@
 //! The plan's acceptance scenarios (§16) as a client meets them, and hostile input.
 
 use super::*;
+use crate::sqlite::Database;
 
 struct Hub {
     db: Database,

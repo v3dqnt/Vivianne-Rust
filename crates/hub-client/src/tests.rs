@@ -24,7 +24,7 @@ impl InMemory {
         body: &[u8],
     ) -> (u16, Value) {
         let done = api::handle(
-            &self.0,
+            &*self.0,
             NOW,
             HubRequest {
                 method,

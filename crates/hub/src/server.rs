@@ -66,7 +66,7 @@ async fn serve_one(
     // Signing in waits on the provider, so it is answered here rather than on a blocking thread.
     if head.uri.path() == "/v1/sign-in" {
         let done = sign_ins
-            .handle(&db, now_ms(), head.method.as_str(), &body)
+            .handle(&*db, now_ms(), head.method.as_str(), &body)
             .await;
         return respond(done.status, &done.body);
     }
@@ -74,7 +74,7 @@ async fn serve_one(
     let handled = tokio::task::spawn_blocking(move || {
         let header = |name: &str| head.headers.get(name).and_then(|v| v.to_str().ok());
         api::handle(
-            &db,
+            &*db,
             now_ms(),
             Request {
                 method: head.method.as_str(),
