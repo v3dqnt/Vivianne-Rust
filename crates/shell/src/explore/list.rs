@@ -356,7 +356,7 @@ impl Render for ExploreView {
             .when(!connected && self.problem.is_none(), |body| {
                 if self.connecting {
                     body.child(nothing(
-                        "Shared projects aren't set up",
+                        "The saved address can't be used",
                         "Enter the service's address above.",
                     ))
                 } else {

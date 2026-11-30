@@ -1,5 +1,5 @@
 //! Where the service is and who the person is to it. The address is a user setting only (a repository can never set
-//! it, R4.4) with no default; the token lives in the system keychain, filed under the address.
+//! it, R4.4); the token lives in the system keychain, filed under the address.
 
 use std::net::IpAddr;
 
@@ -7,6 +7,9 @@ use vivianne_ai::ai::auth::{ApiKeyCredential, Credential, CredentialStore as _};
 use vivianne_ai::ai::keychain_store::KeychainCredentialStore;
 
 pub const SETTING: &str = "projects_hub_url";
+/// The hosted service, used when none is saved. The `www` host: the bare domain redirects to it, and a redirect to
+/// another host drops the token.
+pub const DEFAULT_ADDRESS: &str = "https://www.ninesi.xyz/vivianne";
 
 /// The address as it is kept: `https://`, or `http://` to this machine only; no user name, query or fragment.
 ///
@@ -39,11 +42,20 @@ pub fn check_address(text: &str) -> Result<String, String> {
     Ok(url.as_str().trim_end_matches('/').to_owned())
 }
 
-/// The saved address, if there is one that may still be used.
+/// The saved address, or the hosted service when none is saved. `None` when what was saved may not be used: it is
+/// not quietly replaced by another service.
 #[must_use]
 pub fn address() -> Option<String> {
-    let settings = vivianne_ai::host::settings_blocking();
-    check_address(settings[SETTING].as_str()?).ok()
+    chosen(vivianne_ai::host::settings_blocking()[SETTING].as_str())
+}
+
+fn chosen(saved: Option<&str>) -> Option<String> {
+    check_address(
+        saved
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or(DEFAULT_ADDRESS),
+    )
+    .ok()
 }
 
 /// # Errors
@@ -118,5 +130,16 @@ mod tests {
         ] {
             assert!(check_address(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn with_nothing_saved_the_hosted_service_is_used_and_a_bad_address_is_not_replaced() {
+        assert_eq!(chosen(None).as_deref(), Some(DEFAULT_ADDRESS));
+        assert_eq!(chosen(Some("  ")).as_deref(), Some(DEFAULT_ADDRESS));
+        assert_eq!(
+            chosen(Some("https://hub.example.test/")).as_deref(),
+            Some("https://hub.example.test")
+        );
+        assert_eq!(chosen(Some("http://hub.example.test")), None);
     }
 }

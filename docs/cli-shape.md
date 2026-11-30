@@ -85,7 +85,7 @@ Commands (a usage error exits 2, a failure 1):
 - `viv-hub token issue <user> [--db FILE] [--days N]`: prints a new token once (30 days by default, at most 365). `<user>` is letters, digits, `-`, `_`, `.`, at most 64. This is the operator's bootstrap and still works with sign-in on.
 - `viv-hub token revoke <user> [--db FILE]`: removes all of a person's tokens.
 
-The app keeps the service's address as `projects_hub_url` in `settings.json` (a user setting only; a repository cannot set it) and the person's token in the system keychain under that address. `https://` is required except for a service on this machine.
+With nothing saved the app uses `https://www.ninesi.xyz/vivianne`. It keeps another service's address as `projects_hub_url` in `settings.json` (a user setting only; a repository cannot set it) and the person's token in the system keychain under that address. `https://` is required except for a service on this machine.
 
 State: one SQLite file (`user_version` 3, upgraded in place from 1 or 2; a newer one is refused and left as it is), with its `-wal` and `-shm` files. No environment variables or settings.
 

@@ -300,6 +300,8 @@ impl Postgres {
         if !plain {
             return Err("a schema name is lower case letters, digits and _".to_owned());
         }
+        // Before the runtime exists: dropping one inside another runtime panics.
+        let tls = tls(extra_root)?;
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
@@ -307,7 +309,7 @@ impl Postgres {
             .map_err(|e| e.to_string())?;
         Ok(Self {
             config,
-            tls: tls(extra_root)?,
+            tls,
             schema: schema.to_owned(),
             runtime,
             client: Mutex::new(None),

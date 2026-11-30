@@ -31,7 +31,7 @@ struct Ready {
     token: Option<String>,
 }
 
-/// The saved service and the token kept for it, when one is set up.
+/// The service (the saved one, or the hosted one) and the token kept for it. `None` when the saved address is unusable.
 async fn prepare() -> Result<Option<Ready>, String> {
     let Some(address) = config::address() else {
         return Ok(None);
