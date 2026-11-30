@@ -36,6 +36,18 @@ use app::AppView;
 
 gpui_kit::actions!(vivianne, [ToggleSidebar]);
 
+/// Shows or hides the sidebar: Cmd+B on macOS, Ctrl+B elsewhere.
+const SIDEBAR_KEY: &str = if cfg!(target_os = "macos") {
+    "cmd-b"
+} else {
+    "ctrl-b"
+};
+
+/// The app's own shortcuts. A keystroke the platform cannot read panics here, so a test builds them.
+fn key_bindings() -> [KeyBinding; 1] {
+    [KeyBinding::new(SIDEBAR_KEY, ToggleSidebar, None)]
+}
+
 fn main() {
     // Before anything else: a start as the sandbox runner does only that.
     vivianne_tools::confinement::run_sandbox_helper_if_asked();
@@ -73,7 +85,7 @@ fn main() {
         }
         backend::flush_on_quit(cx);
         theme::apply(cx);
-        cx.bind_keys([KeyBinding::new("secondary-b", ToggleSidebar, None)]);
+        cx.bind_keys(key_bindings());
         let bounds = Bounds::centered(None, size(px(1100.0), px(680.0)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -90,4 +102,12 @@ fn main() {
         }
         cx.activate(true);
     });
+}
+
+#[cfg(test)]
+mod key_tests {
+    #[test]
+    fn every_shortcut_can_be_read() {
+        assert_eq!(super::key_bindings().len(), 1);
+    }
 }
