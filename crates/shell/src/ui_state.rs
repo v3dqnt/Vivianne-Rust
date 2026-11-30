@@ -102,7 +102,10 @@ mod tests {
         });
         update_at(&path, |s| s.rail_tab = Some("files".into()));
         assert_eq!(read_at(&path).threads.get("t"), Some(&set));
-        assert_eq!(mode_from_setting(Some("wide-open")).0, SandboxMode::ReadOnly);
+        assert_eq!(
+            mode_from_setting(Some("wide-open")).0,
+            SandboxMode::ReadOnly
+        );
         let _ = std::fs::remove_file(path);
     }
 

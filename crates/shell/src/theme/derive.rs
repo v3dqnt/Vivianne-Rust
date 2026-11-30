@@ -111,12 +111,11 @@ pub fn derive(seed: Seed) -> Palette {
     let ink = text(0.97, 7.0);
     let status = |base: u32| ensure(base, pole, &on, 4.5);
     let (success, warning, danger) = (status(0x30d158), status(0xff9f0a), status(0xff453a));
-    let on_accent =
-        if contrast_ratio(seed.accent, WHITE) >= contrast_ratio(seed.accent, BLACK) {
-            WHITE
-        } else {
-            BLACK
-        };
+    let on_accent = if contrast_ratio(seed.accent, WHITE) >= contrast_ratio(seed.accent, BLACK) {
+        WHITE
+    } else {
+        BLACK
+    };
     Palette {
         dark,
         canvas,

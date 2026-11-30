@@ -122,4 +122,3 @@ fn row(a: &Automation) -> impl IntoElement + use<> {
                 ),
         )
 }
-

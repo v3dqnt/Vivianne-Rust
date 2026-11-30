@@ -397,7 +397,11 @@ fn report_view(report: &AgentReport) -> impl IntoElement + use<> {
             let mark = if *ok { "✓" } else { "✗" };
             let line = div()
                 .text_sm()
-                .text_color(theme::color(if *ok { theme::palette().ink_muted } else { theme::palette().danger }))
+                .text_color(theme::color(if *ok {
+                    theme::palette().ink_muted
+                } else {
+                    theme::palette().danger
+                }))
                 .child(format!("{mark} {name} ({seconds:.1}s): {detail}"));
             line.into_any_element()
         })

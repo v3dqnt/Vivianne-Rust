@@ -297,7 +297,7 @@ impl TasksView {
             .px(px(8.0))
             .py(px(6.0))
             .rounded(px(8.0))
-            .when(selected, |row| row.bg(theme::glass_lift(0x2e)))
+            .when(selected, |row| row.bg(color(theme::palette().surface_2)))
             .child(
                 div()
                     .min_w_0()

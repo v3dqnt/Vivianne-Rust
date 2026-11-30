@@ -166,7 +166,11 @@ impl HomeView {
                     .items_center()
                     .justify_between()
                     .pb(px(6.0))
-                    .child(div().text_color(color(theme::palette().ink_muted)).child("Projects"))
+                    .child(
+                        div()
+                            .text_color(color(theme::palette().ink_muted))
+                            .child("Projects"),
+                    )
                     .child(
                         Button::new("new-project")
                             .ghost()
@@ -191,7 +195,11 @@ impl HomeView {
                     .py(px(7.0))
                     .rounded(px(theme::RADIUS_CONTROL))
                     .cursor_pointer()
-                    .text_color(color(if selected { theme::palette().ink } else { theme::palette().ink_muted }))
+                    .text_color(color(if selected {
+                        theme::palette().ink
+                    } else {
+                        theme::palette().ink_muted
+                    }))
                     .when(selected, |row| row.bg(color(theme::palette().surface_2)))
                     .hover(|style| {
                         style

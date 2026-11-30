@@ -86,12 +86,8 @@ fn text(s: impl Into<SharedString>, size: f32, shade: u32) -> gpui_kit::Div {
         .child(s.into())
 }
 
-fn heading(label: &str) -> gpui_kit::Div {
-    div()
-        .text_size(px(theme::TEXT_XS))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color(theme::palette().ink_muted))
-        .child(label.to_uppercase())
+fn heading(text: &str) -> gpui_kit::Div {
+    theme::label(text)
 }
 
 fn dot(shade: u32) -> gpui_kit::Div {
@@ -123,7 +119,12 @@ fn variable_rows(vars: &[Value], depth: usize, out: &mut Vec<gpui_kit::AnyElemen
                         .text_color(color(theme::palette().accent_text))
                         .child(str_of(v, "name").to_owned()),
                 )
-                .child(div().min_w_0().text_color(color(theme::palette().ink)).child(value))
+                .child(
+                    div()
+                        .min_w_0()
+                        .text_color(color(theme::palette().ink))
+                        .child(value),
+                )
                 .into_any_element(),
         );
         if let Some(children) = v.get("children").and_then(Value::as_array) {
@@ -177,13 +178,16 @@ impl Render for DebuggerView {
                     .child(dot(state_shade))
                     .child(text(state_label, theme::TEXT_BASE, theme::palette().ink))
                     .children(
-                        (!reason.is_empty()).then(|| text(reason, theme::TEXT_SM, theme::palette().ink_muted)),
+                        (!reason.is_empty())
+                            .then(|| text(reason, theme::TEXT_SM, theme::palette().ink_muted)),
                     )
-                    .children(
-                        snap.get("exitCode")
-                            .and_then(Value::as_i64)
-                            .map(|c| text(format!("exit code {c}"), theme::TEXT_SM, theme::palette().ink_muted)),
-                    ),
+                    .children(snap.get("exitCode").and_then(Value::as_i64).map(|c| {
+                        text(
+                            format!("exit code {c}"),
+                            theme::TEXT_SM,
+                            theme::palette().ink_muted,
+                        )
+                    })),
             )
             .child(text(
                 format!(
@@ -253,11 +257,15 @@ impl Render for DebuggerView {
                         .text_color(color(theme::palette().ink))
                         .child(str_of(f, "name").to_owned()),
                 )
-                .child(div().text_color(color(theme::palette().ink_subtle)).child(format!(
-                    "{}:{}",
-                    short(str_of(f, "file")),
-                    f.get("line").and_then(Value::as_i64).unwrap_or(0)
-                )))
+                .child(
+                    div()
+                        .text_color(color(theme::palette().ink_subtle))
+                        .child(format!(
+                            "{}:{}",
+                            short(str_of(f, "file")),
+                            f.get("line").and_then(Value::as_i64).unwrap_or(0)
+                        )),
+                )
                 .on_click(cx.listener(move |view, _e, _w, cx| {
                     view.frame = Some(id);
                     cx.notify();
@@ -366,7 +374,11 @@ impl Render for DebuggerView {
                             .child(heading("Call stack"))
                             .children(stopped.then(|| div().flex().flex_col().children(stack)))
                             .children((!stopped).then(|| {
-                                text("Available while paused.", theme::TEXT_SM, theme::palette().ink_subtle)
+                                text(
+                                    "Available while paused.",
+                                    theme::TEXT_SM,
+                                    theme::palette().ink_subtle,
+                                )
                             })),
                     )
                     .child(
@@ -383,10 +395,9 @@ impl Render for DebuggerView {
                             .flex_col()
                             .gap(px(4.0))
                             .child(heading("Breakpoints"))
-                            .children(
-                                (breakpoints.is_empty())
-                                    .then(|| text("None set.", theme::TEXT_SM, theme::palette().ink_subtle)),
-                            )
+                            .children((breakpoints.is_empty()).then(|| {
+                                text("None set.", theme::TEXT_SM, theme::palette().ink_subtle)
+                            }))
                             .children(bp_rows),
                     )
                     .child(

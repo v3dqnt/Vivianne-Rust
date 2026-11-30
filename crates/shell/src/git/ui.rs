@@ -85,7 +85,11 @@ pub fn status_mark(status: &str, conclusion: &str) -> AnyElement {
             div()
                 .size(px(14.0))
                 .flex_none()
-                .child(Spinner::new().xsmall().color(Hsla::from(rgb(theme::palette().warning))))
+                .child(
+                    Spinner::new()
+                        .xsmall()
+                        .color(Hsla::from(rgb(theme::palette().warning))),
+                )
                 .into_any_element()
         } else {
             glyph("○", theme::palette().ink_subtle)
@@ -129,15 +133,27 @@ pub fn pill(
         .whitespace_nowrap()
         .rounded(px(4.0))
         .border_1()
-        .border_color(color(if active { theme::palette().surface_2 } else { theme::palette().hairline_strong }))
-        .bg(color(if active { theme::palette().surface_2 } else { theme::palette().surface_1 }))
+        .border_color(color(if active {
+            theme::palette().surface_2
+        } else {
+            theme::palette().hairline_strong
+        }))
+        .bg(color(if active {
+            theme::palette().surface_2
+        } else {
+            theme::palette().surface_1
+        }))
         .text_size(px(theme::TEXT_XS))
         .font_weight(if active {
             FontWeight::SEMIBOLD
         } else {
             FontWeight::MEDIUM
         })
-        .text_color(color(if active { theme::palette().ink } else { theme::palette().ink_muted }))
+        .text_color(color(if active {
+            theme::palette().ink
+        } else {
+            theme::palette().ink_muted
+        }))
         .cursor_pointer()
         .hover(|style| style.text_color(color(theme::palette().ink)))
         .on_click(on_click)
@@ -303,14 +319,7 @@ pub fn block(title: impl Into<SharedString>, children: Vec<AnyElement>) -> Div {
         .flex()
         .flex_col()
         .gap(px(4.0))
-        .child(
-            div()
-                .pb(px(4.0))
-                .text_size(px(theme::TEXT_XS))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(color(theme::palette().ink_muted))
-                .child(title.into().to_uppercase()),
-        )
+        .child(theme::label(&title.into()).pb(px(4.0)))
         .children(children)
 }
 

@@ -397,7 +397,8 @@ impl AppView {
             self.leave_git(window, cx);
         } else {
             self.page = Page::Explore;
-            self.explore.update(cx, crate::explore::ExploreView::open_page);
+            self.explore
+                .update(cx, crate::explore::ExploreView::open_page);
             cx.notify();
         }
     }
@@ -503,23 +504,7 @@ impl AppView {
             Page::Thread(index) => {
                 let mut row = div().flex_1().min_h_0().flex();
                 if let Some(thread) = self.threads.get(index) {
-                    // Where the page meets the rail its corner is rounded the other way round: the glass of the
-                    // header runs down into the rail's edge, so the two read as one surface.
-                    let corner = if self.rail_open {
-                        px(theme::RADIUS_PANEL)
-                    } else {
-                        px(0.0)
-                    };
-                    row = row.child(
-                        div().flex_1().min_w_0().bg(theme::glass()).child(
-                            div()
-                                .size_full()
-                                .bg(color(theme::palette().canvas))
-                                .rounded_tr(corner)
-                                .overflow_hidden()
-                                .child(thread.chat.clone()),
-                        ),
-                    );
+                    row = row.child(div().flex_1().min_w_0().child(thread.chat.clone()));
                 }
                 if self.rail_open {
                     row = row.child(

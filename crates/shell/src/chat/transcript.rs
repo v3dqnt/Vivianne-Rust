@@ -65,10 +65,18 @@ fn approval(id: &str, title: &str, answer: Option<bool>, cx: &mut Context<ChatVi
     }));
     match answer {
         Some(true) => card
-            .child(div().text_color(color(theme::palette().ink_muted)).child("Allowed."))
+            .child(
+                div()
+                    .text_color(color(theme::palette().ink_muted))
+                    .child("Allowed."),
+            )
             .into_any_element(),
         Some(false) => card
-            .child(div().text_color(color(theme::palette().ink_muted)).child("Denied."))
+            .child(
+                div()
+                    .text_color(color(theme::palette().ink_muted))
+                    .child("Denied."),
+            )
             .into_any_element(),
         None => {
             let (allow_id, deny_id) = (id.to_owned(), id.to_owned());
@@ -88,7 +96,6 @@ fn approval(id: &str, title: &str, answer: Option<bool>, cx: &mut Context<ChatVi
                     .child(
                         Button::new(SharedString::from(format!("deny-{id}")))
                             .label("Deny")
-                            .ghost()
                             .small()
                             .on_click(cx.listener(move |chat, _event, _window, cx| {
                                 chat.answer_approval(&deny_id, false, cx)
@@ -118,7 +125,7 @@ fn user(text: &str) -> AnyElement {
                 .max_w(relative(0.8))
                 .px(px(14.0))
                 .py(px(9.0))
-                .rounded(px(theme::RADIUS_COMPOSER))
+                .rounded(px(theme::RADIUS_SURFACE))
                 .bg(color(theme::palette().surface_2))
                 .text_color(color(theme::palette().ink))
                 .flex()
@@ -147,7 +154,12 @@ fn notice(text: &str) -> AnyElement {
         || text.starts_with("Error")
         || text.starts_with("Couldn't")
         || (text.starts_with("Signing in") && text.contains("failed"));
-    let rule = || div().flex_1().h(px(1.0)).bg(color(theme::palette().hairline));
+    let rule = || {
+        div()
+            .flex_1()
+            .h(px(1.0))
+            .bg(color(theme::palette().hairline))
+    };
     div()
         .flex()
         .items_center()
@@ -157,7 +169,11 @@ fn notice(text: &str) -> AnyElement {
             div()
                 .max_w(relative(0.8))
                 .text_size(px(theme::TEXT_SM))
-                .text_color(color(if problem { theme::palette().warning } else { theme::palette().ink_muted }))
+                .text_color(color(if problem {
+                    theme::palette().warning
+                } else {
+                    theme::palette().ink_muted
+                }))
                 .child(text.to_owned()),
         )
         .child(rule())

@@ -12,7 +12,6 @@ use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
-use vivianne_tools::confinement::{Confinement, SandboxMode};
 use vivianne_ai::ai::types::{CostBreakdown, Usage};
 use vivianne_ai::host::ModelRef;
 use vivianne_ai::inference::usage_store;
@@ -22,6 +21,7 @@ use vivianne_providers::acp::{
 };
 use vivianne_runtime::checkpoints;
 use vivianne_runtime::{Agent, AgentEvent};
+use vivianne_tools::confinement::{Confinement, SandboxMode};
 
 /// What answers the conversation.
 enum Engine {

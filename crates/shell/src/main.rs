@@ -73,9 +73,7 @@ fn main() {
         let bounds = Bounds::centered(None, size(px(1100.0), px(680.0)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
-            // The window is frosted glass: the desktop behind it is blurred. The header bar and the rail are
-            // translucent over it; the page itself paints opaque.
-            window_background: WindowBackgroundAppearance::Blurred,
+            window_background: WindowBackgroundAppearance::Opaque,
             ..TitleBar::window_options()
         };
         let opened = gpui_kit::open_window(options, cx, |window, cx| {

@@ -42,7 +42,11 @@ pub fn render(tool: &ToolItem, folded: bool, cx: &mut Context<ChatView>) -> AnyE
         .text_size(px(13.0))
         .on_click(cx.listener(move |chat, _event, _window, cx| chat.toggle_tool(&id, cx)))
         .child(icon_slot(&header, running))
-        .child(div().text_color(color(theme::palette().ink_muted)).child(header.verb))
+        .child(
+            div()
+                .text_color(color(theme::palette().ink_muted))
+                .child(header.verb),
+        )
         .child(
             div()
                 .min_w_0()

@@ -268,11 +268,7 @@ impl PairView {
     // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────────────
 
     fn heading(text: impl Into<SharedString>) -> gpui_kit::Div {
-        div()
-            .text_size(px(theme::TEXT_SM))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(color(theme::palette().ink_muted))
-            .child(text.into().to_uppercase())
+        theme::label(&text.into())
     }
 
     fn muted(text: impl Into<SharedString>) -> gpui_kit::Div {

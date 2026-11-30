@@ -272,7 +272,13 @@ impl ChatView {
             return;
         }
         let (team, access) = self.kept_controls();
-        match crate::agent_setup::agent_for(&choice.provider, &choice.id, &self.host.workspace, team, access) {
+        match crate::agent_setup::agent_for(
+            &choice.provider,
+            &choice.id,
+            &self.host.workspace,
+            team,
+            access,
+        ) {
             Ok(agent) => {
                 // The next thread starts on this model.
                 crate::ui_state::save_model(&choice.provider, &choice.id);
@@ -1175,10 +1181,12 @@ impl ChatView {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("What are we working on?"),
                             )
-                            .child(div().text_color(color(theme::palette().ink_muted)).child(format!(
-                                "Ask about {}, or have the agent change something in it.",
-                                self.project
-                            ))),
+                            .child(div().text_color(color(theme::palette().ink_muted)).child(
+                                format!(
+                                    "Ask about {}, or have the agent change something in it.",
+                                    self.project
+                                ),
+                            )),
                     )
                     .child(composer::render(self, window, cx))
                     .child(div().flex().flex_wrap().gap(px(8.0)).px(px(2.0)).children(
@@ -1196,7 +1204,8 @@ impl ChatView {
                                 .text_size(px(theme::TEXT_SM))
                                 .text_color(color(theme::palette().ink_muted))
                                 .hover(|chip| {
-                                    chip.bg(color(theme::palette().surface_2)).text_color(color(theme::palette().ink))
+                                    chip.bg(color(theme::palette().surface_2))
+                                        .text_color(color(theme::palette().ink))
                                 })
                                 .on_click(cx.listener(move |chat, _event, window, cx| {
                                     chat.prefill(SUGGESTIONS[index], window, cx);

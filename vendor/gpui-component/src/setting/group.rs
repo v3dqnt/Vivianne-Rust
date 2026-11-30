@@ -149,6 +149,13 @@ impl SettingGroup {
             .with_variant(variant)
             .content_style(content)
             .when_some(self.title.clone(), |this, title| {
+                // A section label: mono capitals, small and quiet.
+                let title = gpui::div()
+                    .font_family(cx.theme().mono_font_family.clone())
+                    .text_size(gpui::px(11.))
+                    .font_weight(gpui::FontWeight::NORMAL)
+                    .text_color(cx.theme().muted_foreground)
+                    .child(title.to_uppercase());
                 this.title(v_flex().gap_1().child(title).when_some(
                     self.description.clone(),
                     |this, description| {

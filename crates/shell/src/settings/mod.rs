@@ -52,7 +52,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
             .child(
                 div()
                     .h(px(height))
-                    .rounded(px(crate::theme::RADIUS_PANEL))
+                    .rounded(px(crate::theme::RADIUS_COMPOSER))
                     .overflow_hidden()
                     .child(settings),
             )

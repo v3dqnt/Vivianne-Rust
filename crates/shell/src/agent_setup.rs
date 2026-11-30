@@ -84,7 +84,14 @@ pub fn agent_for(
 
 /// An agent that is never asked: a session needs one, but a coding agent answers instead.
 pub fn placeholder_agent(workspace: &std::path::Path) -> Result<Agent, String> {
-    Ok(build_agent(Arc::new(Demo), "none", workspace, Vec::new(), None, None))
+    Ok(build_agent(
+        Arc::new(Demo),
+        "none",
+        workspace,
+        Vec::new(),
+        None,
+        None,
+    ))
 }
 
 fn build_agent(

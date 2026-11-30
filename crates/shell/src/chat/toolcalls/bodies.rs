@@ -56,7 +56,9 @@ fn mono(text: impl Into<SharedString>) -> gpui_kit::Div {
 }
 
 fn muted(text: impl Into<SharedString>) -> gpui_kit::Div {
-    div().text_color(color(theme::palette().ink_muted)).child(text.into())
+    div()
+        .text_color(color(theme::palette().ink_muted))
+        .child(text.into())
 }
 
 fn note(text: &str) -> AnyElement {
@@ -64,7 +66,11 @@ fn note(text: &str) -> AnyElement {
 }
 
 fn plain(tool: &ToolItem, output: &str, is_error: bool) -> AnyElement {
-    let text = if is_error { theme::palette().danger } else { theme::palette().ink };
+    let text = if is_error {
+        theme::palette().danger
+    } else {
+        theme::palette().ink
+    };
     panel(tool, "plain")
         .text_color(color(text))
         .child(mono(output.to_owned()))
@@ -115,7 +121,11 @@ fn ls_view(tool: &ToolItem, view: &parse::LsView) -> AnyElement {
                 .pl(px(
                     f32::from(u8::try_from(row.depth).unwrap_or(u8::MAX)) * 16.0
                 ))
-                .child(Icon::new(icon).size_3p5().text_color(color(theme::palette().ink_muted)))
+                .child(
+                    Icon::new(icon)
+                        .size_3p5()
+                        .text_color(color(theme::palette().ink_muted)),
+                )
                 .child(div().child(row.name.clone()))
         }))
         .children(view.notes.iter().map(|n| note(n)))
@@ -202,9 +212,9 @@ fn search_view(tool: &ToolItem, view: &parse::SearchView) -> AnyElement {
                         .children(hit.score.iter().map(|s| muted(format!("score {s}")))),
                 )
                 .children(
-                    hit.preview
-                        .iter()
-                        .map(|line| mono(line.clone()).text_color(color(theme::palette().ink_muted))),
+                    hit.preview.iter().map(|line| {
+                        mono(line.clone()).text_color(color(theme::palette().ink_muted))
+                    }),
                 )
         }))
         .children(view.notes.iter().map(|n| note(n)))

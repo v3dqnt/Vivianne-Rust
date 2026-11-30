@@ -10,10 +10,11 @@
 
 mod derive;
 
-use std::sync::{LazyLock, PoisonError, RwLock};
+use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{App, Hsla, Rgba, px, rgb};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Div, FontFeatures, FontWeight, Hsla, Rgba, div, px, rgb};
 
 pub use derive::{Palette, Seed, derive};
 
@@ -28,18 +29,17 @@ pub fn palette() -> Palette {
     *CURRENT.read().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Buttons and inputs.
-pub const RADIUS_CONTROL: f32 = 10.0;
-/// Cards, bubbles, code blocks.
-pub const RADIUS_SURFACE: f32 = 16.0;
-/// The side panel: a card that floats beside the chat.
-pub const RADIUS_PANEL: f32 = 20.0;
-/// The composer, the main thing you touch: rounder than a card, not a pill.
-/// GPUI has no corner smoothing, so this is a plain circular arc.
-pub const RADIUS_COMPOSER: f32 = 24.0;
+/// Tabs and the selected segment.
+pub const RADIUS_TAB: f32 = 6.0;
+/// Buttons, inputs, rows and code blocks.
+pub const RADIUS_CONTROL: f32 = 8.0;
+/// Cards, bubbles and menus.
+pub const RADIUS_SURFACE: f32 = 12.0;
+/// The composer and dialogs. GPUI has no corner smoothing, so these are plain circular arcs.
+pub const RADIUS_COMPOSER: f32 = 16.0;
 
 /// Gap between transcript rows.
-pub const GAP: f32 = 18.0;
+pub const GAP: f32 = 16.0;
 /// Side padding of the transcript and composer.
 pub const SIDE_PAD: f32 = 32.0;
 /// Reading width of the chat column: about 75 characters of body text.
@@ -57,24 +57,28 @@ pub const MONO: &str = if cfg!(windows) { "Consolas" } else { "Menlo" };
 const UI_FONT: &str = crate::assets::FONT_FAMILY;
 
 #[must_use]
-/// The frosted-glass tint of the header bar and the rail: dark and translucent, over the blurred window.
-#[must_use]
-pub fn glass() -> Rgba {
-    gpui_kit::rgba(0x141416a6)
-}
-
-/// A faint lift over glass for controls (the tab track, the selected pill).
-#[must_use]
-pub fn glass_lift(alpha: u8) -> Rgba {
-    gpui_kit::rgba(0xffffff00 | u32::from(alpha))
-}
-
 pub fn color(hex: u32) -> Rgba {
     rgb(hex)
 }
 
 fn hsla(hex: u32) -> Hsla {
     Hsla::from(rgb(hex))
+}
+
+/// A section label: mono capitals, small and quiet. One to three words, never a sentence.
+pub fn label(text: &str) -> Div {
+    div()
+        .font_family(MONO)
+        .text_size(px(11.0))
+        .font_weight(FontWeight::NORMAL)
+        .text_color(color(palette().ink_subtle))
+        .child(text.to_uppercase())
+}
+
+/// Digits of equal width, so a count that updates in place does not shift.
+#[must_use]
+pub fn tabular_figures() -> FontFeatures {
+    FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
 }
 
 fn soft(hex: u32, alpha: f32) -> Hsla {
@@ -140,6 +144,7 @@ pub fn apply(cx: &mut App) {
         colors.success = hsla(p.success);
         colors.overlay = soft(SCRIM, 0.55);
         colors.selection = soft(p.accent, 0.35);
+        theme.shadow = false;
         theme.radius = px(RADIUS_CONTROL);
         theme.radius_lg = px(RADIUS_SURFACE);
         theme.font_family = UI_FONT.into();

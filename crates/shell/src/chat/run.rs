@@ -60,12 +60,19 @@ impl ChatView {
     /// Keeps `@` on this thread's project and id, which a model switch or a loaded thread can change.
     pub(super) fn point_menu(&self, cx: &mut gpui_kit::App) {
         if let Ok(session) = &self.session {
-            self.menu.update(cx, |menu, _| menu.point_at(session.folder(), session.thread_id()));
+            self.menu.update(cx, |menu, _| {
+                menu.point_at(session.folder(), session.thread_id())
+            });
         }
     }
 
     /// Puts text in the box for the person to finish.
-    pub fn draft_message(&mut self, text: &str, window: &mut gpui_kit::Window, cx: &mut Context<Self>) {
+    pub fn draft_message(
+        &mut self,
+        text: &str,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<Self>,
+    ) {
         let text = text.to_owned();
         self.composer.input.update(cx, |input, cx| {
             input.set_value(text, window, cx);

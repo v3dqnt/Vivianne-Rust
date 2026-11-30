@@ -321,7 +321,8 @@ fn tile(value: String, label: &'static str, divider: bool) -> impl IntoElement {
         .px_2()
         .py(px(14.0))
         .when(divider, |t| {
-            t.border_l_1().border_color(color(theme::palette().hairline_strong))
+            t.border_l_1()
+                .border_color(color(theme::palette().hairline_strong))
         })
         .child(
             div()
@@ -330,7 +331,12 @@ fn tile(value: String, label: &'static str, divider: bool) -> impl IntoElement {
                 .text_color(color(theme::palette().ink))
                 .child(value),
         )
-        .child(div().text_xs().text_color(color(theme::palette().ink_muted)).child(label))
+        .child(
+            div()
+                .text_xs()
+                .text_color(color(theme::palette().ink_muted))
+                .child(label),
+        )
 }
 
 /// A small view-toggle chip: filled when selected, ghost when not.

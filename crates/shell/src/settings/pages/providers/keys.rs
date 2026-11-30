@@ -96,7 +96,11 @@ fn row(
                     h_flex()
                         .gap(px(7.0))
                         .items_center()
-                        .child(dot(if connected { theme::palette().success } else { theme::palette().ink_subtle }))
+                        .child(dot(if connected {
+                            theme::palette().success
+                        } else {
+                            theme::palette().ink_subtle
+                        }))
                         .child(
                             div()
                                 .text_size(px(theme::TEXT_SM))

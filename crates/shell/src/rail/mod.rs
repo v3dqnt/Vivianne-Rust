@@ -274,8 +274,8 @@ impl Rail {
         let from = self.pill_from.min(TABS.len() - 1);
         let pill = div()
             .absolute()
-            .rounded(px(7.0))
-            .bg(theme::glass_lift(0x2e))
+            .rounded(px(theme::RADIUS_TAB))
+            .bg(color(theme::palette().surface_3))
             .with_animation(
                 ("rail-pill", self.pill_moves),
                 Animation::new(std::time::Duration::from_millis(220)),
@@ -316,8 +316,10 @@ impl Rail {
             .p(px(2.0))
             .mt(px(10.0))
             .mb(px(6.0))
-            .rounded(px(9.0))
-            .bg(theme::glass_lift(0x14))
+            .rounded(px(theme::RADIUS_CONTROL))
+            .bg(color(theme::palette().surface_1))
+            .border_1()
+            .border_color(color(theme::palette().hairline_strong))
             .child(div().relative().flex().w_full().child(pill).children(
                 TABS.iter().enumerate().map(|(index, (tab, label))| {
                     let (tab, selected) = (*tab, self.tab == *tab);
@@ -338,7 +340,11 @@ impl Rail {
                         } else {
                             gpui_kit::FontWeight::MEDIUM
                         })
-                        .text_color(color(if selected { theme::palette().ink } else { theme::palette().ink_muted }))
+                        .text_color(color(if selected {
+                            theme::palette().ink
+                        } else {
+                            theme::palette().ink_muted
+                        }))
                         .when(!selected, |segment| {
                             segment.hover(|style| style.text_color(color(theme::palette().ink)))
                         })
@@ -995,8 +1001,10 @@ impl Render for Rail {
             .size_full()
             .flex()
             .flex_col()
-            // Same surface as the header bar and the chat: no divider, no panel colour.
-            .bg(theme::glass())
+            .bg(color(theme::palette().surface_1))
+            .border_l_1()
+            .border_color(color(theme::palette().hairline))
+            .font_features(theme::tabular_figures())
             .overflow_hidden()
             .child(div().px(px(12.0)).child(self.tab_bar(cx)))
             .child(
@@ -1055,12 +1063,7 @@ fn section_with(
                 .items_center()
                 .justify_between()
                 .h(px(22.0))
-                .child(
-                    div()
-                        .text_size(px(theme::TEXT_SM))
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                        .child(title.to_owned()),
-                )
+                .child(theme::label(title))
                 .children(action),
         )
         .children(lines)
@@ -1106,12 +1109,7 @@ fn collapsible(
                             .size_4()
                             .text_color(color(theme::palette().ink_muted)),
                         )
-                        .child(
-                            div()
-                                .text_size(px(theme::TEXT_SM))
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(title.to_owned()),
-                        ),
+                        .child(theme::label(title)),
                 )
                 .children(right),
         )
@@ -1135,5 +1133,7 @@ fn field(label: &str, value: impl IntoElement) -> gpui_kit::AnyElement {
 }
 
 fn muted(text: impl Into<SharedString>) -> gpui_kit::Div {
-    div().text_color(color(theme::palette().ink_muted)).child(text.into())
+    div()
+        .text_color(color(theme::palette().ink_muted))
+        .child(text.into())
 }

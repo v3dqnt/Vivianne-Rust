@@ -346,7 +346,7 @@ impl TraceView {
                             div()
                                 .h_full()
                                 .w(relative(waited))
-                                .bg(theme::glass_lift(0x60)),
+                                .bg(color(theme::palette().surface_3)),
                         )
                         .tooltip(move |window, cx| {
                             gpui_kit::component::tooltip::Tooltip::new(label.clone())
@@ -399,7 +399,7 @@ impl TraceView {
                 };
                 base.id(("trace-record", index))
                     .when(self.selected == Some(index), |row| {
-                        row.bg(theme::glass_lift(0x2e))
+                        row.bg(color(theme::palette().surface_2))
                     })
                     .child(
                         div()
@@ -473,7 +473,11 @@ impl TraceView {
                         div()
                             .flex()
                             .justify_between()
-                            .child(div().text_color(color(theme::palette().ink_muted)).child(title))
+                            .child(
+                                div()
+                                    .text_color(color(theme::palette().ink_muted))
+                                    .child(title),
+                            )
                             .child(Button::new(id).ghost().xsmall().label("Copy").on_click(
                                 move |_, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(
@@ -542,7 +546,11 @@ impl Render for TraceView {
             .gap(px(6.0))
             .px(px(12.0))
             .pb(px(8.0));
-        let note = |text: String| div().text_color(color(theme::palette().ink_muted)).child(text);
+        let note = |text: String| {
+            div()
+                .text_color(color(theme::palette().ink_muted))
+                .child(text)
+        };
         if let Some(why) = &self.problem {
             return page.child(note(format!("Couldn't read the conversation: {why}")));
         }

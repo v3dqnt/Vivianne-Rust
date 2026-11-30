@@ -152,8 +152,14 @@ impl Render for LoginView {
                 "Waiting for you to sign in. This window checks by itself.".to_owned(),
                 theme::palette().ink_muted,
             ),
-            Status::Checking => ("Checking whether it is signed in…".to_owned(), theme::palette().ink_muted),
-            Status::SignedIn => (format!("{} is signed in. Closing…", self.name), theme::palette().success),
+            Status::Checking => (
+                "Checking whether it is signed in…".to_owned(),
+                theme::palette().ink_muted,
+            ),
+            Status::SignedIn => (
+                format!("{} is signed in. Closing…", self.name),
+                theme::palette().success,
+            ),
             Status::Problem(why) => (why.clone(), theme::palette().danger),
         };
         div()

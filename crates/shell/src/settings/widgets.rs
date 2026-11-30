@@ -37,14 +37,7 @@ pub fn note(text: impl Into<SharedString> + 'static) -> SettingItem {
 /// A bold small heading, as its own item in a group.
 pub fn heading(text: impl Into<SharedString> + 'static) -> SettingItem {
     let text = text.into();
-    SettingItem::render(move |_options, _window, _cx| {
-        div()
-            .text_color(color(theme::palette().ink))
-            .text_sm()
-            .font_weight(gpui_kit::FontWeight::MEDIUM)
-            .child(text.clone())
-            .into_any_element()
-    })
+    SettingItem::render(move |_options, _window, _cx| theme::label(&text).into_any_element())
 }
 
 /// Muted small text to sit under a heading inside a custom element.
@@ -101,7 +94,12 @@ pub fn stat(value: impl Into<SharedString> + 'static, label: &'static str) -> im
                 .text_xl()
                 .child(value.into()),
         )
-        .child(div().text_color(color(theme::palette().ink_muted)).text_xs().child(label))
+        .child(
+            div()
+                .text_color(color(theme::palette().ink_muted))
+                .text_xs()
+                .child(label),
+        )
 }
 
 /// A horizontal row with the standard gap, for stacking inline widgets.

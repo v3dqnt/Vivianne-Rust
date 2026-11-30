@@ -15,38 +15,41 @@ use crate::theme::{self, color};
 const TAB_MAX_WIDTH: f32 = 220.0;
 
 pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
-    // No rule under the bar: it and the page below it are one surface.
-    TitleBar::new().border_b_0().bg(theme::glass()).child(
-        div()
-            .flex()
-            .flex_1()
-            .items_center()
-            .gap(px(6.0))
-            .child(
-                div()
-                    .pl(px(4.0))
-                    .pr(px(10.0))
-                    .text_size(px(theme::TEXT_SM))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color(theme::palette().ink_subtle))
-                    .child("Vivianne"),
-            )
-            .child(tabs(app, cx))
-            .child(
-                // `occlude`: the bar is a window-drag zone; this keeps clicks for us.
-                div().occlude().child(
-                    Button::new("new-thread")
-                        .ghost()
-                        .xsmall()
-                        .icon(IconName::Plus)
-                        .on_click(
-                            cx.listener(|app, _event, window, cx| app.new_thread(window, cx)),
-                        ),
-                ),
-            )
-            .child(div().flex_1())
-            .child(actions(app, cx)),
-    )
+    TitleBar::new()
+        .border_b_1()
+        .border_color(color(theme::palette().hairline))
+        .bg(color(theme::palette().canvas))
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .pl(px(4.0))
+                        .pr(px(10.0))
+                        .text_size(px(theme::TEXT_SM))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(color(theme::palette().ink_subtle))
+                        .child("Vivianne"),
+                )
+                .child(tabs(app, cx))
+                .child(
+                    // `occlude`: the bar is a window-drag zone; this keeps clicks for us.
+                    div().occlude().child(
+                        Button::new("new-thread")
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::Plus)
+                            .on_click(
+                                cx.listener(|app, _event, window, cx| app.new_thread(window, cx)),
+                            ),
+                    ),
+                )
+                .child(div().flex_1())
+                .child(actions(app, cx)),
+        )
 }
 
 fn tabs(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
@@ -73,7 +76,11 @@ fn tabs(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                 .cursor_pointer()
                 .occlude()
                 .text_size(px(theme::TEXT_SM))
-                .text_color(color(if selected { theme::palette().ink } else { theme::palette().ink_muted }))
+                .text_color(color(if selected {
+                    theme::palette().ink
+                } else {
+                    theme::palette().ink_muted
+                }))
                 .when(selected, |tab| tab.bg(color(theme::palette().surface_2)))
                 .when(!selected, |tab| {
                     tab.hover(|style| {

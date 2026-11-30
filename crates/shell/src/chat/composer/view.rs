@@ -57,8 +57,9 @@ pub fn render(
             theme::palette().hairline_strong
         }))
         .bg(color(theme::palette().surface_1))
-        .shadow_md()
-        .drag_over::<ExternalPaths>(|style, _, _, _| style.border_color(color(theme::palette().accent_text)))
+        .drag_over::<ExternalPaths>(|style, _, _, _| {
+            style.border_color(color(theme::palette().accent_text))
+        })
         .on_drop(cx.listener(|chat, paths: &ExternalPaths, _window, cx| {
             chat.attach_paths(paths.paths(), cx);
         }))

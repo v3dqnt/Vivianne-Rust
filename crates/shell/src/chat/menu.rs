@@ -190,7 +190,7 @@ impl MenuBox {
                     .py(px(3.0))
                     .rounded(px(7.0))
                     .when(index == self.selected, |row| {
-                        row.bg(theme::glass_lift(0x2e))
+                        row.bg(theme::color(theme::palette().surface_2))
                     })
                     .child(
                         div()

@@ -566,7 +566,11 @@ impl GitView {
                     } else {
                         FontWeight::MEDIUM
                     })
-                    .text_color(color(if selected { theme::palette().ink } else { theme::palette().ink_muted }))
+                    .text_color(color(if selected {
+                        theme::palette().ink
+                    } else {
+                        theme::palette().ink_muted
+                    }))
                     .border_b_2()
                     .border_color(color(if selected {
                         theme::palette().accent_text
@@ -586,9 +590,17 @@ impl GitView {
                             .items_center()
                             .justify_center()
                             .rounded(px(4.0))
-                            .bg(color(if red { theme::palette().danger } else { theme::palette().surface_2 }))
+                            .bg(color(if red {
+                                theme::palette().danger
+                            } else {
+                                theme::palette().surface_2
+                            }))
                             .text_size(px(theme::TEXT_XS))
-                            .text_color(color(if red { theme::palette().canvas } else { theme::palette().ink_muted }))
+                            .text_color(color(if red {
+                                theme::palette().canvas
+                            } else {
+                                theme::palette().ink_muted
+                            }))
                             .child(count.to_string())
                     }))
             }))
@@ -620,7 +632,11 @@ impl GitView {
                     .items_center()
                     .gap(px(12.0))
                     .hover(|style| style.bg(color(theme::palette().surface_2)))
-                    .child(ui::dot(if i == 0 { theme::palette().warning } else { theme::palette().ink_subtle }))
+                    .child(ui::dot(if i == 0 {
+                        theme::palette().warning
+                    } else {
+                        theme::palette().ink_subtle
+                    }))
                     .child(
                         div()
                             .w(px(56.0))
