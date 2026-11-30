@@ -459,6 +459,7 @@ impl Store for Database {
 mod tests {
     use super::*;
     use crate::schema::SCHEMA;
+    use crate::schema::upgrade;
 
     fn fresh() -> Database {
         Database::in_memory().expect("opens")
@@ -514,6 +515,22 @@ mod tests {
             .expect("searched");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].about.category, "");
+    }
+
+    #[test]
+    fn a_database_at_two_gains_names_without_being_searched_again() {
+        let mut two = Connection::open_in_memory().expect("opens");
+        upgrade(&mut two, 0).expect("made");
+        two.execute_batch("DROP TABLE people;")
+            .expect("as it was at two");
+        two.pragma_update(None, "user_version", 2)
+            .expect("version 2");
+        let db = Database::prepare(two).expect("upgraded");
+        db.set_name(&"ann".into(), "Ann").expect("kept");
+        assert_eq!(
+            db.name_of(&"ann".into()).expect("read"),
+            Some("Ann".to_owned())
+        );
     }
 
     #[test]

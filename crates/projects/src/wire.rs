@@ -207,16 +207,24 @@ pub struct Standing {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Me {
     pub user: String,
+    /// The name they signed in with, when there is one. Not unique: the id is who they are.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Members {
     pub members: Vec<Membership>,
+    /// Names by user id, where known.
+    #[serde(default)]
+    pub names: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Requests {
     pub requests: Vec<JoinRequest>,
+    #[serde(default)]
+    pub names: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

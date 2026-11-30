@@ -50,6 +50,10 @@ async fn a_good_code_gets_a_token_the_service_then_accepts() {
     );
     let token = done.body["token"].as_str().expect("token");
     assert_eq!(
+        db.name_of(&"user_2abc".into()).expect("read"),
+        Some("Ann".to_owned())
+    );
+    assert_eq!(
         db.user_of(token, 2_000).expect("read"),
         Some("user_2abc".into())
     );

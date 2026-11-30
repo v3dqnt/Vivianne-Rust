@@ -2,6 +2,7 @@
 //! copied database signs nobody in. Tokens expire and can be revoked. There are no passwords.
 
 use std::fmt::Write as _;
+use vivianne_projects::model::{MAX_NAME, has_controls};
 
 use rand::TryRngCore as _;
 use rand::rngs::OsRng;
@@ -74,6 +75,34 @@ impl Database {
             )
             .optional()
             .map(|found| found.map(UserId))
+            .map_err(unavailable)
+    }
+
+    /// Keeps the name a person signed in with. A name that could pass for something else is not kept: it is only
+    /// ever shown beside the id, which is what permissions go by.
+    pub fn set_name(&self, user: &UserId, name: &str) -> Stored<()> {
+        let name = name.trim();
+        let plain = (1..=MAX_NAME).contains(&name.chars().count())
+            && !name.contains('\n')
+            && !has_controls(name);
+        if !plain {
+            return Ok(());
+        }
+        self.connection()
+            .execute(
+                "INSERT OR REPLACE INTO people (user, name) VALUES (?1, ?2)",
+                params![user.0, name],
+            )
+            .map(|_| ())
+            .map_err(unavailable)
+    }
+
+    pub fn name_of(&self, user: &UserId) -> Stored<Option<String>> {
+        self.connection()
+            .query_row("SELECT name FROM people WHERE user = ?1", [&user.0], |r| {
+                r.get(0)
+            })
+            .optional()
             .map_err(unavailable)
     }
 

@@ -324,6 +324,11 @@ impl SignIns {
                     );
                     return refused(&Failed::Refused);
                 }
+                if let Some(name) = &who.name
+                    && db.set_name(&who.subject.as_str().into(), name).is_err()
+                {
+                    return said(503, "the sign-in could not be saved");
+                }
                 match db.issue_token(&who.subject.as_str().into(), now, LIFETIME_MS) {
                     Ok(token) => answer(&SignedIn {
                         token,

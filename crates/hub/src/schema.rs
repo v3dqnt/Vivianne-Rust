@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use vivianne_projects::about::searchable;
 use vivianne_projects::model::Project;
 
-pub(crate) const SCHEMA_VERSION: i64 = 2;
+pub(crate) const SCHEMA_VERSION: i64 = 3;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE projects (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, listed INTEGER NOT NULL,
@@ -50,6 +50,11 @@ fn to_two(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// 2 to 3: the names people signed in with.
+fn to_three(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch("CREATE TABLE people (user TEXT PRIMARY KEY, name TEXT NOT NULL);")
+}
+
 /// Makes the tables of a new file (`version` 0), or brings an older one up, in one transaction.
 pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Result<()> {
     if version >= SCHEMA_VERSION {
@@ -59,7 +64,11 @@ pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Re
     if version == 0 {
         tx.execute_batch(SCHEMA)?;
     }
-    to_two(&tx)?;
+    // Each step once: a file already at 2 has the search columns.
+    if version < 2 {
+        to_two(&tx)?;
+    }
+    to_three(&tx)?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()
 }

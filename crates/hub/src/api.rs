@@ -172,6 +172,20 @@ pub fn handle(db: &Database, now: u64, request: Request<'_>) -> Response {
     }
 }
 
+/// The known names of `users`, by id.
+fn names<'a>(
+    db: &Database,
+    users: impl Iterator<Item = &'a UserId>,
+) -> Result<std::collections::BTreeMap<String, String>, Response> {
+    let mut found = std::collections::BTreeMap::new();
+    for user in users {
+        if let Some(name) = db.name_of(user).map_err(|e| refused(&e.into()))? {
+            found.insert(user.0.clone(), name);
+        }
+    }
+    Ok(found)
+}
+
 fn route(
     projects: &Projects<'_, Database>,
     call: &Call,
@@ -180,7 +194,13 @@ fn route(
 ) -> Result<Response, Response> {
     let key = request.idempotency_key;
     Ok(match (request.method, segments) {
-        ("GET", ["v1", "me"]) => reply(200, json!({ "user": call.user })),
+        ("GET", ["v1", "me"]) => {
+            let name = projects
+                .store
+                .name_of(&call.user)
+                .map_err(|e| refused(&e.into()))?;
+            reply(200, json!({ "user": call.user, "name": name }))
+        }
         ("GET", ["v1", "mine"]) => {
             let mine = projects.mine(call).map_err(|e| refused(&e))?;
             let requests = projects.my_requests(call).map_err(|e| refused(&e))?;
@@ -283,10 +303,11 @@ fn project_route(
         }
         ("GET", ["members"]) => {
             let after = parameter(request.query, "after").map(UserId::from);
-            answer(
-                projects.members(call, id, after.as_ref()),
-                |m| json!({ "members": m }),
-            )
+            let members = projects
+                .members(call, id, after.as_ref())
+                .map_err(|e| refused(&e))?;
+            let names = names(projects.store, members.iter().map(|m| &m.user))?;
+            reply(200, json!({ "members": members, "names": names }))
         }
         ("POST", ["invitations"]) => {
             let invite: Invite = body(request)?;
@@ -315,10 +336,13 @@ fn project_route(
             let made = projects.request_join(call, id, &join.note, request.idempotency_key);
             answer(made, |r| record(&r))
         }
-        ("GET", ["join-requests"]) => answer(
-            projects.waiting_requests(call, id),
-            |r| json!({ "requests": r }),
-        ),
+        ("GET", ["join-requests"]) => {
+            let waiting = projects
+                .waiting_requests(call, id)
+                .map_err(|e| refused(&e))?;
+            let names = names(projects.store, waiting.iter().map(|r| &r.user))?;
+            reply(200, json!({ "requests": waiting, "names": names }))
+        }
         ("POST", ["owner", "offer"]) => {
             let offer: Offer = body(request)?;
             let user = UserId(offer.user);
