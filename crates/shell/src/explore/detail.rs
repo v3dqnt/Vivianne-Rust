@@ -131,7 +131,7 @@ impl ExploreView {
                     Button::new("explore-back")
                         .ghost()
                         .small()
-                        .icon(IconName::Undo2)
+                        .icon(IconName::ArrowLeft)
                         .label("All projects")
                         .on_click(cx.listener(|view, _, _, cx| view.back(cx))),
                 ),
