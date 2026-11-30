@@ -1,5 +1,6 @@
 //! The hosted service: `projects`' rules over a database and HTTP.
 
+pub mod answer;
 pub mod api;
 pub mod backend;
 #[cfg(feature = "postgres")]

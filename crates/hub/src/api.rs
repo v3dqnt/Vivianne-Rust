@@ -39,7 +39,7 @@ fn reply(status: u16, body: Value) -> Response {
     Response { status, body }
 }
 
-fn failure(status: u16, message: &str) -> Response {
+pub(crate) fn failure(status: u16, message: &str) -> Response {
     reply(status, json!({ "error": message }))
 }
 

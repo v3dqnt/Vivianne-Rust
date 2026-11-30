@@ -6,6 +6,7 @@
 - `schema.rs`: the tables and the upgrades from older files.
 - `sessions.rs`: bearer tokens, hashed, expiring, revocable.
 - `signin.rs`: signing in through the provider; `signin_tests.rs`.
+- `answer.rs`: a read request to its reply, shared by every host.
 - `api.rs`: request in, status and JSON out; no sockets. `api_tests.rs` has the over-the-wire scenarios.
 - `server.rs`: the HTTP listener with size, time and connection limits.
 - `main.rs`: the `viv-hub` command.

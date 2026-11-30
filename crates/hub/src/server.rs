@@ -15,11 +15,11 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
-use crate::api::{self, Request};
+use crate::answer;
+pub use crate::answer::MAX_BODY;
 use crate::signin::SignIns;
 use crate::sqlite::Database;
 
-pub const MAX_BODY: usize = 64 * 1024;
 const MAX_CONNECTIONS: usize = 256;
 const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECTION_TIMEOUT: Duration = Duration::from_mins(1);
@@ -63,33 +63,22 @@ async fn serve_one(
         Ok(Err(_)) => return error(413, "the request body is too large or was cut off"),
         Ok(Ok(collected)) => collected.to_bytes(),
     };
-    // Signing in waits on the provider, so it is answered here rather than on a blocking thread.
-    if head.uri.path() == "/v1/sign-in" {
-        let done = sign_ins
-            .handle(&*db, now_ms(), head.method.as_str(), &body)
-            .await;
-        return respond(done.status, &done.body);
-    }
-    // The database is synchronous, so it works on a thread that may block.
-    let handled = tokio::task::spawn_blocking(move || {
-        let header = |name: &str| head.headers.get(name).and_then(|v| v.to_str().ok());
-        api::handle(
-            &*db,
-            now_ms(),
-            Request {
-                method: head.method.as_str(),
-                path: head.uri.path(),
-                query: head.uri.query().unwrap_or(""),
-                bearer: header(AUTHORIZATION.as_str()).and_then(|v| v.strip_prefix("Bearer ")),
-                idempotency_key: header("idempotency-key"),
-                body: &body,
-            },
-        )
-    });
-    match handled.await {
-        Ok(response) => respond(response.status, &response.body),
-        Err(_) => error(500, "the request could not be handled"),
-    }
+    let header = |name: &str| {
+        head.headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+    };
+    let incoming = answer::Incoming {
+        method: head.method.as_str().to_owned(),
+        path: head.uri.path().to_owned(),
+        query: head.uri.query().unwrap_or("").to_owned(),
+        authorization: header(AUTHORIZATION.as_str()),
+        idempotency_key: header("idempotency-key"),
+        body: body.to_vec(),
+    };
+    let done = answer::answer(db, &sign_ins, now_ms(), incoming).await;
+    respond(done.status, &done.body)
 }
 
 /// Serves until `stop` completes, without a sign-in provider.
