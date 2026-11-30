@@ -145,6 +145,31 @@ fn signed_out_you_can_look_but_not_manage(cx: &mut TestAppContext) {
     });
 }
 
+/// A web site with no service on it: every address is a missing page.
+struct NoService;
+
+#[async_trait]
+impl Transport for NoService {
+    async fn send(&self, _: &Request, _: Option<&str>) -> Result<(u16, Value), String> {
+        Ok((404, Value::Null))
+    }
+}
+
+#[gpui::test]
+fn an_address_with_no_service_says_so(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let transport: Arc<dyn Transport> = Arc::new(NoService);
+    let service = Client::new(transport, None);
+    let (view, cx) = cx
+        .add_window_view(|window, cx| ExploreView::build(Some(service), Runner::Here, window, cx));
+    cx.update(|_, cx| view.update(cx, ExploreView::open_page));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.read(|cx| view.read(cx).problem.clone()).as_deref(),
+        Some("No shared-projects service answers at this address yet.")
+    );
+}
+
 #[test]
 fn the_sign_in_host_and_a_persons_name_are_shown_plainly() {
     assert_eq!(

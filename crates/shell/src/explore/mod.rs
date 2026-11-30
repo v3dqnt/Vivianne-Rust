@@ -285,6 +285,12 @@ impl ExploreView {
                             view.listings.extend(found.projects);
                         }
                     }
+                    // The directory is always there on a real service.
+                    Err(Error::NotFound) => {
+                        view.problem = Some(
+                            "No shared-projects service answers at this address yet.".to_owned(),
+                        );
+                    }
                     Err(error) => view.failed(&error),
                 }
             },
