@@ -10540,6 +10540,7 @@ dependencies = [
  "uuid",
  "vivianne-ai",
  "vivianne-core",
+ "vivianne-hub",
  "vivianne-hub-client",
  "vivianne-memory",
  "vivianne-multiplayer",

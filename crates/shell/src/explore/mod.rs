@@ -1,13 +1,17 @@
-//! Explore shared projects: the public directory with search and categories, a project's page, asking to join, and
-//! your own memberships, invitations and requests. The calls are `vivianne_hub_client`'s; the service decides who
-//! may do what.
+//! Shared projects: finding them, joining them, making your own and running it. The calls are
+//! `vivianne_hub_client`'s; the service decides who may do what, and `vivianne_projects::permission` only decides
+//! which controls are worth showing.
 //!
 //! "Project" here is a shared project on the service, not the folder the app works in. Its text is written by
 //! strangers: it is drawn as plain text, with no links or pictures, and is never put in front of a model.
 
 mod connect;
 mod detail;
+mod form;
 mod list;
+mod manage;
+mod people;
+mod ui;
 
 use std::future::Future;
 use std::sync::Arc;
@@ -16,8 +20,12 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, Subscription, Window};
 use vivianne_hub_client::{Client, Error, Transport};
-use vivianne_projects::model::ProjectId;
-use vivianne_projects::wire::{Listing, Mine, Seen, SignInSettings, Standing};
+use vivianne_projects::model::{Project, ProjectId};
+use vivianne_projects::wire::{
+    Audit, Listing, Members, Mine, Requests, Seen, SignInSettings, Standing,
+};
+
+use self::form::Form;
 
 /// What the service returns in one page of the directory.
 const PAGE: usize = 50;
@@ -34,43 +42,86 @@ enum Runner {
     Here,
 }
 
-/// A project opened from the list.
+/// The two lists of the front page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Front {
+    Discover,
+    Yours,
+}
+
+/// The parts of one project's page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Overview,
+    Requests,
+    People,
+    Settings,
+    Activity,
+}
+
+/// A project opened from a list.
 pub struct Open {
     pub listing: Listing,
+    /// The whole record, which only an active member is given.
+    pub record: Option<Box<Project>>,
     /// Unknown while signed out or loading.
     pub standing: Option<Standing>,
     /// One key per press of "ask to join", kept until it succeeds so a retry asks once.
     pub key: Option<String>,
+    pub section: Section,
+    pub requests: Option<Requests>,
+    pub members: Option<Members>,
+    pub audit: Option<Audit>,
+}
+
+impl Open {
+    fn new(listing: Listing) -> Self {
+        Self {
+            listing,
+            record: None,
+            standing: None,
+            key: None,
+            section: Section::Overview,
+            requests: None,
+            members: None,
+            audit: None,
+        }
+    }
 }
 
 pub struct ExploreView {
     service: Option<Service>,
-    /// The saved address, and who the token belongs to there.
     address: Option<String>,
+    /// The signed-in person's id, and their name where the service has one.
     user: Option<String>,
+    name: Option<String>,
     listings: Vec<Listing>,
     more: bool,
     mine: Mine,
     category: &'static str,
+    front: Front,
     open: Option<Open>,
+    form: Option<Form>,
     /// How to sign in here, when the service offers it.
     sign_in: Option<SignInSettings>,
     /// The sign-in page opened in the browser while its answer is awaited; dropping the sender stops waiting.
     waiting: Option<(String, futures::channel::oneshot::Sender<()>)>,
-    /// The connection form is showing.
+    /// The panel for using another service is showing.
     connecting: bool,
     /// The search last answered; behind `asked` while one is running.
     answered: u64,
-    problem: Option<String>,
-    /// Which search the list answers, so a slow old one does not overwrite a newer one.
     asked: u64,
+    /// What went wrong, and what just worked.
+    problem: Option<String>,
+    notice: Option<String>,
     search: Entity<InputState>,
     note: Entity<InputState>,
+    invite: Entity<InputState>,
     address_input: Entity<InputState>,
     token_input: Entity<InputState>,
     runner: Runner,
-    /// The join note belongs to the project it was typed on: emptied at the next draw.
-    clear_note: bool,
+    /// The typed note and id belong to the project they were typed on: emptied at the next draw.
+    clear_inputs: bool,
     _search: Subscription,
 }
 
@@ -93,7 +144,7 @@ impl ExploreView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = line("Search shared projects", window, cx);
+        let search = line("Search projects", window, cx);
         let entered = cx.subscribe(&search, |view, _, event, cx| {
             if matches!(event, InputEvent::PressEnter { .. }) {
                 view.search_again(cx);
@@ -101,30 +152,35 @@ impl ExploreView {
         });
         let token_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Your token")
+                .placeholder("Token from the service's operator")
                 .masked(true)
         });
         Self {
             service,
             address: None,
             user: None,
+            name: None,
             listings: Vec::new(),
             more: false,
             mine: Mine::default(),
             category: "",
+            front: Front::Discover,
             open: None,
+            form: None,
             sign_in: None,
             waiting: None,
             connecting: false,
             answered: 0,
-            problem: None,
             asked: 0,
+            problem: None,
+            notice: None,
             search,
             note: line("Say something about yourself (optional)", window, cx),
+            invite: line("Their member id", window, cx),
             address_input: line("https://hub.example.com", window, cx),
             token_input,
             runner,
-            clear_note: false,
+            clear_inputs: false,
             _search: entered,
         }
     }
@@ -164,13 +220,15 @@ impl ExploreView {
     /// Says what went wrong. A token the service no longer accepts is put down, so the page goes on browsing
     /// instead of failing on every open.
     fn failed(&mut self, error: &Error) {
+        self.notice = None;
         let had_token = self.service.as_ref().is_some_and(Service::signed_in);
         if *error == Error::SignedOut && had_token {
             self.service = self.service.as_ref().map(Service::signed_out);
             self.user = None;
+            self.name = None;
             self.mine = Mine::default();
             self.problem = Some(
-                "The service no longer accepts your token. You're browsing; add a new one under Connection."
+                "The service no longer accepts your sign-in. You're browsing; sign in again."
                     .to_owned(),
             );
             return;
@@ -178,18 +236,27 @@ impl ExploreView {
         self.problem = Some(error.to_string());
     }
 
-    /// Reads the list again and, when signed in, what is mine.
+    fn clear_messages(&mut self) {
+        self.problem = None;
+        self.notice = None;
+    }
+
+    /// Reads the front page again and, when signed in, what is mine.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.service.is_some() {
-            self.problem = None;
-            self.search_again(cx);
+            self.clear_messages();
+            self.load_page(None, cx);
             self.load_mine(cx);
             self.load_sign_in(cx);
+            if let Some(id) = self.open.as_ref().map(|o| o.listing.id.clone()) {
+                self.load_project(id, cx);
+            }
         }
     }
 
     fn search_again(&mut self, cx: &mut Context<Self>) {
         self.open = None;
+        self.front = Front::Discover;
         self.load_page(None, cx);
     }
 
@@ -229,6 +296,7 @@ impl ExploreView {
         let Some(service) = self.service.clone().filter(Service::signed_in) else {
             self.mine = Mine::default();
             self.user = None;
+            self.name = None;
             return;
         };
         self.run(
@@ -239,6 +307,7 @@ impl ExploreView {
             |view, found, _| match found {
                 Ok((me, mine)) => {
                     view.user = Some(me.user);
+                    view.name = me.name;
                     view.mine = mine;
                 }
                 Err(error) => view.failed(&error),
@@ -250,18 +319,16 @@ impl ExploreView {
     /// Opens a project's page.
     fn show(&mut self, listing: Listing, cx: &mut Context<Self>) {
         let id = listing.id.clone();
-        self.problem = None;
-        self.clear_note = true;
-        self.open = Some(Open {
-            listing,
-            standing: None,
-            key: None,
-        });
-        self.load_standing(id, cx);
+        self.clear_messages();
+        self.clear_inputs = true;
+        self.form = None;
+        self.open = Some(Open::new(listing));
+        self.load_project(id, cx);
         cx.notify();
     }
 
-    fn load_standing(&mut self, id: ProjectId, cx: &mut Context<Self>) {
+    /// Reads the open project and where you stand with it.
+    fn load_project(&mut self, id: ProjectId, cx: &mut Context<Self>) {
         let Some(service) = self.service.clone().filter(Service::signed_in) else {
             return;
         };
@@ -272,7 +339,7 @@ impl ExploreView {
                 let seen = service.project(&asked).await?;
                 Ok::<_, Error>((standing, seen))
             },
-            move |view, found: Result<(Standing, Seen), Error>, _| {
+            move |view, found: Result<(Standing, Seen), Error>, cx| {
                 // The person may have gone back or opened another.
                 let Some(open) = view.open.as_mut().filter(|o| o.listing.id == id) else {
                     return;
@@ -281,6 +348,12 @@ impl ExploreView {
                     Ok((standing, seen)) => {
                         open.standing = Some(standing);
                         open.listing = seen.listing();
+                        open.record = match seen {
+                            Seen::Record(record) => Some(record),
+                            Seen::Listing(_) => None,
+                        };
+                        let section = open.section;
+                        view.load_section(section, cx);
                     }
                     Err(error) => view.failed(&error),
                 }
@@ -289,72 +362,27 @@ impl ExploreView {
         );
     }
 
-    /// After a change: the page and what is mine are read again.
+    /// After a change: the page, the lists and what is mine are read again.
     fn changed(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.open.as_ref().map(|o| o.listing.id.clone()) {
-            self.load_standing(id, cx);
+            self.load_project(id, cx);
         }
+        self.load_page(None, cx);
         self.load_mine(cx);
     }
 
-    fn join(&mut self, cx: &mut Context<Self>) {
-        let (Some(service), Some(open)) = (self.service.clone(), self.open.as_mut()) else {
-            return;
-        };
-        let key = open
-            .key
-            .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
-            .clone();
-        let id = open.listing.id.clone();
-        let note = self.note.read(cx).value().to_string();
-        self.problem = None;
-        self.run(
-            async move { service.join(&id, &note, &key).await },
-            |view, asked, cx| match asked {
-                Ok(_) => {
-                    view.clear_note = true;
-                    if let Some(open) = view.open.as_mut() {
-                        open.key = None;
-                    }
-                    view.changed(cx);
-                }
-                Err(error) => view.failed(&error),
-            },
-            cx,
-        );
-    }
-
-    fn withdraw(&mut self, request: String, cx: &mut Context<Self>) {
-        let Some(service) = self.service.clone() else {
-            return;
-        };
-        self.problem = None;
-        self.run(
-            async move { service.withdraw(&request).await },
-            |view, done, cx| match done {
-                Ok(_) => view.changed(cx),
-                Err(error) => view.failed(&error),
-            },
-            cx,
-        );
-    }
-
-    fn accept(&mut self, id: ProjectId, cx: &mut Context<Self>) {
-        let Some(service) = self.service.clone() else {
-            return;
-        };
-        self.problem = None;
-        self.run(
-            async move { service.accept_invite(&id).await },
-            |view, done, cx| match done {
-                Ok(()) => view.changed(cx),
-                Err(error) => view.failed(&error),
-            },
-            cx,
-        );
+    fn back(&mut self, cx: &mut Context<Self>) {
+        self.open = None;
+        self.form = None;
+        self.clear_messages();
+        cx.notify();
     }
 }
 
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "flow_tests.rs"]
+mod flow_tests;

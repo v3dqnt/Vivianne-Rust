@@ -1,18 +1,18 @@
-//! Which service to use and who you are there. The address is saved to your settings and the token to the system
-//! keychain; sign-in with accounts is not built yet, so the token comes from whoever runs the service.
+//! Which service is used and signing in to it. The service is hosted; its address and an operator's token are
+//! behind the settings button.
 
 use std::sync::Arc;
 
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Window, div, px};
+use gpui_kit::{Context, Window, div};
 use vivianne_hub_client::signin::Attempt;
 use vivianne_hub_client::{Client, Error, Http, Transport, config};
 
-use super::{ExploreView, Service};
-use crate::theme::{self, color};
+use super::ui::{card, muted, title};
+use super::{ExploreView, Runner, Service};
 
 /// The host a sign-in page is on, to be shown before it is opened.
 pub fn host_of(address: &str) -> &str {
@@ -25,28 +25,36 @@ fn service(address: &str, token: Option<String>) -> Result<Service, String> {
     Ok(Client::new(http, token))
 }
 
+/// What connecting found.
+struct Ready {
+    address: String,
+    token: Option<String>,
+}
+
+/// The saved service and the token kept for it, when one is set up.
+async fn prepare() -> Result<Option<Ready>, String> {
+    let Some(address) = config::address() else {
+        return Ok(None);
+    };
+    let token = config::token(&address).await?;
+    Ok(Some(Ready { address, token }))
+}
+
 impl ExploreView {
-    /// Reads the saved connection, then the lists. Called each time the page is opened.
+    /// Connects, then reads the lists. Called each time the page is opened.
     pub fn open_page(&mut self, cx: &mut Context<Self>) {
-        // A stand-in service (a test) has nothing saved to read.
-        if self.runner != super::Runner::App || self.service.is_some() {
+        // A stand-in service (a test) has nothing to prepare.
+        if self.runner != Runner::App || self.service.is_some() {
             self.refresh(cx);
             return;
         }
         self.run(
-            async {
-                let Some(address) = config::address() else {
-                    return Ok(None);
-                };
-                let token = config::token(&address).await?;
-                Ok::<_, String>(Some((address, token)))
-            },
-            |view, saved, cx| match saved {
-                Ok(Some((address, token))) => view.use_service(&address, token, cx),
-                Ok(None) => {}
-                Err(why) => {
-                    view.problem = Some(format!("Couldn't read the saved connection: {why}"));
-                }
+            prepare(),
+            |view, ready, cx| match ready {
+                Ok(Some(ready)) => view.use_service(&ready.address, ready.token, cx),
+                // Nothing set up: ask for the address instead of waiting.
+                Ok(None) => view.connecting = true,
+                Err(why) => view.problem = Some(format!("Couldn't open shared projects: {why}")),
             },
             cx,
         );
@@ -58,9 +66,11 @@ impl ExploreView {
                 self.service = Some(made);
                 self.address = Some(address.to_owned());
                 self.user = None;
+                self.name = None;
                 self.sign_in = None;
                 self.waiting = None;
                 self.open = None;
+                self.form = None;
                 self.listings.clear();
                 self.connecting = false;
                 self.refresh(cx);
@@ -86,21 +96,25 @@ impl ExploreView {
         };
         let token = self.token_input.read(cx).value().trim().to_owned();
         // The token is not left on the screen.
-        self.token_input.update(cx, |input, cx| {
-            input.set_value("", window, cx);
-        });
-        self.problem = None;
+        self.token_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.save_and_use(address, token, cx);
+    }
+
+    fn save_and_use(&mut self, address: String, token: String, cx: &mut Context<Self>) {
+        self.clear_messages();
+        self.service = None;
         self.run(
             async move {
                 config::save_address(&address).await?;
                 if !token.is_empty() {
                     config::save_token(&address, Some(&token)).await?;
                 }
-                let token = config::token(&address).await?;
-                Ok::<_, String>((address, token))
+                prepare().await
             },
-            |view, saved, cx| match saved {
-                Ok((address, token)) => view.use_service(&address, token, cx),
+            |view, ready, cx| match ready {
+                Ok(Some(ready)) => view.use_service(&ready.address, ready.token, cx),
+                Ok(None) => view.problem = Some("That address wasn't saved.".to_owned()),
                 Err(why) => view.problem = Some(format!("Couldn't save the connection: {why}")),
             },
             cx,
@@ -116,7 +130,6 @@ impl ExploreView {
             async move { service.sign_in_settings().await },
             |view, found, _| match found {
                 Ok(settings) => view.sign_in = Some(settings),
-                // This service has no sign-in: not a problem.
                 Err(Error::NotFound) => view.sign_in = None,
                 Err(error) => view.problem = Some(format!("Couldn't load sign-in: {error}")),
             },
@@ -125,7 +138,7 @@ impl ExploreView {
     }
 
     /// Listens on this machine, opens the browser, and keeps the token the service answers with.
-    fn browser_sign_in(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn browser_sign_in(&mut self, cx: &mut Context<Self>) {
         let (Some(settings), Some(service), Some(address)) = (
             self.sign_in.clone(),
             self.service.clone(),
@@ -133,7 +146,7 @@ impl ExploreView {
         ) else {
             return;
         };
-        self.problem = None;
+        self.clear_messages();
         self.run(
             async move { Attempt::begin(&settings).await },
             move |view, begun, cx| {
@@ -158,7 +171,7 @@ impl ExploreView {
                         config::save_token(&address, Some(&done.token)).await?;
                         config::token(&address).await.map(Some)
                     },
-                    move |view, signed, cx| {
+                    move |view, signed: Result<Option<Option<String>>, String>, cx| {
                         // The person may have moved to another service meanwhile.
                         if view.address.as_deref() != Some(asked.as_str()) {
                             return;
@@ -166,7 +179,10 @@ impl ExploreView {
                         match signed {
                             // Cancelled: nothing to say.
                             Ok(None) => return,
-                            Ok(Some(token)) => view.use_service(&asked, token, cx),
+                            Ok(Some(token)) => {
+                                view.use_service(&asked, token, cx);
+                                view.notice = Some("You're signed in.".to_owned());
+                            }
                             Err(why) => view.problem = Some(why),
                         }
                         view.waiting = None;
@@ -178,7 +194,7 @@ impl ExploreView {
         );
     }
 
-    fn sign_out(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn sign_out(&mut self, cx: &mut Context<Self>) {
         let Some(address) = self.address.clone() else {
             return;
         };
@@ -200,99 +216,34 @@ impl ExploreView {
                         && error != Error::SignedOut
                     {
                         view.problem = Some(format!(
-                            "Forgotten here, but the service still holds the token: {error}"
+                            "Signed out here, but the service wasn't told: {error}"
                         ));
                     }
                 }
-                Err(why) => view.problem = Some(format!("Couldn't forget the token: {why}")),
+                Err(why) => view.problem = Some(format!("Couldn't sign out: {why}")),
             },
             cx,
         );
     }
 
-    /// The browser sign-in, when the service offers it and no token is in use.
-    fn browser_row(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let settings = self.sign_in.as_ref().filter(|_| self.user.is_none())?;
-        let said = if self.waiting.is_some() {
-            "Waiting for you to finish in the browser…".to_owned()
-        } else {
-            format!(
-                "Opens {} in your browser.",
-                host_of(&settings.authorize_endpoint)
-            )
+    pub(super) fn connection_panel(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let now = match &self.address {
+            Some(address) => format!("Now using: {address}"),
+            None => "Not connected.".to_owned(),
         };
-        let again = self.waiting.as_ref().map(|(url, _)| url.clone());
-        Some(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .child(
-                    Button::new("explore-browser-sign-in")
-                        .primary()
-                        .small()
-                        .label("Sign in")
-                        .disabled(self.waiting.is_some())
-                        .on_click(cx.listener(|view, _, _, cx| view.browser_sign_in(cx))),
-                )
-                .child(div().text_color(color(theme::MUTED)).child(said))
-                .children(again.map(|url| {
-                    Button::new("explore-open-again")
-                        .ghost()
-                        .xsmall()
-                        .label("Open the page again")
-                        .on_click(move |_, _, cx| cx.open_url(&url))
-                }))
-                .when(self.waiting.is_some(), |row| {
-                    row.child(
-                        Button::new("explore-cancel-sign-in")
-                            .ghost()
-                            .xsmall()
-                            .label("Cancel")
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.waiting = None;
-                                cx.notify();
-                            })),
-                    )
-                }),
-        )
-    }
-
-    pub(super) fn connection_form(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(8.0))
-            .p(px(14.0))
-            .rounded(px(12.0))
-            .bg(color(theme::SURFACE))
-            .child(div().text_color(color(theme::TEXT)).child("Connect to a shared-projects service"))
-            .child(div().whitespace_normal().text_color(color(theme::MUTED)).child(
-                "Give its address. Browsing needs nothing else. To join projects, sign in, or add a token its operator gave you.",
-            ))
-            .children(self.browser_row(cx))
+        card()
+            .child(title("Where shared projects live"))
+            .child(muted(now))
             .child(Input::new(&self.address_input))
             .child(Input::new(&self.token_input).mask_toggle())
             .child(
-                div()
-                    .flex()
-                    .gap(px(8.0))
-                    .child(
-                        Button::new("explore-connect")
-                            .primary()
-                            .small()
-                            .label("Connect")
-                            .on_click(cx.listener(|view, _, window, cx| view.connect(window, cx))),
-                    )
-                    .when(self.user.is_some(), |row| {
-                        row.child(
-                            Button::new("explore-signout")
-                                .ghost()
-                                .small()
-                                .label("Forget my token")
-                                .on_click(cx.listener(|view, _, _, cx| view.sign_out(cx))),
-                        )
-                    }),
+                div().flex().child(
+                    Button::new("explore-connect")
+                        .primary()
+                        .small()
+                        .label("Connect")
+                        .on_click(cx.listener(|view, _, window, cx| view.connect(window, cx))),
+                ),
             )
     }
 }

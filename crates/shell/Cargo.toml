@@ -53,6 +53,8 @@ windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_UI_Window
 
 [dev-dependencies]
 async-trait.workspace = true
+# The shared-project pages are tested against the real service rules in memory.
+vivianne-hub = { path = "../hub" }
 # The test window the composer menu's keys are checked in.
 gpui = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }
 

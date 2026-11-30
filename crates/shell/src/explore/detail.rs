@@ -1,15 +1,18 @@
-//! One project's page: what it says about itself, and what you can do about joining it.
+//! One project's page: its tabs, what it says about itself, your standing with it, and its settings.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::group_box::GroupBox;
 use gpui_kit::component::input::Input;
+use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{IconName, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, div, px};
 use vivianne_projects::membership::Status;
-use vivianne_projects::model::{JoinPolicy, Lifecycle};
-use vivianne_projects::wire::Listing;
+use vivianne_projects::model::{JoinPolicy, Lifecycle, Visibility};
+use vivianne_projects::permission::{Permission, Role, can};
 
-use super::{ExploreView, Open};
+use super::ui::{card, chip, label, loading, muted, title, warning_chip};
+use super::{ExploreView, Open, Section};
 use crate::theme::{self, color};
 
 /// What joining takes, said plainly.
@@ -22,13 +25,10 @@ pub fn joining(policy: JoinPolicy) -> &'static str {
     }
 }
 
-fn section(title: &'static str, text: &str) -> Option<AnyElement> {
+fn section(name: &'static str, text: &str) -> Option<AnyElement> {
     (!text.trim().is_empty()).then(|| {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(4.0))
-            .child(div().text_color(color(theme::MUTED)).child(title))
+        card()
+            .child(label(name))
             .child(
                 div()
                     .whitespace_normal()
@@ -39,19 +39,89 @@ fn section(title: &'static str, text: &str) -> Option<AnyElement> {
     })
 }
 
+/// Whether your standing in the open project allows `permission`.
+pub fn allowed(open: &Open, permission: Permission) -> bool {
+    let (Some(record), Some(standing)) = (&open.record, &open.standing) else {
+        return false;
+    };
+    match (standing.role, standing.status) {
+        (Some(role), Some(status)) => can(record, role, status, permission),
+        _ => false,
+    }
+}
+
+/// The tabs worth showing you.
+pub fn sections(open: &Open) -> Vec<(Section, &'static str)> {
+    let mut tabs = vec![(Section::Overview, "Overview")];
+    if allowed(open, Permission::ReviewJoinRequests) {
+        tabs.push((Section::Requests, "Requests"));
+    }
+    if allowed(open, Permission::ViewContent) {
+        tabs.push((Section::People, "People"));
+    }
+    if allowed(open, Permission::EditSettings) || allowed(open, Permission::ChangeLifecycle) {
+        tabs.push((Section::Settings, "Settings"));
+    }
+    if allowed(open, Permission::ManagePolicy) {
+        tabs.push((Section::Activity, "Activity"));
+    }
+    tabs
+}
+
+/// One thing that can be done in Settings: what it is, and its button.
+fn setting(what: &'static str, button: Button) -> GroupBox {
+    card()
+        .child(muted(what))
+        .child(div().flex().child(button.small()))
+}
+
 impl ExploreView {
     pub(super) fn project_page(
         &self,
         open: &Open,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let listing: &Listing = &open.listing;
-        let facts = [
-            Some(listing.slug.clone()),
-            Some(listing.about.category.clone()).filter(|c| !c.is_empty()),
-            Some(listing.about.tags.join(", ")).filter(|t| !t.is_empty()),
-            (listing.lifecycle == Lifecycle::Archived).then(|| "archived".to_owned()),
-        ];
+        let listing = &open.listing;
+        let state = match listing.lifecycle {
+            Lifecycle::Draft => Some("not published"),
+            Lifecycle::Archived => Some("archived"),
+            Lifecycle::Suspended => Some("suspended"),
+            Lifecycle::DeletionPending => Some("being deleted"),
+            Lifecycle::Active | Lifecycle::Deleted => None,
+        };
+        let seen = if listing.visibility == Visibility::Public {
+            "public"
+        } else {
+            "private"
+        };
+        let facts = std::iter::once(listing.about.category.clone())
+            .chain(listing.about.tags.iter().cloned())
+            .filter(|t| !t.is_empty())
+            .map(chip);
+        let chips = state
+            .map(warning_chip)
+            .into_iter()
+            .chain(std::iter::once(chip(seen)))
+            .chain(facts);
+        let tabs = sections(open);
+        let many = tabs.len() > 1;
+        let order: Vec<Section> = tabs.iter().map(|(tab, _)| *tab).collect();
+        let tab_bar = TabBar::new("explore-sections")
+            .segmented()
+            .selected_index(order.iter().position(|t| *t == open.section).unwrap_or(0))
+            .on_click(cx.listener(move |view, index: &usize, _, cx| {
+                if let Some(&tab) = order.get(*index) {
+                    view.pick_section(tab, cx);
+                }
+            }))
+            .children(tabs.into_iter().map(|(_, text)| Tab::new().label(text)));
+        let body = match open.section {
+            Section::Overview => self.overview(open, cx).into_any_element(),
+            Section::Requests => Self::requests(open, cx).into_any_element(),
+            Section::People => self.people(open, cx).into_any_element(),
+            Section::Settings => Self::settings(open, cx).into_any_element(),
+            Section::Activity => Self::activity(open).into_any_element(),
+        };
         div()
             .flex()
             .flex_col()
@@ -63,87 +133,113 @@ impl ExploreView {
                         .small()
                         .icon(IconName::Undo2)
                         .label("All projects")
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.open = None;
-                            view.problem = None;
-                            cx.notify();
-                        })),
+                        .on_click(cx.listener(|view, _, _, cx| view.back(cx))),
                 ),
             )
-            .child(
-                div()
-                    .text_size(px(18.0))
-                    .text_color(color(theme::TEXT))
-                    .child(listing.name.clone()),
-            )
-            .child(
-                div()
-                    .text_color(color(theme::FAINT))
-                    .child(facts.into_iter().flatten().collect::<Vec<_>>().join(" · ")),
-            )
+            .child(title(listing.name.clone()))
+            .child(div().flex().flex_wrap().gap(px(4.0)).children(chips))
+            .when(many, |page| page.child(tab_bar))
+            .child(body)
+    }
+
+    fn overview(&self, open: &Open, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let listing = &open.listing;
+        let draft =
+            listing.lifecycle == Lifecycle::Draft && allowed(open, Permission::EditSettings);
+        let offered = open.standing.as_ref().is_some_and(|s| s.offered_ownership);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .when(draft, |page| {
+                page.child(setting(
+                    "Only you can see this project. Publish it when it's ready to be found.",
+                    Button::new("explore-publish")
+                        .primary()
+                        .label("Publish…")
+                        .on_click(cx.listener(|view, _, window, cx| view.publish(window, cx))),
+                ))
+            })
+            .when(offered, |page| {
+                page.child(setting(
+                    "You've been offered ownership of this project.",
+                    Button::new("explore-take-ownership")
+                        .primary()
+                        .label("Become the owner")
+                        .on_click(cx.listener(|view, _, _, cx| view.accept_ownership(cx))),
+                ))
+            })
+            .child(self.membership(open, cx))
             .children(section("Summary", &listing.summary))
             .children(section("About", &listing.about.description))
             .children(section("How to contribute", &listing.about.guidance))
-            .child(
-                div()
-                    .text_color(color(theme::MUTED))
-                    .child(joining(listing.join_policy)),
-            )
-            .child(self.membership(open, cx))
     }
 
     /// Where you stand with this project, and the one thing you can do next.
     fn membership(&self, open: &Open, cx: &mut Context<Self>) -> AnyElement {
-        let note = |text: String| {
-            div()
-                .text_color(color(theme::MUTED))
-                .child(text)
-                .into_any_element()
-        };
+        let said = |text: String| card().child(muted(text));
         if self.user.is_none() {
-            return note("Sign in under Connection to ask to join.".to_owned());
+            return said(format!(
+                "{} Sign in to ask to join.",
+                joining(open.listing.join_policy)
+            ))
+            .into_any_element();
         }
         let Some(standing) = &open.standing else {
-            return note("Loading…".to_owned());
+            return loading("Loading…").into_any_element();
         };
         if let Some(request) = &standing.request {
             let id = request.id.clone();
-            return div()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .child(note("Your request to join is waiting.".to_owned()))
+            return said("Your request to join is waiting.".to_owned())
                 .child(
-                    Button::new("explore-withdraw")
-                        .outline()
-                        .small()
-                        .label("Withdraw")
-                        .on_click(cx.listener(move |view, _, _, cx| view.withdraw(id.clone(), cx))),
+                    div().flex().child(
+                        Button::new("explore-withdraw")
+                            .outline()
+                            .small()
+                            .label("Withdraw")
+                            .on_click(
+                                cx.listener(move |view, _, _, cx| view.withdraw(id.clone(), cx)),
+                            ),
+                    ),
                 )
                 .into_any_element();
         }
-        let role = standing
-            .role
-            .map(|r| format!("{r:?}").to_lowercase())
-            .unwrap_or_default();
+        let role = standing.role.map(Role::label).unwrap_or_default();
         match standing.status {
-            Some(Status::Active) => return note(format!("You are a member ({role}).")),
-            Some(Status::Suspended) => return note("Your membership is suspended.".to_owned()),
+            Some(Status::Active) => {
+                let owner = standing.role == Some(Role::Owner);
+                return said(format!("You are the {role} of this project."))
+                    .when(!owner, |card| {
+                        card.child(
+                            div().flex().child(
+                                Button::new("explore-leave")
+                                    .ghost()
+                                    .small()
+                                    .label("Leave project…")
+                                    .on_click(
+                                        cx.listener(|view, _, window, cx| view.leave(window, cx)),
+                                    ),
+                            ),
+                        )
+                    })
+                    .into_any_element();
+            }
+            Some(Status::Suspended) => {
+                return said("Your membership is suspended.".to_owned()).into_any_element();
+            }
             Some(Status::Invited) => {
                 let id = open.listing.id.clone();
-                return div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .child(note(format!("You are invited as {role}.")))
+                return said(format!("You're invited to join as {role}."))
                     .child(
-                        Button::new("explore-accept")
-                            .primary()
-                            .small()
-                            .label("Accept invitation")
-                            .on_click(
-                                cx.listener(move |view, _, _, cx| view.accept(id.clone(), cx)),
-                            ),
+                        div().flex().child(
+                            Button::new("explore-accept")
+                                .primary()
+                                .small()
+                                .label("Accept invitation")
+                                .on_click(
+                                    cx.listener(move |view, _, _, cx| view.accept(id.clone(), cx)),
+                                ),
+                        ),
                     )
                     .into_any_element();
             }
@@ -154,27 +250,92 @@ impl ExploreView {
             JoinPolicy::Open | JoinPolicy::Approval
         ) && open.listing.lifecycle == Lifecycle::Active;
         if !takes_requests {
-            return note("You can't ask to join this project.".to_owned());
+            return said(joining(open.listing.join_policy).to_owned()).into_any_element();
         }
-        let label = if open.listing.join_policy == JoinPolicy::Open {
+        let button = if open.listing.join_policy == JoinPolicy::Open {
             "Join"
         } else {
             "Ask to join"
         };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(8.0))
+        said(joining(open.listing.join_policy).to_owned())
             .child(Input::new(&self.note))
             .child(
                 div().flex().child(
                     Button::new("explore-join")
                         .primary()
                         .small()
-                        .label(label)
+                        .label(button)
                         .on_click(cx.listener(|view, _, _, cx| view.join(cx))),
                 ),
             )
             .into_any_element()
+    }
+
+    fn settings(open: &Open, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let listing = &open.listing;
+        let public = listing.visibility == Visibility::Public;
+        let button = |id: &'static str, text: &'static str| Button::new(id).outline().label(text);
+        let mut page = div().flex().flex_col().gap(px(10.0));
+        if allowed(open, Permission::EditSettings) {
+            page = page.child(setting(
+                "The name, descriptions, category and tags.",
+                button("explore-edit", "Edit details")
+                    .on_click(cx.listener(|view, _, window, cx| view.edit_project(window, cx))),
+            ));
+        }
+        if allowed(open, Permission::Unpublish) {
+            let (what, text) = if public {
+                ("Anyone using this service can find it.", "Make private…")
+            } else {
+                ("Only members can see it.", "Make public…")
+            };
+            page = page.child(setting(
+                what,
+                button("explore-visibility", text).on_click(cx.listener(
+                    move |view, _, window, cx| view.change_visibility(!public, window, cx),
+                )),
+            ));
+        }
+        if allowed(open, Permission::ChangeLifecycle) {
+            let to = match listing.lifecycle {
+                Lifecycle::Active => Some((
+                    Lifecycle::Archived,
+                    "Archive…",
+                    "Freeze it: no new members or changes.",
+                )),
+                Lifecycle::Archived => Some((Lifecycle::Active, "Restore", "Bring it back.")),
+                _ => None,
+            };
+            if let Some((to, text, what)) = to {
+                page = page.child(setting(
+                    what,
+                    button("explore-lifecycle", text).on_click(cx.listener(
+                        move |view, _, window, cx| view.change_lifecycle(to, window, cx),
+                    )),
+                ));
+            }
+        }
+        if allowed(open, Permission::DeleteProject) {
+            let (to, text, what) = if listing.lifecycle == Lifecycle::DeletionPending {
+                (
+                    Lifecycle::Archived,
+                    "Keep the project",
+                    "It is waiting to be deleted.",
+                )
+            } else {
+                (
+                    Lifecycle::DeletionPending,
+                    "Delete project…",
+                    "Take it out of use, to be deleted.",
+                )
+            };
+            page = page.child(setting(
+                what,
+                button("explore-delete", text).danger().on_click(
+                    cx.listener(move |view, _, window, cx| view.change_lifecycle(to, window, cx)),
+                ),
+            ));
+        }
+        page
     }
 }

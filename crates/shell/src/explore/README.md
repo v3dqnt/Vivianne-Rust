@@ -1,13 +1,17 @@
 # shell/src/explore
 
-The Explore page: shared projects on a `viv-hub` service. The calls are `crates/hub-client`; who may do what is the
-service's to decide.
+Shared projects: finding, joining, making and running them. The calls are `crates/hub-client`; who may do what is the
+service's to decide, and `projects::permission` only chooses which controls to show.
 
-- `mod.rs`: the page's state and its calls.
-- `list.rs`: drawing the header, your memberships, invitations and requests, and the directory with search and categories.
-- `detail.rs`: one project's page and what you can do about joining.
-- `connect.rs`: the service's address (a user setting) and your token (the system keychain).
-- `tests.rs`: the page against a stand-in service.
+- `mod.rs`: the page's state and what it reads.
+- `connect.rs`: which service is used, and signing in.
+- `list.rs`: the header, the directory and your own projects.
+- `detail.rs`: one project's page: overview and settings.
+- `people.rs`: join requests, members and activity.
+- `manage.rs`: everything that changes something, with its confirmations.
+- `form.rs`: making and editing a project.
+- `ui.rs`: the shapes they are drawn with (Kit's group box, tag, alert, empty state, avatar, spinner).
+- `tests.rs`: the page against a stand-in service; `flow_tests.rs`: making and running a project against the real rules in memory.
 
 A shared project is not the folder the app works in. Its text is written by strangers: plain text only, no links or
 pictures, never given to a model.
