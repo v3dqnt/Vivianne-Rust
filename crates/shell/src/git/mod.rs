@@ -22,7 +22,8 @@ use vivianne_tools::git::{self, Attention, Branch, Commit, Direction, Remote, Su
 
 use self::changes::ChangesView;
 use self::compose::{Compose, Kind};
-use self::hub::{Actions, HubEvent, Issues, Prs, Releases};
+pub use self::hub::{HubEvent, Issues, Prs};
+use self::hub::{Actions, Releases};
 use self::status::{BranchPr, Checks, Github, PrState};
 use self::ui::{faint, mono, muted};
 use crate::theme::{self, color};
@@ -271,12 +272,12 @@ impl GitView {
     fn on_hub<T: 'static>(&mut self, _hub: Entity<T>, event: &HubEvent, cx: &mut Context<Self>) {
         match event {
             HubEvent::Changed => self.refresh_github(cx),
-            HubEvent::Checkout { branch, pr } => self.checkout(branch.clone(), Some(*pr), cx),
+            HubEvent::Checkout { branch, pr } => self.check_out(branch.clone(), Some(*pr), cx),
         }
     }
 
     /// Switches to a branch, or to a pull request's head. A branch another folder already has stays there.
-    fn checkout(&mut self, branch: String, pr: Option<u64>, cx: &mut Context<Self>) {
+    pub fn check_out(&mut self, branch: String, pr: Option<u64>, cx: &mut Context<Self>) {
         let (root, view) = (self.root.clone(), cx.entity().downgrade());
         self.busy = Some("Check out");
         self.note = None;

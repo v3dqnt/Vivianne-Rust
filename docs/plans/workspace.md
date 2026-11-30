@@ -1,6 +1,8 @@
 # Workspaces (design, written 2026-11-30)
 
-Status: **approved by the owner on 2026-11-30. Nothing here is built.**
+Status: **approved by the owner on 2026-11-30.** Stage 1 is built. On the same day the owner also asked for the layout
+ahead of its stage: no header bar, a full-height darker sidebar, and Inbox (a placeholder), Issues and Reviews in it,
+the last two reading the folder's own repository. The rest of stage 2 and stages 3 to 5 are not built.
 
 ## Why
 

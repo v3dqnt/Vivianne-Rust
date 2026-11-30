@@ -1,10 +1,12 @@
-//! The app window: title bar, then the sidebar beside Home, a chat with its rail, or another page.
+//! The app window: the sidebar, full height, beside a strip and then Home, a chat with its rail, or another page.
 
 mod pages;
 pub mod requests;
 mod session_actions;
 mod sidebar;
+mod switcher;
 mod titlebar;
+mod workspace;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,7 +19,7 @@ use vivianne_providers::env::Selection;
 use crate::ToggleSidebar;
 use crate::agent_setup;
 use crate::chat::{ChatEvent, ChatHost, ChatView};
-use crate::git::{GitEvent, GitView};
+use crate::git::{GitEvent, GitView, Issues, Prs};
 use crate::home::{HomeEvent, HomeView, ThreadRow};
 use crate::pair::{PairEvent, PairView};
 use crate::rail::{Rail, RailEvent};
@@ -26,6 +28,12 @@ use crate::theme::{self, color};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
     Home,
+    /// Messages for the workspace.
+    Inbox,
+    /// The repository's issues.
+    Issues,
+    /// The repository's pull requests.
+    Reviews,
     /// The project's repository.
     Git,
     /// Working on the project with a partner.
@@ -46,6 +54,9 @@ struct Views {
     rail: Entity<Rail>,
     git: Entity<GitView>,
     pair: Entity<PairView>,
+    /// Made when first opened.
+    issues: Option<(Entity<Issues>, Subscription)>,
+    reviews: Option<(Entity<Prs>, Subscription)>,
     _events: [Subscription; 4],
 }
 
@@ -62,6 +73,8 @@ pub struct AppView {
     sidebar_open: bool,
     /// Chats kept on disk from every project, newest first, for the sidebar.
     recent: Vec<(String, vivianne_runtime::store::Summary)>,
+    /// The folders you have worked in, for the workspace menu.
+    folders: Vec<PathBuf>,
     /// Threads kept on disk for this project, read when Home is shown.
     saved: Vec<vivianne_runtime::store::Summary>,
 }
@@ -86,6 +99,7 @@ impl AppView {
             rail_open: true,
             sidebar_open: true,
             recent: Vec::new(),
+            folders: Vec::new(),
             saved: Vec::new(),
         };
         // The sidebar shows the projects you belong to, so it redraws as they arrive. Nothing is asked of the
@@ -139,6 +153,8 @@ impl AppView {
             rail,
             git,
             pair,
+            issues: None,
+            reviews: None,
             _events: [home_events, rail_events, git_events, pair_events],
         }
     }
@@ -441,6 +457,25 @@ impl AppView {
                 .bg(color(theme::palette().canvas))
                 .child(self.views.home.clone())
                 .into_any_element(),
+            Page::Inbox => div()
+                .flex_1()
+                .min_h_0()
+                .child(workspace::inbox())
+                .into_any_element(),
+            Page::Issues => div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .children(self.views.issues.as_ref().map(|(view, _)| view.clone()))
+                .into_any_element(),
+            Page::Reviews => div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .children(self.views.reviews.as_ref().map(|(view, _)| view.clone()))
+                .into_any_element(),
             Page::Pair => div()
                 .flex_1()
                 .min_h_0()
@@ -515,27 +550,21 @@ impl Render for AppView {
         div()
             .size_full()
             .flex()
-            .flex_col()
             .text_color(color(theme::palette().ink))
             .text_size(px(14.0))
             .on_action(cx.listener(|app, _: &ToggleSidebar, _, cx| app.toggle_sidebar(cx)))
-            .child(titlebar::render(self, cx))
+            .children(sidebar)
+            // The pages size themselves to the space left, so they sit in a column of their own, under the strip.
             .child(
                 div()
                     .flex_1()
-                    .min_h_0()
+                    .min_w_0()
+                    .h_full()
                     .flex()
-                    .children(sidebar)
-                    // The pages size themselves to the space left, so they sit in a column of their own.
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .flex()
-                            .flex_col()
-                            .child(self.body()),
-                    ),
+                    .flex_col()
+                    .bg(color(theme::palette().canvas))
+                    .child(titlebar::render(self, cx))
+                    .child(self.body()),
             )
     }
 }

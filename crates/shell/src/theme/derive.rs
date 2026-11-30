@@ -18,7 +18,7 @@ pub struct Seed {
 impl Default for Seed {
     fn default() -> Self {
         Self {
-            background: 0x010102,
+            background: 0x141415,
             accent: 0x5e6ad2,
             contrast: 0.5,
         }
@@ -30,6 +30,8 @@ impl Default for Seed {
 pub struct Palette {
     pub dark: bool,
     pub canvas: u32,
+    /// The left sidebar: a step behind the canvas, darker than it in either mode.
+    pub sidebar: u32,
     pub recess: u32,
     pub surface_1: u32,
     pub surface_2: u32,
@@ -106,7 +108,8 @@ pub fn derive(seed: Seed) -> Palette {
     let step = |t: f64| mix(canvas, pole, t * k);
     let (recess, surface_1, surface_2, surface_3) =
         (step(0.04), step(0.055), step(0.087), step(0.125));
-    let on = [canvas, recess, surface_1, surface_2, surface_3];
+    let sidebar = mix(canvas, BLACK, if dark { 0.4 } else { 0.04 });
+    let on = [canvas, sidebar, recess, surface_1, surface_2, surface_3];
     let text = |t: f64, min: f64| ensure(mix(canvas, pole, t), pole, &on, min);
     let ink = text(0.97, 7.0);
     let status = |base: u32| ensure(base, pole, &on, 4.5);
@@ -119,6 +122,7 @@ pub fn derive(seed: Seed) -> Palette {
     Palette {
         dark,
         canvas,
+        sidebar,
         recess,
         surface_1,
         surface_2,

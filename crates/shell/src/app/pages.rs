@@ -39,17 +39,23 @@ impl AppView {
         }
     }
 
-    /// Reads every project's chats again, off the UI thread (R2.1).
+    /// Reads every project's chats and your folders again, off the UI thread (R2.1).
     pub(super) fn refresh_recent(&mut self, cx: &mut Context<Self>) {
-        let Some(found) =
-            crate::backend::spawn(async { vivianne_runtime::store::list_everywhere() })
-        else {
+        let Some(found) = crate::backend::spawn(async {
+            let folders: Vec<PathBuf> = vivianne_runtime::projects::list()
+                .into_iter()
+                .filter_map(|project| project.path.map(PathBuf::from))
+                .filter(|folder| folder.is_dir())
+                .collect();
+            (vivianne_runtime::store::list_everywhere(), folders)
+        }) else {
             return;
         };
         cx.spawn(async move |this, cx| {
-            if let Ok(found) = found.await {
+            if let Ok((chats, folders)) = found.await {
                 this.update(cx, |app, cx| {
-                    app.recent = found;
+                    app.recent = chats;
+                    app.folders = folders;
                     cx.notify();
                 })
                 .ok();
