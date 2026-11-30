@@ -66,7 +66,7 @@ fn bordered(child: impl IntoElement) -> Div {
     div()
         .rounded(px(theme::RADIUS_CONTROL))
         .border_1()
-        .border_color(color(theme::BORDER))
+        .border_color(color(theme::palette().hairline_strong))
         .px(px(8.0))
         .py(px(4.0))
         .child(child)
@@ -282,12 +282,12 @@ impl Prs {
             .child(ui::mono(base.clone()))
             .child(
                 div()
-                    .text_color(color(theme::OK))
+                    .text_color(color(theme::palette().success))
                     .child(format!("+{}", n(p, "additions"))),
             )
             .child(
                 div()
-                    .text_color(color(theme::DANGER))
+                    .text_color(color(theme::palette().danger))
                     .child(format!("−{}", n(p, "deletions"))),
             );
         let mut actions = vec![{
@@ -513,7 +513,7 @@ impl Prs {
             .items_center()
             .gap(px(8.0))
             .cursor_pointer()
-            .hover(|style| style.text_color(color(theme::ACCENT_TEXT)))
+            .hover(|style| style.text_color(color(theme::palette().accent_text)))
             .on_click(cx.listener(move |this, _e, _w, cx| {
                 if !this.open_files.remove(&key) {
                     this.open_files.insert(key.clone());
@@ -523,7 +523,7 @@ impl Prs {
             .child(
                 div()
                     .w(px(10.0))
-                    .text_color(color(theme::MUTED))
+                    .text_color(color(theme::palette().ink_muted))
                     .child(if open { "▾" } else { "▸" }),
             )
             .child(
@@ -542,14 +542,14 @@ impl Prs {
                 div()
                     .font_family(theme::MONO)
                     .text_size(px(theme::TEXT_XS))
-                    .text_color(color(theme::OK))
+                    .text_color(color(theme::palette().success))
                     .child(format!("+{}", n(file, "additions"))),
             )
             .child(
                 div()
                     .font_family(theme::MONO)
                     .text_size(px(theme::TEXT_XS))
-                    .text_color(color(theme::DANGER))
+                    .text_color(color(theme::palette().danger))
                     .child(format!("−{}", n(file, "deletions"))),
             );
         let patch = open.then(|| {
@@ -563,11 +563,11 @@ impl Prs {
                             .font_family(theme::MONO)
                             .text_size(px(theme::TEXT_SM));
                         row = if l.starts_with('+') {
-                            row.bg(color(0x0016_3d2a))
+                            row.bg(color(theme::palette().diff_added))
                         } else if l.starts_with('-') {
-                            row.bg(color(0x0041_1f22))
+                            row.bg(color(theme::palette().diff_removed))
                         } else if l.starts_with("@@") {
-                            row.text_color(color(theme::MUTED))
+                            row.text_color(color(theme::palette().ink_muted))
                         } else {
                             row
                         };
@@ -590,14 +590,14 @@ impl Prs {
                 .mb(px(8.0))
                 .rounded(px(theme::RADIUS_CONTROL))
                 .border_1()
-                .border_color(color(theme::HAIRLINE))
-                .bg(color(theme::CODE_BG))
+                .border_color(color(theme::palette().hairline))
+                .bg(color(theme::palette().recess))
                 .overflow_x_scroll()
                 .child(body)
         });
         div()
             .border_b_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .child(head)
             .children(patch)
             .into_any_element()
@@ -613,7 +613,7 @@ impl Render for Prs {
             .px(px(12.0))
             .py(px(8.0))
             .border_b_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .child(pill(
                 "prs-open",
                 "Open",
@@ -660,9 +660,9 @@ impl Render for Prs {
                             div()
                                 .px(px(4.0))
                                 .rounded(px(4.0))
-                                .bg(color(theme::RAISED))
+                                .bg(color(theme::palette().surface_2))
                                 .text_size(px(theme::TEXT_XS))
-                                .text_color(color(theme::MUTED))
+                                .text_color(color(theme::palette().ink_muted))
                                 .child("Draft")
                                 .into_any_element()
                         }),
@@ -1095,7 +1095,7 @@ impl Actions {
             .items_center()
             .gap(px(8.0))
             .cursor_pointer()
-            .hover(|style| style.bg(color(theme::SURFACE)))
+            .hover(|style| style.bg(color(theme::palette().surface_2)))
             .on_click(cx.listener(move |this, _e, _w, cx| this.open_job(id, cx)))
             .child(status_mark(s(job, "status"), s(job, "conclusion")))
             .child(
@@ -1134,7 +1134,7 @@ impl Actions {
                             .child(
                                 div()
                                     .text_size(px(theme::TEXT_XS))
-                                    .text_color(color(theme::FAINT))
+                                    .text_color(color(theme::palette().ink_subtle))
                                     .child(time::duration(
                                         st.get("started_at").and_then(Value::as_str),
                                         st.get("completed_at").and_then(Value::as_str),
@@ -1154,7 +1154,7 @@ impl Actions {
                         .max_h(px(420.0))
                         .overflow_y_scroll()
                         .border_t_1()
-                        .border_color(color(theme::HAIRLINE))
+                        .border_color(color(theme::palette().hairline))
                         .px(px(12.0))
                         .py(px(8.0))
                         .font_family(theme::MONO)
@@ -1170,7 +1170,7 @@ impl Actions {
                     .px(px(12.0))
                     .pb(px(8.0))
                     .text_size(px(theme::TEXT_XS))
-                    .text_color(color(theme::DANGER))
+                    .text_color(color(theme::palette().danger))
                     .child(e.clone())
                     .into_any_element(),
                 _ => div()
@@ -1181,15 +1181,15 @@ impl Actions {
             });
             div()
                 .border_t_1()
-                .border_color(color(theme::HAIRLINE))
-                .bg(color(theme::CODE_BG))
+                .border_color(color(theme::palette().hairline))
+                .bg(color(theme::palette().recess))
                 .child(steps)
                 .children(log)
         });
         div()
             .rounded(px(theme::RADIUS_SURFACE))
             .border_1()
-            .border_color(color(theme::BORDER))
+            .border_color(color(theme::palette().hairline_strong))
             .overflow_hidden()
             .child(head)
             .children(body)
@@ -1271,9 +1271,9 @@ impl Render for Actions {
                             .id(("repo-drop", i))
                             .w(px(16.0))
                             .text_size(px(theme::TEXT_SM))
-                            .text_color(color(theme::FAINT))
+                            .text_color(color(theme::palette().ink_subtle))
                             .cursor_pointer()
-                            .hover(|style| style.text_color(color(theme::TEXT)))
+                            .hover(|style| style.text_color(color(theme::palette().ink)))
                             .on_click(cx.listener(move |this, _e, _w, cx| {
                                 this.extra.retain(|r| *r != drop);
                                 save_repos(&this.root, &this.extra);
@@ -1293,7 +1293,7 @@ impl Render for Actions {
             .px(px(12.0))
             .py(px(8.0))
             .border_b_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .child(pill(
                 "wf-all",
                 "All workflows",
@@ -1554,7 +1554,7 @@ impl Issues {
                         .flex_col()
                         .gap(px(4.0))
                         .border_t_1()
-                        .border_color(color(theme::HAIRLINE))
+                        .border_color(color(theme::palette().hairline))
                         .pt(px(12.0))
                         .child(muted(format!(
                             "{} · {}",
@@ -1630,7 +1630,7 @@ impl Render for Issues {
             .px(px(12.0))
             .py(px(8.0))
             .border_b_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .child(pill(
                 "issues-open",
                 "Open",
@@ -1662,7 +1662,7 @@ impl Render for Issues {
             .px(px(12.0))
             .py(px(8.0))
             .border_b_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .child(div().flex_1().child(Input::new(&self.title).small()))
             .child(self.act.button(
                 "issue-create",
@@ -1696,7 +1696,7 @@ impl Render for Issues {
                         ("issue-row", usize::try_from(number).unwrap_or(0)),
                         active == Some(number),
                         ui::dot(if s(i, "state") == "open" {
-                            theme::OK
+                            theme::palette().success
                         } else {
                             ui::MERGED
                         })
@@ -1716,9 +1716,9 @@ impl Render for Issues {
                                     div()
                                         .px(px(4.0))
                                         .rounded(px(4.0))
-                                        .bg(color(theme::RAISED))
+                                        .bg(color(theme::palette().surface_2))
                                         .text_size(px(theme::TEXT_XS))
-                                        .text_color(color(theme::MUTED))
+                                        .text_color(color(theme::palette().ink_muted))
                                         .child(s(l, "name").to_owned())
                                 }))
                                 .into_any_element()
@@ -1800,7 +1800,7 @@ impl Render for Releases {
                         div()
                             .px(px(4.0))
                             .rounded(px(4.0))
-                            .bg(color(theme::RAISED))
+                            .bg(color(theme::palette().surface_2))
                             .text_size(px(theme::TEXT_XS))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(color(hex))
@@ -1812,7 +1812,7 @@ impl Render for Releases {
                         .gap(px(8.0))
                         .pb(px(16.0))
                         .border_b_1()
-                        .border_color(color(theme::HAIRLINE))
+                        .border_color(color(theme::palette().hairline))
                         .child(
                             div()
                                 .flex()
@@ -1836,23 +1836,23 @@ impl Render for Releases {
                                         .px(px(4.0))
                                         .rounded(px(4.0))
                                         .border_1()
-                                        .border_color(color(theme::BORDER))
+                                        .border_color(color(theme::palette().hairline_strong))
                                         .font_family(theme::MONO)
                                         .text_size(px(theme::TEXT_XS))
-                                        .text_color(color(theme::MUTED))
+                                        .text_color(color(theme::palette().ink_muted))
                                         .child(s(r, "tag_name").to_owned()),
                                 )
                                 .children(
                                     r.get("prerelease")
                                         .and_then(Value::as_bool)
                                         .unwrap_or(false)
-                                        .then(|| tag("Pre-release", theme::WARN)),
+                                        .then(|| tag("Pre-release", theme::palette().warning)),
                                 )
                                 .children(
                                     r.get("draft")
                                         .and_then(Value::as_bool)
                                         .unwrap_or(false)
-                                        .then(|| tag("Draft", theme::MUTED)),
+                                        .then(|| tag("Draft", theme::palette().ink_muted)),
                                 )
                                 .child(div().flex_1())
                                 .child(muted(time::ago(published, now)))
@@ -1880,7 +1880,7 @@ impl Render for Releases {
                                             .id(SharedString::from(format!("asset-{}", n(a, "id"))))
                                             .font_family(theme::MONO)
                                             .text_size(px(theme::TEXT_XS))
-                                            .text_color(color(theme::ACCENT_TEXT))
+                                            .text_color(color(theme::palette().accent_text))
                                             .cursor_pointer()
                                             .on_click(move |_e, _w, cx| cx.open_url(&url))
                                             .child(format!(

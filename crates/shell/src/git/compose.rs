@@ -325,7 +325,7 @@ impl Render for Compose {
             .children(self.error.clone().map(|e| {
                 div()
                     .text_size(px(theme::TEXT_SM))
-                    .text_color(color(theme::DANGER))
+                    .text_color(color(theme::palette().danger))
                     .child(e)
             }))
             .child(

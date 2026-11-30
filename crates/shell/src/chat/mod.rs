@@ -1,13 +1,19 @@
 //! The chat screen: transcript (or the empty state), composer, status line.
 
 mod composer;
+mod controls;
 mod items;
+mod masked;
+mod menu;
 mod models;
 mod own_tools;
+mod run;
 mod session;
 mod thread_usage;
 mod toolcalls;
 mod transcript;
+
+pub use controls::{confirm, needs_risk_ok};
 
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
@@ -30,7 +36,7 @@ use crate::theme::{self, color};
 use composer::{Composer, Mode, Thinking, compose_message, display_message};
 use items::{Change, Item, apply};
 use models::{ModelChoice, Picker, choices};
-use session::{Finished, Run, Session};
+use session::{Finished, Session};
 
 pub use session::{RESUME_PROMPT, Session as ChatSession};
 
@@ -39,6 +45,9 @@ pub use session::{RESUME_PROMPT, Session as ChatSession};
 pub enum ChatEvent {
     /// Work in another project: its folder.
     SwitchProject(PathBuf),
+    /// Save this conversation to a file.
+    Export,
+    NewThread,
 }
 
 impl gpui_kit::EventEmitter<ChatEvent> for ChatView {}
@@ -57,6 +66,8 @@ const EVENT_BATCH_INTERVAL: std::time::Duration = std::time::Duration::from_mill
 pub struct ChatView {
     items: Vec<Item>,
     composer: Composer,
+    menu: gpui_kit::Entity<menu::MenuBox>,
+    controls: controls::Controls,
     /// Which rows of the transcript are on screen; only those are laid out and drawn.
     scroller: Entity<MessageScrollerState>,
     /// `Err` holds what is wrong with the setup, shown as the composer hint.
@@ -76,8 +87,6 @@ pub struct ChatView {
     folded_tools: HashSet<String>,
     /// What this thread has used, shown in the status row. Read again after each reply.
     thread_usage: Option<vivianne_ai::inference::usage_store::DayUsage>,
-    /// Where the context window goes, worked out when the history or the mode changes (not on every redraw).
-    context: Option<vivianne_runtime::context::Breakdown>,
     /// The thread's name and who gave it (`user` or `auto`); `None` until something has been said.
     title: Option<(String, &'static str)>,
     /// What the newest run changed in the project, for the side panel and for undoing it.
@@ -113,6 +122,12 @@ impl ChatView {
             Err(problem) => problem.clone(),
         };
         let composer = Composer::new(hint, window, cx);
+        // The `@` and `/` menu around the text box; a command changes the composer's setting.
+        let menu = cx.new(|cx| menu::MenuBox::new(composer.input.clone(), cx));
+        cx.subscribe_in(&menu, window, |chat, _menu, command, window, cx| {
+            chat.run_command(*command, window, cx);
+        })
+        .detach();
         let input_events = cx.subscribe_in(
             &composer.input,
             window,
@@ -158,10 +173,11 @@ impl ChatView {
             }
         })
         .detach();
-        let context = session.as_ref().ok().and_then(Session::breakdown);
         Self {
             items: Vec::new(),
             composer,
+            menu,
+            controls: controls::Controls::default(),
             scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
             session,
             selection,
@@ -173,7 +189,6 @@ impl ChatView {
             running: false,
             folded_tools: HashSet::new(),
             thread_usage: None,
-            context,
             title: None,
             changes: None,
             summary: None,
@@ -256,7 +271,14 @@ impl ChatView {
             self.use_coding_agent(&choice, window, cx);
             return;
         }
-        match crate::agent_setup::agent_for(&choice.provider, &choice.id, &self.host.workspace) {
+        let (team, access) = self.kept_controls();
+        match crate::agent_setup::agent_for(
+            &choice.provider,
+            &choice.id,
+            &self.host.workspace,
+            team,
+            access,
+        ) {
             Ok(agent) => {
                 // The next thread starts on this model.
                 crate::ui_state::save_model(&choice.provider, &choice.id);
@@ -419,6 +441,8 @@ impl ChatView {
             return;
         };
         let workspace = self.host.workspace.clone();
+        // A coding agent runs its own tools, which nothing here holds to the thread's mode.
+        let unheld = self.unheld_notice();
         match self.session.as_mut() {
             Ok(session) => session.use_harness(&choice.id, backend.acp.clone(), workspace),
             Err(_) => {
@@ -443,7 +467,7 @@ impl ChatView {
             "model.switch",
             serde_json::json!({ "provider": choice.provider, "model": choice.id }),
         );
-        self.push_item(Item::Notice(format!("{} will work in this project's folder with its own tools, and asks before it acts.", choice.name)), cx);
+        self.push_item(Item::Notice(format!("{} will work in this project's folder with its own tools, and asks before it acts.{unheld}", choice.name)), cx);
     }
 
     /// The user's answer to a coding agent's request.
@@ -584,7 +608,16 @@ impl ChatView {
         if text.trim().is_empty() && files.is_empty() {
             return;
         }
-        let started = session.send(compose_message(&text, files), self.composer.thinking);
+        let quoted: String = self
+            .composer
+            .quotes
+            .iter()
+            .map(|q| vivianne_runtime::quotes::quote(q))
+            .collect();
+        let started = session.send(
+            format!("{quoted}{}", compose_message(&text, files)),
+            self.composer.thinking,
+        );
         let Some(run) = started else {
             let refusal = session.take_refusal();
             if let Some(why) = refusal {
@@ -592,41 +625,17 @@ impl ChatView {
             }
             return;
         };
-        let shown = display_message(&text, files);
+        let shown = format!("{quoted}{}", display_message(&text, files));
         if self.title.is_none() {
             self.ask_for_title(&text, cx);
         }
         self.push_item(Item::User(shown), cx);
         self.composer.attachments.clear();
+        self.composer.quotes.clear();
         self.composer
             .input
             .update(cx, |input, cx| input.clean(window, cx));
-        self.running = true;
-        let Run { mut events, done } = run;
-        cx.spawn_in(window, async move |this, cx| {
-            while let Some(first) = events.recv().await {
-                let mut batch = vec![first];
-                while let Ok(more) = events.try_recv() {
-                    batch.push(more);
-                }
-                if this
-                    .update(cx, |chat, cx| chat.apply_events(&batch, cx))
-                    .is_err()
-                {
-                    return;
-                }
-                cx.background_executor().timer(EVENT_BATCH_INTERVAL).await;
-            }
-            // No answer means the run's task died; the chat must not stay "working" for ever.
-            let finished = done.await.ok();
-            this.update_in(cx, |chat, window, cx| {
-                chat.finish(finished, cx);
-                chat.next_step(window, cx);
-            })
-            .ok();
-        })
-        .detach();
-        cx.notify();
+        self.follow(run, window, cx);
     }
 
     /// What the person chose on a notification.
@@ -789,14 +798,11 @@ impl ChatView {
         );
     }
 
-    /// Works out where the context window goes. Kept as it was while a run owns the history.
+    /// Tells the agent how large the chosen model's window is, so it condenses before the window fills.
     fn refresh_context(&mut self) {
         let window = self.window();
         if let Ok(session) = &self.session {
             session.set_context_window(window);
-            if let Some(parts) = session.breakdown() {
-                self.context = Some(parts);
-            }
         }
     }
 
@@ -806,20 +812,6 @@ impl ChatView {
             .iter()
             .find(|m| m.provider == self.selection.provider && m.id == self.selection.model)
             .and_then(|m| m.context_window)
-    }
-
-    /// What the side panel shows about the window. `None` for a coding agent, which keeps its own conversation.
-    #[must_use]
-    pub fn context(&self) -> Option<crate::rail::ContextView> {
-        let window = self.window();
-        let own = self.selection.provider != models::AGENT_PROVIDER;
-        self.context
-            .filter(|_| own)
-            .map(|breakdown| crate::rail::ContextView {
-                breakdown,
-                window,
-                mode: self.composer.mode,
-            })
     }
 
     /// Reads what the thread has used so far, for the status row. Everything the turn spent was recorded before
@@ -866,6 +858,26 @@ impl ChatView {
         self.title = Some((name.to_owned(), vivianne_runtime::title::USER));
         self.steps = steps.into();
         self.ask(prompt, window, cx);
+    }
+
+    /// Says something in the thread that is not part of the conversation (an export finished, say).
+    pub fn notify_user(&mut self, text: String, cx: &mut Context<Self>) {
+        self.push_item(Item::Notice(text), cx);
+    }
+
+    /// Sends a scheduled task's message here; a conversation it just made takes the task's name.
+    pub fn run_scheduled(
+        &mut self,
+        title: &str,
+        message: &str,
+        new: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if new {
+            self.title = Some((title.to_owned(), vivianne_runtime::title::USER));
+        }
+        self.ask(message, window, cx);
     }
 
     /// The next step of an automation, when the reply it waited for is done. A step that asks first is put in the
@@ -994,6 +1006,9 @@ impl ChatView {
     }
 
     fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        if mode == Mode::Plan && self.composer.mode != Mode::Plan {
+            self.controls.before_plan = self.composer.mode;
+        }
         self.composer.mode = mode;
         if let Ok(session) = self.session.as_mut() {
             session.set_mode(mode);
@@ -1019,7 +1034,8 @@ impl ChatView {
         });
         match first {
             None => NEW_THREAD_TITLE.to_owned(),
-            Some(text) => shorten(text, TITLE_MAX_CHARS),
+            // A title is shown, so a credential in it is masked.
+            Some(text) => shorten(&vivianne_runtime::secrets::mask(text), TITLE_MAX_CHARS),
         }
     }
 
@@ -1035,9 +1051,11 @@ impl ChatView {
             return;
         };
         self.items = items::from_history(&saved.history);
+        let stored = crate::ui_state::thread(&saved.id);
         session.restore(saved.id, saved.history);
         session.set_mode(saved.mode);
         self.composer.mode = saved.mode;
+        self.restore_controls(&stored, cx);
         self.title = Some((
             saved.title,
             if saved.title_source == vivianne_runtime::title::USER {
@@ -1059,6 +1077,7 @@ impl ChatView {
         let Some(history) = session.history().filter(|h| !h.is_empty()) else {
             return;
         };
+        self.remember_controls();
         let (title, source) = vivianne_runtime::title::decide(
             self.title.as_ref().map(|(t, s)| (t.as_str(), *s)),
             vivianne_runtime::title::first_ask(history),
@@ -1073,6 +1092,7 @@ impl ChatView {
             mode: self.composer.mode,
             updated_at: vivianne_runtime::store::now(),
             history: history.to_vec(),
+            parent: None,
         };
         // A failed save is not worth interrupting anyone for: the next turn saves again.
         crate::backend::spawn(async move { vivianne_runtime::store::save(&thread) });
@@ -1126,7 +1146,7 @@ impl ChatView {
             .justify_end()
             .px(px(4.0))
             .text_size(px(theme::TEXT_XS))
-            .text_color(color(theme::FAINT))
+            .text_color(color(theme::palette().ink_subtle))
             .children(self.thread_usage.as_ref().and_then(thread_usage::line))
     }
 
@@ -1161,10 +1181,12 @@ impl ChatView {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("What are we working on?"),
                             )
-                            .child(div().text_color(color(theme::MUTED)).child(format!(
-                                "Ask about {}, or have the agent change something in it.",
-                                self.project
-                            ))),
+                            .child(div().text_color(color(theme::palette().ink_muted)).child(
+                                format!(
+                                    "Ask about {}, or have the agent change something in it.",
+                                    self.project
+                                ),
+                            )),
                     )
                     .child(composer::render(self, window, cx))
                     .child(div().flex().flex_wrap().gap(px(8.0)).px(px(2.0)).children(
@@ -1177,12 +1199,13 @@ impl ChatView {
                                 .items_center()
                                 .rounded(px(theme::RADIUS_CONTROL))
                                 .border_1()
-                                .border_color(color(theme::BORDER))
+                                .border_color(color(theme::palette().hairline_strong))
                                 .cursor_pointer()
                                 .text_size(px(theme::TEXT_SM))
-                                .text_color(color(theme::MUTED))
+                                .text_color(color(theme::palette().ink_muted))
                                 .hover(|chip| {
-                                    chip.bg(color(theme::RAISED)).text_color(color(theme::TEXT))
+                                    chip.bg(color(theme::palette().surface_2))
+                                        .text_color(color(theme::palette().ink))
                                 })
                                 .on_click(cx.listener(move |chat, _event, window, cx| {
                                     chat.prefill(SUGGESTIONS[index], window, cx);
@@ -1195,12 +1218,19 @@ impl ChatView {
 
     /// Puts `text` in front of what is already in the composer, as a Markdown blockquote the person can answer under.
     fn quote_into_composer(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let quoted = vivianne_runtime::quotes::quote(text);
-        if quoted.is_empty() {
-            return;
+        let text = text.trim();
+        if !text.is_empty() && !self.composer.quotes.iter().any(|q| q == text) {
+            self.composer.quotes.push(text.to_owned());
         }
-        let written = self.composer.input.read(cx).value().to_string();
-        self.prefill(&format!("{quoted}{written}"), window, cx);
+        window.focus(&self.composer.input.read(cx).focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    fn remove_quote(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.composer.quotes.len() {
+            self.composer.quotes.remove(index);
+            cx.notify();
+        }
     }
 
     fn prefill(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -1248,7 +1278,7 @@ impl Render for ChatView {
             .flex()
             .flex_col()
             // No fill of its own: the app paints the page behind it, with the corner that curves into the rail.
-            .text_color(color(theme::TEXT))
+            .text_color(color(theme::palette().ink))
             .text_size(px(14.0))
             .text_size(px(theme::TEXT_BASE))
             .map(|screen| {

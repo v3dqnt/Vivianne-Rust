@@ -1,0 +1,29 @@
+[package]
+name = "vivianne-hub-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+vivianne-projects.workspace = true
+vivianne-ai.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+reqwest.workspace = true
+# The browser sign-in: a loopback listener, and PKCE.
+tokio = { workspace = true, features = ["io-util", "net", "time"] }
+base64 = "0.22"
+rand = "0.9"
+sha2 = "0.10"
+
+[dev-dependencies]
+# The tests talk to the real API, in memory.
+vivianne-hub = { path = "../hub" }
+tokio = { workspace = true, features = ["macros", "net", "rt", "time"] }
+
+[lints]
+workspace = true

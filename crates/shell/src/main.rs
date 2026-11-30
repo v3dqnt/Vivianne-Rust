@@ -11,8 +11,10 @@ mod brand;
 mod characters;
 mod chat;
 mod demo;
+mod explore;
 mod git;
 mod home;
+mod icons;
 mod notify;
 mod pair;
 mod perf;
@@ -24,6 +26,7 @@ mod ui_state;
 
 use std::sync::Arc;
 
+use gpui_kit::KeyBinding;
 use gpui_kit::component::TitleBar;
 use gpui_kit::prelude::*;
 use gpui_kit::{Bounds, WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size};
@@ -31,7 +34,23 @@ use tokio::runtime::Runtime;
 
 use app::AppView;
 
+gpui_kit::actions!(vivianne, [ToggleSidebar]);
+
+/// Shows or hides the sidebar: Cmd+B on macOS, Ctrl+B elsewhere.
+const SIDEBAR_KEY: &str = if cfg!(target_os = "macos") {
+    "cmd-b"
+} else {
+    "ctrl-b"
+};
+
+/// The app's own shortcuts. A keystroke the platform cannot read panics here, so a test builds them.
+fn key_bindings() -> [KeyBinding; 1] {
+    [KeyBinding::new(SIDEBAR_KEY, ToggleSidebar, None)]
+}
+
 fn main() {
+    // Before anything else: a start as the sandbox runner does only that.
+    vivianne_tools::confinement::run_sandbox_helper_if_asked();
     // First, so a panic anywhere after this leaves a crash record.
     vivianne_telemetry::install_panic_hook(env!("CARGO_PKG_VERSION"));
     // The agent and its HTTP calls need tokio; the UI runs on GPUI's own executor.
@@ -55,7 +74,7 @@ fn main() {
         }
     };
 
-    // Kit's icon set (Lucide) is looked up by path, so the app must register it.
+    // Icons are looked up by path (Iconoir over the Kit's set), so the app must register the source.
     // Every icon of the catalog: the Files tab picks one per file type.
     let assets = assets::Assets::new();
     gpui_kit::application().with_assets(assets).run(move |cx| {
@@ -66,12 +85,11 @@ fn main() {
         }
         backend::flush_on_quit(cx);
         theme::apply(cx);
+        cx.bind_keys(key_bindings());
         let bounds = Bounds::centered(None, size(px(1100.0), px(680.0)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
-            // The window is frosted glass: the desktop behind it is blurred. The header bar and the rail are
-            // translucent over it; the page itself paints opaque.
-            window_background: WindowBackgroundAppearance::Blurred,
+            window_background: WindowBackgroundAppearance::Opaque,
             ..TitleBar::window_options()
         };
         let opened = gpui_kit::open_window(options, cx, |window, cx| {
@@ -84,4 +102,12 @@ fn main() {
         }
         cx.activate(true);
     });
+}
+
+#[cfg(test)]
+mod key_tests {
+    #[test]
+    fn every_shortcut_can_be_read() {
+        assert_eq!(super::key_bindings().len(), 1);
+    }
 }

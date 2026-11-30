@@ -358,15 +358,15 @@ impl GitView {
     fn pr_chip(pr: &BranchPr) -> impl IntoElement {
         let hex = match (pr.state, pr.draft) {
             (PrState::Merged, _) => ui::MERGED,
-            (PrState::Closed, _) => theme::DANGER,
-            (_, true) => theme::FAINT,
-            _ => theme::OK,
+            (PrState::Closed, _) => theme::palette().danger,
+            (_, true) => theme::palette().ink_subtle,
+            _ => theme::palette().success,
         };
         let (mark, mark_hex) = match pr.checks {
-            Checks::Failing => ("✕", theme::DANGER),
-            Checks::Running => ("…", theme::WARN),
-            Checks::Passing => ("✓", theme::OK),
-            Checks::None => ("", theme::OK),
+            Checks::Failing => ("✕", theme::palette().danger),
+            Checks::Running => ("…", theme::palette().warning),
+            Checks::Passing => ("✓", theme::palette().success),
+            Checks::None => ("", theme::palette().success),
         };
         let url = pr.url.clone();
         div()
@@ -378,10 +378,10 @@ impl GitView {
             .gap(px(4.0))
             .rounded(px(4.0))
             .border_1()
-            .border_color(color(theme::BORDER))
+            .border_color(color(theme::palette().hairline_strong))
             .text_size(px(theme::TEXT_XS))
             .cursor_pointer()
-            .hover(|style| style.bg(color(theme::SURFACE)))
+            .hover(|style| style.bg(color(theme::palette().surface_2)))
             .on_click(move |_e, _w, cx| cx.open_url(&url))
             .child(ui::dot(hex))
             .child(
@@ -423,7 +423,7 @@ impl GitView {
             .flex()
             .items_center()
             .gap(px(8.0))
-            .children(note.map(|(text, bad)| div().max_w(px(360.0)).truncate().text_size(px(theme::TEXT_XS)).text_color(color(if bad { theme::DANGER } else { theme::MUTED })).child(text)))
+            .children(note.map(|(text, bad)| div().max_w(px(360.0)).truncate().text_size(px(theme::TEXT_XS)).text_color(color(if bad { theme::palette().danger } else { theme::palette().ink_muted })).child(text)))
             .children((changed > 0).then(|| {
                 Button::new("git-commit").primary().xsmall().label(format!("Commit {changed}")).tooltip("Commit the changes, with a message written from the diff").on_click(cx.listener(|this, _e, window, cx| this.open_dialog(Kind::Commit, String::new(), window, cx)))
             }))
@@ -492,7 +492,7 @@ impl GitView {
                 } else {
                     s.branch.clone()
                 })
-                .text_color(color(theme::MUTED))
+                .text_color(color(theme::palette().ink_muted))
             }))
             .child(faint(format!(
                 "{locals} branch{}",
@@ -515,7 +515,7 @@ impl GitView {
                         .max_w(px(320.0))
                         .truncate()
                         .text_size(px(theme::TEXT_XS))
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .child(remote.url.clone())
                         .into_any_element(),
                 ),
@@ -550,7 +550,7 @@ impl GitView {
             .flex()
             .gap(px(4.0))
             .border_b_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .children(TABS.iter().enumerate().map(|(i, (tab, label))| {
                 let (tab, selected, count) = (*tab, self.tab == *tab, self.count(*tab));
                 div()
@@ -566,14 +566,18 @@ impl GitView {
                     } else {
                         FontWeight::MEDIUM
                     })
-                    .text_color(color(if selected { theme::TEXT } else { theme::MUTED }))
+                    .text_color(color(if selected {
+                        theme::palette().ink
+                    } else {
+                        theme::palette().ink_muted
+                    }))
                     .border_b_2()
                     .border_color(color(if selected {
-                        theme::ACCENT
+                        theme::palette().accent_text
                     } else {
-                        theme::PANEL
+                        theme::palette().surface_1
                     }))
-                    .hover(|style| style.text_color(color(theme::TEXT)))
+                    .hover(|style| style.text_color(color(theme::palette().ink)))
                     .on_click(cx.listener(move |this, _e, _w, cx| this.set_tab(tab, cx)))
                     .child(*label)
                     .children((count > 0).then(|| {
@@ -586,9 +590,17 @@ impl GitView {
                             .items_center()
                             .justify_center()
                             .rounded(px(4.0))
-                            .bg(color(if red { theme::DANGER } else { theme::RAISED }))
+                            .bg(color(if red {
+                                theme::palette().danger
+                            } else {
+                                theme::palette().surface_2
+                            }))
                             .text_size(px(theme::TEXT_XS))
-                            .text_color(color(if red { theme::ON_ACCENT } else { theme::MUTED }))
+                            .text_color(color(if red {
+                                theme::palette().canvas
+                            } else {
+                                theme::palette().ink_muted
+                            }))
                             .child(count.to_string())
                     }))
             }))
@@ -619,15 +631,19 @@ impl GitView {
                     .flex()
                     .items_center()
                     .gap(px(12.0))
-                    .hover(|style| style.bg(color(theme::SURFACE)))
-                    .child(ui::dot(if i == 0 { theme::WARN } else { theme::FAINT }))
+                    .hover(|style| style.bg(color(theme::palette().surface_2)))
+                    .child(ui::dot(if i == 0 {
+                        theme::palette().warning
+                    } else {
+                        theme::palette().ink_subtle
+                    }))
                     .child(
                         div()
                             .w(px(56.0))
                             .flex_none()
                             .font_family(theme::MONO)
                             .text_size(px(theme::TEXT_XS))
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child(c.hash.chars().take(7).collect::<String>()),
                     )
                     .children((i == 0).then(|| {
@@ -635,10 +651,10 @@ impl GitView {
                             .px(px(4.0))
                             .rounded(px(4.0))
                             .border_1()
-                            .border_color(color(theme::WARN))
+                            .border_color(color(theme::palette().warning))
                             .text_size(px(theme::TEXT_XS))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(color(theme::WARN))
+                            .text_color(color(theme::palette().warning))
                             .child("HEAD")
                     }))
                     .child(
@@ -655,7 +671,7 @@ impl GitView {
                             .flex_none()
                             .truncate()
                             .text_size(px(theme::TEXT_XS))
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child(c.author.clone()),
                     )
                     .child(
@@ -665,7 +681,7 @@ impl GitView {
                             .flex()
                             .justify_end()
                             .text_size(px(theme::TEXT_XS))
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child(time::when(&c.date, now)),
                     )
             }))
@@ -692,7 +708,7 @@ impl Render for GitView {
             .size_full()
             .flex()
             .flex_col()
-            .bg(color(theme::PANEL))
+            .bg(color(theme::palette().surface_1))
             .overflow_hidden()
             .child(self.header(cx))
             .child(self.tab_bar(cx))

@@ -42,7 +42,11 @@ pub fn render(tool: &ToolItem, folded: bool, cx: &mut Context<ChatView>) -> AnyE
         .text_size(px(13.0))
         .on_click(cx.listener(move |chat, _event, _window, cx| chat.toggle_tool(&id, cx)))
         .child(icon_slot(&header, running))
-        .child(div().text_color(color(theme::MUTED)).child(header.verb))
+        .child(
+            div()
+                .text_color(color(theme::palette().ink_muted))
+                .child(header.verb),
+        )
         .child(
             div()
                 .min_w_0()
@@ -60,7 +64,7 @@ pub fn render(tool: &ToolItem, folded: bool, cx: &mut Context<ChatView>) -> AnyE
                 IconName::ChevronDown
             })
             .size_3()
-            .text_color(color(theme::MUTED)),
+            .text_color(color(theme::palette().ink_muted)),
         );
     let body = (!folded && !running)
         .then(|| bodies::render(tool))
@@ -80,12 +84,12 @@ fn icon_slot(header: &Header, running: bool) -> AnyElement {
     if running {
         return Spinner::new()
             .small()
-            .color(Hsla::from(rgb(theme::ACCENT)))
+            .color(Hsla::from(rgb(theme::palette().accent_text)))
             .into_any_element();
     }
     Icon::new(header.icon.clone())
         .size_4()
-        .text_color(color(theme::MUTED))
+        .text_color(color(theme::palette().ink_muted))
         .into_any_element()
 }
 
@@ -96,9 +100,9 @@ fn chip(chip: Option<&(String, Tone)>, running: bool) -> Option<AnyElement> {
         (None, false) => return None,
     };
     let text_color = match tone {
-        Tone::Plain => theme::MUTED,
-        Tone::Good => theme::OK,
-        Tone::Bad => theme::DANGER,
+        Tone::Plain => theme::palette().ink_muted,
+        Tone::Good => theme::palette().success,
+        Tone::Bad => theme::palette().danger,
     };
     Some(
         div()
@@ -106,7 +110,7 @@ fn chip(chip: Option<&(String, Tone)>, running: bool) -> Option<AnyElement> {
             .py(px(1.0))
             .rounded(px(theme::RADIUS_CONTROL))
             .border_1()
-            .border_color(color(theme::BORDER))
+            .border_color(color(theme::palette().hairline_strong))
             .text_size(px(11.0))
             .text_color(color(text_color))
             .child(text)

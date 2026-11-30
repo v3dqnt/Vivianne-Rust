@@ -20,8 +20,8 @@ use vivianne_providers::acp::{
     Acp, AcpEvent, Line, Outcome, PermissionRequest, PromptPart, TurnRequest,
 };
 use vivianne_runtime::checkpoints;
-use vivianne_runtime::context::Breakdown;
 use vivianne_runtime::{Agent, AgentEvent};
+use vivianne_tools::confinement::{Confinement, SandboxMode};
 
 /// What answers the conversation.
 enum Engine {
@@ -59,6 +59,10 @@ pub struct Session {
     lease: Option<vivianne_runtime::lease::Lease>,
     /// Why the last send was not started, for the person.
     refused: Option<String>,
+    /// The thread's one standing file access mode: its agents are built under it and its subagents share it.
+    access: Confinement,
+    /// Whether it wants agent teamwork, which its agents are built with.
+    team: Option<bool>,
 }
 
 /// A started run: events as they happen, then the final state.
@@ -76,7 +80,11 @@ impl Session {
     #[must_use]
     pub fn new(agent: Agent, runtime: Arc<Runtime>, folder: PathBuf) -> Self {
         agent.set_mode(Mode::default());
+        // What it starts with is what it keeps: changing a default later does not rewrite an open thread.
+        let (access, team) = (agent.access(), Some(agent.has_team()));
         Self {
+            access,
+            team,
             engine: Engine::Own(Arc::new(agent)),
             runtime,
             thread: uuid::Uuid::new_v4().to_string(),
@@ -132,13 +140,53 @@ impl Session {
         }
     }
 
-    /// Where the context window goes, for our own agent (a coding agent keeps its own conversation).
-    /// `None` while a run owns the history.
+    /// The file access mode in force; none for a coding agent, which nothing here holds to one.
     #[must_use]
-    pub fn breakdown(&self) -> Option<Breakdown> {
+    pub fn sandbox(&self) -> Option<SandboxMode> {
         match &self.engine {
-            Engine::Own(agent) => Some(agent.breakdown(self.history.as_deref()?)),
+            Engine::Own(agent) => Some(agent.sandbox()),
             Engine::Harness { .. } => None,
+        }
+    }
+
+    /// What an agent replacing this thread's is built under.
+    #[must_use]
+    pub fn access(&self) -> Confinement {
+        self.access.clone()
+    }
+
+    pub fn set_sandbox(&mut self, mode: SandboxMode) {
+        self.access.set(mode);
+        if let Engine::Own(agent) = &self.engine {
+            agent.set_sandbox(mode);
+        }
+    }
+
+    /// Whether the agent has the task board; none for a coding agent.
+    #[must_use]
+    pub fn team(&self) -> Option<bool> {
+        match &self.engine {
+            Engine::Own(agent) => Some(agent.has_team()),
+            Engine::Harness { .. } => None,
+        }
+    }
+
+    /// What the next agent built for this thread should have.
+    #[must_use]
+    pub fn team_wanted(&self) -> Option<bool> {
+        self.team
+    }
+
+    pub fn want_team(&mut self, on: bool) {
+        self.team = Some(on);
+    }
+
+    /// What is remembered with the thread.
+    #[must_use]
+    pub fn controls(&self) -> crate::ui_state::ThreadControls {
+        crate::ui_state::ThreadControls {
+            sandbox: Some(self.access.get().as_str().to_owned()),
+            team: self.team,
         }
     }
 
@@ -173,6 +221,9 @@ impl Session {
     /// Answer from now on with `agent` (another model); the conversation so far is kept.
     pub fn switch_agent(&mut self, agent: Agent, window: Option<u32>) {
         agent.set_mode(self.mode);
+        agent.set_sandbox(self.access.get());
+        // The Overview reads the agent's board and subagents by thread before the next message.
+        agent.set_thread(&self.thread);
         agent.set_context_window(window);
         self.engine = Engine::Own(Arc::new(agent));
     }
@@ -225,6 +276,8 @@ impl Session {
         match &self.engine {
             Engine::Own(agent) => {
                 let agent = agent.clone();
+                // The subagent and schedule tools need to know which conversation is calling.
+                agent.set_thread(&self.thread);
                 let (events_tx, watcher) =
                     watch_turn(self.runtime.handle(), self.thread.clone(), events_tx);
                 let (folder, thread) = (self.folder.display().to_string(), self.thread.clone());
@@ -240,7 +293,14 @@ impl Session {
                         self.mode,
                     );
                     agent.set_checkpoint(Some(vivianne_runtime::Checkpoint::new(move |history| {
-                        vivianne_runtime::store::checkpoint(&thread, &workspace, &saved_provider, &saved_model, mode, history)
+                        vivianne_runtime::store::checkpoint(
+                            &thread,
+                            &workspace,
+                            &saved_provider,
+                            &saved_model,
+                            mode,
+                            history,
+                        )
                     })));
                 }
                 let model = ModelRef {
@@ -362,7 +422,14 @@ impl Session {
                 let saved = if before.is_empty() {
                     vivianne_runtime::store::delete(&self.thread)
                 } else {
-                    vivianne_runtime::store::checkpoint(&self.thread, &self.folder.display().to_string(), "", "", self.mode, &before)
+                    vivianne_runtime::store::checkpoint(
+                        &self.thread,
+                        &self.folder.display().to_string(),
+                        "",
+                        "",
+                        self.mode,
+                        &before,
+                    )
                 };
                 let _ = saved;
             }

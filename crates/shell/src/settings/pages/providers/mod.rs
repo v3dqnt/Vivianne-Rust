@@ -111,7 +111,7 @@ fn status_group(values: &Shared) -> SettingGroup {
         let v = values.borrow();
         if let Some(error) = &v.providers.error {
             return div()
-                .text_color(theme::color(theme::DANGER))
+                .text_color(theme::color(theme::palette().danger))
                 .text_sm()
                 .child(error.clone())
                 .into_any_element();

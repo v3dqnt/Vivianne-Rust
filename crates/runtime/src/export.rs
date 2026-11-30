@@ -74,7 +74,8 @@ fn looks_secret(token: &str) -> bool {
 }
 
 /// Takes secrets out of `text`: tokens that start like a known credential, the value after `Bearer`, the value in
-/// `password=...` and the like, private key blocks, and the home folder's path (which says whose machine it was).
+/// `password=...` and the like, private key blocks, the home folder's path (which says whose machine it was), and whatever the screen would
+/// mask ([`crate::secrets`]). It errs towards taking out, where the screen errs towards showing.
 #[must_use]
 pub fn redact(text: &str) -> String {
     let mut text = text.to_owned();
@@ -134,6 +135,9 @@ pub fn redact(text: &str) -> String {
             out.push_str(token);
         }
         after_bearer = token.eq_ignore_ascii_case("bearer");
+    }
+    for span in crate::secrets::spans(&out).into_iter().rev() {
+        out.replace_range(span, HIDDEN);
     }
     out
 }
@@ -247,6 +251,7 @@ mod tests {
                 ),
                 Message::tool_result("c", "password=hunter2 ok".to_owned()),
             ],
+            parent: None,
         }
     }
 
@@ -314,6 +319,23 @@ mod tests {
             redact("the token budget is 5 and a sk-short"),
             "the token budget is 5 and a sk-short"
         );
+    }
+
+    #[test]
+    fn what_was_taken_out_before_still_is_and_the_screens_formats_are_too() {
+        let secret = "sk-abcdefghij1234567890abcd";
+        let address = "postgres://me:s3cret@db.local/x";
+        for text in [
+            format!("OPENAI_KEY={secret}"),
+            format!("?key={secret}"),
+            address.to_owned(),
+            "ghp_abcdefghijklmnopqrstuvwxyz".to_owned(),
+            "password=s3cret".to_owned(),
+            "Bearer s3cret".to_owned(),
+        ] {
+            let got = redact(&text);
+            assert!(got.contains(HIDDEN) && !got.contains("s3cret") && !got.contains(secret), "{got}");
+        }
     }
 
     #[test]

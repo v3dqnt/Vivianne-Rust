@@ -1,0 +1,14 @@
+# hub/src
+
+- `backend.rs`: what request handling needs from storage.
+- `postgres.rs`: the same on Postgres (feature `postgres`); `postgres_tests.rs` needs a database.
+  The workspace checks do not build it: also run `cargo test -p vivianne-hub --features postgres` and
+  `cargo clippy -p vivianne-hub --all-targets --features postgres`.
+- `sqlite.rs`: `projects::store::Store` on SQLite; a commit is one transaction.
+- `schema.rs`: the tables and the upgrades from older files.
+- `sessions.rs`: bearer tokens, hashed, expiring, revocable.
+- `signin.rs`: signing in through the provider; `signin_tests.rs`.
+- `answer.rs`: a read request to its reply, shared by every host.
+- `api.rs`: request in, status and JSON out; no sockets. `api_tests.rs` has the over-the-wire scenarios.
+- `server.rs`: the HTTP listener with size, time and connection limits.
+- `main.rs`: the `viv-hub` command.

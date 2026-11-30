@@ -89,7 +89,9 @@ pub fn domain_for(id: &str) -> Option<&'static str> {
 /// Fetches the icons for these sites, one after another and once each, redrawing as they arrive.
 pub fn prefetch(cx: &mut App, domains: Vec<String>) {
     let wanted: Vec<String> = {
-        let mut tried = TRIED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut tried = TRIED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let tried = tried.get_or_insert_with(HashSet::new);
         domains
             .into_iter()
@@ -104,7 +106,10 @@ pub fn prefetch(cx: &mut App, domains: Vec<String>) {
         async move {
             let mut got = 0usize;
             for domain in wanted {
-                if vivianne_tools::connections::icon_file(&domain).await.is_ok() {
+                if vivianne_tools::connections::icon_file(&domain)
+                    .await
+                    .is_ok()
+                {
                     got += 1;
                 }
             }
@@ -122,10 +127,33 @@ pub fn prefetch(cx: &mut App, domains: Vec<String>) {
 #[must_use]
 pub fn known_domains() -> Vec<String> {
     let mut all: Vec<String> = [
-        "anthropic", "openai", "google", "gemini", "groq", "xai", "deepseek", "mistral", "together",
-        "fireworks", "openrouter", "cerebras", "nvidia", "nebius", "huggingface", "cloudflare",
-        "github-copilot", "ollama", "meta", "perplexity", "windsurf", "qwen", "cursor", "opencode",
-        "goose", "cline", "kimi",
+        "anthropic",
+        "openai",
+        "google",
+        "gemini",
+        "groq",
+        "xai",
+        "deepseek",
+        "mistral",
+        "together",
+        "fireworks",
+        "openrouter",
+        "cerebras",
+        "nvidia",
+        "nebius",
+        "huggingface",
+        "cloudflare",
+        "github-copilot",
+        "ollama",
+        "meta",
+        "perplexity",
+        "windsurf",
+        "qwen",
+        "cursor",
+        "opencode",
+        "goose",
+        "cline",
+        "kimi",
     ]
     .iter()
     .filter_map(|id| domain_for(id).map(str::to_owned))
@@ -147,7 +175,7 @@ pub fn tile_with(id: &str, domain: &str, name: &str, size: f32) -> AnyElement {
             .flex_none()
             .size(px(size))
             .rounded(px(size * 0.26))
-            .bg(color(theme::RAISED))
+            .bg(color(theme::palette().surface_2))
             .p(px(size * 0.18))
             .overflow_hidden()
             .child(img(path).size_full().object_fit(ObjectFit::Contain))

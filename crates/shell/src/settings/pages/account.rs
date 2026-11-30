@@ -32,7 +32,6 @@ const MONTH_NAMES: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 /// A cell with no activity — a touch lighter than the surface so the grid reads.
-const EMPTY_CELL: u32 = 0x272b31;
 
 // ------------------------------------------------------------------ dates ---
 
@@ -322,16 +321,22 @@ fn tile(value: String, label: &'static str, divider: bool) -> impl IntoElement {
         .px_2()
         .py(px(14.0))
         .when(divider, |t| {
-            t.border_l_1().border_color(color(theme::BORDER))
+            t.border_l_1()
+                .border_color(color(theme::palette().hairline_strong))
         })
         .child(
             div()
                 .text_xl()
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(color(theme::TEXT))
+                .text_color(color(theme::palette().ink))
                 .child(value),
         )
-        .child(div().text_xs().text_color(color(theme::MUTED)).child(label))
+        .child(
+            div()
+                .text_xs()
+                .text_color(color(theme::palette().ink_muted))
+                .child(label),
+        )
 }
 
 /// A small view-toggle chip: filled when selected, ghost when not.
@@ -408,7 +413,7 @@ fn activity_group(values: &Shared) -> SettingGroup {
                 div()
                     .text_size(px(17.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color(theme::TEXT))
+                    .text_color(color(theme::palette().ink))
                     .child("Token activity"),
             )
             .child(
@@ -462,9 +467,9 @@ fn heatmap_item(values: &Shared) -> SettingItem {
                         } else {
                             (cell.value as f32 / max as f32).max(0.2)
                         };
-                        blend(theme::ACCENT, theme::BG, t)
+                        blend(theme::palette().accent, theme::palette().canvas, t)
                     } else {
-                        EMPTY_CELL
+                        theme::palette().surface_2
                     };
                     let tip: SharedString = if cell.requests > 0 {
                         format!(
@@ -501,7 +506,7 @@ fn heatmap_item(values: &Shared) -> SettingItem {
                         .left(px(*col as f32 * (CELL + CELL_GAP)))
                         .whitespace_nowrap()
                         .text_xs()
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .child(*name)
                 }));
 
@@ -510,7 +515,7 @@ fn heatmap_item(values: &Shared) -> SettingItem {
                 out = out.child(
                     div()
                         .text_xs()
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .mt(px(6.0))
                         .child(if v.usage_loaded {
                             "No usage recorded yet — this fills in as you chat."
@@ -581,7 +586,7 @@ fn model_rows_item(values: &Shared) -> SettingItem {
             if rows.is_empty() {
                 return div()
                     .text_xs()
-                    .text_color(color(theme::MUTED))
+                    .text_color(color(theme::palette().ink_muted))
                     .child(if v.usage_loaded {
                         "Nothing in this range yet. Per-model usage fills in as you chat."
                     } else {
@@ -632,14 +637,14 @@ fn model_rows_item(values: &Shared) -> SettingItem {
                                         .min_w_0()
                                         .truncate()
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(color(theme::TEXT))
+                                        .text_color(color(theme::palette().ink))
                                         .child(r.model.clone()),
                                 )
                                 .when(!r.provider.is_empty(), |name| {
                                     name.child(
                                         div()
                                             .text_xs()
-                                            .text_color(color(theme::MUTED))
+                                            .text_color(color(theme::palette().ink_muted))
                                             .child(r.provider.clone()),
                                     )
                                 })
@@ -647,7 +652,7 @@ fn model_rows_item(values: &Shared) -> SettingItem {
                                     div()
                                         .font_family(theme::MONO)
                                         .text_xs()
-                                        .text_color(color(theme::MUTED))
+                                        .text_color(color(theme::palette().ink_muted))
                                         .child(format!(
                                             "{} in · {} out",
                                             compact(r.input),
@@ -662,9 +667,9 @@ fn model_rows_item(values: &Shared) -> SettingItem {
                                         .font_family(theme::MONO)
                                         .text_sm()
                                         .text_color(if r.cost.is_none() {
-                                            color(theme::MUTED)
+                                            color(theme::palette().ink_muted)
                                         } else {
-                                            color(theme::TEXT)
+                                            color(theme::palette().ink)
                                         })
                                         .child(cost_text)
                                         .hoverable_tooltip(move |_, cx| {
@@ -676,7 +681,7 @@ fn model_rows_item(values: &Shared) -> SettingItem {
                             div()
                                 .h(px(4.0))
                                 .rounded_full()
-                                .bg(color(EMPTY_CELL))
+                                .bg(color(theme::palette().surface_2))
                                 .overflow_hidden()
                                 .child(
                                     div()
@@ -685,13 +690,13 @@ fn model_rows_item(values: &Shared) -> SettingItem {
                                             ((tokens as f32 / max as f32) * 100.0).max(2.0) / 100.0,
                                         ))
                                         .rounded_full()
-                                        .bg(color(theme::ACCENT)),
+                                        .bg(color(theme::palette().accent)),
                                 ),
                         )
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(color(theme::MUTED))
+                                .text_color(color(theme::palette().ink_muted))
                                 .child(format!(
                                     "{} request{}",
                                     r.requests,
@@ -706,11 +711,11 @@ fn model_rows_item(values: &Shared) -> SettingItem {
                     .justify_between()
                     .pt_2()
                     .border_t_1()
-                    .border_color(color(theme::BORDER))
+                    .border_color(color(theme::palette().hairline_strong))
                     .child(
                         div()
                             .text_xs()
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child(format!(
                                 "{} model{} · {} tokens",
                                 v.model_usage.len(),
@@ -723,7 +728,7 @@ fn model_rows_item(values: &Shared) -> SettingItem {
                             .font_family(theme::MONO)
                             .text_xs()
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(color(theme::TEXT))
+                            .text_color(color(theme::palette().ink))
                             .child(format!(
                                 "{}{}",
                                 money(total_cost),
@@ -795,7 +800,7 @@ fn overview_item(values: &Shared) -> SettingItem {
                     .child(
                         div()
                             .text_size(px(theme::TEXT_SM))
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child(label),
                     )
                     .child(
@@ -803,7 +808,7 @@ fn overview_item(values: &Shared) -> SettingItem {
                             .font_family(theme::MONO)
                             .text_size(px(theme::TEXT_LG))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(color(theme::TEXT))
+                            .text_color(color(theme::palette().ink))
                             .child(value),
                     )
             };
@@ -819,7 +824,7 @@ fn overview_item(values: &Shared) -> SettingItem {
             }
             v_flex()
                 .rounded(px(theme::RADIUS_SURFACE))
-                .bg(color(theme::SURFACE))
+                .bg(color(theme::palette().surface_1))
                 .overflow_hidden()
                 .child(h_flex().children(
                     headline
@@ -827,7 +832,7 @@ fn overview_item(values: &Shared) -> SettingItem {
                         .enumerate()
                         .map(|(i, (value, label))| tile(value, label, i > 0)),
                 ))
-                .child(div().h(px(1.0)).w_full().bg(color(theme::HAIRLINE)))
+                .child(div().h(px(1.0)).w_full().bg(color(theme::palette().hairline)))
                 .child(rows)
                 .when(grid.unknown, |card| {
                     card.child(
@@ -835,7 +840,7 @@ fn overview_item(values: &Shared) -> SettingItem {
                             .px(px(20.0))
                             .pb(px(16.0))
                             .text_size(px(theme::TEXT_XS))
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child("Cost is partial: some requests used a model without known pricing, so the real total is at least this much."),
                     )
                 })

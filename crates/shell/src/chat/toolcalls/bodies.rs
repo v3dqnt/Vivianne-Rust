@@ -43,8 +43,8 @@ fn panel(tool: &ToolItem, kind: &str) -> gpui_kit::Stateful<gpui_kit::Div> {
         .p(px(10.0))
         .rounded(px(theme::RADIUS_SURFACE))
         .border_1()
-        .border_color(color(theme::BORDER))
-        .bg(color(theme::CODE_BG))
+        .border_color(color(theme::palette().hairline_strong))
+        .bg(color(theme::palette().recess))
         .text_size(px(12.0))
 }
 
@@ -56,7 +56,9 @@ fn mono(text: impl Into<SharedString>) -> gpui_kit::Div {
 }
 
 fn muted(text: impl Into<SharedString>) -> gpui_kit::Div {
-    div().text_color(color(theme::MUTED)).child(text.into())
+    div()
+        .text_color(color(theme::palette().ink_muted))
+        .child(text.into())
 }
 
 fn note(text: &str) -> AnyElement {
@@ -64,7 +66,11 @@ fn note(text: &str) -> AnyElement {
 }
 
 fn plain(tool: &ToolItem, output: &str, is_error: bool) -> AnyElement {
-    let text = if is_error { theme::DANGER } else { theme::TEXT };
+    let text = if is_error {
+        theme::palette().danger
+    } else {
+        theme::palette().ink
+    };
     panel(tool, "plain")
         .text_color(color(text))
         .child(mono(output.to_owned()))
@@ -83,7 +89,7 @@ fn read_view(tool: &ToolItem, view: &parse::ReadView) -> AnyElement {
                     div()
                         .w(px(GUTTER))
                         .flex_none()
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .font_family(theme::MONO)
                         .child(number.to_string()),
                 )
@@ -115,7 +121,11 @@ fn ls_view(tool: &ToolItem, view: &parse::LsView) -> AnyElement {
                 .pl(px(
                     f32::from(u8::try_from(row.depth).unwrap_or(u8::MAX)) * 16.0
                 ))
-                .child(Icon::new(icon).size_3p5().text_color(color(theme::MUTED)))
+                .child(
+                    Icon::new(icon)
+                        .size_3p5()
+                        .text_color(color(theme::palette().ink_muted)),
+                )
                 .child(div().child(row.name.clone()))
         }))
         .children(view.notes.iter().map(|n| note(n)))
@@ -147,7 +157,7 @@ fn grep_view(tool: &ToolItem, view: &parse::GrepView) -> AnyElement {
                             div()
                                 .w(px(GUTTER))
                                 .flex_none()
-                                .text_color(color(theme::MUTED))
+                                .text_color(color(theme::palette().ink_muted))
                                 .font_family(theme::MONO)
                                 .child(line.to_string()),
                         )
@@ -176,7 +186,7 @@ fn glob_view(tool: &ToolItem, view: &parse::GlobView) -> AnyElement {
                 .child(
                     Icon::new(IconName::File)
                         .size_3p5()
-                        .text_color(color(theme::MUTED)),
+                        .text_color(color(theme::palette().ink_muted)),
                 )
                 .child(mono(path.clone()))
         }))
@@ -202,9 +212,9 @@ fn search_view(tool: &ToolItem, view: &parse::SearchView) -> AnyElement {
                         .children(hit.score.iter().map(|s| muted(format!("score {s}")))),
                 )
                 .children(
-                    hit.preview
-                        .iter()
-                        .map(|line| mono(line.clone()).text_color(color(theme::MUTED))),
+                    hit.preview.iter().map(|line| {
+                        mono(line.clone()).text_color(color(theme::palette().ink_muted))
+                    }),
                 )
         }))
         .children(view.notes.iter().map(|n| note(n)))
@@ -232,7 +242,7 @@ fn fact_row(label: &str, value: String) -> gpui_kit::Div {
             div()
                 .w(px(110.0))
                 .flex_none()
-                .text_color(color(theme::MUTED))
+                .text_color(color(theme::palette().ink_muted))
                 .child(label.to_owned()),
         )
         .child(mono(value))
@@ -296,7 +306,7 @@ fn problems_view(tool: &ToolItem, problems: &Problems) -> AnyElement {
             .child(
                 Icon::new(IconName::CircleCheck)
                     .size_4()
-                    .text_color(color(theme::OK)),
+                    .text_color(color(theme::palette().success)),
             )
             .child(div().child(text.clone()))
             .into_any_element(),
@@ -309,9 +319,9 @@ fn problems_view(tool: &ToolItem, problems: &Problems) -> AnyElement {
             .gap(px(3.0))
             .children(lines.iter().map(|line| {
                 let tint = if line.contains("ERROR") || line.starts_with("error") {
-                    theme::DANGER
+                    theme::palette().danger
                 } else {
-                    theme::TEXT
+                    theme::palette().ink
                 };
                 mono(line.clone()).text_color(color(tint))
             }))
@@ -333,7 +343,7 @@ fn diff_view(tool: &ToolItem) -> AnyElement {
     panel(tool, "diff")
         .flex()
         .flex_col()
-        .children(side("old_string", "-", theme::DANGER))
-        .children(side("new_string", "+", theme::OK))
+        .children(side("old_string", "-", theme::palette().danger))
+        .children(side("new_string", "+", theme::palette().success))
         .into_any_element()
 }

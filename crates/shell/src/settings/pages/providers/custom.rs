@@ -95,7 +95,11 @@ fn row(
             h_flex()
                 .gap_2()
                 .items_center()
-                .child(dot(if has_key { theme::OK } else { theme::MUTED }))
+                .child(dot(if has_key {
+                    theme::palette().success
+                } else {
+                    theme::palette().ink_muted
+                }))
                 .child(strong(provider.name.clone()))
                 .child(muted(provider.api_format.label())),
         )
@@ -242,7 +246,7 @@ fn form(
         .p_3()
         .rounded_md()
         .border_1()
-        .border_color(theme::color(theme::BORDER))
+        .border_color(theme::color(theme::palette().hairline_strong))
         .child(strong(if existing.is_some() {
             "Edit provider"
         } else {

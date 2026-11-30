@@ -100,7 +100,7 @@ fn view(values: &Shared) -> impl IntoElement + use<> {
         .children(launcher_missing.then(|| {
             div()
                 .text_sm()
-                .text_color(theme::color(theme::DANGER))
+                .text_color(theme::color(theme::palette().danger))
                 .child("Node.js or uv isn't installed on this computer, so the agents marked Not installed can't start. Install Node.js from nodejs.org, then reopen this page.")
         }))
         .children(rows)
@@ -181,7 +181,7 @@ fn row(values: &Shared, agent: &AgentInfo) -> impl IntoElement + use<> {
         .gap(px(8.0))
         .p(px(12.0))
         .rounded(px(theme::RADIUS_SURFACE))
-        .bg(theme::color(theme::SURFACE))
+        .bg(theme::color(theme::palette().surface_1))
         .child(
             h_flex()
                 .justify_between()
@@ -205,13 +205,13 @@ fn row(values: &Shared, agent: &AgentInfo) -> impl IntoElement + use<> {
                                     div()
                                         .text_size(px(theme::TEXT_BASE))
                                         .font_weight(gpui_kit::FontWeight::MEDIUM)
-                                        .text_color(theme::color(theme::TEXT))
+                                        .text_color(theme::color(theme::palette().ink))
                                         .child(agent.name.clone()),
                                 )
                                 .child(
                                     div()
                                         .text_size(px(theme::TEXT_SM))
-                                        .text_color(theme::color(theme::MUTED))
+                                        .text_color(theme::color(theme::palette().ink_muted))
                                         .line_clamp(2)
                                         .child(agent.description.clone()),
                                 ),
@@ -237,12 +237,12 @@ fn auth_view(values: &Shared, id: &str, auth: &AgentAuth) -> gpui_kit::AnyElemen
         AgentAuth::Checking => muted("Checking whether it is signed in…").into_any_element(),
         AgentAuth::SignedIn => div()
             .text_sm()
-            .text_color(theme::color(theme::OK))
+            .text_color(theme::color(theme::palette().success))
             .child("Signed in. It is ready to use.")
             .into_any_element(),
         AgentAuth::Failed(why) => div()
             .text_sm()
-            .text_color(theme::color(theme::DANGER))
+            .text_color(theme::color(theme::palette().danger))
             .child(why.clone())
             .into_any_element(),
         AgentAuth::Needs(methods) => {
@@ -254,7 +254,7 @@ fn auth_view(values: &Shared, id: &str, auth: &AgentAuth) -> gpui_kit::AnyElemen
                 .child(
                     div()
                         .text_sm()
-                        .text_color(theme::color(theme::DANGER))
+                        .text_color(theme::color(theme::palette().danger))
                         .child("It needs you to sign in before it can be used."),
                 )
                 .children(rows)
@@ -397,7 +397,11 @@ fn report_view(report: &AgentReport) -> impl IntoElement + use<> {
             let mark = if *ok { "✓" } else { "✗" };
             let line = div()
                 .text_sm()
-                .text_color(theme::color(if *ok { theme::MUTED } else { theme::DANGER }))
+                .text_color(theme::color(if *ok {
+                    theme::palette().ink_muted
+                } else {
+                    theme::palette().danger
+                }))
                 .child(format!("{mark} {name} ({seconds:.1}s): {detail}"));
             line.into_any_element()
         })
@@ -416,7 +420,7 @@ fn log_box(lines: &[String]) -> impl IntoElement + use<> {
     div()
         .p_2()
         .rounded_md()
-        .bg(theme::color(theme::CODE_BG))
+        .bg(theme::color(theme::palette().recess))
         .max_h(gpui_kit::px(220.0))
         .overflow_hidden()
         .child(mono(text))

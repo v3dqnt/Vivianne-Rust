@@ -7,11 +7,15 @@ cd "$(dirname "$0")/.."
 declare -A ALLOWED=(
   [ai]=""
   [core]=""
+  [projects]="core"
+  [hub]="projects"
+  [hub-client]="projects ai"
+  [sandbox]=""
   [attachments]="core"
   [context]="core"
   [plugins]=""
   [app-api]=""
-  [tools]=""
+  [tools]="sandbox"
   [telemetry]="ai"
   [providers]="core ai"
   [runtime]="core ai providers tools attachments context"
@@ -19,7 +23,7 @@ declare -A ALLOWED=(
   [multiplayer]="ai core tools"
   [remote]="ai core providers runtime tools"
   [cli]="core providers runtime tools remote ai attachments"
-  [shell]="memory multiplayer remote core ai telemetry providers runtime tools attachments"
+  [shell]="hub-client projects memory multiplayer remote core ai telemetry providers runtime tools attachments"
 )
 
 fail=0

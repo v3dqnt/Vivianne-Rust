@@ -1,0 +1,50 @@
+[package]
+name = "vivianne-hub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "viv-hub"
+path = "src/main.rs"
+required-features = ["server"]
+
+[features]
+default = ["server"]
+sqlite = ["dep:rusqlite"]
+# `viv-hub` itself: SQLite and its own listener. A host with its own of both takes neither.
+# The same store on Postgres, for a host that keeps no disk.
+postgres = ["dep:tokio-postgres", "dep:tokio-postgres-rustls", "dep:rustls", "dep:webpki-roots"]
+server = ["sqlite", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:bytes", "tokio/net", "tokio/signal"]
+
+[dependencies]
+vivianne-projects.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+# The same SQLite the memory crate bundles, so there is one in the tree.
+rusqlite = { version = "0.32", features = ["bundled"], optional = true }
+# The HTTP server. All three are already in the tree under the HTTP client; a web framework is not, and is not needed.
+hyper = { version = "1", features = ["server", "http1"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+http-body-util = { version = "0.1", optional = true }
+bytes = { workspace = true, optional = true }
+tokio-postgres = { version = "0.7", optional = true }
+tokio-postgres-rustls = { version = "0.13", optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+webpki-roots = { version = "1", optional = true }
+# Tokens and ids come from the operating system's randomness; only a token's hash is kept.
+rand = "0.9"
+sha2 = "0.10"
+# Asking the sign-in provider who someone is.
+reqwest.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+vivianne-projects = { workspace = true, features = ["scenarios"] }
+
+[lints]
+workspace = true

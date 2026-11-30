@@ -11,6 +11,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{SharedString, Styled, div};
 use vivianne_runtime::automation::{self, Automation};
 
+use super::tasks::TasksView;
 use crate::settings::values::Shared;
 use crate::settings::widgets::{mono, muted, strong};
 
@@ -26,6 +27,14 @@ pub fn page(_values: &Shared) -> SettingPage {
                 }
                 div().flex().flex_col().gap_4().children(items.iter().map(row)).into_any_element()
             })),
+        )
+        .group(
+            SettingGroup::new()
+                .title("Tasks")
+                .description("Messages delivered to a conversation at a time, while the app is open.")
+                .item(SettingItem::render(|_options, window, cx| {
+                    window.use_keyed_state("tasks-view", cx, TasksView::new)
+                })),
         )
 }
 

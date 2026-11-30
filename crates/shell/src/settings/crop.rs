@@ -251,7 +251,7 @@ impl Render for CropView {
             .w(px(fw))
             .h(px(fh))
             .border_2()
-            .border_color(color(theme::ON_ACCENT))
+            .border_color(color(theme::palette().ink))
             .cursor_move()
             .when(round, gpui_kit::Styled::rounded_full);
         // A circle is shown by its outline; what is outside the square is dimmed, and the corners of the square
@@ -261,7 +261,7 @@ impl Render for CropView {
             .w(px(PREVIEW_W))
             .h(px(PREVIEW_H))
             .overflow_hidden()
-            .bg(color(theme::CODE_BG))
+            .bg(color(theme::palette().recess))
             .rounded(px(theme::RADIUS_SURFACE))
             .child(
                 img(self.source.clone())
@@ -354,7 +354,7 @@ impl Render for CropView {
                                     .w(px(44.0))
                                     .text_center()
                                     .text_size(px(theme::TEXT_SM))
-                                    .text_color(color(theme::MUTED))
+                                    .text_color(color(theme::palette().ink_muted))
                                     .child(zoom_text),
                             )
                             .child(
@@ -370,7 +370,7 @@ impl Render for CropView {
                                 div()
                                     .pl(px(8.0))
                                     .text_size(px(theme::TEXT_SM))
-                                    .text_color(color(theme::MUTED))
+                                    .text_color(color(theme::palette().ink_muted))
                                     .child("Drag the frame, scroll to zoom"),
                             ),
                     )
@@ -399,7 +399,7 @@ impl Render for CropView {
             .children(self.error.clone().map(|e| {
                 div()
                     .text_size(px(theme::TEXT_SM))
-                    .text_color(color(theme::DANGER))
+                    .text_color(color(theme::palette().danger))
                     .child(e)
             }))
     }

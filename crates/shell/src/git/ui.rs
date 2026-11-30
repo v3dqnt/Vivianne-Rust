@@ -36,14 +36,14 @@ pub fn list(v: &Value) -> &[Value] {
 pub fn muted(text: impl Into<SharedString>) -> Div {
     div()
         .text_size(px(theme::TEXT_SM))
-        .text_color(color(theme::MUTED))
+        .text_color(color(theme::palette().ink_muted))
         .child(text.into())
 }
 
 pub fn faint(text: impl Into<SharedString>) -> Div {
     div()
         .text_size(px(theme::TEXT_XS))
-        .text_color(color(theme::FAINT))
+        .text_color(color(theme::palette().ink_subtle))
         .child(text.into())
 }
 
@@ -67,11 +67,11 @@ pub fn pr_mark(pr: &Value) -> Div {
     let hex = if !s(pr, "merged_at").is_empty() {
         MERGED
     } else if s(pr, "state") == "closed" {
-        theme::DANGER
+        theme::palette().danger
     } else if pr.get("draft").and_then(Value::as_bool).unwrap_or(false) {
-        theme::FAINT
+        theme::palette().ink_subtle
     } else {
-        theme::OK
+        theme::palette().success
     };
     dot(hex)
 }
@@ -85,16 +85,20 @@ pub fn status_mark(status: &str, conclusion: &str) -> AnyElement {
             div()
                 .size(px(14.0))
                 .flex_none()
-                .child(Spinner::new().xsmall().color(Hsla::from(rgb(theme::WARN))))
+                .child(
+                    Spinner::new()
+                        .xsmall()
+                        .color(Hsla::from(rgb(theme::palette().warning))),
+                )
                 .into_any_element()
         } else {
-            glyph("○", theme::FAINT)
+            glyph("○", theme::palette().ink_subtle)
         };
     }
     match conclusion {
-        "success" => glyph("✓", theme::OK),
-        "failure" | "timed_out" | "startup_failure" => glyph("✕", theme::DANGER),
-        _ => glyph("–", theme::FAINT),
+        "success" => glyph("✓", theme::palette().success),
+        "failure" | "timed_out" | "startup_failure" => glyph("✕", theme::palette().danger),
+        _ => glyph("–", theme::palette().ink_subtle),
     }
 }
 
@@ -129,17 +133,29 @@ pub fn pill(
         .whitespace_nowrap()
         .rounded(px(4.0))
         .border_1()
-        .border_color(color(if active { theme::RAISED } else { theme::BORDER }))
-        .bg(color(if active { theme::RAISED } else { theme::PANEL }))
+        .border_color(color(if active {
+            theme::palette().surface_2
+        } else {
+            theme::palette().hairline_strong
+        }))
+        .bg(color(if active {
+            theme::palette().surface_2
+        } else {
+            theme::palette().surface_1
+        }))
         .text_size(px(theme::TEXT_XS))
         .font_weight(if active {
             FontWeight::SEMIBOLD
         } else {
             FontWeight::MEDIUM
         })
-        .text_color(color(if active { theme::TEXT } else { theme::MUTED }))
+        .text_color(color(if active {
+            theme::palette().ink
+        } else {
+            theme::palette().ink_muted
+        }))
         .cursor_pointer()
-        .hover(|style| style.text_color(color(theme::TEXT)))
+        .hover(|style| style.text_color(color(theme::palette().ink)))
         .on_click(on_click)
         .child(label.into())
 }
@@ -163,18 +179,18 @@ pub fn list_row(
         .px(px(12.0))
         .py(px(6.0))
         .border_b_1()
-        .border_color(color(theme::HAIRLINE))
+        .border_color(color(theme::palette().hairline))
         .bg(color(if active {
-            theme::ACCENT_SOFT
+            theme::palette().surface_2
         } else {
-            theme::PANEL
+            theme::palette().surface_1
         }))
         .cursor_pointer()
         .hover(|style| {
             style.bg(color(if active {
-                theme::ACCENT_SOFT
+                theme::palette().surface_2
             } else {
-                theme::SURFACE
+                theme::palette().surface_1
             }))
         })
         .on_click(on_click)
@@ -202,7 +218,7 @@ pub fn list_row(
                 .child(
                     div()
                         .text_size(px(theme::TEXT_XS))
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .truncate()
                         .child(meta.into()),
                 ),
@@ -229,7 +245,7 @@ pub fn split(
                 .flex_none()
                 .overflow_y_scroll()
                 .border_r_1()
-                .border_color(color(theme::HAIRLINE))
+                .border_color(color(theme::palette().hairline))
                 .child(list),
         )
         .child(
@@ -261,7 +277,7 @@ pub fn detail_head(
         .flex_col()
         .gap(px(8.0))
         .border_b_1()
-        .border_color(color(theme::HAIRLINE))
+        .border_color(color(theme::palette().hairline))
         .child(
             div()
                 .text_size(px(14.0))
@@ -283,7 +299,7 @@ pub fn detail_head(
                         .gap(px(4.0))
                         .flex_wrap()
                         .text_size(px(theme::TEXT_XS))
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .child(sub),
                 )
                 .children(actions)
@@ -303,14 +319,7 @@ pub fn block(title: impl Into<SharedString>, children: Vec<AnyElement>) -> Div {
         .flex()
         .flex_col()
         .gap(px(4.0))
-        .child(
-            div()
-                .pb(px(4.0))
-                .text_size(px(theme::TEXT_XS))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(color(theme::MUTED))
-                .child(title.into().to_uppercase()),
-        )
+        .child(theme::label(&title.into()).pb(px(4.0)))
         .children(children)
 }
 
@@ -318,7 +327,7 @@ pub fn problem(error: &str) -> Div {
     div()
         .p(px(12.0))
         .text_size(px(theme::TEXT_SM))
-        .text_color(color(theme::DANGER))
+        .text_color(color(theme::palette().danger))
         .child(error.to_owned())
 }
 
@@ -414,7 +423,7 @@ impl Act {
                     .max_w(px(280.0))
                     .truncate()
                     .text_size(px(theme::TEXT_XS))
-                    .text_color(color(theme::DANGER))
+                    .text_color(color(theme::palette().danger))
                     .child(e)
             }))
             .child(button)

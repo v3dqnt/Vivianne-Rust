@@ -73,7 +73,7 @@ pub fn page(values: &Shared) -> SettingPage {
                         .child(
                             div()
                                 .text_size(px(theme::TEXT_XS))
-                                .text_color(color(theme::MUTED))
+                                .text_color(color(theme::palette().ink_muted))
                                 .child((*name).to_owned()),
                         )
                 });

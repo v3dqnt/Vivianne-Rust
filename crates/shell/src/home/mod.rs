@@ -166,7 +166,11 @@ impl HomeView {
                     .items_center()
                     .justify_between()
                     .pb(px(6.0))
-                    .child(div().text_color(color(theme::MUTED)).child("Projects"))
+                    .child(
+                        div()
+                            .text_color(color(theme::palette().ink_muted))
+                            .child("Projects"),
+                    )
                     .child(
                         Button::new("new-project")
                             .ghost()
@@ -191,12 +195,16 @@ impl HomeView {
                     .py(px(7.0))
                     .rounded(px(theme::RADIUS_CONTROL))
                     .cursor_pointer()
-                    .text_color(color(if selected { theme::TEXT } else { theme::MUTED }))
-                    .when(selected, |row| row.bg(color(theme::RAISED)))
+                    .text_color(color(if selected {
+                        theme::palette().ink
+                    } else {
+                        theme::palette().ink_muted
+                    }))
+                    .when(selected, |row| row.bg(color(theme::palette().surface_2)))
                     .hover(|style| {
                         style
-                            .bg(color(theme::SURFACE))
-                            .text_color(color(theme::TEXT))
+                            .bg(color(theme::palette().surface_1))
+                            .text_color(color(theme::palette().ink))
                     })
                     .on_click(cx.listener(move |home, _event, _window, cx| {
                         match index.checked_sub(1).and_then(|i| home.projects.get(i)) {
@@ -256,7 +264,7 @@ impl HomeView {
                             .child(
                                 div()
                                     .text_size(px(12.0))
-                                    .text_color(color(theme::MUTED))
+                                    .text_color(color(theme::palette().ink_muted))
                                     .child(subtitle),
                             ),
                     )
@@ -279,7 +287,7 @@ impl HomeView {
                 .py(px(32.0))
                 .flex()
                 .justify_center()
-                .text_color(color(theme::MUTED))
+                .text_color(color(theme::palette().ink_muted))
                 .child("No threads yet")
                 .into_any_element();
         }
@@ -303,7 +311,7 @@ impl HomeView {
                     .px(px(12.0))
                     .rounded(px(theme::RADIUS_CONTROL))
                     .cursor_pointer()
-                    .hover(|style| style.bg(color(theme::SURFACE)))
+                    .hover(|style| style.bg(color(theme::palette().surface_2)))
                     .on_click(cx.listener(move |_home, _event, _window, cx| {
                         cx.emit(match &saved {
                             Some(id) => HomeEvent::OpenSaved(id.clone()),
@@ -314,7 +322,7 @@ impl HomeView {
                     .child(
                         div()
                             .text_size(px(12.0))
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child(status),
                     )
             }))
@@ -333,7 +341,7 @@ impl HomeView {
                     .justify_between()
                     .child(
                         div()
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child("Agents that keep working on a goal while you are away."),
                     )
                     .child(
@@ -352,8 +360,8 @@ impl HomeView {
                     .gap(px(8.0))
                     .rounded(px(theme::RADIUS_SURFACE))
                     .border_1()
-                    .border_color(color(theme::BORDER))
-                    .text_color(color(theme::MUTED))
+                    .border_color(color(theme::palette().hairline_strong))
+                    .text_color(color(theme::palette().ink_muted))
                     .child(Icon::new(IconName::Bot).size_6())
                     .child("No 24/7 agents yet"),
             )

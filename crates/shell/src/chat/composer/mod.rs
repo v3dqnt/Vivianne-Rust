@@ -28,6 +28,8 @@ pub fn thinking_label(level: Thinking) -> &'static str {
 pub struct Composer {
     pub input: Entity<TextareaState>,
     pub attachments: Vec<AttachedFile>,
+    /// Replies quoted for the next message, shown as cards above the text box and sent in front of it.
+    pub quotes: Vec<String>,
     pub thinking: Thinking,
     pub mode: Mode,
 }
@@ -43,6 +45,7 @@ impl Composer {
         Self {
             input,
             attachments: Vec::new(),
+            quotes: Vec::new(),
             thinking: Thinking::default(),
             mode: Mode::default(),
         }

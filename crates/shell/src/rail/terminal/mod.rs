@@ -164,7 +164,7 @@ impl Render for TerminalView {
         let body = match &self.session {
             Ok(session) => screen_lines(&session.screen()).into_any_element(),
             Err(why) => div()
-                .text_color(color(theme::DANGER))
+                .text_color(color(theme::palette().danger))
                 .child(why.clone())
                 .into_any_element(),
         };
@@ -190,7 +190,7 @@ impl Render for TerminalView {
             .overflow_hidden()
             .p(px(6.0))
             .rounded(px(theme::RADIUS_CONTROL))
-            .bg(color(theme::CODE_BG))
+            .bg(color(theme::palette().recess))
             .font_family(theme::MONO)
             .text_size(px(12.0))
             .line_height(px(LINE_HEIGHT))
@@ -198,7 +198,7 @@ impl Render for TerminalView {
             .children(self.ended.then(|| {
                 div()
                     .pt(px(6.0))
-                    .text_color(color(theme::MUTED))
+                    .text_color(color(theme::palette().ink_muted))
                     .child("The shell has ended. Close and reopen the tab to start another.")
             }))
     }
@@ -228,8 +228,19 @@ fn screen_lines(screen: &Screen) -> impl IntoElement + use<> {
 
 fn style_of(span: &Span) -> HighlightStyle {
     HighlightStyle {
-        color: Some(hsla(span.fg)),
-        background_color: span.bg.map(hsla),
+        // What the program left at the default follows the theme.
+        color: Some(if span.fg == screen::DEFAULT_FG {
+            color(theme::palette().ink).into()
+        } else {
+            hsla(span.fg)
+        }),
+        background_color: span.bg.map(|bg| {
+            if bg == screen::DEFAULT_BG {
+                color(theme::palette().recess).into()
+            } else {
+                hsla(bg)
+            }
+        }),
         font_weight: span.bold.then_some(FontWeight::BOLD),
         underline: span.underline.then(|| UnderlineStyle {
             thickness: px(1.0),

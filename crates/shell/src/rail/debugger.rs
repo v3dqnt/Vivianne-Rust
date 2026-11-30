@@ -86,12 +86,8 @@ fn text(s: impl Into<SharedString>, size: f32, shade: u32) -> gpui_kit::Div {
         .child(s.into())
 }
 
-fn heading(label: &str) -> gpui_kit::Div {
-    div()
-        .text_size(px(theme::TEXT_XS))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color(theme::MUTED))
-        .child(label.to_uppercase())
+fn heading(text: &str) -> gpui_kit::Div {
+    theme::label(text)
 }
 
 fn dot(shade: u32) -> gpui_kit::Div {
@@ -120,10 +116,15 @@ fn variable_rows(vars: &[Value], depth: usize, out: &mut Vec<gpui_kit::AnyElemen
                 .child(
                     div()
                         .flex_none()
-                        .text_color(color(theme::ACCENT_TEXT))
+                        .text_color(color(theme::palette().accent_text))
                         .child(str_of(v, "name").to_owned()),
                 )
-                .child(div().min_w_0().text_color(color(theme::TEXT)).child(value))
+                .child(
+                    div()
+                        .min_w_0()
+                        .text_color(color(theme::palette().ink))
+                        .child(value),
+                )
                 .into_any_element(),
         );
         if let Some(children) = v.get("children").and_then(Value::as_array) {
@@ -147,11 +148,11 @@ impl Render for DebuggerView {
         };
         if snap.is_null() {
             return shell()
-                .child(text("Nothing is being debugged", theme::TEXT_BASE, theme::TEXT))
+                .child(text("Nothing is being debugged", theme::TEXT_BASE, theme::palette().ink))
                 .child(text(
                     "Ask the agent to debug a program: it launches it under a debug adapter (debugpy, lldb-dap, gdb, delve and others), sets breakpoints and steps through it. You will be asked before anything starts, and the session shows up here.",
                     theme::TEXT_SM,
-                    theme::MUTED,
+                    theme::palette().ink_muted,
                 ));
         }
         let status = str_of(&snap, "status").to_owned();
@@ -159,10 +160,10 @@ impl Render for DebuggerView {
         let running = status == "running" || status == "starting";
         let live = stopped || running;
         let (state_shade, state_label) = match status.as_str() {
-            "stopped" => (theme::WARN, "Paused"),
-            "running" => (theme::OK, "Running"),
-            "starting" => (theme::ACCENT, "Starting"),
-            _ => (theme::FAINT, "Ended"),
+            "stopped" => (theme::palette().warning, "Paused"),
+            "running" => (theme::palette().success, "Running"),
+            "starting" => (theme::palette().accent_text, "Starting"),
+            _ => (theme::palette().ink_subtle, "Ended"),
         };
         let reason = str_of(&snap, "reason").to_owned();
         let header = div()
@@ -175,15 +176,18 @@ impl Render for DebuggerView {
                     .items_center()
                     .gap(px(8.0))
                     .child(dot(state_shade))
-                    .child(text(state_label, theme::TEXT_BASE, theme::TEXT))
+                    .child(text(state_label, theme::TEXT_BASE, theme::palette().ink))
                     .children(
-                        (!reason.is_empty()).then(|| text(reason, theme::TEXT_SM, theme::MUTED)),
+                        (!reason.is_empty())
+                            .then(|| text(reason, theme::TEXT_SM, theme::palette().ink_muted)),
                     )
-                    .children(
-                        snap.get("exitCode")
-                            .and_then(Value::as_i64)
-                            .map(|c| text(format!("exit code {c}"), theme::TEXT_SM, theme::MUTED)),
-                    ),
+                    .children(snap.get("exitCode").and_then(Value::as_i64).map(|c| {
+                        text(
+                            format!("exit code {c}"),
+                            theme::TEXT_SM,
+                            theme::palette().ink_muted,
+                        )
+                    })),
             )
             .child(text(
                 format!(
@@ -192,7 +196,7 @@ impl Render for DebuggerView {
                     short(str_of(&snap, "program"))
                 ),
                 theme::TEXT_XS,
-                theme::FAINT,
+                theme::palette().ink_subtle,
             ));
 
         let button = |id: &'static str, label: &'static str, action: &'static str, on: bool| {
@@ -245,19 +249,23 @@ impl Render for DebuggerView {
                 .py(px(2.0))
                 .rounded(px(6.0))
                 .cursor_pointer()
-                .when(here, |d| d.bg(color(theme::ACCENT_SOFT)))
-                .hover(|d| d.bg(color(theme::RAISED)))
+                .when(here, |d| d.bg(color(theme::palette().surface_2)))
+                .hover(|d| d.bg(color(theme::palette().surface_2)))
                 .text_size(px(12.0))
                 .child(
                     div()
-                        .text_color(color(theme::TEXT))
+                        .text_color(color(theme::palette().ink))
                         .child(str_of(f, "name").to_owned()),
                 )
-                .child(div().text_color(color(theme::FAINT)).child(format!(
-                    "{}:{}",
-                    short(str_of(f, "file")),
-                    f.get("line").and_then(Value::as_i64).unwrap_or(0)
-                )))
+                .child(
+                    div()
+                        .text_color(color(theme::palette().ink_subtle))
+                        .child(format!(
+                            "{}:{}",
+                            short(str_of(f, "file")),
+                            f.get("line").and_then(Value::as_i64).unwrap_or(0)
+                        )),
+                )
                 .on_click(cx.listener(move |view, _e, _w, cx| {
                     view.frame = Some(id);
                     cx.notify();
@@ -288,11 +296,11 @@ impl Render for DebuggerView {
             div()
                 .p(px(10.0))
                 .rounded(px(theme::RADIUS_CONTROL))
-                .bg(color(theme::SURFACE))
+                .bg(color(theme::palette().surface_1))
                 .child(text(
                     format!("{}: {}", str_of(e, "type"), str_of(e, "message")),
                     theme::TEXT_SM,
-                    theme::DANGER,
+                    theme::palette().danger,
                 ))
         });
 
@@ -316,15 +324,15 @@ impl Render for DebuggerView {
                 .items_center()
                 .gap(px(8.0))
                 .child(dot(if verified {
-                    theme::DANGER
+                    theme::palette().danger
                 } else {
-                    theme::FAINT
+                    theme::palette().ink_subtle
                 }))
                 .child(
                     div()
                         .flex_1()
                         .text_size(px(12.0))
-                        .text_color(color(theme::TEXT))
+                        .text_color(color(theme::palette().ink))
                         .child(label),
                 )
                 .child(
@@ -366,7 +374,11 @@ impl Render for DebuggerView {
                             .child(heading("Call stack"))
                             .children(stopped.then(|| div().flex().flex_col().children(stack)))
                             .children((!stopped).then(|| {
-                                text("Available while paused.", theme::TEXT_SM, theme::FAINT)
+                                text(
+                                    "Available while paused.",
+                                    theme::TEXT_SM,
+                                    theme::palette().ink_subtle,
+                                )
                             })),
                     )
                     .child(
@@ -383,10 +395,9 @@ impl Render for DebuggerView {
                             .flex_col()
                             .gap(px(4.0))
                             .child(heading("Breakpoints"))
-                            .children(
-                                (breakpoints.is_empty())
-                                    .then(|| text("None set.", theme::TEXT_SM, theme::FAINT)),
-                            )
+                            .children((breakpoints.is_empty()).then(|| {
+                                text("None set.", theme::TEXT_SM, theme::palette().ink_subtle)
+                            }))
                             .children(bp_rows),
                     )
                     .child(
@@ -399,7 +410,7 @@ impl Render for DebuggerView {
                                 div()
                                     .font_family(theme::MONO)
                                     .text_size(px(11.5))
-                                    .text_color(color(theme::TEXT))
+                                    .text_color(color(theme::palette().ink))
                                     .child(if output.is_empty() {
                                         "Nothing printed yet.".to_owned()
                                     } else {

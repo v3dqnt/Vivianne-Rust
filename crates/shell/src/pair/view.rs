@@ -268,17 +268,13 @@ impl PairView {
     // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────────────
 
     fn heading(text: impl Into<SharedString>) -> gpui_kit::Div {
-        div()
-            .text_size(px(theme::TEXT_SM))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(color(theme::MUTED))
-            .child(text.into().to_uppercase())
+        theme::label(&text.into())
     }
 
     fn muted(text: impl Into<SharedString>) -> gpui_kit::Div {
         div()
             .text_size(px(theme::TEXT_SM))
-            .text_color(color(theme::MUTED))
+            .text_color(color(theme::palette().ink_muted))
             .child(text.into())
     }
 
@@ -291,11 +287,11 @@ impl PairView {
                     "Connected to {}",
                     peer_display_name.as_deref().unwrap_or("your partner")
                 ),
-                theme::OK,
+                theme::palette().success,
             ),
-            Status::Connecting => ("Connecting…".to_owned(), theme::WARN),
-            Status::Failed { reason } => (reason.clone(), theme::DANGER),
-            Status::Disconnected => ("Not connected".to_owned(), theme::FAINT),
+            Status::Connecting => ("Connecting…".to_owned(), theme::palette().warning),
+            Status::Failed { reason } => (reason.clone(), theme::palette().danger),
+            Status::Disconnected => ("Not connected".to_owned(), theme::palette().ink_subtle),
         }
     }
 
@@ -327,7 +323,7 @@ impl PairView {
             .child(Input::new(&self.name))
             .child(Input::new(&self.code))
             .child(Input::new(&self.remote))
-            .children(self.problem.clone().map(|p| div().text_size(px(theme::TEXT_SM)).text_color(color(theme::DANGER)).child(p)))
+            .children(self.problem.clone().map(|p| div().text_size(px(theme::TEXT_SM)).text_color(color(theme::palette().danger)).child(p)))
             .child(div().child(Button::new("pair-project").primary().label("Pair and connect").on_click(cx.listener(|view, _e, _w, cx| view.pair(cx)))))
             .into_any_element()
     }
@@ -378,7 +374,7 @@ impl PairView {
             .map(|n| {
                 div()
                     .text_size(px(theme::TEXT_SM))
-                    .text_color(color(theme::WARN))
+                    .text_color(color(theme::palette().warning))
                     .child(format!("⚠ {}", n.text))
                     .into_any_element()
             })
@@ -390,7 +386,7 @@ impl PairView {
                 .gap(px(4.0))
                 .p(px(10.0))
                 .rounded(px(theme::RADIUS_CONTROL))
-                .bg(color(theme::SURFACE))
+                .bg(color(theme::palette().surface_1))
                 .children(notes)
                 .child(
                     div().child(
@@ -425,7 +421,7 @@ impl PairView {
                             .child(
                                 div()
                                     .text_size(px(theme::TEXT_XS))
-                                    .text_color(color(theme::FAINT))
+                                    .text_color(color(theme::palette().ink_subtle))
                                     .child(if e.from_peer {
                                         self.partner()
                                     } else {
@@ -492,7 +488,7 @@ impl PairView {
             .children(self.problem.clone().map(|p| {
                 div()
                     .text_size(px(theme::TEXT_SM))
-                    .text_color(color(theme::DANGER))
+                    .text_color(color(theme::palette().danger))
                     .child(p)
             }))
             .children(notes)
@@ -530,7 +526,7 @@ impl Render for PairView {
             .size_full()
             .flex()
             .flex_col()
-            .bg(color(theme::PANEL))
+            .bg(color(theme::palette().surface_1))
             .overflow_hidden()
             .child(
                 div()
