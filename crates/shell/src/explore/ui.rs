@@ -28,8 +28,8 @@ pub fn row(id: impl Into<SharedString>) -> Stateful<Div> {
         .px(px(14.0))
         .py(px(9.0))
         .rounded(px(theme::RADIUS_CONTROL))
-        .bg(color(theme::SURFACE))
-        .hover(|style| style.bg(color(theme::RAISED)))
+        .bg(color(theme::palette().surface_1))
+        .hover(|style| style.bg(color(theme::palette().surface_2)))
 }
 
 /// A small fact: a category, a tag, a role.
@@ -75,14 +75,14 @@ pub fn avatar(name: impl Into<SharedString>) -> Avatar {
 pub fn muted(text: impl Into<SharedString>) -> Div {
     div()
         .whitespace_normal()
-        .text_color(color(theme::MUTED))
+        .text_color(color(theme::palette().ink_muted))
         .child(text.into())
 }
 
 pub fn label(text: impl Into<SharedString>) -> Div {
     div()
         .text_size(px(theme::TEXT_XS))
-        .text_color(color(theme::FAINT))
+        .text_color(color(theme::palette().ink_subtle))
         .child(text.into())
 }
 
@@ -101,7 +101,7 @@ pub fn title(text: impl Into<SharedString>) -> Div {
         .min_w_0()
         .truncate()
         .text_size(px(theme::TEXT_LG))
-        .text_color(color(theme::TEXT))
+        .text_color(color(theme::palette().ink))
         .child(text.into())
 }
 

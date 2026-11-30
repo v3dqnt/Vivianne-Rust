@@ -49,16 +49,16 @@ pub fn render(
         .pt(px(12.0))
         .pb(px(8.0))
         .rounded(px(theme::RADIUS_COMPOSER))
-        .border_1()
-        // Focus lifts the edge a step rather than painting it blue: the caret already says where typing goes.
+        // The same width focused or not, so nothing shifts.
+        .border_2()
         .border_color(color(if focused {
-            theme::FOCUS_EDGE
+            theme::palette().accent_text
         } else {
-            theme::BORDER
+            theme::palette().hairline_strong
         }))
-        .bg(color(theme::SURFACE))
+        .bg(color(theme::palette().surface_1))
         .shadow_md()
-        .drag_over::<ExternalPaths>(|style, _, _, _| style.border_color(color(theme::ACCENT)))
+        .drag_over::<ExternalPaths>(|style, _, _, _| style.border_color(color(theme::palette().accent_text)))
         .on_drop(cx.listener(|chat, paths: &ExternalPaths, _window, cx| {
             chat.attach_paths(paths.paths(), cx);
         }))
@@ -92,12 +92,12 @@ fn quote_cards(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement 
                     .py(px(6.0))
                     .rounded(px(theme::RADIUS_SURFACE))
                     .border_l_2()
-                    .border_color(color(theme::ACCENT))
-                    .bg(color(theme::RAISED))
+                    .border_color(color(theme::palette().accent))
+                    .bg(color(theme::palette().surface_2))
                     .child(
                         Icon::new(IconName::Undo2)
                             .size(px(14.0))
-                            .text_color(color(theme::MUTED)),
+                            .text_color(color(theme::palette().ink_muted)),
                     )
                     .child(
                         div()
@@ -106,7 +106,7 @@ fn quote_cards(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement 
                             .max_h(px(54.0))
                             .overflow_hidden()
                             .text_size(px(theme::TEXT_SM))
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child(text.clone()),
                     )
                     .child(
@@ -272,7 +272,7 @@ fn project_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement
             div()
                 .text_size(px(theme::TEXT_XS))
                 .font_family(theme::MONO)
-                .text_color(color(theme::FAINT))
+                .text_color(color(theme::palette().ink_subtle))
                 .child(branch)
         }))
 }

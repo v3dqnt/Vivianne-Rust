@@ -188,7 +188,7 @@ impl Render for CharacterView {
             (None, Some(why)) => holder.child(
                 div()
                     .text_size(px(10.0))
-                    .text_color(crate::theme::color(crate::theme::DANGER))
+                    .text_color(crate::theme::color(crate::theme::palette().danger))
                     .child(why.clone()),
             ),
             (None, None) => holder,

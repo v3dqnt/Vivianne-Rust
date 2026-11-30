@@ -257,7 +257,7 @@ impl TasksView {
                 .gap(px(10.0))
                 .pt(px(10.0))
                 .border_t_1()
-                .border_color(color(theme::HAIRLINE))
+                .border_color(color(theme::palette().hairline))
                 .child(head)
                 .child(body)
                 .into_any_element(),
@@ -327,7 +327,7 @@ impl TasksView {
                     div()
                         .w(px(110.0))
                         .flex_none()
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .child(label),
                 )
                 .child(div().flex_1().child(Input::new(input).small()))

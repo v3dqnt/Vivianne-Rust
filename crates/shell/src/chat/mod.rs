@@ -1140,7 +1140,7 @@ impl ChatView {
             .justify_end()
             .px(px(4.0))
             .text_size(px(theme::TEXT_XS))
-            .text_color(color(theme::FAINT))
+            .text_color(color(theme::palette().ink_subtle))
             .children(self.thread_usage.as_ref().and_then(thread_usage::line))
     }
 
@@ -1175,7 +1175,7 @@ impl ChatView {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("What are we working on?"),
                             )
-                            .child(div().text_color(color(theme::MUTED)).child(format!(
+                            .child(div().text_color(color(theme::palette().ink_muted)).child(format!(
                                 "Ask about {}, or have the agent change something in it.",
                                 self.project
                             ))),
@@ -1191,12 +1191,12 @@ impl ChatView {
                                 .items_center()
                                 .rounded(px(theme::RADIUS_CONTROL))
                                 .border_1()
-                                .border_color(color(theme::BORDER))
+                                .border_color(color(theme::palette().hairline_strong))
                                 .cursor_pointer()
                                 .text_size(px(theme::TEXT_SM))
-                                .text_color(color(theme::MUTED))
+                                .text_color(color(theme::palette().ink_muted))
                                 .hover(|chip| {
-                                    chip.bg(color(theme::RAISED)).text_color(color(theme::TEXT))
+                                    chip.bg(color(theme::palette().surface_2)).text_color(color(theme::palette().ink))
                                 })
                                 .on_click(cx.listener(move |chat, _event, window, cx| {
                                     chat.prefill(SUGGESTIONS[index], window, cx);
@@ -1269,7 +1269,7 @@ impl Render for ChatView {
             .flex()
             .flex_col()
             // No fill of its own: the app paints the page behind it, with the corner that curves into the rail.
-            .text_color(color(theme::TEXT))
+            .text_color(color(theme::palette().ink))
             .text_size(px(14.0))
             .text_size(px(theme::TEXT_BASE))
             .map(|screen| {

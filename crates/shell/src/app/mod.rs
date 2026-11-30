@@ -479,25 +479,25 @@ impl AppView {
             Page::Home => div()
                 .flex_1()
                 .min_h_0()
-                .bg(color(theme::BG))
+                .bg(color(theme::palette().canvas))
                 .child(self.views.home.clone())
                 .into_any_element(),
             Page::Pair => div()
                 .flex_1()
                 .min_h_0()
-                .bg(color(theme::BG))
+                .bg(color(theme::palette().canvas))
                 .child(self.views.pair.clone())
                 .into_any_element(),
             Page::Git => div()
                 .flex_1()
                 .min_h_0()
-                .bg(color(theme::BG))
+                .bg(color(theme::palette().canvas))
                 .child(self.views.git.clone())
                 .into_any_element(),
             Page::Explore => div()
                 .flex_1()
                 .min_h_0()
-                .bg(color(theme::BG))
+                .bg(color(theme::palette().canvas))
                 .child(self.explore.clone())
                 .into_any_element(),
             Page::Thread(index) => {
@@ -514,7 +514,7 @@ impl AppView {
                         div().flex_1().min_w_0().bg(theme::glass()).child(
                             div()
                                 .size_full()
-                                .bg(color(theme::BG))
+                                .bg(color(theme::palette().canvas))
                                 .rounded_tr(corner)
                                 .overflow_hidden()
                                 .child(thread.chat.clone()),
@@ -570,7 +570,7 @@ impl Render for AppView {
             .size_full()
             .flex()
             .flex_col()
-            .text_color(color(theme::TEXT))
+            .text_color(color(theme::palette().ink))
             .text_size(px(14.0))
             .child(titlebar::render(self, cx))
             .child(self.body())

@@ -182,7 +182,7 @@ impl Rail {
                     .overflow_y_scroll()
                     .font_family(theme::MONO)
                     .text_size(px(theme::TEXT_XS))
-                    .text_color(color(theme::MUTED))
+                    .text_color(color(theme::palette().ink_muted))
                     .child(text)
             }))
             .into_any_element()
@@ -230,7 +230,7 @@ impl Rail {
         let problem = self.activity.problem.clone().or(activity.board_problem);
         sections.extend(problem.map(|why| {
             div()
-                .text_color(color(theme::DANGER))
+                .text_color(color(theme::palette().danger))
                 .child(why)
                 .into_any_element()
         }));
@@ -244,7 +244,7 @@ fn row(title: String, mono: bool, under: String, actions: Div) -> Div {
         .flex_1()
         .min_w_0()
         .truncate()
-        .text_color(color(theme::TEXT))
+        .text_color(color(theme::palette().ink))
         .when(mono, |t| {
             t.font_family(theme::MONO).text_size(px(theme::TEXT_SM))
         })

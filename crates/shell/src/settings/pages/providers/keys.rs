@@ -83,7 +83,7 @@ fn row(
                     div()
                         .text_size(px(theme::TEXT_BASE))
                         .font_weight(gpui_kit::FontWeight::MEDIUM)
-                        .text_color(theme::color(theme::TEXT))
+                        .text_color(theme::color(theme::palette().ink))
                         .child(name),
                 ),
         )
@@ -96,14 +96,14 @@ fn row(
                     h_flex()
                         .gap(px(7.0))
                         .items_center()
-                        .child(dot(if connected { theme::OK } else { theme::FAINT }))
+                        .child(dot(if connected { theme::palette().success } else { theme::palette().ink_subtle }))
                         .child(
                             div()
                                 .text_size(px(theme::TEXT_SM))
                                 .text_color(theme::color(if connected {
-                                    theme::TEXT
+                                    theme::palette().ink
                                 } else {
-                                    theme::MUTED
+                                    theme::palette().ink_muted
                                 }))
                                 .child(source_label(source)),
                         ),
@@ -192,7 +192,7 @@ fn editor(
         .p_3()
         .rounded_md()
         .border_1()
-        .border_color(theme::color(theme::BORDER))
+        .border_color(theme::color(theme::palette().hairline_strong))
         .child(strong(format!("{} key", provider_name(id))))
         .child(key)
         .child(buttons)

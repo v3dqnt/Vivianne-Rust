@@ -86,11 +86,11 @@ impl PerformanceView {
 
 fn bar_color(ms: f32) -> u32 {
     if ms <= BUDGET_120 + 0.25 {
-        theme::OK
+        theme::palette().success
     } else if ms <= BUDGET_60 + 0.5 {
-        theme::ACCENT
+        theme::palette().accent
     } else {
-        theme::DANGER
+        theme::palette().danger
     }
 }
 
@@ -119,7 +119,7 @@ impl Render for PerformanceView {
         let muted = |text: String| {
             div()
                 .text_size(px(12.0))
-                .text_color(color(theme::MUTED))
+                .text_color(color(theme::palette().ink_muted))
                 .child(text)
         };
 
@@ -163,20 +163,20 @@ impl Render for PerformanceView {
                 .child(
                     div()
                         .flex_none()
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .child(time_of(e.at)),
                 )
                 .child(
                     div()
                         .flex_none()
                         .w(px(44.0))
-                        .text_color(color(theme::ACCENT))
+                        .text_color(color(theme::palette().accent_text))
                         .child(e.category),
                 )
                 .child(
                     div()
                         .min_w_0()
-                        .text_color(color(theme::TEXT))
+                        .text_color(color(theme::palette().ink))
                         .child(e.text.clone()),
                 )
         });
@@ -194,7 +194,7 @@ impl Render for PerformanceView {
                     .flex()
                     .flex_col()
                     .gap(px(4.0))
-                    .child(div().text_size(px(26.0)).text_color(color(theme::TEXT)).child(headline))
+                    .child(div().text_size(px(26.0)).text_color(color(theme::palette().ink)).child(headline))
                     .child(muted(detail))
                     .child(muted(budgets)),
             )
@@ -207,7 +207,7 @@ impl Render for PerformanceView {
                     .items_end()
                     .gap(px(0.0))
                     .overflow_hidden()
-                    .child(div().absolute().left_0().right_0().bottom(px(budget_line)).h(px(1.0)).bg(color(theme::BORDER)))
+                    .child(div().absolute().left_0().right_0().bottom(px(budget_line)).h(px(1.0)).bg(color(theme::palette().hairline_strong)))
                     .children(bars),
             )
             .child(muted("Bars are frame times of the whole window as you use it; the line is the 120 Hz budget (8.3 ms). The app draws only when something changes, so idle shows nothing.".to_owned()))
@@ -233,7 +233,7 @@ impl Render for PerformanceView {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(div().text_color(color(theme::TEXT)).child("Log"))
+                    .child(div().text_color(color(theme::palette().ink)).child("Log"))
                     .child(
                         Button::new("debug-clear")
                             .ghost()
@@ -284,8 +284,8 @@ mod tests {
 
     #[test]
     fn bars_are_green_within_the_120_hz_budget_amber_to_60_and_red_beyond() {
-        assert_eq!(bar_color(8.0), theme::OK);
-        assert_eq!(bar_color(15.0), theme::ACCENT);
-        assert_eq!(bar_color(40.0), theme::DANGER);
+        assert_eq!(bar_color(8.0), theme::palette().success);
+        assert_eq!(bar_color(15.0), theme::palette().accent);
+        assert_eq!(bar_color(40.0), theme::palette().danger);
     }
 }

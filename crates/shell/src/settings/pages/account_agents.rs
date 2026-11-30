@@ -106,13 +106,13 @@ fn bar(share: f32) -> impl IntoElement {
         .h(px(4.0))
         .w_full()
         .rounded_full()
-        .bg(color(theme::RAISED))
+        .bg(color(theme::palette().surface_2))
         .child(
             div()
                 .h_full()
                 .w(relative(share.clamp(0.0, 1.0)))
                 .rounded_full()
-                .bg(color(theme::ACCENT)),
+                .bg(color(theme::palette().accent)),
         )
 }
 
@@ -124,7 +124,7 @@ fn rows(values: &Shared) -> SettingItem {
         if agents.is_empty() {
             return div()
                 .text_xs()
-                .text_color(color(theme::MUTED))
+                .text_color(color(theme::palette().ink_muted))
                 .child(if v.usage_loaded {
                     "No coding agent has been used in this range. Connect Claude Code, Codex or another agent in Providers, and what it uses shows here, model by model."
                 } else {
@@ -142,7 +142,7 @@ fn rows(values: &Shared) -> SettingItem {
             list = list.child(
                 div()
                     .text_sm()
-                    .text_color(color(theme::MUTED))
+                    .text_color(color(theme::palette().ink_muted))
                     .child(format!(
                         "Most used: {} in {}",
                         model.model,
@@ -165,14 +165,14 @@ fn rows(values: &Shared) -> SettingItem {
                                     .min_w_0()
                                     .truncate()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(color(theme::TEXT))
+                                    .text_color(color(theme::palette().ink))
                                     .child(agent_name(&a.id)),
                             )
                             .child(
                                 div()
                                     .font_family(theme::MONO)
                                     .text_xs()
-                                    .text_color(color(theme::MUTED))
+                                    .text_color(color(theme::palette().ink_muted))
                                     .child(format!(
                                         "{} tokens · {} requests",
                                         super::account::compact(a.tokens),
@@ -203,9 +203,9 @@ fn rows(values: &Shared) -> SettingItem {
                                         .truncate()
                                         .text_sm()
                                         .text_color(color(if m.model == UNKNOWN_MODEL {
-                                            theme::MUTED
+                                            theme::palette().ink_muted
                                         } else {
-                                            theme::TEXT
+                                            theme::palette().ink
                                         }))
                                         .child(m.model.clone()),
                                 )
@@ -213,7 +213,7 @@ fn rows(values: &Shared) -> SettingItem {
                                     div()
                                         .font_family(theme::MONO)
                                         .text_xs()
-                                        .text_color(color(theme::MUTED))
+                                        .text_color(color(theme::palette().ink_muted))
                                         .child(format!(
                                             "{} · {} requests",
                                             super::account::compact(m.tokens),

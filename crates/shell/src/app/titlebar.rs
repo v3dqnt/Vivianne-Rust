@@ -28,7 +28,7 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                     .pr(px(10.0))
                     .text_size(px(theme::TEXT_SM))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color(theme::FAINT))
+                    .text_color(color(theme::palette().ink_subtle))
                     .child("Vivianne"),
             )
             .child(tabs(app, cx))
@@ -73,13 +73,13 @@ fn tabs(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                 .cursor_pointer()
                 .occlude()
                 .text_size(px(theme::TEXT_SM))
-                .text_color(color(if selected { theme::TEXT } else { theme::MUTED }))
-                .when(selected, |tab| tab.bg(color(theme::RAISED)))
+                .text_color(color(if selected { theme::palette().ink } else { theme::palette().ink_muted }))
+                .when(selected, |tab| tab.bg(color(theme::palette().surface_2)))
                 .when(!selected, |tab| {
                     tab.hover(|style| {
                         style
-                            .bg(color(theme::SURFACE))
-                            .text_color(color(theme::TEXT))
+                            .bg(color(theme::palette().surface_1))
+                            .text_color(color(theme::palette().ink))
                     })
                 })
                 .on_click(
@@ -97,7 +97,7 @@ fn tabs(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                         .child(
                             Spinner::new()
                                 .xsmall()
-                                .color(Hsla::from(rgb(theme::ACCENT))),
+                                .color(Hsla::from(rgb(theme::palette().accent_text))),
                         )
                         .into_any_element()
                 } else {

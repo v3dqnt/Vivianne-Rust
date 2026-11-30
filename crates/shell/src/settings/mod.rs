@@ -48,7 +48,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
         dialog
             .w(px(width))
             .p_0()
-            .bg(crate::theme::color(crate::theme::PANEL))
+            .bg(crate::theme::color(crate::theme::palette().surface_1))
             .child(
                 div()
                     .h(px(height))

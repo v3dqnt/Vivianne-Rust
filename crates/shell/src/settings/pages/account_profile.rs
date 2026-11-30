@@ -11,7 +11,7 @@ use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     FontWeight, Hsla, IntoElement, ObjectFit, PathPromptOptions, StatefulInteractiveElement as _,
-    Styled, div, img, linear_color_stop, linear_gradient, px,
+    Styled, div, img, px,
 };
 
 use crate::settings::crop;
@@ -72,7 +72,7 @@ fn pencil_overlay(group: &'static str, round: bool) -> impl IntoElement {
             Icon::empty()
                 .path("icons/pencil.svg")
                 .size(px(if round { 22.0 } else { 20.0 }))
-                .text_color(color(theme::ON_ACCENT)),
+                .text_color(color(theme::palette().on_accent)),
         )
 }
 
@@ -86,12 +86,8 @@ fn banner(p: &profile::Profile) -> impl IntoElement {
         .rounded(px(theme::RADIUS_SURFACE))
         .overflow_hidden()
         .cursor_pointer()
-        // Without a picture: the accent fading into the surface, so the page has a top without a box.
-        .bg(linear_gradient(
-            135.0,
-            linear_color_stop(color(theme::ACCENT_LINE), 0.0),
-            linear_color_stop(color(theme::SURFACE), 1.0),
-        ))
+        // Without a picture: a plain surface, so the page has a top.
+        .bg(color(theme::palette().surface_1))
         .on_click(|_e, window, cx| pick(Kind::Banner, window, cx));
     let base = match &p.banner {
         Some(path) => base.child(
@@ -129,14 +125,10 @@ fn avatar(p: &profile::Profile) -> impl IntoElement {
                 .object_fit(ObjectFit::Cover),
         ),
         None => base
-            .bg(linear_gradient(
-                160.0,
-                linear_color_stop(color(theme::ACCENT_HOVER), 0.0),
-                linear_color_stop(color(theme::ACCENT), 1.0),
-            ))
+            .bg(color(theme::palette().accent))
             .text_size(px(34.0))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(color(theme::ON_ACCENT))
+            .text_color(color(theme::palette().on_accent))
             .child(profile::initials(&p.name)),
     };
     base.child(pencil_overlay("profile-avatar", true))
@@ -229,7 +221,7 @@ pub(super) fn item(values: &Shared) -> SettingItem {
                     div()
                         .text_size(px(theme::TEXT_TITLE))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(color(theme::TEXT))
+                        .text_color(color(theme::palette().ink))
                         .child(p.name.clone()),
                 )
                 .child(

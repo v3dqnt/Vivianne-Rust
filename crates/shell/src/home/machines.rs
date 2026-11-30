@@ -37,7 +37,7 @@ fn fresh_id() -> String {
 fn muted(text: impl Into<SharedString>) -> impl IntoElement {
     div()
         .text_size(px(12.0))
-        .text_color(color(theme::MUTED))
+        .text_color(color(theme::palette().ink_muted))
         .child(text.into())
 }
 
@@ -96,7 +96,7 @@ impl HomeView {
     ) -> impl IntoElement {
         let mut column = div().flex().flex_col().gap(px(10.0)).child(
             div()
-                .text_color(color(theme::MUTED))
+                .text_color(color(theme::palette().ink_muted))
                 .child("Other computers you reach over SSH. Add one in Settings, Machines."),
         );
         column = column.child(
@@ -143,7 +143,7 @@ impl HomeView {
             .px(px(12.0))
             .rounded(px(theme::RADIUS_CONTROL))
             .cursor_pointer()
-            .hover(|style| style.bg(color(theme::SURFACE)))
+            .hover(|style| style.bg(color(theme::palette().surface_2)))
             .on_click(cx.listener(move |home, _e, _w, cx| {
                 if !home.folded.remove(&fold_id) {
                     home.folded.insert(fold_id.clone());
@@ -410,7 +410,7 @@ impl HomeView {
             div()
                 .font_family(theme::MONO)
                 .text_size(px(11.0))
-                .bg(color(theme::SURFACE))
+                .bg(color(theme::palette().surface_1))
                 .rounded(px(theme::RADIUS_CONTROL))
                 .p(px(8.0))
                 .child(if lines.is_empty() {

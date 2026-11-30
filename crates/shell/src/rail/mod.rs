@@ -338,9 +338,9 @@ impl Rail {
                         } else {
                             gpui_kit::FontWeight::MEDIUM
                         })
-                        .text_color(color(if selected { theme::TEXT } else { theme::MUTED }))
+                        .text_color(color(if selected { theme::palette().ink } else { theme::palette().ink_muted }))
                         .when(!selected, |segment| {
-                            segment.hover(|style| style.text_color(color(theme::TEXT)))
+                            segment.hover(|style| style.text_color(color(theme::palette().ink)))
                         })
                         .on_click(cx.listener(move |rail, _event, window, cx| {
                             rail.show_tab(tab, window, cx);
@@ -388,9 +388,9 @@ impl Rail {
         let mut lines = Vec::new();
         lines.extend(run.files.iter().take(12).map(|(path, status)| {
             let hex = match status {
-                'A' => theme::OK,
-                'D' => theme::DANGER,
-                _ => theme::ACCENT,
+                'A' => theme::palette().success,
+                'D' => theme::palette().danger,
+                _ => theme::palette().accent_text,
             };
             div()
                 .flex()
@@ -453,11 +453,11 @@ impl Rail {
             .map(|file| {
                 let counts = if file.binary {
                     div()
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .child("binary".to_owned())
                 } else if file.oversized {
                     div()
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .child("large".to_owned())
                 } else {
                     div()
@@ -465,12 +465,12 @@ impl Rail {
                         .gap(px(6.0))
                         .child(
                             div()
-                                .text_color(color(theme::OK))
+                                .text_color(color(theme::palette().success))
                                 .child(format!("+{}", file.added)),
                         )
                         .child(
                             div()
-                                .text_color(color(theme::DANGER))
+                                .text_color(color(theme::palette().danger))
                                 .child(format!("\u{2212}{}", file.deleted)),
                         )
                 };
@@ -569,7 +569,7 @@ impl Rail {
                         div()
                             .font_family(theme::MONO)
                             .text_size(px(theme::TEXT_SM))
-                            .text_color(color(theme::ACCENT_TEXT))
+                            .text_color(color(theme::palette().accent_text))
                             .child(url),
                     )
                     .child(
@@ -659,19 +659,19 @@ impl Rail {
                     .child(
                         div()
                             .text_size(px(theme::TEXT_XS))
-                            .text_color(color(theme::FAINT))
+                            .text_color(color(theme::palette().ink_subtle))
                             .child("Last commit"),
                     )
                     .child(
                         div()
-                            .text_color(color(theme::TEXT))
+                            .text_color(color(theme::palette().ink))
                             .child(message.to_owned()),
                     )
                     .child(
                         div()
                             .font_family(theme::MONO)
                             .text_size(px(theme::TEXT_XS))
-                            .text_color(color(theme::FAINT))
+                            .text_color(color(theme::palette().ink_subtle))
                             .child(hash.to_owned()),
                     )
                     .into_any_element(),
@@ -694,9 +694,9 @@ impl Rail {
             }
             if !parts.is_empty() {
                 let hex = if badge.attention == Some(vivianne_tools::git::Attention::Red) {
-                    theme::DANGER
+                    theme::palette().danger
                 } else {
-                    theme::MUTED
+                    theme::palette().ink_muted
                 };
                 lines.push(
                     div()
@@ -739,7 +739,7 @@ impl Rail {
                     .py(px(2.0))
                     .rounded(px(theme::RADIUS_CONTROL))
                     .cursor_pointer()
-                    .hover(|style| style.bg(color(theme::RAISED)))
+                    .hover(|style| style.bg(color(theme::palette().surface_2)))
                     .on_click(cx.listener(move |rail, _event, window, cx| {
                         rail.open_file(path.clone(), window, cx);
                         cx.notify();
@@ -823,7 +823,7 @@ impl Rail {
                     .py(px(3.0))
                     .rounded(px(theme::RADIUS_CONTROL))
                     .cursor_pointer()
-                    .hover(|style| style.bg(color(theme::SURFACE)))
+                    .hover(|style| style.bg(color(theme::palette().surface_2)))
                     .on_click(cx.listener(move |rail, _event, window, cx| {
                         rail.open_row(path.clone(), row.is_dir, window, cx);
                         cx.notify();
@@ -886,7 +886,7 @@ impl Rail {
             .items_center()
             .gap(px(8.0))
             .border_b_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .child(
                 Icon::empty()
                     .path(look.icon)
@@ -1018,9 +1018,9 @@ impl Render for Rail {
 
 fn change_mark(kind: ChangeKind) -> impl IntoElement {
     let hex = match kind {
-        ChangeKind::Added | ChangeKind::Untracked => theme::OK,
-        ChangeKind::Deleted => theme::DANGER,
-        ChangeKind::Modified | ChangeKind::Renamed => theme::ACCENT,
+        ChangeKind::Added | ChangeKind::Untracked => theme::palette().success,
+        ChangeKind::Deleted => theme::palette().danger,
+        ChangeKind::Modified | ChangeKind::Renamed => theme::palette().accent_text,
     };
     div()
         .w(px(14.0))
@@ -1048,7 +1048,7 @@ fn section_with(
         .gap(px(10.0))
         .py(px(16.0))
         .border_t_1()
-        .border_color(color(theme::HAIRLINE))
+        .border_color(color(theme::palette().hairline))
         .child(
             div()
                 .flex()
@@ -1082,7 +1082,7 @@ fn collapsible(
         .gap(px(10.0))
         .py(px(if closed { 10.0 } else { 16.0 }))
         .border_t_1()
-        .border_color(color(theme::HAIRLINE))
+        .border_color(color(theme::palette().hairline))
         .child(
             div()
                 .flex()
@@ -1104,7 +1104,7 @@ fn collapsible(
                                 gpui_kit::component::IconName::ChevronDown
                             })
                             .size_4()
-                            .text_color(color(theme::MUTED)),
+                            .text_color(color(theme::palette().ink_muted)),
                         )
                         .child(
                             div()
@@ -1127,7 +1127,7 @@ fn field(label: &str, value: impl IntoElement) -> gpui_kit::AnyElement {
         .gap(px(12.0))
         .child(
             div()
-                .text_color(color(theme::MUTED))
+                .text_color(color(theme::palette().ink_muted))
                 .child(label.to_owned()),
         )
         .child(value)
@@ -1135,5 +1135,5 @@ fn field(label: &str, value: impl IntoElement) -> gpui_kit::AnyElement {
 }
 
 fn muted(text: impl Into<SharedString>) -> gpui_kit::Div {
-    div().text_color(color(theme::MUTED)).child(text.into())
+    div().text_color(color(theme::palette().ink_muted)).child(text.into())
 }

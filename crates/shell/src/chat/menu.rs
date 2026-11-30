@@ -175,7 +175,7 @@ impl MenuBox {
                         .px(px(8.0))
                         .pt(px(4.0))
                         .text_size(px(theme::TEXT_XS))
-                        .text_color(color(theme::FAINT))
+                        .text_color(color(theme::palette().ink_subtle))
                         .child(pick.group.title())
                         .into_any_element(),
                 );
@@ -196,13 +196,13 @@ impl MenuBox {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_color(color(theme::TEXT))
+                            .text_color(color(theme::palette().ink))
                             .child(pick.label.clone()),
                     )
                     .child(
                         div()
                             .truncate()
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child(pick.detail.clone()),
                     )
                     .on_click(cx.listener(move |menu, _e, window, cx| menu.pick(index, window, cx)))
@@ -217,7 +217,7 @@ impl MenuBox {
             .flex_col()
             .pb(px(6.0))
             .border_b_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .text_size(px(theme::TEXT_SM))
             .children(rows)
     }

@@ -28,7 +28,7 @@ impl ExploreView {
             .child(
                 div()
                     .text_size(px(theme::TEXT_TITLE))
-                    .text_color(color(theme::TEXT))
+                    .text_color(color(theme::palette().ink))
                     .child("Shared projects"),
             )
             .child(div().flex_1())
@@ -192,7 +192,7 @@ impl ExploreView {
                     div()
                         .w_full()
                         .truncate()
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .child(listing.summary.clone()),
                 )
             })

@@ -32,7 +32,7 @@ fn section(name: &'static str, text: &str) -> Option<AnyElement> {
                 name,
                 div()
                     .whitespace_normal()
-                    .text_color(color(theme::TEXT))
+                    .text_color(color(theme::palette().ink))
                     .child(text.to_owned()),
             ))
             .into_any_element()

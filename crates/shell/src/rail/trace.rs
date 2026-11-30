@@ -65,13 +65,13 @@ fn clock(ms: u64) -> Option<String> {
 
 fn tint(record: &Record) -> u32 {
     if record.failed {
-        return theme::DANGER;
+        return theme::palette().danger;
     }
     match record.kind {
-        Kind::User => theme::ACCENT_TEXT,
-        Kind::Assistant => theme::OK,
-        Kind::Tool => theme::WARN,
-        Kind::Context | Kind::Checkpoint => theme::FAINT,
+        Kind::User => theme::palette().accent_text,
+        Kind::Assistant => theme::palette().success,
+        Kind::Tool => theme::palette().warning,
+        Kind::Context | Kind::Checkpoint => theme::palette().ink_subtle,
     }
 }
 
@@ -316,7 +316,7 @@ impl TraceView {
             .h(px(28.0))
             .w_full()
             .rounded(px(6.0))
-            .bg(color(theme::SURFACE))
+            .bg(color(theme::palette().surface_1))
             .children(self.spans.iter().filter_map(|span| {
                 let record = self.records.get(span.record)?;
                 let index = span.record;
@@ -340,7 +340,7 @@ impl TraceView {
                         .w(relative(span.width.max(0.005)))
                         .bg(color(tint(record)))
                         .when(self.selected == Some(index), |bar| {
-                            bar.border_1().border_color(color(theme::TEXT))
+                            bar.border_1().border_color(color(theme::palette().ink))
                         })
                         .child(
                             div()
@@ -375,7 +375,7 @@ impl TraceView {
                     format!("Turn {turn}")
                 };
                 base.id(("trace-turn", turn as usize))
-                    .text_color(color(theme::MUTED))
+                    .text_color(color(theme::palette().ink_muted))
                     .child(if folded { "▸" } else { "▾" })
                     .child(format!("{title} · {records} records"))
                     .on_click(cx.listener(move |view, _, _, cx| {
@@ -414,14 +414,14 @@ impl TraceView {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_color(color(theme::TEXT))
+                            .text_color(color(theme::palette().ink))
                             .child(record.summary.clone()),
                     )
                     .child(
                         div()
                             .flex_none()
                             .text_size(px(theme::TEXT_XS))
-                            .text_color(color(theme::FAINT))
+                            .text_color(color(theme::palette().ink_subtle))
                             .child(state),
                     )
                     .on_click(cx.listener(move |view, _, _, cx| view.select(index, false, cx)))
@@ -473,7 +473,7 @@ impl TraceView {
                         div()
                             .flex()
                             .justify_between()
-                            .child(div().text_color(color(theme::MUTED)).child(title))
+                            .child(div().text_color(color(theme::palette().ink_muted)).child(title))
                             .child(Button::new(id).ghost().xsmall().label("Copy").on_click(
                                 move |_, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(
@@ -501,14 +501,14 @@ impl TraceView {
             .gap(px(6.0))
             .pt(px(6.0))
             .border_t_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .child(
                 div()
                     .flex()
                     .justify_between()
                     .child(
                         div()
-                            .text_color(color(theme::TEXT))
+                            .text_color(color(theme::palette().ink))
                             .child(record.name.clone()),
                     )
                     .child(
@@ -525,7 +525,7 @@ impl TraceView {
             )
             .child(
                 div()
-                    .text_color(color(theme::MUTED))
+                    .text_color(color(theme::palette().ink_muted))
                     .child(facts.join(" · ")),
             )
             .children(block("trace-copy-in", "Input", &record.input))
@@ -542,7 +542,7 @@ impl Render for TraceView {
             .gap(px(6.0))
             .px(px(12.0))
             .pb(px(8.0));
-        let note = |text: String| div().text_color(color(theme::MUTED)).child(text);
+        let note = |text: String| div().text_color(color(theme::palette().ink_muted)).child(text);
         if let Some(why) = &self.problem {
             return page.child(note(format!("Couldn't read the conversation: {why}")));
         }
@@ -579,7 +579,7 @@ impl Render for TraceView {
             .child(
                 div()
                     .text_size(px(theme::TEXT_XS))
-                    .text_color(color(theme::FAINT))
+                    .text_color(color(theme::palette().ink_subtle))
                     .child(format!("Timing of turn {}", self.strip_turn())),
             )
             .child(self.strip(cx))

@@ -29,8 +29,6 @@ const POLL: Duration = Duration::from_secs(4);
 /// A file with more lines than this shows its first lines and says so, so one huge diff cannot stall the window.
 const MAX_LINES: usize = 1500;
 const LINE_HEIGHT: f32 = 18.0;
-const ADD_BG: u32 = 0x0016_3d2a;
-const DEL_BG: u32 = 0x0041_1f22;
 const ADD_WORD: u32 = 0x002a_6b49;
 const DEL_WORD: u32 = 0x0072_343a;
 
@@ -300,9 +298,9 @@ fn dir_name(path: &str) -> String {
 
 fn line_bg(kind: Kind) -> Option<u32> {
     match kind {
-        Kind::Add => Some(ADD_BG),
-        Kind::Del => Some(DEL_BG),
-        Kind::Hunk => Some(theme::SURFACE),
+        Kind::Add => Some(theme::palette().diff_added),
+        Kind::Del => Some(theme::palette().diff_removed),
+        Kind::Hunk => Some(theme::palette().surface_1),
         Kind::Ctx => None,
     }
 }
@@ -314,7 +312,7 @@ fn gutter(n: Option<u32>) -> impl IntoElement {
         .pr(px(8.0))
         .flex()
         .justify_end()
-        .text_color(color(theme::FAINT))
+        .text_color(color(theme::palette().ink_subtle))
         .child(n.map(|n| n.to_string()).unwrap_or_default())
 }
 
@@ -383,9 +381,9 @@ fn unified(loaded: &Loaded, wrap: bool) -> gpui_kit::AnyElement {
                         .min_h(px(LINE_HEIGHT))
                         .flex()
                         .text_color(color(if l.kind == Kind::Hunk {
-                            theme::MUTED
+                            theme::palette().ink_muted
                         } else {
-                            theme::TEXT
+                            theme::palette().ink
                         }));
                     if let Some(bg) = line_bg(l.kind) {
                         row = row.bg(color(bg));
@@ -448,7 +446,7 @@ fn split(loaded: &Loaded, wrap: bool) -> gpui_kit::AnyElement {
                     cell = cell.child(code(l, loaded.words.get(&i), wrap));
                 }
             }
-            None => cell = cell.bg(color(theme::BG)),
+            None => cell = cell.bg(color(theme::palette().canvas)),
         }
         cell
     };
@@ -626,7 +624,7 @@ impl Render for ChangesView {
             .items_center()
             .gap(px(8.0))
             .border_b_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .child(scope_pill(
                 "scope-unstaged",
                 "Unstaged",
@@ -638,14 +636,14 @@ impl Render for ChangesView {
                 div()
                     .font_family(theme::MONO)
                     .text_size(px(theme::TEXT_SM))
-                    .text_color(color(theme::OK))
+                    .text_color(color(theme::palette().success))
                     .child(format!("+{added}")),
             )
             .child(
                 div()
                     .font_family(theme::MONO)
                     .text_size(px(theme::TEXT_SM))
-                    .text_color(color(theme::DANGER))
+                    .text_color(color(theme::palette().danger))
                     .child(format!("-{removed}")),
             )
             .child(div().flex_1())
@@ -723,13 +721,13 @@ impl ChangesView {
             .items_center()
             .gap(px(8.0))
             .cursor_pointer()
-            .hover(|style| style.bg(color(theme::SURFACE)))
+            .hover(|style| style.bg(color(theme::palette().surface_2)))
             .on_click(cx.listener(move |view, _e, _w, cx| view.toggle(&path, cx)))
             .child(
                 div()
                     .w(px(10.0))
                     .flex_none()
-                    .text_color(color(theme::MUTED))
+                    .text_color(color(theme::palette().ink_muted))
                     .child(if open { "▾" } else { "▸" }),
             )
             .child(
@@ -745,7 +743,7 @@ impl ChangesView {
                     .min_w_0()
                     .truncate()
                     .text_size(px(theme::TEXT_XS))
-                    .text_color(color(theme::FAINT))
+                    .text_color(color(theme::palette().ink_subtle))
                     .child(dir_name(&change.path)),
             )
             .child(
@@ -753,7 +751,7 @@ impl ChangesView {
                     .flex_none()
                     .font_family(theme::MONO)
                     .text_size(px(theme::TEXT_SM))
-                    .text_color(color(theme::OK))
+                    .text_color(color(theme::palette().success))
                     .child(format!("+{}", change.added)),
             )
             .child(
@@ -761,7 +759,7 @@ impl ChangesView {
                     .flex_none()
                     .font_family(theme::MONO)
                     .text_size(px(theme::TEXT_SM))
-                    .text_color(color(theme::DANGER))
+                    .text_color(color(theme::palette().danger))
                     .child(format!("-{}", change.removed)),
             );
         let body = open.then(|| {
@@ -810,15 +808,15 @@ impl ChangesView {
             };
             div()
                 .id(("change-diff", index))
-                .bg(color(theme::CODE_BG))
+                .bg(color(theme::palette().recess))
                 .border_t_1()
-                .border_color(color(theme::HAIRLINE))
+                .border_color(color(theme::palette().hairline))
                 .overflow_x_scroll()
                 .child(inner)
         });
         div()
             .border_b_1()
-            .border_color(color(theme::HAIRLINE))
+            .border_color(color(theme::palette().hairline))
             .child(head)
             .children(body)
             .into_any_element()

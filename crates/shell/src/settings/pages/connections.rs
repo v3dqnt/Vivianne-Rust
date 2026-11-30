@@ -85,7 +85,7 @@ fn apps_group(values: &Shared) -> SettingGroup {
                             div()
                                 .text_size(gpui_kit::px(13.0))
                                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .text_color(crate::theme::color(crate::theme::MUTED))
+                                .text_color(crate::theme::color(crate::theme::palette().ink_muted))
                                 .child(category),
                         )
                         .child(
@@ -276,7 +276,7 @@ fn app_card(
                     div()
                         .size(gpui_kit::px(7.0))
                         .rounded_full()
-                        .bg(color(theme::OK)),
+                        .bg(color(theme::palette().success)),
                 )
                 .child(muted(app.account.clone().map_or_else(
                     || "Connected".to_owned(),
@@ -293,7 +293,7 @@ fn app_card(
         .p(gpui_kit::px(14.0))
         .min_w_0()
         .rounded(gpui_kit::px(theme::RADIUS_SURFACE))
-        .bg(color(theme::SURFACE))
+        .bg(color(theme::palette().surface_1))
         .child(
             h_flex()
                 .gap(gpui_kit::px(10.0))
@@ -313,7 +313,7 @@ fn app_card(
                         .child(
                             div()
                                 .text_size(gpui_kit::px(theme::TEXT_XS))
-                                .text_color(color(theme::FAINT))
+                                .text_color(color(theme::palette().ink_subtle))
                                 .child(auth_label(app.auth)),
                         ),
                 ),
@@ -322,7 +322,7 @@ fn app_card(
             div()
                 .flex_1()
                 .text_size(gpui_kit::px(theme::TEXT_SM))
-                .text_color(color(theme::MUTED))
+                .text_color(color(theme::palette().ink_muted))
                 .line_clamp(3)
                 .child(app.desc.clone()),
         );
@@ -330,7 +330,7 @@ fn app_card(
         card = card.child(
             div()
                 .text_size(gpui_kit::px(theme::TEXT_XS))
-                .text_color(color(theme::DANGER))
+                .text_color(color(theme::palette().danger))
                 .child(app.error.clone()),
         );
     }

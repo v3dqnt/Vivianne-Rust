@@ -150,11 +150,11 @@ impl Render for LoginView {
         let (text, tint) = match &self.status {
             Status::Waiting => (
                 "Waiting for you to sign in. This window checks by itself.".to_owned(),
-                theme::MUTED,
+                theme::palette().ink_muted,
             ),
-            Status::Checking => ("Checking whether it is signed in…".to_owned(), theme::MUTED),
-            Status::SignedIn => (format!("{} is signed in. Closing…", self.name), theme::OK),
-            Status::Problem(why) => (why.clone(), theme::DANGER),
+            Status::Checking => ("Checking whether it is signed in…".to_owned(), theme::palette().ink_muted),
+            Status::SignedIn => (format!("{} is signed in. Closing…", self.name), theme::palette().success),
+            Status::Problem(why) => (why.clone(), theme::palette().danger),
         };
         div()
             .size_full()
@@ -162,8 +162,8 @@ impl Render for LoginView {
             .flex_col()
             .gap(px(10.0))
             .p(px(14.0))
-            .bg(color(theme::BG))
-            .text_color(color(theme::TEXT))
+            .bg(color(theme::palette().canvas))
+            .text_color(color(theme::palette().ink))
             .text_size(px(13.0))
             .child(div().child(format!(
                 "Sign in to {}. Follow what it asks in the terminal below.",

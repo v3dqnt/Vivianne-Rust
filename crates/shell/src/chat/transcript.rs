@@ -43,13 +43,13 @@ fn approval(id: &str, title: &str, answer: Option<bool>, cx: &mut Context<ChatVi
         .py(px(12.0))
         .rounded(px(theme::RADIUS_SURFACE))
         .border_1()
-        .border_color(color(theme::BORDER))
+        .border_color(color(theme::palette().hairline_strong))
         .border_l_2()
-        .bg(color(theme::SURFACE))
+        .bg(color(theme::palette().surface_1))
         .child(
             div()
                 .text_size(px(theme::TEXT_XS))
-                .text_color(color(theme::WARN))
+                .text_color(color(theme::palette().warning))
                 .child("Needs your approval"),
         )
         .child(
@@ -59,16 +59,16 @@ fn approval(id: &str, title: &str, answer: Option<bool>, cx: &mut Context<ChatVi
                 .child(title.to_owned()),
         );
     let card = card.border_color(color(if answer.is_none() {
-        theme::WARN
+        theme::palette().warning
     } else {
-        theme::BORDER
+        theme::palette().hairline_strong
     }));
     match answer {
         Some(true) => card
-            .child(div().text_color(color(theme::MUTED)).child("Allowed."))
+            .child(div().text_color(color(theme::palette().ink_muted)).child("Allowed."))
             .into_any_element(),
         Some(false) => card
-            .child(div().text_color(color(theme::MUTED)).child("Denied."))
+            .child(div().text_color(color(theme::palette().ink_muted)).child("Denied."))
             .into_any_element(),
         None => {
             let (allow_id, deny_id) = (id.to_owned(), id.to_owned());
@@ -119,8 +119,8 @@ fn user(text: &str) -> AnyElement {
                 .px(px(14.0))
                 .py(px(9.0))
                 .rounded(px(theme::RADIUS_COMPOSER))
-                .bg(color(theme::RAISED))
-                .text_color(color(theme::TEXT))
+                .bg(color(theme::palette().surface_2))
+                .text_color(color(theme::palette().ink))
                 .flex()
                 .flex_col()
                 .gap(px(6.0))
@@ -128,9 +128,9 @@ fn user(text: &str) -> AnyElement {
                     div()
                         .pl(px(8.0))
                         .border_l_2()
-                        .border_color(color(theme::ACCENT))
+                        .border_color(color(theme::palette().accent))
                         .text_size(px(theme::TEXT_SM))
-                        .text_color(color(theme::MUTED))
+                        .text_color(color(theme::palette().ink_muted))
                         .max_h(px(72.0))
                         .overflow_hidden()
                         .child(quoted)
@@ -147,7 +147,7 @@ fn notice(text: &str) -> AnyElement {
         || text.starts_with("Error")
         || text.starts_with("Couldn't")
         || (text.starts_with("Signing in") && text.contains("failed"));
-    let rule = || div().flex_1().h(px(1.0)).bg(color(theme::HAIRLINE));
+    let rule = || div().flex_1().h(px(1.0)).bg(color(theme::palette().hairline));
     div()
         .flex()
         .items_center()
@@ -157,7 +157,7 @@ fn notice(text: &str) -> AnyElement {
             div()
                 .max_w(relative(0.8))
                 .text_size(px(theme::TEXT_SM))
-                .text_color(color(if problem { theme::WARN } else { theme::MUTED }))
+                .text_color(color(if problem { theme::palette().warning } else { theme::palette().ink_muted }))
                 .child(text.to_owned()),
         )
         .child(rule())

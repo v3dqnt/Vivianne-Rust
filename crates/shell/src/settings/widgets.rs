@@ -27,7 +27,7 @@ pub fn note(text: impl Into<SharedString> + 'static) -> SettingItem {
     let text = text.into();
     SettingItem::render(move |_options, _window, _cx| {
         div()
-            .text_color(color(theme::MUTED))
+            .text_color(color(theme::palette().ink_muted))
             .text_sm()
             .child(text.clone())
             .into_any_element()
@@ -39,7 +39,7 @@ pub fn heading(text: impl Into<SharedString> + 'static) -> SettingItem {
     let text = text.into();
     SettingItem::render(move |_options, _window, _cx| {
         div()
-            .text_color(color(theme::TEXT))
+            .text_color(color(theme::palette().ink))
             .text_sm()
             .font_weight(gpui_kit::FontWeight::MEDIUM)
             .child(text.clone())
@@ -50,7 +50,7 @@ pub fn heading(text: impl Into<SharedString> + 'static) -> SettingItem {
 /// Muted small text to sit under a heading inside a custom element.
 pub fn muted(text: impl Into<SharedString> + 'static) -> impl IntoElement {
     div()
-        .text_color(color(theme::MUTED))
+        .text_color(color(theme::palette().ink_muted))
         .text_sm()
         .child(text.into())
 }
@@ -58,7 +58,7 @@ pub fn muted(text: impl Into<SharedString> + 'static) -> impl IntoElement {
 /// Normal text color, small.
 pub fn strong(text: impl Into<SharedString> + 'static) -> impl IntoElement {
     div()
-        .text_color(color(theme::TEXT))
+        .text_color(color(theme::palette().ink))
         .text_sm()
         .child(text.into())
 }
@@ -68,7 +68,7 @@ pub fn mono(text: impl Into<SharedString> + 'static) -> impl IntoElement {
     div()
         .font_family(theme::MONO)
         .text_sm()
-        .text_color(color(theme::TEXT))
+        .text_color(color(theme::palette().ink))
         .child(text.into())
 }
 
@@ -79,9 +79,9 @@ pub fn pill(text: impl Into<SharedString> + 'static) -> impl IntoElement {
         .py_0p5()
         .rounded_full()
         .border_1()
-        .border_color(color(theme::BORDER))
-        .bg(color(theme::SURFACE))
-        .text_color(color(theme::MUTED))
+        .border_color(color(theme::palette().hairline_strong))
+        .bg(color(theme::palette().surface_1))
+        .text_color(color(theme::palette().ink_muted))
         .text_xs()
         .child(text.into())
 }
@@ -97,11 +97,11 @@ pub fn stat(value: impl Into<SharedString> + 'static, label: &'static str) -> im
         .gap_0p5()
         .child(
             div()
-                .text_color(color(theme::TEXT))
+                .text_color(color(theme::palette().ink))
                 .text_xl()
                 .child(value.into()),
         )
-        .child(div().text_color(color(theme::MUTED)).text_xs().child(label))
+        .child(div().text_color(color(theme::palette().ink_muted)).text_xs().child(label))
 }
 
 /// A horizontal row with the standard gap, for stacking inline widgets.
@@ -422,11 +422,11 @@ impl Render for TipView {
             .px_2()
             .py_1()
             .rounded(px(6.0))
-            .bg(color(theme::BG))
+            .bg(color(theme::palette().canvas))
             .border_1()
-            .border_color(color(theme::BORDER))
+            .border_color(color(theme::palette().hairline_strong))
             .text_xs()
-            .text_color(color(theme::TEXT))
+            .text_color(color(theme::palette().ink))
             .child(self.text.clone())
     }
 }

@@ -175,7 +175,7 @@ pub fn tile_with(id: &str, domain: &str, name: &str, size: f32) -> AnyElement {
             .flex_none()
             .size(px(size))
             .rounded(px(size * 0.26))
-            .bg(color(theme::RAISED))
+            .bg(color(theme::palette().surface_2))
             .p(px(size * 0.18))
             .overflow_hidden()
             .child(img(path).size_full().object_fit(ObjectFit::Contain))

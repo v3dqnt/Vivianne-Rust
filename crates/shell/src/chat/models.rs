@@ -96,7 +96,7 @@ fn row(name: &str, provider: &str) -> AnyElement {
         .child(
             div()
                 .text_xs()
-                .text_color(color(theme::MUTED))
+                .text_color(color(theme::palette().ink_muted))
                 .child(provider.to_owned()),
         )
         .into_any_element()

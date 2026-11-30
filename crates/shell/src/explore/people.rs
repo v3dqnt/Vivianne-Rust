@@ -63,7 +63,7 @@ impl ExploreView {
                         .items_center()
                         .gap(px(8.0))
                         .child(avatar(who.clone()))
-                        .child(div().text_color(color(theme::TEXT)).child(who)),
+                        .child(div().text_color(color(theme::palette().ink)).child(who)),
                 )
                 .when(!request.note.trim().is_empty(), |card| {
                     card.child(muted(request.note.clone()))

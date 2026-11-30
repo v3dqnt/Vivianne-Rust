@@ -305,14 +305,14 @@ impl TasksView {
                     .child(
                         div()
                             .truncate()
-                            .text_color(color(theme::MUTED))
+                            .text_color(color(theme::palette().ink_muted))
                             .child(entry.task.prompt.clone()),
                     ),
             )
             .child(
                 div()
                     .flex_none()
-                    .text_color(color(theme::MUTED))
+                    .text_color(color(theme::palette().ink_muted))
                     .child(next),
             )
             .on_click(
@@ -354,7 +354,7 @@ impl Render for TasksView {
             .children(
                 self.problem
                     .clone()
-                    .map(|why| div().text_color(color(theme::DANGER)).child(why)),
+                    .map(|why| div().text_color(color(theme::palette().danger)).child(why)),
             )
             .children(empty.map(muted))
             .children(rows)

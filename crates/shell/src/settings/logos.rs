@@ -78,14 +78,14 @@ pub fn tile(id: &str, name: &str, size: f32) -> impl IntoElement {
         .overflow_hidden();
     match mark_for(id).and_then(crate::assets::logo_path) {
         Some(path) => base
-            .bg(color(theme::RAISED))
-            .text_color(color(theme::TEXT))
+            .bg(color(theme::palette().surface_2))
+            .text_color(color(theme::palette().ink))
             .child(Icon::empty().path(path).size(px(size * 0.58))),
         None => base
             .bg(rgb(tone(name)))
             .text_size(px(size * 0.5))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(color(theme::ON_ACCENT))
+            .text_color(color(0xff_ff_ff))
             .child(
                 name.chars()
                     .next()
