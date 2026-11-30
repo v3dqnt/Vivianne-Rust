@@ -602,7 +602,16 @@ impl ChatView {
         if text.trim().is_empty() && files.is_empty() {
             return;
         }
-        let started = session.send(compose_message(&text, files), self.composer.thinking);
+        let quoted: String = self
+            .composer
+            .quotes
+            .iter()
+            .map(|q| vivianne_runtime::quotes::quote(q))
+            .collect();
+        let started = session.send(
+            format!("{quoted}{}", compose_message(&text, files)),
+            self.composer.thinking,
+        );
         let Some(run) = started else {
             let refusal = session.take_refusal();
             if let Some(why) = refusal {
@@ -610,12 +619,13 @@ impl ChatView {
             }
             return;
         };
-        let shown = display_message(&text, files);
+        let shown = format!("{quoted}{}", display_message(&text, files));
         if self.title.is_none() {
             self.ask_for_title(&text, cx);
         }
         self.push_item(Item::User(shown), cx);
         self.composer.attachments.clear();
+        self.composer.quotes.clear();
         self.composer
             .input
             .update(cx, |input, cx| input.clean(window, cx));
@@ -1199,12 +1209,19 @@ impl ChatView {
 
     /// Puts `text` in front of what is already in the composer, as a Markdown blockquote the person can answer under.
     fn quote_into_composer(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let quoted = vivianne_runtime::quotes::quote(text);
-        if quoted.is_empty() {
-            return;
+        let text = text.trim();
+        if !text.is_empty() && !self.composer.quotes.iter().any(|q| q == text) {
+            self.composer.quotes.push(text.to_owned());
         }
-        let written = self.composer.input.read(cx).value().to_string();
-        self.prefill(&format!("{quoted}{written}"), window, cx);
+        window.focus(&self.composer.input.read(cx).focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    fn remove_quote(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.composer.quotes.len() {
+            self.composer.quotes.remove(index);
+            cx.notify();
+        }
     }
 
     fn prefill(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {

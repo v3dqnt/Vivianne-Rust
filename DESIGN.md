@@ -1,0 +1,407 @@
+---
+version: alpha
+name: Vivianne
+description: "The look of the Vivianne desktop app: a dense, dark, developer tool. Three inputs (background, accent, contrast) from which every colour is derived. A near-black window with even surface steps and hairlines, one accent, lavender by default, for selection, focus and links, a primary button in the text colour, tight corners, SemiBold headings in Allo and monospace capitals for section labels."
+
+colors:
+  canvas: "#010102"
+  surface-1: "#0f0f10"
+  surface-2: "#171718"
+  surface-3: "#212122"
+  recess: "#0b0b0c"
+  hairline: "#252525"
+  hairline-strong: "#353536"
+  ink: "#f7f7f7"
+  ink-muted: "#d9d9d9"
+  ink-subtle: "#8f8f90"
+  ink-disabled: "#676767"
+  accent: "#5e6ad2"
+  accent-text: "#7882d9"
+  on-accent: "#ffffff"
+  primary: "#f7f7f7"
+  primary-hover: "#e3e3e3"
+  primary-pressed: "#d0d0d0"
+  on-primary: "#010102"
+  success: "#30d158"
+  warning: "#ff9f0a"
+  danger: "#ff453a"
+  diff-added: "#112b18"
+  diff-removed: "#371514"
+  scrim: "#000000"
+
+typography:
+  title:
+    fontFamily: Allo
+    fontSize: 28px
+    fontWeight: 600
+    lineHeight: 1.15
+  heading:
+    fontFamily: Allo
+    fontSize: 17px
+    fontWeight: 600
+    lineHeight: 1.3
+  body:
+    fontFamily: Allo
+    fontSize: 15px
+    fontWeight: 400
+    lineHeight: 1.5
+  body-sm:
+    fontFamily: Allo
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.45
+  caption:
+    fontFamily: Allo
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 1.4
+  button:
+    fontFamily: Allo
+    fontSize: 13px
+    fontWeight: 500
+    lineHeight: 1.2
+  label:
+    fontFamily: Consolas
+    fontSize: 11px
+    fontWeight: 400
+    lineHeight: 1.4
+  code:
+    fontFamily: Consolas
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 1.5
+
+rounded:
+  xs: 4px
+  sm: 6px
+  md: 8px
+  lg: 12px
+  xl: 16px
+  full: 9999px
+
+spacing:
+  xxs: 4px
+  xs: 8px
+  sm: 12px
+  md: 16px
+  lg: 24px
+  xl: 32px
+
+components:
+  window:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+  title-tab:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.sm}"
+    padding: 4px 12px
+  title-tab-selected:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.ink}"
+  rail:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    padding: "{spacing.sm}"
+  section-label:
+    textColor: "{colors.ink-subtle}"
+    typography: "{typography.label}"
+  list-row-selected:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    padding: 4px 8px
+  user-bubble:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: 8px 12px
+  card:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.lg}"
+    padding: "{spacing.sm}"
+  code-block:
+    backgroundColor: "{colors.recess}"
+    textColor: "{colors.ink}"
+    typography: "{typography.code}"
+    rounded: "{rounded.md}"
+    padding: "{spacing.xs}"
+  composer:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.xl}"
+    padding: "{spacing.sm}"
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.button}"
+    rounded: "{rounded.md}"
+    padding: 6px 14px
+  button-primary-hover:
+    backgroundColor: "{colors.primary-hover}"
+    textColor: "{colors.on-primary}"
+  button-primary-pressed:
+    backgroundColor: "{colors.primary-pressed}"
+    textColor: "{colors.on-primary}"
+  button-secondary:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.md}"
+    padding: 6px 14px
+  button-secondary-hover:
+    backgroundColor: "{colors.surface-3}"
+    textColor: "{colors.ink}"
+  button-danger:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.danger}"
+    typography: "{typography.button}"
+    rounded: "{rounded.md}"
+    padding: 6px 14px
+  text-input:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+    padding: 8px 12px
+  segmented-control:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.button}"
+    rounded: "{rounded.md}"
+    padding: 2px
+  segmented-control-selected:
+    backgroundColor: "{colors.surface-3}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+  badge:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.full}"
+    padding: 2px 8px
+  menu:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.lg}"
+    padding: "{spacing.xxs}"
+  text-input-focused:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+  link:
+    textColor: "{colors.accent-text}"
+  switch-on:
+    backgroundColor: "{colors.accent}"
+    rounded: "{rounded.full}"
+  meter-fill:
+    backgroundColor: "{colors.accent}"
+    rounded: "{rounded.xs}"
+  status-success:
+    textColor: "{colors.success}"
+  status-warning:
+    textColor: "{colors.warning}"
+  diff-line-added:
+    backgroundColor: "{colors.diff-added}"
+    textColor: "{colors.ink}"
+  diff-line-removed:
+    backgroundColor: "{colors.diff-removed}"
+    textColor: "{colors.ink}"
+  accent-fill-content:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+  dialog:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.xl}"
+    padding: "{spacing.lg}"
+---
+
+## Overview
+
+How the desktop app (`crates/shell`) looks. The colour values above are what the three default inputs produce (see "Theme inputs"); the other tokens are the source of truth. The theme code in `crates/shell` should match. It does not yet: see "Moving from the current theme".
+
+This replaces the Apple-style look now in `theme.rs`, and the look recorded in ADR 0003 (Fluent on Windows, liquid glass on macOS) and the 6/10px library radii of ADR 0008.
+
+### Principles
+
+- The content is the interface: transcripts, diffs, files and logs. Chrome stays quiet.
+- Structure comes from layout, type, surface steps and hairlines. No drop shadows.
+- Colour carries meaning. Lavender says "selected, focused or a link". Green, orange and red say status. Everything else is grey.
+- One primary action per card, composer or dialog, and it takes the text colour.
+- Dense but readable. This is a tool people keep open all day.
+- Dark by default.
+
+## Theme inputs
+
+| Input | Default | Range |
+|---|---|---|
+| `background` | `#010102` | any colour |
+| `accent` | `#5e6ad2` | any colour |
+| `contrast` | 0.5 | 0 (soft) to 1 (strong) |
+
+Every other colour is derived from these. No screen picks its own.
+
+- **Direction.** Text goes white or black, whichever reads better on the background. A light background derives a light palette (see "Not covered yet").
+- **Readability guard.** A mid-tone background that cannot reach 12 : 1 with that text is pushed darker or lighter until it can.
+- **Surfaces and lines** are the background mixed toward the text pole. With `k = 0.5 + contrast`: recess 4% × k, surface-1 5.5%, surface-2 8.7%, surface-3 12.5%, hairline 14%, hairline-strong 20.5%.
+- **Text** is mixed the same way: ink 97%, muted 77% + 16% × contrast, subtle 46% + 20% × contrast, disabled 40%.
+- **Floors.** Ink (7 : 1), muted, subtle, accent-text and the status colours (4.5 : 1) are moved further toward the pole until they meet the floor on every surface. At the extreme end ink can land slightly under 7, never under 6.5.
+- **Buttons.** Primary is ink with the background as its text; hover and pressed mix 8% and 16% back toward the background.
+- **Status** starts from `#30d158`, `#ff9f0a`, `#ff453a`. Diff fills are recess mixed 16% toward success and 18% toward danger.
+
+## Colors
+
+### Surfaces, back to front
+
+| Token | Use |
+|---|---|
+| `canvas` | The window, transcript and title bar |
+| `surface-1` | Rail, side list, cards, composer, inputs, dialogs |
+| `surface-2` | Your messages, selected rows and tabs, menus, secondary buttons, badges, row hover |
+| `surface-3` | Hover on anything already on `surface-2`, selected segment, meter track |
+| `recess` | Code, diffs, terminal, tool output |
+
+`hairline` divides areas and edges cards. `hairline-strong` edges controls, inputs, menus and the composer. `scrim` (always black) sits behind dialogs at 55% opacity. Surfaces are solid; no frosted glass.
+
+A card, input or segmented control may share its container's `surface-1` (inside the rail or a dialog). Its edge then separates it: `hairline` for cards, `hairline-strong` for controls.
+
+### Text
+
+| Token | Use | On `canvas` |
+|---|---|---|
+| `ink` | Body, headings | 19.5 : 1 |
+| `ink-muted` | Secondary text | 14.8 : 1 |
+| `ink-subtle` | Labels, hints, placeholders, hashes | 6.5 : 1 |
+| `ink-disabled` | Disabled controls only, never information | under 4.5 : 1 |
+
+The first three clear 4.5 : 1 on every surface.
+
+### Accent
+
+- `accent` fills: switches, progress and context meters, check marks.
+- `accent-text` draws: links, inline code, file-change letters, the focus ring. The raw `accent` is not guaranteed to be readable as text.
+- Focus ring: 2px solid `accent-text`.
+- Text and icons on an `accent` fill use `on-accent` (white or black, whichever reads better).
+- Never a card or section background. Never the primary button.
+
+### Status
+
+`success`, `warning` and `danger` mark state, always with a word or symbol beside them.
+
+- Diff lines are filled with `diff-added` and `diff-removed`. Keep the `+` and `-` marks.
+- Destructive buttons are secondary buttons with `danger` text. There is no red-filled button.
+
+### Exceptions
+
+Syntax highlighting, the terminal's ANSI colours, file-type icons (`rail/file_icons.rs`) and company logos keep their own colours. The "grey" and "one accent" rules do not apply to them.
+
+## Typography
+
+Allo, bundled, in weights 400, 500 and 600. Consolas on Windows and Menlo on macOS for `label` and `code`.
+
+| Token | Size / weight | Use |
+|---|---|---|
+| `title` | 28 / 600 | The greeting on a new thread |
+| `heading` | 17 / 600 | Page and dialog headings |
+| `body` | 15 / 400 | Transcript and composer |
+| `body-sm` | 13 / 400 | Rail, lists, settings, cards |
+| `caption` | 12 / 400 | Meta and badges |
+| `button` | 13 / 500 | Buttons, tabs, segments |
+| `label` | 11 / 400 mono, capitals | Section labels in the rail, settings and cards |
+| `code` | 12 / 400 mono | Code, paths, commands, ids |
+
+- Capitals for `label` are made in code (`to_uppercase`). Labels are one to three words, never a sentence.
+- No letter-spacing anywhere: the GPUI in use (`gpui-pre` 0.3.12) has no setting for it.
+- Use tabular figures (`tnum`) for counts and timings that update in place.
+- Hierarchy comes from weight and colour first, size second.
+
+## Layout
+
+- Spacing steps: 4, 8, 12, 16, 24, 32.
+- Card padding 12. Gap between transcript rows 16. Transcript side padding 32.
+- Chat column at most 720 wide, about 75 characters.
+- The rail is a flat panel against the window edge, divided by a `hairline`. It is not a floating card.
+- Sections inside a panel are separated by space and a hairline, not by nested cards.
+
+## Elevation & Depth
+
+Depth comes from the surface steps and hairlines above. No drop shadows. A dialog is set apart by the `scrim`; a menu by `surface-2` and a `hairline-strong` edge.
+
+## Shapes
+
+| Token | Use |
+|---|---|
+| `xs` 4 | Small marks, meter ends |
+| `sm` 6 | Title tabs, selected segment |
+| `md` 8 | Buttons, inputs, rows, code blocks, segmented track |
+| `lg` 12 | Cards, bubbles, menus |
+| `xl` 16 | Composer, dialogs |
+| `full` | Badges, switches, avatars. Never buttons |
+
+## Components
+
+**Title bar.** Wordless icon buttons and thread tabs on `canvas`, a `hairline` below. The open thread uses `title-tab-selected`.
+
+**Transcript.** Your message is a `user-bubble` on the right. The reply is plain markdown on `canvas`, with no bubble.
+
+**Tool call.** A `card`: a header with icon, verb, target in mono and a result `badge`; a foldable body in a `code-block`.
+
+**Approval prompt.** A `card` with a `warning` dot, the exact command in mono, `button-primary` "Allow" and `button-secondary` "Deny", in that order, as the app does today.
+
+**Composer.** `composer` with the text on top and one row below: attach, mode, then thinking, model and send. Send is `button-primary`.
+
+**Rail.** A `segmented-control` of tabs, then sections headed by a `section-label`.
+
+**Settings.** Side list with `list-row-selected`; the page has a `heading`, then labelled groups. Actions sit bottom right: destructive, cancel, then primary.
+
+**Git.** Segmented tabs with counts, one `button-primary` ("Commit"), then cards for changed files, diffs and checks.
+
+## Do's and Don'ts
+
+Do:
+- Use a token. If none fits, add one here first.
+- Check any new text colour against every surface it can sit on (4.5 : 1).
+
+Don't:
+- Add a second accent or use a status colour for decoration.
+- Put two primary buttons in one card, composer or dialog. (An approval card's Allow and the composer's Send may both show.)
+- Add gradients, glows or shadows.
+- Pill-round buttons.
+
+## Moving from the current theme
+
+| `theme.rs` today | Becomes |
+|---|---|
+| `BG` | `canvas` |
+| `PANEL` | `surface-1` |
+| `SURFACE` | `surface-1` for the composer and cards, `surface-2` for bubbles and menus |
+| `RAISED` | `surface-2` or `surface-3`, by the table above |
+| `SEGMENT` | `surface-3` |
+| `CODE_BG` | `recess` |
+| `BORDER`, `FOCUS_EDGE` | `hairline-strong`; focus is the accent ring |
+| `HAIRLINE` | `hairline` |
+| `TEXT`, `MUTED`, `FAINT` | `ink`, `ink-muted`, `ink-subtle` |
+| `ACCENT`, `ACCENT_TEXT` | `accent`, `accent-text` |
+| `ACCENT_HOVER`, `ACCENT_ACTIVE` | `primary-hover`, `primary-pressed` on buttons |
+| `ON_ACCENT` | `on-accent` on accent fills, `on-primary` on buttons |
+| `ACCENT_SOFT`, `ACCENT_LINE` | Removed: `surface-2` and `hairline-strong` |
+| `OK`, `WARN`, `DANGER` | `success`, `warning`, `danger` (same values) |
+| `RADIUS_CONTROL` 10, `_SURFACE` 16, `_PANEL` 20, `_COMPOSER` 24 | `md` 8, `lg` 12, none, `xl` 16 |
+| `GAP` 18 | 16 |
+| `glass()`, `glass_lift()` | Removed |
+| `TEXT_XS`, `_SM`, `_BASE`, `_LG`, `_TITLE` | `caption`, `body-sm`, `body`, `heading`, `title` (same sizes) |
+| `SIDE_PAD`, `COLUMN_MAX`, `MONO`, `UI_FONT` | Unchanged |
+
+## Not covered yet
+
+A verified light theme (the derivation produces one, but only the default inputs are checked in the app, and terminal ANSI colours are not adjusted), motion, how the rail behaves in a narrow window, the character art, and the overlays used by computer control.

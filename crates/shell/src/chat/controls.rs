@@ -6,11 +6,11 @@
 use std::cell::Cell;
 use std::sync::OnceLock;
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::{IconName, Sizable as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{Anchor, AnyElement, Context, PromptLevel, Window};
+use gpui_kit::{AnyElement, Context, PromptLevel, WeakEntity, Window};
 use vivianne_core::Mode;
 use vivianne_tools::confinement::{self, SandboxMode};
 
@@ -254,36 +254,42 @@ pub fn plan_chip(chat: &ChatView, cx: &mut Context<ChatView>) -> Option<AnyEleme
     })
 }
 
-pub fn sandbox_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> Option<AnyElement> {
-    let current = chat.sandbox()?;
-    let me = cx.entity().downgrade();
+/// What the selector says. File access is named only when something is held back, so a limit is never out of sight.
+#[must_use]
+pub fn selector_label(mode: Mode, access: Option<SandboxMode>) -> String {
+    match access {
+        Some(access) if access != SandboxMode::DangerFullAccess => {
+            format!("{} · {}", mode.label(), confinement::label(access))
+        }
+        _ => mode.label().to_owned(),
+    }
+}
+
+/// The file access choices, added to the selector's menu.
+pub fn file_access_items(
+    menu: PopupMenu,
+    current: SandboxMode,
+    me: &WeakEntity<ChatView>,
+) -> PopupMenu {
     let enforceable = ENFORCEABLE.get().copied().unwrap_or(true);
-    let menu = Button::new("file-access")
-        .ghost()
-        .xsmall()
-        .label(confinement::label(current))
-        .dropdown_caret(true)
-        .tooltip(confinement::hint(current))
-        .dropdown_menu_with_anchor(Anchor::BottomLeft, move |menu, _window, _cx| {
-            SandboxMode::ALL.iter().fold(menu, |menu, &mode| {
-                let me = me.clone();
-                let refused = mode != SandboxMode::DangerFullAccess && !enforceable;
-                let note = if refused {
-                    " (this machine can't: commands are refused)"
-                } else {
-                    ""
-                };
-                menu.item(
-                    PopupMenuItem::new(format!("{}{note}", confinement::label(mode)))
-                        .checked(mode == current)
-                        .on_click(move |_event, window, app| {
-                            me.update(app, |chat, cx| chat.pick_sandbox(mode, window, cx))
-                                .ok();
-                        }),
-                )
-            })
-        });
-    Some(menu.into_any_element())
+    let menu = menu.separator().label("File access");
+    SandboxMode::ALL.iter().fold(menu, |menu, &mode| {
+        let me = me.clone();
+        let refused = mode != SandboxMode::DangerFullAccess && !enforceable;
+        let note = if refused {
+            " (this machine can't: commands are refused)"
+        } else {
+            ""
+        };
+        menu.item(
+            PopupMenuItem::new(format!("{}{note}", confinement::label(mode)))
+                .checked(mode == current)
+                .on_click(move |_event, window, app| {
+                    me.update(app, |chat, cx| chat.pick_sandbox(mode, window, cx))
+                        .ok();
+                }),
+        )
+    })
 }
 
 #[cfg(test)]

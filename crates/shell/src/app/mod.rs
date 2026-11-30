@@ -272,7 +272,8 @@ impl AppView {
                     return;
                 }
                 let scheduled = crate::backend::spawn(async {
-                    let now = i64::try_from(vivianne_runtime::automation::now_ms()).unwrap_or(i64::MAX);
+                    let now =
+                        i64::try_from(vivianne_runtime::automation::now_ms()).unwrap_or(i64::MAX);
                     vivianne_runtime::schedule::store::Store::standard().due(now)
                 });
                 if let Some(scheduled) = scheduled

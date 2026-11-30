@@ -175,7 +175,12 @@ fn sync_apps(values: &Shared, cx: &mut gpui_kit::App) {
         }
         cx.refresh_windows();
     });
-    let domains = values.borrow().apps.iter().map(|a| a.domain.clone()).collect();
+    let domains = values
+        .borrow()
+        .apps
+        .iter()
+        .map(|a| a.domain.clone())
+        .collect();
     crate::brand::prefetch(cx, domains);
 }
 
@@ -273,11 +278,10 @@ fn app_card(
                         .rounded_full()
                         .bg(color(theme::OK)),
                 )
-                .child(muted(
-                    app.account
-                        .clone()
-                        .map_or_else(|| "Connected".to_owned(), |a| format!("Connected as {a}")),
-                )),
+                .child(muted(app.account.clone().map_or_else(
+                    || "Connected".to_owned(),
+                    |a| format!("Connected as {a}"),
+                ))),
         )
     } else {
         None
@@ -294,7 +298,12 @@ fn app_card(
             h_flex()
                 .gap(gpui_kit::px(10.0))
                 .items_center()
-                .child(crate::brand::tile_with(&app.id, &app.domain, &app.name, 36.0))
+                .child(crate::brand::tile_with(
+                    &app.id,
+                    &app.domain,
+                    &app.name,
+                    36.0,
+                ))
                 .child(
                     div()
                         .flex()

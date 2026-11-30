@@ -63,7 +63,11 @@ fn a_model_switch_keeps_the_file_access_mode_and_the_wish_for_teamwork() {
     session.want_team(true);
     session.switch_agent(agent(session.access()), None);
     session.set_sandbox(SandboxMode::ReadOnly);
-    assert_eq!(first.sandbox(), SandboxMode::ReadOnly, "narrowing reaches it");
+    assert_eq!(
+        first.sandbox(),
+        SandboxMode::ReadOnly,
+        "narrowing reaches it"
+    );
     // An agent built apart from the thread is still put in its mode.
     session.switch_agent(agent(Confinement::default()), None);
     assert_eq!(session.sandbox(), Some(SandboxMode::ReadOnly));
@@ -74,5 +78,17 @@ fn a_model_switch_keeps_the_file_access_mode_and_the_wish_for_teamwork() {
             sandbox: Some("read-only".to_owned()),
             team: Some(true)
         }
+    );
+}
+
+#[test]
+fn the_one_selector_names_file_access_only_when_it_holds_something_back() {
+    use vivianne_core::Mode;
+    let full = Some(SandboxMode::DangerFullAccess);
+    assert_eq!(selector_label(Mode::Ask, full), "Ask for approval");
+    assert_eq!(selector_label(Mode::Auto, None), "Auto");
+    assert_eq!(
+        selector_label(Mode::Ask, Some(SandboxMode::ReadOnly)),
+        "Ask for approval · Read Only"
     );
 }

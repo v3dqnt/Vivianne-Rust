@@ -19,6 +19,7 @@ use crate::chat::controls;
 use crate::chat::{ChatEvent, ChatView, shorten};
 use crate::settings;
 use crate::theme::{self, color};
+use vivianne_tools::confinement;
 
 /// Longest model name shown on the toolbar before it is cut.
 const MODEL_LABEL_CHARS: usize = 24;
@@ -61,6 +62,9 @@ pub fn render(
         .on_drop(cx.listener(|chat, paths: &ExternalPaths, _window, cx| {
             chat.attach_paths(paths.paths(), cx);
         }))
+        .when(!composer.quotes.is_empty(), |card| {
+            card.child(quote_cards(chat, cx))
+        })
         .when(!composer.attachments.is_empty(), |card| {
             card.child(chips(chat, cx))
         })
@@ -69,6 +73,53 @@ pub fn render(
             chat.menu.clone()
         })
         .child(toolbar(chat, can_send, cx))
+}
+
+/// What is being replied to: each quoted reply as a card with an accent bar, a few lines of it, and a way to drop it.
+fn quote_cards(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
+    div().flex().flex_col().gap(px(6.0)).pb(px(4.0)).children(
+        chat.composer
+            .quotes
+            .iter()
+            .enumerate()
+            .map(|(index, text)| {
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.0))
+                    .pl(px(10.0))
+                    .pr(px(4.0))
+                    .py(px(6.0))
+                    .rounded(px(theme::RADIUS_SURFACE))
+                    .border_l_2()
+                    .border_color(color(theme::ACCENT))
+                    .bg(color(theme::RAISED))
+                    .child(
+                        Icon::new(IconName::Undo2)
+                            .size(px(14.0))
+                            .text_color(color(theme::MUTED)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .max_h(px(54.0))
+                            .overflow_hidden()
+                            .text_size(px(theme::TEXT_SM))
+                            .text_color(color(theme::MUTED))
+                            .child(text.clone()),
+                    )
+                    .child(
+                        Button::new(("unquote", index))
+                            .icon(IconName::Close)
+                            .ghost()
+                            .xsmall()
+                            .on_click(cx.listener(move |chat, _event, _window, cx| {
+                                chat.remove_quote(index, cx);
+                            })),
+                    )
+            }),
+    )
 }
 
 fn chips(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
@@ -116,7 +167,6 @@ fn toolbar(chat: &ChatView, can_send: bool, cx: &mut Context<ChatView>) -> impl 
                 )
                 .child(mode_menu(chat, cx))
                 .children(controls::plan_chip(chat, cx))
-                .children(controls::sandbox_menu(chat, cx))
                 .child(project_menu(chat, cx)),
         )
         .child(
@@ -139,17 +189,24 @@ fn toolbar(chat: &ChatView, can_send: bool, cx: &mut Context<ChatView>) -> impl 
         )
 }
 
+/// The one selector for what the agent may do: whether it asks first and, in the same menu, where it may write.
 fn mode_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
     let me = cx.entity().downgrade();
     let current = chat.composer.mode;
+    // A coding agent runs its own tools, so it has no file access choice.
+    let access = chat.sandbox();
+    let tooltip = match access {
+        Some(access) => format!("{} {}", current.hint(), confinement::hint(access)),
+        None => current.hint().to_owned(),
+    };
     Button::new("mode")
         .ghost()
         .xsmall()
-        .label(current.label())
+        .label(controls::selector_label(current, access))
         .dropdown_caret(true)
-        .tooltip(current.hint())
+        .tooltip(tooltip)
         .dropdown_menu_with_anchor(Anchor::BottomLeft, move |menu, _window, _cx| {
-            Mode::ALL.iter().fold(menu, |menu, &mode| {
+            let menu = Mode::ALL.iter().fold(menu, |menu, &mode| {
                 let me = me.clone();
                 menu.item(
                     PopupMenuItem::new(format!("{}: {}", mode.label(), mode.hint()))
@@ -158,7 +215,11 @@ fn mode_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
                             me.update(app, |chat, cx| chat.set_mode(mode, cx)).ok();
                         }),
                 )
-            })
+            });
+            match access {
+                Some(access) => controls::file_access_items(menu, access, &me),
+                None => menu,
+            }
         })
 }
 
@@ -293,8 +354,12 @@ fn agent_model_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> Option<impl 
                     ));
                 }
                 list.iter().fold(menu, |menu, model| {
-                    let (id, thread, harness, me) =
-                        (model.id.clone(), thread.clone(), harness.clone(), me.clone());
+                    let (id, thread, harness, me) = (
+                        model.id.clone(),
+                        thread.clone(),
+                        harness.clone(),
+                        me.clone(),
+                    );
                     menu.item(
                         PopupMenuItem::new(model.name.clone())
                             .checked(current.as_deref() == Some(model.id.as_str()))

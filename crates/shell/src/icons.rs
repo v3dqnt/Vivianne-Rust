@@ -111,7 +111,10 @@ const ICONS: [(&str, &[u8]); 94] = [
 #[must_use]
 pub fn load(path: &str) -> Option<&'static [u8]> {
     let name = path.strip_prefix("icons/")?.strip_suffix(".svg")?;
-    ICONS.iter().find(|(n, _)| *n == name).map(|(_, bytes)| *bytes)
+    ICONS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, bytes)| *bytes)
 }
 
 #[cfg(test)]
@@ -126,10 +129,17 @@ mod tests {
         let app = crate::assets::Assets::new();
         for (name, bytes) in ICONS {
             let path = format!("icons/{name}.svg");
-            assert!(std::str::from_utf8(bytes).is_ok_and(|t| t.contains("<svg")), "{name}");
+            assert!(
+                std::str::from_utf8(bytes).is_ok_and(|t| t.contains("<svg")),
+                "{name}"
+            );
             // A name the Kit does not have would never be asked for.
             assert!(kit.load(&path).is_ok_and(|found| found.is_some()), "{name}");
-            assert_eq!(app.load(&path).expect("loads").as_deref(), Some(bytes), "{name}");
+            assert_eq!(
+                app.load(&path).expect("loads").as_deref(),
+                Some(bytes),
+                "{name}"
+            );
         }
         assert!(load("icons/no-such-icon.svg").is_none());
         assert!(load("logos/openai.svg").is_none());

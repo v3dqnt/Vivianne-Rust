@@ -293,7 +293,14 @@ impl Session {
                         self.mode,
                     );
                     agent.set_checkpoint(Some(vivianne_runtime::Checkpoint::new(move |history| {
-                        vivianne_runtime::store::checkpoint(&thread, &workspace, &saved_provider, &saved_model, mode, history)
+                        vivianne_runtime::store::checkpoint(
+                            &thread,
+                            &workspace,
+                            &saved_provider,
+                            &saved_model,
+                            mode,
+                            history,
+                        )
                     })));
                 }
                 let model = ModelRef {
@@ -415,7 +422,14 @@ impl Session {
                 let saved = if before.is_empty() {
                     vivianne_runtime::store::delete(&self.thread)
                 } else {
-                    vivianne_runtime::store::checkpoint(&self.thread, &self.folder.display().to_string(), "", "", self.mode, &before)
+                    vivianne_runtime::store::checkpoint(
+                        &self.thread,
+                        &self.folder.display().to_string(),
+                        "",
+                        "",
+                        self.mode,
+                        &before,
+                    )
                 };
                 let _ = saved;
             }

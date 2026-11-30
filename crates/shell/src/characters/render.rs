@@ -433,7 +433,8 @@ impl Model {
                     if n[2] <= 0.0 {
                         continue;
                     }
-                    let shade = 0.5 + 0.5 * (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]).max(0.0);
+                    let shade =
+                        0.5 + 0.5 * (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]).max(0.0);
                     let s: Vec<[f32; 3]> = p
                         .iter()
                         .map(|v| {
@@ -444,10 +445,22 @@ impl Model {
                             ]
                         })
                         .collect();
-                    let min_x = s.iter().map(|v| v[0]).fold(f32::MAX, f32::min).floor().max(0.0) as usize;
-                    let max_x = (s.iter().map(|v| v[0]).fold(f32::MIN, f32::max).ceil() as usize).min(big - 1);
-                    let min_y = s.iter().map(|v| v[1]).fold(f32::MAX, f32::min).floor().max(0.0) as usize;
-                    let max_y = (s.iter().map(|v| v[1]).fold(f32::MIN, f32::max).ceil() as usize).min(big - 1);
+                    let min_x = s
+                        .iter()
+                        .map(|v| v[0])
+                        .fold(f32::MAX, f32::min)
+                        .floor()
+                        .max(0.0) as usize;
+                    let max_x = (s.iter().map(|v| v[0]).fold(f32::MIN, f32::max).ceil() as usize)
+                        .min(big - 1);
+                    let min_y = s
+                        .iter()
+                        .map(|v| v[1])
+                        .fold(f32::MAX, f32::min)
+                        .floor()
+                        .max(0.0) as usize;
+                    let max_y = (s.iter().map(|v| v[1]).fold(f32::MIN, f32::max).ceil() as usize)
+                        .min(big - 1);
                     let area = edge(&s[0], &s[1], s[2][0], s[2][1]);
                     if area.abs() < 1e-6 {
                         continue;

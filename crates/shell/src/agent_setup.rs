@@ -157,10 +157,7 @@ fn build_agent(
         .with_fallbacks(fallbacks)
         .with_retry(retry);
     // What each run changed, per file with line counts, kept for as long as the conversation's agent lives.
-    match vivianne_runtime::changes::Recorder::new(
-        workspace,
-        settings.change_limits(),
-    ) {
+    match vivianne_runtime::changes::Recorder::new(workspace, settings.change_limits()) {
         Ok(recorder) => agent.with_changes(std::sync::Arc::new(recorder)),
         Err(error) => {
             vivianne_core::debuglog::log("app", error);

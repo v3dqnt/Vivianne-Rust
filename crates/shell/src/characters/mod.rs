@@ -38,8 +38,18 @@ characters!(
 
 /// The animations worth offering for an agent, by the model's own names.
 pub const ANIMATIONS: &[&str] = &[
-    "idle", "walk", "sprint", "jump", "emote-yes", "emote-no", "pick-up", "interact-right",
-    "sit", "crouch", "attack-melee-right", "die",
+    "idle",
+    "walk",
+    "sprint",
+    "jump",
+    "emote-yes",
+    "emote-no",
+    "pick-up",
+    "interact-right",
+    "sit",
+    "crouch",
+    "attack-melee-right",
+    "die",
 ];
 
 /// One loop, drawn: its pictures and how long each shows.
@@ -76,8 +86,14 @@ pub fn ensure(name: &str, animation: &str) -> Result<Frames, String> {
     let mut paths = Vec::with_capacity(count);
     for (i, rgba) in pictures.into_iter().enumerate() {
         let path = dir.join(format!("{i}.png"));
-        image::save_buffer(&path, &rgba, SIZE as u32, SIZE as u32, image::ColorType::Rgba8)
-            .map_err(|e| e.to_string())?;
+        image::save_buffer(
+            &path,
+            &rgba,
+            SIZE as u32,
+            SIZE as u32,
+            image::ColorType::Rgba8,
+        )
+        .map_err(|e| e.to_string())?;
         paths.push(path);
     }
     let ms = if seconds > 0.0 {
@@ -166,7 +182,9 @@ impl Render for CharacterView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let holder = div().size(px(self.size)).flex_none();
         match (&self.frames, &self.problem) {
-            (Some(frames), _) => holder.child(img(frames.paths[self.at % frames.paths.len()].clone()).size_full()),
+            (Some(frames), _) => {
+                holder.child(img(frames.paths[self.at % frames.paths.len()].clone()).size_full())
+            }
             (None, Some(why)) => holder.child(
                 div()
                     .text_size(px(10.0))
@@ -189,7 +207,10 @@ mod tests {
                 render::Model::load(model_bytes(name).expect("model"), COLORMAP).expect("loads");
             let names = model.animation_names();
             for animation in ANIMATIONS {
-                assert!(names.iter().any(|n| n == animation), "{name} lacks {animation}");
+                assert!(
+                    names.iter().any(|n| n == animation),
+                    "{name} lacks {animation}"
+                );
             }
             let frame = &model.render_loop("idle", 2, 64)[0];
             assert!(frame.chunks(4).any(|p| p[3] > 0), "{name} drew nothing");
@@ -198,7 +219,8 @@ mod tests {
 
     #[test]
     fn a_picture_for_looking_at() {
-        let model = render::Model::load(model_bytes("male-a").expect("model"), COLORMAP).expect("loads");
+        let model =
+            render::Model::load(model_bytes("male-a").expect("model"), COLORMAP).expect("loads");
         for (i, anim) in ["idle", "walk"].iter().enumerate() {
             let frames = model.render_loop(anim, 4, 192);
             image::save_buffer(

@@ -3,9 +3,9 @@
 
 use std::collections::HashSet;
 
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::text::TextView;
+use gpui_kit::component::{IconName, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, SharedString, div, px, relative};
 
@@ -103,6 +103,12 @@ fn approval(id: &str, title: &str, answer: Option<bool>, cx: &mut Context<ChatVi
 /// What you said: a quiet bubble on the right, so the two sides of the conversation are told apart at a glance
 /// without the accent colour on every message.
 fn user(text: &str) -> AnyElement {
+    let split = vivianne_runtime::quotes::split(text);
+    let body = if split.quotes.is_empty() {
+        text.to_owned()
+    } else {
+        split.body
+    };
     div()
         .flex()
         .justify_end()
@@ -115,7 +121,21 @@ fn user(text: &str) -> AnyElement {
                 .rounded(px(theme::RADIUS_COMPOSER))
                 .bg(color(theme::RAISED))
                 .text_color(color(theme::TEXT))
-                .child(text.to_owned()),
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .children(split.quotes.into_iter().map(|quoted| {
+                    div()
+                        .pl(px(8.0))
+                        .border_l_2()
+                        .border_color(color(theme::ACCENT))
+                        .text_size(px(theme::TEXT_SM))
+                        .text_color(color(theme::MUTED))
+                        .max_h(px(72.0))
+                        .overflow_hidden()
+                        .child(quoted)
+                }))
+                .when(!body.is_empty(), |bubble| bubble.child(body)),
         )
         .into_any_element()
 }
@@ -159,9 +179,10 @@ fn assistant_with_quote(index: usize, text: &str, cx: &mut Context<ChatView>) ->
         .child(reply)
         .child(
             Button::new(SharedString::from(format!("quote-{index}")))
-                .label("Quote")
+                .icon(IconName::Undo2)
                 .ghost()
                 .small()
+                .tooltip("Reply with this quoted")
                 .on_click(cx.listener(move |chat, _event, window, cx| {
                     chat.quote_into_composer(&quoted, window, cx)
                 })),
