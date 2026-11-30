@@ -117,12 +117,15 @@ pub struct ExploreView {
     search: Entity<InputState>,
     note: Entity<InputState>,
     invite: Entity<InputState>,
+    /// The repository to link to the open project.
+    repository_input: Entity<InputState>,
     address_input: Entity<InputState>,
     token_input: Entity<InputState>,
     runner: Runner,
     /// The typed note and id belong to the project they were typed on: emptied at the next draw.
     clear_inputs: bool,
     _search: Subscription,
+    _repository: Subscription,
 }
 
 fn line(
@@ -148,6 +151,12 @@ impl ExploreView {
         let entered = cx.subscribe(&search, |view, _, event, cx| {
             if matches!(event, InputEvent::PressEnter { .. }) {
                 view.search_again(cx);
+            }
+        });
+        let repository_input = line("owner/name", window, cx);
+        let linked = cx.subscribe(&repository_input, |view, _, event, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                view.link_repository(cx);
             }
         });
         let token_input = cx.new(|cx| {
@@ -177,11 +186,13 @@ impl ExploreView {
             search,
             note: line("Say something about yourself (optional)", window, cx),
             invite: line("Their member id", window, cx),
+            repository_input,
             address_input: line("https://hub.example.com", window, cx),
             token_input,
             runner,
             clear_inputs: false,
             _search: entered,
+            _repository: linked,
         }
     }
 

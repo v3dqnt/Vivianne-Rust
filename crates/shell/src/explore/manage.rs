@@ -6,8 +6,9 @@ use std::future::Future;
 use gpui_kit::{Context, Window};
 use vivianne_hub_client::Error;
 use vivianne_projects::membership::Status;
-use vivianne_projects::model::{Lifecycle, ProjectId, Visibility};
+use vivianne_projects::model::{Invalid, Lifecycle, ProjectId, Visibility};
 use vivianne_projects::permission::{Permission, Role};
+use vivianne_projects::repository;
 
 use super::detail::allowed;
 use super::people::MemberAction;
@@ -177,6 +178,40 @@ impl ExploreView {
         self.change(
             "Role changed.",
             |s| async move { s.set_role(&id, &user, role).await.map(|_| ()) },
+            cx,
+        );
+    }
+
+    /// Names the repository typed. Text that is not one is said so here and sent nowhere.
+    pub(super) fn link_repository(&mut self, cx: &mut Context<Self>) {
+        let typed = self.repository_input.read(cx).value().to_string();
+        let Some(name) = repository::parse(&typed) else {
+            self.clear_messages();
+            self.problem = Some(Invalid::Repository.to_string());
+            cx.notify();
+            return;
+        };
+        self.clear_inputs = true;
+        self.set_repository(Some(name), "Repository linked.", cx);
+    }
+
+    pub(super) fn unlink_repository(&mut self, cx: &mut Context<Self>) {
+        self.set_repository(None, "Repository unlinked.", cx);
+    }
+
+    /// Follows the record's revision, so a change made since it was read is a conflict.
+    fn set_repository(&mut self, name: Option<String>, done: &'static str, cx: &mut Context<Self>) {
+        let Some(record) = self.open.as_ref().and_then(|o| o.record.as_ref()) else {
+            return;
+        };
+        let (id, revision) = (record.id.clone(), record.revision);
+        self.change(
+            done,
+            |s| async move {
+                s.set_repository(&id, revision, name.as_deref())
+                    .await
+                    .map(|_| ())
+            },
             cx,
         );
     }

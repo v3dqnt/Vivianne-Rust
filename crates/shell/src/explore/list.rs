@@ -339,6 +339,8 @@ impl Render for ExploreView {
                 .update(cx, |note, cx| note.set_value("", window, cx));
             self.invite
                 .update(cx, |invite, cx| invite.set_value("", window, cx));
+            self.repository_input
+                .update(cx, |input, cx| input.set_value("", window, cx));
         }
         let connected = self.service.is_some();
         let body = div()
