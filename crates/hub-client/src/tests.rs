@@ -121,6 +121,31 @@ async fn browsing_needs_no_sign_in_and_searches_what_is_typed() {
 }
 
 #[tokio::test]
+async fn the_owner_sets_and_clears_the_repository() {
+    let hub = hub();
+    let token = hub.token("owner");
+    let id = hub.project(&token, "charts");
+    let owner = Client::new(hub.clone(), Some(token));
+    let revision = owner
+        .project(&id)
+        .await
+        .expect("seen")
+        .revision()
+        .expect("a member");
+    let linked = owner
+        .set_repository(&id, revision, Some("https://github.com/acme/charts"))
+        .await
+        .expect("linked");
+    assert_eq!(linked.repository.as_deref(), Some("acme/charts"));
+    let Seen::Record(read) = owner.project(&id).await.expect("seen") else {
+        panic!("a member is given the record");
+    };
+    assert_eq!(read.repository.as_deref(), Some("acme/charts"));
+    let cleared = owner.set_repository(&id, linked.revision, None).await;
+    assert_eq!(cleared.map(|p| p.repository), Ok(None));
+}
+
+#[tokio::test]
 async fn asking_to_join_once_however_often_it_is_sent_then_withdrawing() {
     let hub = hub();
     let (owner, ann) = (hub.token("owner"), hub.token("ann"));
