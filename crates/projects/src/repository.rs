@@ -14,6 +14,10 @@ pub fn parse(input: &str) -> Option<String> {
         .or_else(|| input.strip_prefix("http://"));
     let path = if let Some(rest) = web {
         let (authority, path) = rest.split_once('/')?;
+        // A browser ends the host at any of these, whatever follows.
+        if authority.contains(['?', '#', '\\']) {
+            return None;
+        }
         // What is before the last `@` is who is asking, not where.
         let host = authority
             .rsplit_once('@')
@@ -37,7 +41,9 @@ pub fn parse(input: &str) -> Option<String> {
     let fine = of(owner, MAX_OWNER, &['-'])
         && of(name, MAX_NAME, &['.', '_', '-'])
         && name != "."
-        && name != "..";
+        && name != ".."
+        // So that a name this gives is read the same way again.
+        && name.strip_suffix(".git").is_none();
     fine.then(|| format!("{owner}/{name}"))
 }
 
@@ -88,6 +94,13 @@ mod tests {
             "https://github.com.evil.test/acme/charts",
             "https://evil.test/github.com/acme/charts",
             "https://github.com@evil.test/acme/charts",
+            // A browser reads these as addresses of evil.test.
+            "https://evil.test?@github.com/acme/charts",
+            "https://evil.test#@github.com/acme/charts",
+            "https://evil.test\\@github.com/acme/charts",
+            // Read once more, these would name another repository.
+            "acme/charts.git.git",
+            "https://github.com/acme/charts.git.git",
             long_owner.as_str(),
             long_name.as_str(),
         ] {
