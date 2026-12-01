@@ -82,8 +82,12 @@ fn take(recording: &Recording, paths: &[PathBuf]) -> Result<(), Error> {
     let Some(project) = recording.project() else {
         return Ok(());
     };
-    // A folder renamed or removed may be all that is reported, so its files are asked after.
-    if paths.len() > ONE_BY_ONE || paths.iter().any(|path| !path.exists()) {
+    // A folder renamed or removed may be all that is reported, so its files are asked after. A file that went, such as
+    // an editor's temporary one, is looked at by itself.
+    let lost_a_folder = paths
+        .iter()
+        .any(|path| !path.exists() && project.knows_under(path));
+    if paths.len() > ONE_BY_ONE || lost_a_folder {
         project.sweep(Seen::Watched, &Origin::default())?;
         return Ok(());
     }

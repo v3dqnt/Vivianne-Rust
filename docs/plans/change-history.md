@@ -65,6 +65,16 @@ their content, written whole or not at all (R3.4). A lock file serializes writer
 (R3.6). A torn last line is ignored and removed before the next append. A log from a newer format is read by nothing
 and rewritten by nothing.
 
+**Size of the log** (format 2). At most 20,000 entries: past that the older half is dropped, in a rewrite that keeps
+what every file last held and counts up the header's `generation`, so other readers start over. A build that does not
+know `generation` must not read such a log, hence the format number.
+
+**Without git**, every file is noted when the history is made, and `noted` beside the log says that finished. Until
+then a file the history does not know is noted, not called new. This copies each text file under 2 MB into the history.
+
+A coding agent started in the background holds a mark of its own for as long as it runs, so what it writes is its
+parent's message's. Watching is set up on its own thread, and a folder that is gone has its files asked after.
+
 **Privacy.** Local only. Nothing is uploaded. No repository setting can change any of this. Deleting a chat does not
 delete its entries: the history is the project's record.
 
@@ -90,8 +100,3 @@ sources; the watcher against a temporary folder.
 
 External agents' own reports of what they changed (their edits are found by the sweep); recording while the app is
 closed (found at next start, with no author).
-
-**Size of the log.** At most 20,000 entries: past that the older half is dropped, in a rewrite that keeps what every
-file last held and counts up the header's `generation`, so other readers start over.
-A coding agent started in the background holds a mark of its own for as long as it runs, so what it writes is its
-parent's message's. Watching is set up on its own thread, and a reported path that is gone has the folder asked again.

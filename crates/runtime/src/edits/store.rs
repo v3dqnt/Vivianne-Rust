@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use vivianne_ai::ai::utils::sha256_hex;
 
 /// The format of the log; a higher number is a newer build's, and is neither read nor written (R3.5).
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 /// The most entries kept. Past it the older half goes.
 const MOST_ENTRIES: usize = 20_000;
 /// The longest the lock is waited for: it is only ever held for one append or one rewrite.

@@ -22,6 +22,8 @@ const SWEEP_MOST: usize = 500;
 
 /// A file written this recently may be written again with the same size and time, so its stat says nothing yet.
 const UNSETTLED: Duration = Duration::from_secs(2);
+/// Beside the log of a folder without git: every file in it has been noted, so one unknown is a new one.
+const NOTED: &str = "noted";
 
 /// What git printed when it succeeded.
 fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
@@ -74,6 +76,9 @@ pub struct Project {
     sweep_most: usize,
     /// Each file's size and time when it was last read, so one that has not changed is not read again.
     stats: Mutex<HashMap<String, (u64, SystemTime)>>,
+    /// Without git, whether every file has been noted. Until then one the history does not know may have been there
+    /// all along.
+    all_noted: bool,
 }
 
 impl std::fmt::Debug for Project {
@@ -129,18 +134,46 @@ impl Project {
             never,
             sweep_most: SWEEP_MOST,
             stats: Mutex::default(),
+            all_noted: false,
         };
-        // What is already uncommitted when a history starts was changed before it: noted, not recorded.
-        if project.store.is_new() {
-            for name in project.readable(project.candidates()) {
-                match project.now(&name) {
-                    Ok(Some(now)) => project.store.seen(&name, now)?,
-                    Ok(None) => {}
-                    Err(error) => vivianne_core::debuglog::log("edits", format!("{name}: {error}")),
-                }
+        let mut project = project;
+        if project.repository {
+            // What is already uncommitted when a history starts was changed before it: noted, not recorded.
+            if project.store.is_new() {
+                project.note_unknown(project.candidates())?;
+            }
+        } else {
+            // Without a commit to compare with, every file is noted. Done again until it has finished once.
+            let marker = project.store.dir().join(NOTED);
+            project.all_noted = marker.exists();
+            if !project.all_noted
+                && let Some(names) = walk(&project.root)
+                && project.note_unknown(names)?
+            {
+                std::fs::write(marker, "")?;
+                project.all_noted = true;
             }
         }
         Ok(project)
+    }
+
+    /// Notes what each of `names` holds, unless something is known of it. `false` when one could not be read.
+    fn note_unknown(&self, names: Vec<String>) -> Result<bool, Error> {
+        let mut all = true;
+        for name in self.readable(names) {
+            if self.store.last(&name)?.is_some() {
+                continue;
+            }
+            match self.now(&name) {
+                Ok(Some(now)) => self.store.seen(&name, now)?,
+                Ok(None) => {}
+                Err(error) => {
+                    all = false;
+                    vivianne_core::debuglog::log("edits", format!("{name}: {error}"));
+                }
+            }
+        }
+        Ok(all)
     }
 
     fn readable(&self, names: Vec<String>) -> Vec<String> {
@@ -192,6 +225,17 @@ impl Project {
     #[must_use]
     pub fn read(&self, content: &Content) -> Option<Vec<u8>> {
         self.store.read(content)
+    }
+
+    /// Whether anything is known of a file inside the folder at `path`.
+    pub(super) fn knows_under(&self, path: &Path) -> bool {
+        let Ok(within) = path.strip_prefix(&self.root) else {
+            return false;
+        };
+        let folder = format!("{}/", within.to_string_lossy().replace('\\', "/"));
+        self.store
+            .known()
+            .is_ok_and(|known| known.iter().any(|name| name.starts_with(&folder)))
     }
 
     /// `path` as the history names it, or `None` when it is not this project's to record.
@@ -335,11 +379,14 @@ impl Project {
         let Some(now) = self.now(name)? else {
             return Ok(None);
         };
-        if self
-            .store
-            .last(name)?
-            .is_some_and(|last| last.same_as(&now))
-        {
+        let last = self.store.last(name)?;
+        if last.as_ref().is_some_and(|last| last.same_as(&now)) {
+            return Ok(None);
+        }
+        let may_be_old =
+            !self.repository && !self.all_noted && last.is_none() && !matches!(seen, Seen::Tool);
+        if may_be_old {
+            self.store.seen(name, now)?;
             return Ok(None);
         }
         let as_committed =

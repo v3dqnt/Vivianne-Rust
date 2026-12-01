@@ -302,7 +302,7 @@ fn a_sweep_past_its_most_takes_the_rest_next_time() {
 
 /// Sets a file's time well in the past, so its stat can be trusted.
 fn settled(path: &Path) -> std::time::SystemTime {
-    let past = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+    let past = std::time::SystemTime::now() - std::time::Duration::from_mins(10);
     let file = std::fs::OpenOptions::new()
         .write(true)
         .open(path)
@@ -364,4 +364,39 @@ fn without_git_a_sweep_still_finds_what_a_command_changed() {
     assert_eq!(said, [("gone.txt", true), ("there.txt", false)]);
     assert_eq!(Repo::text(&project, &made[1].before), "before\n");
     let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn until_a_plain_folder_is_all_noted_an_unknown_file_is_not_called_new() {
+    let base = std::env::temp_dir().join(format!("viv-edits-p-cut-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let (dir, history) = (base.join("work"), base.join("history"));
+    std::fs::create_dir_all(&dir).expect("made");
+    let open = || Project::open_at(&dir, history.clone(), Limits::default()).expect("opens");
+    drop(open());
+    // As if the noting had been cut short: no marker, and a file nothing is known of.
+    std::fs::remove_file(history.join("noted")).expect("marked");
+    let mut project = open();
+    assert!(history.join("noted").exists(), "done again, and finished");
+    project.all_noted = false;
+    std::fs::write(dir.join("unknown.txt"), "there all along\n").expect("written");
+    assert_eq!(
+        project.sweep(Seen::DuringRun, &thread("t")).expect("swept"),
+        []
+    );
+    std::fs::write(dir.join("unknown.txt"), "changed since\n").expect("written");
+    let made = project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
+    assert_eq!(Repo::text(&project, &made[0].before), "there all along\n");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn only_a_folder_with_known_files_is_one_to_ask_after() {
+    let repo = Repo::new("under");
+    let project = repo.open();
+    repo.write("kept/a.txt", "a\n");
+    project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
+    assert!(project.knows_under(&project.root.join("kept")));
+    assert!(!project.knows_under(&project.root.join("kept/a.txt")));
+    assert!(!project.knows_under(&project.root.join("save.tmp")));
 }
