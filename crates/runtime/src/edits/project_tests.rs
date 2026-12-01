@@ -312,3 +312,69 @@ fn a_sweep_past_its_most_takes_the_rest_next_time() {
         assert_eq!(made.len(), expected);
     }
 }
+
+/// Sets a file's time well in the past, so its stat can be trusted.
+fn settled(path: &Path) -> std::time::SystemTime {
+    let past = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .expect("opens");
+    file.set_modified(past).expect("set");
+    past
+}
+
+#[test]
+fn a_file_whose_size_and_time_have_not_changed_is_not_read_again_except_for_a_tool() {
+    let repo = Repo::new("stat");
+    let project = repo.open();
+    let path = repo.write("s.txt", "one\n");
+    let at = settled(&path);
+    assert_eq!(
+        project
+            .sweep(Seen::DuringRun, &thread("t"))
+            .expect("swept")
+            .len(),
+        1
+    );
+    repo.write("s.txt", "two\n");
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("opens");
+    file.set_modified(at).expect("set");
+    drop(file);
+    assert_eq!(
+        project.sweep(Seen::DuringRun, &thread("t")).expect("swept"),
+        []
+    );
+    let seen = project.observe(&path, Seen::Tool, &thread("t"));
+    assert!(seen.expect("ok").is_some());
+}
+
+#[test]
+fn without_git_a_sweep_still_finds_what_a_command_changed() {
+    let base = std::env::temp_dir().join(format!("viv-edits-p-walk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let dir = base.join("work");
+    std::fs::create_dir_all(dir.join("node_modules")).expect("made");
+    std::fs::write(dir.join("there.txt"), "before\n").expect("written");
+    std::fs::write(dir.join("gone.txt"), "going\n").expect("written");
+    let project = Project::open_at(&dir, base.join("history"), Limits::default()).expect("opens");
+    assert_eq!(
+        project.sweep(Seen::DuringRun, &thread("t")).expect("swept"),
+        []
+    );
+    std::fs::write(dir.join("there.txt"), "after the command\n").expect("written");
+    std::fs::remove_file(dir.join("gone.txt")).expect("removed");
+    std::fs::write(dir.join("node_modules/x.js"), "skipped").expect("written");
+    let mut made = project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
+    made.sort_by(|a, b| a.path.cmp(&b.path));
+    let said: Vec<_> = made
+        .iter()
+        .map(|e| (e.path.as_str(), e.after == Content::Absent))
+        .collect();
+    assert_eq!(said, [("gone.txt", true), ("there.txt", false)]);
+    assert_eq!(Repo::text(&project, &made[1].before), "before\n");
+    let _ = std::fs::remove_dir_all(&base);
+}

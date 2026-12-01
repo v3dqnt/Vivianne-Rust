@@ -1,14 +1,18 @@
 //! One project's history: which files may be recorded, what they held before, and the rule for what counts as a
 //! change. Everything here blocks (files and `git`); callers run it off their async threads.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use sha2::{Digest as _, Sha256};
 
 use crate::ledger::now_ms;
 
 use super::attribution::{Seen, Verdict, verdict};
-use super::guard::{readable, too_broad};
+use super::git;
+use super::guard::{readable, too_broad, walk};
 use super::runs::{self, Marker};
 use super::store::{Content, Entry, Error, Limits, Origin, Source, Store};
 
@@ -16,17 +20,13 @@ use super::store::{Content, Entry, Error, Limits, Origin, Source, Store};
 /// and known file is still read each time.
 const SWEEP_MOST: usize = 500;
 
+/// A file written this recently may be written again with the same size and time, so its stat says nothing yet.
+const UNSETTLED: Duration = Duration::from_secs(2);
+
 /// What git printed when it succeeded.
 fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
-    let out = vivianne_tools::proc::quiet_std("git")
-        .args(args)
-        // Looking must not lock the index against the person's or the agent's own git.
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .current_dir(dir)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    out.status.success().then_some(out.stdout)
+    let (code, out) = git::run(dir, args, None)?;
+    (code == 0).then_some(out)
 }
 
 fn git_path(dir: &Path, args: &[&str]) -> Option<PathBuf> {
@@ -72,6 +72,8 @@ pub struct Project {
     /// Folders nothing is read from: the history, and the person's Vivianne folder.
     never: Vec<PathBuf>,
     sweep_most: usize,
+    /// Each file's size and time when it was last read, so one that has not changed is not read again.
+    stats: Mutex<HashMap<String, (u64, SystemTime)>>,
 }
 
 impl std::fmt::Debug for Project {
@@ -126,10 +128,11 @@ impl Project {
             store,
             never,
             sweep_most: SWEEP_MOST,
+            stats: Mutex::default(),
         };
         // What is already uncommitted when a history starts was changed before it: noted, not recorded.
         if project.store.is_new() {
-            for name in project.readable(project.changed_in_git()) {
+            for name in project.readable(project.candidates()) {
                 match project.now(&name) {
                     Ok(Some(now)) => project.store.seen(&name, now)?,
                     Ok(None) => {}
@@ -144,10 +147,10 @@ impl Project {
         readable(&self.root, self.repository, &self.never, names)
     }
 
-    /// The files git calls changed or new, never ignored ones.
-    fn changed_in_git(&self) -> Vec<String> {
+    /// The files to ask about: those git calls changed or new, or without git all of a folder small enough to walk.
+    fn candidates(&self) -> Vec<String> {
         if !self.repository {
-            return Vec::new();
+            return walk(&self.root).unwrap_or_default();
         }
         let said = git(
             &self.root,
@@ -295,6 +298,35 @@ impl Project {
         if verdict(seen, turns, false) == Verdict::Leave {
             return Ok(None);
         }
+        let stat = std::fs::symlink_metadata(self.root.join(name))
+            .ok()
+            .and_then(|file| Some((file.len(), file.modified().ok()?)));
+        let stats = || self.stats.lock().unwrap_or_else(PoisonError::into_inner);
+        // A tool's own file is always read.
+        let unread = !matches!(seen, Seen::Tool | Seen::BeforeTool);
+        if unread && stat.is_some() && stats().get(name) == stat.as_ref() {
+            return Ok(None);
+        }
+        let made = self.read_in(name, seen, turns, origin, as_committed)?;
+        // Kept only once it is taken in, so a failure is tried again. The stat is from before the read: a write
+        // since then changes it.
+        match stat {
+            Some((len, at)) if at.elapsed().is_ok_and(|old| old > UNSETTLED) => {
+                stats().insert(name.to_owned(), (len, at));
+            }
+            _ => drop(stats().remove(name)),
+        }
+        Ok(made)
+    }
+
+    fn read_in(
+        &self,
+        name: &str,
+        seen: Seen,
+        turns: usize,
+        origin: &Origin,
+        as_committed: Option<bool>,
+    ) -> Result<Option<Entry>, Error> {
         let Some(now) = self.now(name)? else {
             return Ok(None);
         };
@@ -363,26 +395,27 @@ impl Project {
         Ok(gap)
     }
 
-    /// Takes in every file git calls changed, and every file known before that is no longer as it was. For after a
-    /// shell command, at the end of a run, and when the app starts. Outside a repository there is nothing to ask.
+    /// Takes in every file git calls changed (without git, every file of a folder small enough to walk), and every
+    /// file known before that is no longer as it was. For after a shell command, at the end of a run, and when the
+    /// app starts.
     ///
     /// # Errors
     /// As [`Self::observe`].
     pub(super) fn sweep(&self, seen: Seen, origin: &Origin) -> Result<Vec<Entry>, Error> {
         let turns = self.turns()?;
-        if !self.repository || verdict(seen, turns, false) == Verdict::Leave {
+        if verdict(seen, turns, false) == Verdict::Leave {
             return Ok(Vec::new());
         }
-        let mut names = self.changed_in_git();
+        let mut names = self.candidates();
         // A file put back by a checkout is no longer listed, and what was last known of it is out of date.
-        let listed: std::collections::HashSet<&str> = names.iter().map(String::as_str).collect();
+        let listed: HashSet<&str> = names.iter().map(String::as_str).collect();
         let known: Vec<String> = self
             .store
             .known()?
             .into_iter()
             .filter(|name| !listed.contains(name.as_str()))
             .collect();
-        let listed: std::collections::HashSet<String> = names.iter().cloned().collect();
+        let listed: HashSet<String> = names.iter().cloned().collect();
         names.extend(known);
         let mut made = Vec::new();
         for name in self.readable(names) {
@@ -391,7 +424,7 @@ impl Project {
                 break;
             }
             // What git does not list is as it has it.
-            let as_committed = Some(!listed.contains(&name));
+            let as_committed = Some(self.repository && !listed.contains(&name));
             match self.take_in(&name, seen, turns, origin, as_committed) {
                 Ok(entry) => made.extend(entry),
                 // One file another program holds must not stop the rest.

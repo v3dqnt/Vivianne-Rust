@@ -10,6 +10,7 @@ Kept on this computer only, one per repository, under `~/.viv/agent/edit-history
 - `record.rs`: a `Turn`: what the agent loop does around tool calls and at a run's two ends.
 - `attribution.rs`: who a change is put down to, the one place that decides it.
 - `timeline.rs`: entries gathered into moments. `read.rs`: what the Changes page asks of the history.
+- `git.rs`: asking git, with a time limit.
 - `runs.rs`: the locked marker files that say which turns of any process are working in a folder.
 - `watch.rs`: watching a folder for the person's own changes while no run is working in it.
 

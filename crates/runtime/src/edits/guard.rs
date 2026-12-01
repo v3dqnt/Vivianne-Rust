@@ -2,9 +2,9 @@
 //! let through here is never opened: it may hold a secret.
 
 use std::collections::HashSet;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+
+use super::git;
 
 /// Names asked of git at once.
 const ASKED: usize = 200;
@@ -20,6 +20,37 @@ const SKIPPED: [&str; 9] = [
     ".azure",
     ".viv",
 ];
+
+/// The most entries of a folder without git that are walked to find what changed.
+const WALK_MOST: usize = 5000;
+
+/// Every file under `root` worth asking about, or `None` when there are too many to walk each time.
+pub(super) fn walk(root: &Path) -> Option<Vec<String>> {
+    let (mut found, mut visited) = (Vec::new(), 0);
+    let mut folders = vec![(root.to_path_buf(), String::new())];
+    while let Some((folder, within)) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            visited += 1;
+            if visited > WALK_MOST {
+                return None;
+            }
+            let (Ok(kind), Ok(name)) = (entry.file_type(), entry.file_name().into_string()) else {
+                continue;
+            };
+            let within = format!("{within}{name}");
+            // A link is neither a folder nor a file here, so it is never followed.
+            if kind.is_dir() && !SKIPPED.contains(&name.as_str()) {
+                folders.push((entry.path(), format!("{within}/")));
+            } else if kind.is_file() {
+                found.push(within);
+            }
+        }
+    }
+    Some(found)
+}
 
 /// Whether a file's name says it holds keys. Only asked outside a repository, where nothing else says so.
 fn secret_name(name: &str) -> bool {
@@ -66,23 +97,12 @@ fn leaves(root: &Path, name: &str) -> bool {
 
 /// The ones of `names` git ignores; `None` when it would not say.
 fn ignored(root: &Path, names: &[String]) -> Option<HashSet<String>> {
-    let mut child = vivianne_tools::proc::quiet_std("git")
-        .args(["check-ignore", "-z", "--stdin"])
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .current_dir(root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
     let mut input = names.join("\0").into_bytes();
     input.push(0);
-    child.stdin.take()?.write_all(&input).ok()?;
-    let out = child.wait_with_output().ok()?;
+    let (code, out) = git::run(root, &["check-ignore", "-z", "--stdin"], Some(input))?;
     // 0 is some are ignored and 1 is none are. Anything else is no answer.
-    matches!(out.status.code(), Some(0 | 1)).then(|| {
-        out.stdout
-            .split(|b| *b == 0)
+    matches!(code, 0 | 1).then(|| {
+        out.split(|b| *b == 0)
             .filter_map(|name| String::from_utf8(name.to_vec()).ok())
             .collect()
     })
