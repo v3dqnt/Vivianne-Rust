@@ -18,6 +18,7 @@ mod compact;
 pub mod config;
 pub mod context;
 pub mod deliverables;
+pub mod edits;
 mod event;
 pub mod export;
 pub mod export_bundle;
