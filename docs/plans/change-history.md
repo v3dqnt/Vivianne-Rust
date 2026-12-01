@@ -1,93 +1,81 @@
-# Edit history (design, written 2026-12-01)
+# Edit history (design, rewritten 2026-12-01)
 
-Status: **waiting for the owner's approval. Nothing here is built.**
+Status: **the owner asked for it to be built.** Stage 1 below is being built; later stages get their own designs.
 
 ## Why
 
-Git keeps commits. Between them, what the agent changed, in what order and in which conversation, is lost: the app
-copies a file before the agent edits it and deletes the copy when the conversation closes. The owner asked to study
-Zed's Delta and build our own.
+Git keeps commits. What changed between them, which message caused it and who did it, is lost: the app copies a file
+before the agent edits it and deletes the copy when the conversation closes. Shared projects will need that record as
+their context library. The whole system is drawn on the architecture page the owner was given; this file is stage 1.
 
-## What was studied, and the line we keep
+## What the owner decided
 
-Delta's public pages and documentation only, as a visitor sees them. Not its program, its code or its plugin's code,
-and none of its names or formats are used here. In short, as its documentation describes it: every edit and message is
-saved as it happens, each with its author; each conversation works in its own copy of the project; a point in a
-conversation can be compared with now or gone back to; comments stay on the code; teammates share it through Zed's
-servers, which receive the files. Formats and the way comments stay anchored are not documented.
-
-Connecting to Delta was considered and left out: it uploads conversations and the project, uncommitted and untracked
-files included. `public-projects-proposal.md` (§14.3) asks us not to depend on Delta or reproduce its sync engine, and
-puts this kind of history late; building stage 1 now is ahead of workspace stages 2, 4 and 5.
-
-## Approaches
-
-- **A. Our own per-edit log, on this computer (chosen).** Small, private, ties each edit to its chat.
-- **B. Extend the run checkpoints** (`checkpoints.rs`, hidden git refs). Already survives, but one snapshot per run,
-  only inside a repository, and it cannot say which edit or chat changed a line.
-- **C. Connect to Delta.** See above.
+- Record **every** change: agents, shell commands, and the person's own editing.
+- History is read by the message that caused it ("why is this file like this, which chat did it").
+- It lives in a **Changes** page that takes the place of Files.
+- In a shared project every member will see threads, with read or write permission per thread; private threads are
+  never uploaded; nobody ever runs on another person's usage. (Stages 3 and 4.)
+- Every thread of a shared project gets its own git worktree; ignored files are copied into it. (Stage 2.)
 
 ## Stages
 
-1. Record each agent edit, and show a file's history on the Files page. **Only this is designed here.**
-2. Compare a file with how it stood at any edit, and put it back.
-3. Comments that stay on code.
-4. Sharing history with a shared project's members.
+1. Record every change on this computer and show it. **This document.**
+2. Worktrees per thread, and thread states.
+3. The service holds shared threads and their changes.
+4. Picking up and editing another person's thread.
+5. Explore: trending and project pages.
+
+Delta was studied through its public pages only. Nothing of its program, code, names or formats is used, and no sync
+engine is reproduced.
 
 ## Stage 1
 
-**Recorded**, for each file an agent's file tool changes: the path within the workspace, the conversation, the tool
-call, the tool, the time, and the content before and after, stored once per distinct content. A tool call's id is the
-link, not a message's position, which changes when a conversation is condensed or rewound.
+**An entry** is: a path in the repository, the content before and after, when, how sure we are of who did it, and when
+a thread did it, the thread, the turn and the first line of the message.
 
-**Gaps are said, not guessed.** If a file's content before an edit differs from what was recorded after the last one,
-something else changed it (you, a shell command, another program). The history shows "changed outside" there and never
-gives it to the agent.
+| Source | Meaning |
+|---|---|
+| `tool` | A file tool of the thread's agent or its subagents changed it; observed on both sides of the call |
+| `run` | Found changed after a shell command or at a run's end, while only that thread was running here |
+| `unclear` | As `run`, with more than one run in the folder |
+| `outside` | Found by the watcher, or at start, with no run |
 
-**Covered:** the built-in agent wherever it already records changes: the app, `viv`, `viv acp` and the remote server.
-**Not covered in stage 1:** edits made by shell commands, and by external coding agents run through ACP, which do not
-pass the file tools. They show as "changed outside". Whether subagents' edits pass through is to be confirmed in the
-plan; if not, covering them is part of this stage.
+**One rule:** a file whose content differs from what was last recorded gets an entry. A file git reports unchanged from
+the last commit gets none, unless a file tool changed it: it only updates what was last recorded, so a checkout, pull
+or rebase does not look like editing. Git is asked rather than bytes compared, because line endings are converted.
 
-**Stored** under `~/.viv/agent/edit-history/`, one folder per conversation: an append-only log with a format number on
-its first line (R3.5) and the file contents beside it, written whole or not at all (R3.4). A conversation is the only
-writer of its own folder (R3.6). The folder is readable by its owner only.
+**Limits.** Files git ignores are never read. Outside a repository, `target`, `node_modules` and `.git` are skipped.
+A file over 2 MB, or binary, is listed without its content. Contents are capped at 500 MB per repository: the oldest
+are dropped and their entries kept.
 
-- Git-ignored files are never copied (secrets and build output).
-- A file over the existing change-size limit, or binary, is listed without its content.
-- A conversation keeps at most 100 MB of contents; past that, edits are still listed, without content.
-- Deleting a conversation deletes its history.
-- Nothing leaves the computer. No setting in a repository can change any of this.
+**Stored** under `~/.viv/agent/edit-history/<key>/`, one per repository (the key is git's common directory, so later
+worktrees share it): `log.jsonl`, whose first line carries a format number (R3.5), and `blobs/` named by the SHA-256 of
+their content, written whole or not at all (R3.4). A lock file serializes writers; it is held only while appending
+(R3.6). A torn last line is ignored and removed before the next append. A log from a newer format is read by nothing
+and rewritten by nothing.
 
-**On screen:** the Files page's switch gains **History** when the open file has any: its edits, newest first, each with
-the chat's name, when, and lines added and removed. Picking one shows that edit's diff; "Open chat" goes to the chat.
+**Privacy.** Local only. Nothing is uploaded. No repository setting can change any of this. Deleting a chat does not
+delete its entries: the history is the project's record.
 
-**Where the code goes:** `crates/runtime/src/edits/` (new; recording and reading), called beside the existing capture
-in `agent.rs` and again after the tool returns. The app only reads it. No new crate and no new dependency expected.
-New files: `changes/recorder.rs` is already at the 600-line limit.
+**Recording** (`crates/runtime/src/edits/`): around each file tool call, a sweep after `shell` and at the end of a
+run, the same for subagents, and a watcher (the `notify` crate, already in the lock file through the UI kit) that the
+app owns. `viv` records its runs and catches up on start; it does not watch.
 
-## Goals
-
-- For any file the agent edited, answer which chat changed it, when, and how, after the app has been restarted.
-- Recording never fails or noticeably slows a run.
-
-## Not goals
-
-Recording your own typing; a copy of the project per conversation; syncing between machines; replacing git.
+**Page.** Changes replaces Files in the sidebar. Its left pane switches between **Timeline** (a row per message, or
+"Outside"; opening it lists the files) and **Files** (today's tree). Picking a file of a row shows that edit's diff,
+with "Open chat". The Git page keeps its own tab called Changes.
 
 ## Anti-goals
 
-- A secret from an ignored file kept on disk.
-- A change shown as the agent's that it did not make.
-- History growing without bound.
+An ignored file's content on disk; a change shown as an agent's that it did not make; growth without bound; a run that
+fails or waits because recording did.
 
 ## Tests
 
-Recording an edit and reading it back after reopening; a change from outside appearing as a gap; ignored, oversized and
-binary files; the size cap; deletion with the conversation; a damaged last line; two conversations editing one file.
+Reopening; a newer format; a torn line; the cap; two writers; git-clean files; ignored, binary and large files; the
+sources; the watcher against a temporary folder.
 
-## Before building
+## Not covered
 
-Everything since the layout pull request is uncommitted: commit it first. Another session has uncommitted changes in
-`crates/runtime`, including `changes/` and `store.rs`; this is built on a branch in its own worktree so they are not
-touched, and merging the two may need care.
+External agents' own reports of what they changed (their edits are found by the sweep); recording while the app is
+closed (found at next start, with no author).
