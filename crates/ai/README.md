@@ -8,13 +8,12 @@ the old app's internals, and then cleaned up.
 
 | Area | Files |
 |---|---|
-| Providers | `provider_registry` (which id is which kind of API), `api/` (a streaming client per kind: Anthropic, OpenAI chat and responses, Google, Azure OpenAI, Bedrock, Mistral, Cloudflare) |
-| Keys and sign-in | `auth`, `keychain_store`, `oauth`, `chatgpt` (ChatGPT plan sign-in), `env_api_keys` |
+| Providers | `provider_registry` (which id is which kind of API), `api/` (a streaming client per kind: Anthropic, OpenAI chat and responses, Google, Cloudflare; Mistral goes through the OpenAI one. Azure OpenAI and Bedrock have no client and say they are not supported) |
+| Keys and sign-in | `auth`, `keychain_store`, `chatgpt` (ChatGPT plan sign-in), `env_api_keys` |
 | Models | `models`, `model_discovery`, `pricing`, `types` |
 | One-shot calls | `completion` (a single question, plain text back), `embedding` and `local_onnx` (text embeddings, local or remote) |
 | Images | `imagegen` (cloud image models and stable-diffusion.cpp) |
 | Decision engines | `laya` (local, in a Python environment), `jev` (hosted) |
-| Local servers | `local_registry` |
 | Shared | `http`, `utils`, `utils_ext` |
 
 ## What changed from the old code
