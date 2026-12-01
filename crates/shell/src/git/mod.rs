@@ -5,6 +5,7 @@
 mod changes;
 mod compose;
 mod hub;
+mod page;
 mod status;
 mod ui;
 
@@ -22,8 +23,8 @@ use vivianne_tools::git::{self, Attention, Branch, Commit, Direction, Remote, Su
 
 use self::changes::ChangesView;
 use self::compose::{Compose, Kind};
-pub use self::hub::{HubEvent, Issues, Prs};
 use self::hub::{Actions, Releases};
+pub use self::hub::{HubEvent, Issues, Prs};
 use self::status::{BranchPr, Checks, Github, PrState};
 use self::ui::{faint, mono, muted};
 use crate::theme::{self, color};

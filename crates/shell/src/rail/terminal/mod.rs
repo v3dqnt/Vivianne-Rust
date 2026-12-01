@@ -22,9 +22,10 @@ use crate::theme::{self, color};
 /// Drawn size of one character and one line, at the 12 px terminal font.
 const CELL_WIDTH: f32 = 6.9;
 const LINE_HEIGHT: f32 = 16.0;
-/// Space around the terminal inside the rail: padding, tab bar, borders.
-const SIDE_CHROME: f32 = 28.0;
-const TOP_CHROME: f32 = 130.0;
+/// Height of the panel under the page that holds it, and what in that is not terminal: its title and padding.
+pub const PANEL_HEIGHT: f32 = 260.0;
+const PANEL_CHROME: f32 = 44.0;
+const SIDE_CHROME: f32 = 16.0;
 const START_COLUMNS: u16 = 48;
 const START_LINES: u16 = 24;
 
@@ -32,8 +33,10 @@ pub struct TerminalView {
     session: Result<Session, String>,
     ended: bool,
     focus: FocusHandle,
-    /// A size the view keeps, for a terminal that is not the rail's (it does not follow the window).
+    /// A size the view keeps, for a terminal with a window of its own (it does not follow the window).
     fixed: bool,
+    /// The width of what stands beside the panel.
+    beside: f32,
 }
 
 impl TerminalView {
@@ -70,6 +73,20 @@ impl TerminalView {
             ended: false,
             focus: cx.focus_handle(),
             fixed,
+            beside: 0.0,
+        }
+    }
+
+    /// Whether the shell has exited.
+    pub fn ended(&self) -> bool {
+        self.ended
+    }
+
+    /// Says how much of the window's width is taken beside the panel.
+    pub fn set_beside(&mut self, beside: f32, cx: &mut Context<Self>) {
+        if (self.beside - beside).abs() > f32::EPSILON {
+            self.beside = beside;
+            cx.notify();
         }
     }
 
@@ -150,9 +167,9 @@ impl TerminalView {
         let Ok(session) = &mut self.session else {
             return;
         };
-        let height = f32::from(window.viewport_size().height);
-        let columns = (crate::rail::WIDTH - SIDE_CHROME) / CELL_WIDTH;
-        let lines = (height - TOP_CHROME) / LINE_HEIGHT;
+        let width = f32::from(window.viewport_size().width);
+        let columns = (width - self.beside - SIDE_CHROME) / CELL_WIDTH;
+        let lines = (PANEL_HEIGHT - PANEL_CHROME) / LINE_HEIGHT;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         session.resize(columns.max(2.0) as u16, lines.max(1.0) as u16);
     }
@@ -199,7 +216,7 @@ impl Render for TerminalView {
                 div()
                     .pt(px(6.0))
                     .text_color(color(theme::palette().ink_muted))
-                    .child("The shell has ended. Close and reopen the tab to start another.")
+                    .child("The shell has ended. Hide and show the terminal to start another.")
             }))
     }
 }

@@ -1,5 +1,5 @@
-//! The left sidebar, the full height of the window: the collapse button, the workspace's name with its menu,
-//! Inbox, Issues and Reviews, then the workspace's threads, and Settings.
+//! The left sidebar, the full height of the window: the workspace's banner, Inbox, Issues and Reviews, then the
+//! workspace's threads, and Settings.
 
 use std::path::{Path, PathBuf};
 
@@ -7,20 +7,16 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Icon, IconName, Sizable as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    AnyElement, Context, Div, MouseButton, SharedString, Stateful, WindowControlArea, div, px,
-};
+use gpui_kit::{AnyElement, Context, Div, SharedString, Stateful, div, px};
 use vivianne_runtime::store::Summary;
 
-use super::{AppView, Page, switcher};
+use super::{AppView, Page, banner};
 use crate::settings;
 use crate::theme::{self, color};
 
 pub const WIDTH: f32 = 248.0;
 /// Chats on disk listed under the open ones. Home has the rest.
 const RECENT: usize = 40;
-/// The room macOS's window buttons take at the top left.
-const MAC_BUTTONS: f32 = if cfg!(target_os = "macos") { 72.0 } else { 0.0 };
 
 /// A project folder by its last part.
 pub fn project_name(folder: &Path) -> String {
@@ -84,24 +80,6 @@ pub fn collapse_button(cx: &mut Context<AppView>) -> Button {
         .on_click(cx.listener(|app, _, _, cx| app.toggle_sidebar(cx)))
 }
 
-/// The top of the sidebar, which also drags the window: there is no header bar above it.
-fn top(cx: &mut Context<AppView>) -> impl IntoElement {
-    div()
-        .h(px(34.0))
-        .flex_none()
-        .flex()
-        .items_center()
-        .pl(px(MAC_BUTTONS))
-        .child(collapse_button(cx))
-        .child(
-            div()
-                .flex_1()
-                .h_full()
-                .window_control_area(WindowControlArea::Drag)
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move()),
-        )
-}
-
 pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     let p = theme::palette();
     div()
@@ -110,13 +88,21 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         .h_full()
         .flex()
         .flex_col()
-        .px(px(8.0))
-        .pb(px(8.0))
         .bg(color(p.sidebar))
         .border_r_1()
         .border_color(color(p.hairline))
-        .child(top(cx))
-        .child(switcher::render(app, cx))
+        .child(banner::render(app, cx))
+        .child(below(app, cx))
+}
+
+fn below(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .px(px(8.0))
+        .pb(px(8.0))
         .child(pages(app, cx))
         .child(
             div()
@@ -162,6 +148,18 @@ fn pages(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                 .child(icon(Icon::empty().path("icons/git-pull-request.svg")))
                 .child("Reviews")
                 .on_click(cx.listener(|app, _, window, cx| app.show_reviews(window, cx))),
+        )
+        .child(
+            row("sidebar-files", app.page == Page::Files)
+                .child(icon(IconName::Folder))
+                .child("Files")
+                .on_click(cx.listener(|app, _, _, cx| app.show_files(cx))),
+        )
+        .child(
+            row("sidebar-pair", app.page == Page::Pair)
+                .child(icon(Icon::empty().path("icons/users.svg")))
+                .child("Pair")
+                .on_click(cx.listener(|app, _, _, cx| app.open_pair(cx))),
         )
 }
 

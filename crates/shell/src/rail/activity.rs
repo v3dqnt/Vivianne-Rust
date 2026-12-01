@@ -1,4 +1,4 @@
-//! The Overview's activity: background jobs with their output and a stop button, subagents with theirs, and the task
+//! The dock's activity: background jobs with their output and a stop button, subagents with theirs, and the task
 //! board. It draws `vivianne_runtime::activity` and nothing else.
 
 use std::sync::Arc;
@@ -11,7 +11,8 @@ use gpui_kit::{AnyElement, Context, Div, SharedString, div, px};
 use vivianne_runtime::Agent;
 use vivianne_runtime::activity::{Activity, JobLine, SubagentLine, TaskLine};
 
-use super::{Rail, muted, section};
+use super::dock::{Dock, section_with};
+use super::muted;
 use crate::theme::{self, color};
 
 /// How often the list and its clocks are read again.
@@ -44,7 +45,13 @@ fn first_line(text: &str) -> String {
     text.lines().next().unwrap_or_default().to_owned()
 }
 
-impl Rail {
+impl Dock {
+    /// How many jobs and subagents are working now.
+    pub(super) fn running(&self) -> usize {
+        let now = &self.activity.activity;
+        now.jobs.len() + now.subagents.iter().filter(|a| a.running).count()
+    }
+
     /// Follows the active chat's agent; `None` for a coding agent, which keeps its own.
     pub fn set_agent(&mut self, agent: Option<Arc<Agent>>, cx: &mut Context<Self>) {
         let same = match (&self.activity.agent, &agent) {
@@ -65,7 +72,7 @@ impl Rail {
             cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor().timer(REFRESH).await;
-                    if this.update(cx, |rail, cx| rail.read_activity(cx)).is_err() {
+                    if this.update(cx, |dock, cx| dock.read_activity(cx)).is_err() {
                         return;
                     }
                 }
@@ -139,7 +146,7 @@ impl Rail {
         let button = Button::new(SharedString::from(format!("stop-{id}")))
             .xsmall()
             .label(if asked { "Confirm stop" } else { "Stop" })
-            .on_click(cx.listener(move |rail, _e, _w, cx| rail.stop(&key, subagent, cx)));
+            .on_click(cx.listener(move |dock, _e, _w, cx| dock.stop(&key, subagent, cx)));
         if asked {
             button.danger().into_any_element()
         } else {
@@ -159,7 +166,7 @@ impl Rail {
             .ghost()
             .xsmall()
             .label(if open.is_some() { "Hide" } else { "Output" })
-            .on_click(cx.listener(move |rail, _e, _w, cx| rail.toggle_output(&id, cx)));
+            .on_click(cx.listener(move |dock, _e, _w, cx| dock.toggle_output(&id, cx)));
         let state = if job.stopping { "stopping" } else { "running" };
         let actions = div()
             .flex()
@@ -213,7 +220,7 @@ impl Rail {
         let mut sections = Vec::new();
         if !activity.jobs.is_empty() {
             let rows: Vec<_> = activity.jobs.iter().map(|j| self.job_row(j, cx)).collect();
-            sections.push(section("Background jobs", rows).into_any_element());
+            sections.push(section_with("Background jobs", None, rows).into_any_element());
         }
         if !activity.subagents.is_empty() {
             let rows: Vec<_> = activity
@@ -221,11 +228,11 @@ impl Rail {
                 .iter()
                 .map(|a| self.subagent_row(a, cx))
                 .collect();
-            sections.push(section("Subagents", rows).into_any_element());
+            sections.push(section_with("Subagents", None, rows).into_any_element());
         }
         if !activity.tasks.is_empty() {
             let rows: Vec<_> = activity.tasks.iter().map(task_row).collect();
-            sections.push(section("Task board", rows).into_any_element());
+            sections.push(section_with("Task board", None, rows).into_any_element());
         }
         let problem = self.activity.problem.clone().or(activity.board_problem);
         sections.extend(problem.map(|why| {

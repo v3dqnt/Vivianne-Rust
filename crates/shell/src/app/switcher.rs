@@ -13,40 +13,6 @@ use super::AppView;
 use super::sidebar::project_name;
 use crate::theme::{self, color};
 
-/// Two letters to stand for a name: the first of its first two words, or its first two.
-pub fn initials(name: &str) -> String {
-    let words: Vec<&str> = name
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let letters: String = match words.as_slice() {
-        [] => "?".to_owned(),
-        [one] => one.chars().take(2).collect(),
-        [first, second, ..] => first
-            .chars()
-            .take(1)
-            .chain(second.chars().take(1))
-            .collect(),
-    };
-    letters.to_uppercase()
-}
-
-fn avatar(name: &str) -> impl IntoElement {
-    let p = theme::palette();
-    div()
-        .size(px(20.0))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(theme::RADIUS_TAB))
-        .bg(color(p.accent))
-        .text_color(color(p.on_accent))
-        .text_size(px(10.0))
-        .font_weight(FontWeight::BOLD)
-        .child(initials(name))
-}
-
 pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     let name = project_name(&app.workspace);
     let view = cx.entity();
@@ -72,20 +38,21 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         .collect();
     let shared = app.explore.read(cx).memberships();
     let current = app.workspace.clone();
+    let has_banner = app.banner.is_some();
     div()
         .flex()
         .items_center()
-        .gap(px(2.0))
+        .gap(px(4.0))
         .child(
             div().flex_1().min_w_0().flex().child(
                 Button::new("workspace")
                     .ghost()
                     .small()
-                    .child(avatar(&name))
                     .child(
                         div()
                             .min_w_0()
                             .truncate()
+                            .text_size(px(theme::TEXT_BASE))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(name.clone()),
                     )
@@ -121,6 +88,24 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                                 },
                             ));
                         }
+                        let (choose, remove) = (view.clone(), view.clone());
+                        menu = menu.separator().item(
+                            PopupMenuItem::new("Choose banner picture…").on_click(
+                                move |_, window, cx| {
+                                    choose.update(cx, |app, cx| app.choose_banner(window, cx));
+                                },
+                            ),
+                        );
+                        if has_banner {
+                            menu = menu.item(PopupMenuItem::new("Remove banner picture").on_click(
+                                move |_, _, cx| {
+                                    remove.update(cx, |app, cx| {
+                                        let workspace = app.workspace.clone();
+                                        app.keep_banner(&workspace, None, cx);
+                                    });
+                                },
+                            ));
+                        }
                         let view = view.clone();
                         menu.separator()
                             .item(PopupMenuItem::new("Explore projects").on_click(
@@ -147,22 +132,4 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                 .tooltip("New chat")
                 .on_click(cx.listener(|app, _, window, cx| app.new_thread(window, cx))),
         )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_is_stood_for_by_two_letters() {
-        for (name, letters) in [
-            ("Vivianne.rs", "VR"),
-            ("vivianne", "VI"),
-            ("chart maker", "CM"),
-            ("x", "X"),
-            ("//", "?"),
-        ] {
-            assert_eq!(initials(name), letters, "{name}");
-        }
-    }
 }

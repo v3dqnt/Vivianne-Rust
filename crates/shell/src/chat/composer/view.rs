@@ -271,9 +271,13 @@ fn project_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement
         )
         .children(branch.map(|branch| {
             div()
+                .id("composer-branch")
+                .cursor_pointer()
                 .text_size(px(theme::TEXT_XS))
                 .font_family(theme::MONO)
                 .text_color(color(theme::palette().ink_subtle))
+                .hover(|style| style.text_color(color(theme::palette().ink)))
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatEvent::OpenGit)))
                 .child(branch)
         }))
 }

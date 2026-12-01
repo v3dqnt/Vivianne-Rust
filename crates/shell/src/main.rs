@@ -34,7 +34,7 @@ use tokio::runtime::Runtime;
 
 use app::AppView;
 
-gpui_kit::actions!(vivianne, [ToggleSidebar]);
+gpui_kit::actions!(vivianne, [ToggleSidebar, ToggleTerminal]);
 
 /// Shows or hides the sidebar: Cmd+B on macOS, Ctrl+B elsewhere.
 const SIDEBAR_KEY: &str = if cfg!(target_os = "macos") {
@@ -43,9 +43,19 @@ const SIDEBAR_KEY: &str = if cfg!(target_os = "macos") {
     "ctrl-b"
 };
 
+/// Shows or hides the terminal under the page: Cmd+J on macOS, Ctrl+J elsewhere.
+const TERMINAL_KEY: &str = if cfg!(target_os = "macos") {
+    "cmd-j"
+} else {
+    "ctrl-j"
+};
+
 /// The app's own shortcuts. A keystroke the platform cannot read panics here, so a test builds them.
-fn key_bindings() -> [KeyBinding; 1] {
-    [KeyBinding::new(SIDEBAR_KEY, ToggleSidebar, None)]
+fn key_bindings() -> [KeyBinding; 2] {
+    [
+        KeyBinding::new(SIDEBAR_KEY, ToggleSidebar, None),
+        KeyBinding::new(TERMINAL_KEY, ToggleTerminal, None),
+    ]
 }
 
 fn main() {
@@ -108,6 +118,6 @@ fn main() {
 mod key_tests {
     #[test]
     fn every_shortcut_can_be_read() {
-        assert_eq!(super::key_bindings().len(), 1);
+        assert_eq!(super::key_bindings().len(), 2);
     }
 }

@@ -43,6 +43,8 @@ pub use session::{RESUME_PROMPT, Session as ChatSession};
 /// What a chat asks the app to do.
 #[derive(Debug, Clone)]
 pub enum ChatEvent {
+    /// Show the repository's page.
+    OpenGit,
     /// Work in another project: its folder.
     SwitchProject(PathBuf),
     /// Save this conversation to a file.
@@ -82,6 +84,8 @@ pub struct ChatView {
     project: String,
     /// The branch the project folder is on, shown beside the project in the composer.
     branch: Option<String>,
+    /// What the app draws just above the message box.
+    above_composer: Option<gpui_kit::AnyView>,
     running: bool,
     /// Tool calls the user has folded shut, by id.
     folded_tools: HashSet<String>,
@@ -186,6 +190,7 @@ impl ChatView {
             picker,
             project,
             branch: None,
+            above_composer: None,
             running: false,
             folded_tools: HashSet::new(),
             thread_usage: None,
@@ -560,6 +565,12 @@ impl ChatView {
                 }
             }
         }
+        cx.notify();
+    }
+
+    /// Sets what is drawn just above the message box.
+    pub fn set_above_composer(&mut self, view: gpui_kit::AnyView, cx: &mut Context<Self>) {
+        self.above_composer = Some(view);
         cx.notify();
     }
 
@@ -1188,6 +1199,7 @@ impl ChatView {
                                 ),
                             )),
                     )
+                    .children(self.above_composer.clone())
                     .child(composer::render(self, window, cx))
                     .child(div().flex().flex_wrap().gap(px(8.0)).px(px(2.0)).children(
                         SUGGESTIONS.iter().enumerate().map(|(index, text)| {
@@ -1293,6 +1305,7 @@ impl Render for ChatView {
                             .gap(px(4.0))
                             .px(px(theme::SIDE_PAD))
                             .pb(px(10.0))
+                            .children(self.above_composer.clone())
                             .child(composer::render(self, window, cx))
                             .child(self.usage_line()),
                     )

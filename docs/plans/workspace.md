@@ -1,8 +1,10 @@
 # Workspaces (design, written 2026-11-30)
 
-Status: **approved by the owner on 2026-11-30.** Stage 1 is built. On the same day the owner also asked for the layout
-ahead of its stage: no header bar, a full-height darker sidebar, and Inbox (a placeholder), Issues and Reviews in it,
-the last two reading the folder's own repository. The rest of stage 2 and stages 3 to 5 are not built.
+Status: **approved by the owner on 2026-11-30.** Stage 1 is built. The layout (no header bar, the full-height
+sidebar with Inbox as a placeholder, Issues and Reviews from the folder's own repository) and stage 3 (the right
+panel is gone) were built the same day at the owner's asking. Differences from section 3: the last run is on the
+card above the message box rather than in the conversation, and the debug session view is not shown anywhere.
+The rest of stage 2 and stages 4 and 5 are not built.
 
 ## Why
 

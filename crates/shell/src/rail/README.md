@@ -1,18 +1,19 @@
 # shell/src/rail
 
-The project rail beside a chat, with Overview, Files, Preview, Terminal, Debug and Trace tabs.
+What the side panel beside a chat used to hold, each now where it is used. The panel itself is gone.
 
-- `mod.rs`: the `Rail` view and its tabs.
-  - Overview: activity (jobs, subagents, task board), folder, branch, last commit and the changed files (click one to preview it).
-  - Last run card: the files the newest run changed, with Undo (`checkpoints` in the runtime crate).
-  - Dev server card: starts the project's dev server and offers its address (`tools::dev_server`).
-  - Files: an expandable tree with git change marks.
-  - Preview: numbered text, rendered markdown or an image, with Copy path and Open in (an editor on this machine, the default app, or the folder).
-  - Terminal: starts a shell the first time the tab opens.
-- `trace.rs`: the Trace tab: the conversation's turns, replies and tool calls, a timing strip and an inspector. Tests in `trace_tests.rs`.
+- `browser.rs`: the Files page: an expandable tree with git change marks and each source file's language mark; the
+  picked file as numbered text, rendered markdown or an image, under its path, with Copy path and Open in.
+- `dock.rs`: above the message box: background work, and what the newest run changed with Undo. Draws nothing when
+  there is neither.
+- `activity.rs`: the dock's list of background jobs with output and stop, subagents with stop, and the task board.
+- `terminal/`: the shell view, under the page (Ctrl+J, Cmd+J) and in the sign-in window. See its README.
+- `trace.rs`: the Trace page, from a conversation's menu: turns, replies and tool calls, a timing strip and an
+  inspector. Tests in `trace_tests.rs`.
+- `performance.rs`: frame times and the in-memory log, shown in Settings, Diagnostics.
+- `debugger.rs`: the debug session view. Not shown anywhere.
+- `changes.rs`: the open file's standing in git (merged, not merged, not committed) and its diff against the last
+  commit or the main branch.
 - `files.rs`: the tree and the file reader/classifier. No UI types, so it is unit tested.
-- `git.rs`: branch, last commit and `git status`, parsed. No UI types.
-- `terminal/`: the shell view. See its README.
-- `file_icons.rs`: the icon and colour of each file and folder in the Files tab, by extension or name.
-- `debug.rs`: the Debug tab: frames per second and frame times of the whole window against the 120 Hz budget, a switch to redraw continuously, and the in-memory log.
-- `activity.rs`: background jobs with output and stop, subagents with stop, and the task board.
+- `git.rs`: `git status`, parsed, for the tree's marks. No UI types.
+- `file_icons.rs`: the icon and colour of each file and folder, by extension or name.

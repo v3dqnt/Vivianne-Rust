@@ -329,7 +329,7 @@ Allo, bundled, in weights 400, 500 and 600. Consolas on Windows and Menlo on mac
 - Spacing steps: 4, 8, 12, 16, 24, 32.
 - Card padding 12. Gap between transcript rows 16. Transcript side padding 32.
 - Chat column at most 720 wide, about 75 characters.
-- The rail is a flat panel against the window edge, divided by a `hairline`. It is not a floating card.
+- The terminal panel sits against the bottom edge, divided by a `hairline`. It is not a floating card.
 - Sections inside a panel are separated by space and a hairline, not by nested cards.
 
 ## Elevation & Depth
@@ -351,7 +351,9 @@ Depth comes from the surface steps and hairlines above. No drop shadows. A dialo
 
 **No header bar.** The sidebar runs the full height of the window, with its collapse button at its top. The column beside it begins with a strip on `canvas`, with no line under it: the page's name on the left, wordless icon buttons and the window controls on the right. The window is dragged by that strip or by the top of the sidebar.
 
-**Sidebar.** From the top: the workspace's name with its menu, search and new chat; Inbox, Issues, Reviews; the workspace's threads; Settings.
+**Sidebar.** From the top: a banner (the workspace's chosen picture, or two colours made from its name, which are
+the one thing not drawn from the theme) carrying the collapse button, the workspace's name with its menu, search
+and new chat; Inbox, Issues, Reviews; the workspace's threads; Settings.
 
 **Sidebar.** Left, `surface-1` with a `hairline`. New chat and Home; a "Shared projects" section (the way to the directory, then the projects you belong to); a "Chats" section where each chat has its project's name under it; Settings at the foot. Rows are `list-row-selected` when open.
 
@@ -363,7 +365,7 @@ Depth comes from the surface steps and hairlines above. No drop shadows. A dialo
 
 **Composer.** `composer` with the text on top and one row below: attach, mode, then thinking, model and send. Send is `button-primary`.
 
-**Rail.** A `segmented-control` of tabs, then sections headed by a `section-label`.
+**No side panel.** Background work and the last run sit above the message box as one collapsible card; the terminal is a panel under the page; Files and Trace are pages of their own.
 
 **Settings.** Side list with `list-row-selected`; the page has a `heading`, then labelled groups. Actions sit bottom right: destructive, cancel, then primary.
 
@@ -407,4 +409,4 @@ Don't:
 
 ## Not covered yet
 
-A verified light theme (the derivation produces one, but only the default inputs are checked in the app, and terminal ANSI colours are not adjusted), motion, how the rail behaves in a narrow window, the character art, and the overlays used by computer control.
+A verified light theme (the derivation produces one, but only the default inputs are checked in the app, and terminal ANSI colours are not adjusted), motion, the character art, and the overlays used by computer control.

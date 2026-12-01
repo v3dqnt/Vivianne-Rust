@@ -2,6 +2,7 @@
 //! one runs the `git` program in the project folder. GitHub is in `github`, diff reading in `diff`.
 
 pub mod diff;
+pub mod file;
 pub mod github;
 pub mod time;
 

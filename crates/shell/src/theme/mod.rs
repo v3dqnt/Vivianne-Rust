@@ -9,6 +9,7 @@
 #![allow(clippy::unreadable_literal)]
 
 mod derive;
+mod syntax;
 
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
@@ -149,5 +150,10 @@ pub fn apply(cx: &mut App) {
         theme.radius_lg = px(RADIUS_SURFACE);
         theme.font_family = UI_FONT.into();
         theme.mono_font_family = MONO.into();
+        if p.dark
+            && let Some(code) = syntax::dark()
+        {
+            theme.highlight_theme = code;
+        }
     });
 }

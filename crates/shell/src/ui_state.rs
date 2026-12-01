@@ -1,4 +1,4 @@
-//! What the window remembers between launches: the model last used, and the side panel's open tab. A small file,
+//! What the window remembers between launches: the model last used and each workspace's banner. A small file,
 //! `~/.viv/agent/viv-ui-state.json`; a missing or unreadable one is the same as an empty one.
 
 use std::collections::BTreeMap;
@@ -21,15 +21,18 @@ pub struct State {
     /// `(provider, model)` of the last model picked for a thread.
     #[serde(default)]
     pub model: Option<(String, String)>,
-    /// The side panel's tab by name (`overview`, `files`, `preview`, `terminal`).
+    /// Written by builds that had a side panel; kept so they find it again.
     #[serde(default)]
     pub rail_tab: Option<String>,
-    /// The Overview's sections that are minimised, by name (`context`, `version-control`).
+    /// As `rail_tab`.
     #[serde(default)]
     pub rail_collapsed: Vec<String>,
     /// By thread id. ponytail: entries of deleted threads stay; prune them if this file ever grows big.
     #[serde(default)]
     pub threads: BTreeMap<String, ThreadControls>,
+    /// The picture at the top of the sidebar, by workspace folder.
+    #[serde(default)]
+    pub banners: BTreeMap<String, String>,
 }
 
 fn file() -> std::path::PathBuf {
@@ -75,12 +78,18 @@ pub fn save_model(provider: &str, model: &str) {
     });
 }
 
-pub fn save_rail_tab(tab: &str) {
-    update_at(&file(), |s| s.rail_tab = Some(tab.to_owned()));
+fn set_banner_at(path: &std::path::Path, workspace: &str, picture: Option<&str>) {
+    update_at(path, |s| {
+        match picture {
+            Some(picture) => s.banners.insert(workspace.to_owned(), picture.to_owned()),
+            None => s.banners.remove(workspace),
+        };
+    });
 }
 
-pub fn save_rail_collapsed(sections: Vec<String>) {
-    update_at(&file(), |s| s.rail_collapsed = sections);
+/// Keeps the banner of `workspace`, or with `None` forgets it.
+pub fn save_banner(workspace: &str, picture: Option<&str>) {
+    set_banner_at(&file(), workspace, picture);
 }
 
 #[cfg(test)]
@@ -110,6 +119,22 @@ mod tests {
     }
 
     #[test]
+    fn a_workspaces_banner_is_remembered_and_forgotten() {
+        let path = std::env::temp_dir().join(format!("viv-ui-banner-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        set_banner_at(&path, "/w/alpha", Some("/pictures/a.png"));
+        set_banner_at(&path, "/w/beta", Some("/pictures/b.png"));
+        set_banner_at(&path, "/w/alpha", None);
+        let banners = read_at(&path).banners;
+        assert_eq!(banners.get("/w/alpha"), None);
+        assert_eq!(
+            banners.get("/w/beta").map(String::as_str),
+            Some("/pictures/b.png")
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn each_thing_remembered_leaves_the_other_alone_and_a_broken_file_is_empty() {
         let path = std::env::temp_dir().join(format!("viv-ui-state-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&path);
@@ -122,6 +147,7 @@ mod tests {
                 rail_tab: Some("files".into()),
                 rail_collapsed: Vec::new(),
                 threads: BTreeMap::new(),
+                banners: BTreeMap::new(),
             }
         );
         std::fs::write(&path, "not json").expect("writes");

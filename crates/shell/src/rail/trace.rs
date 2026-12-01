@@ -31,8 +31,6 @@ type Stamp = (SystemTime, bool);
 pub struct TraceView {
     thread: Option<String>,
     running: bool,
-    /// The tab is the one showing: nothing is read while it is not.
-    showing: bool,
     records: Rc<Vec<Record>>,
     spans: Rc<Vec<Span>>,
     lines: Rc<Vec<Line>>,
@@ -118,7 +116,6 @@ impl TraceView {
         Self {
             thread: None,
             running: false,
-            showing: true,
             records: Rc::default(),
             spans: Rc::default(),
             lines: Rc::default(),
@@ -152,14 +149,9 @@ impl TraceView {
         self.load(cx);
     }
 
-    pub fn set_showing(&mut self, showing: bool, cx: &mut Context<Self>) {
-        self.showing = showing;
-        self.load(cx);
-    }
-
     /// Reads off the UI thread.
     fn load(&mut self, cx: &mut Context<Self>) {
-        let Some(thread) = self.thread.clone().filter(|_| self.showing) else {
+        let Some(thread) = self.thread.clone() else {
             return;
         };
         let (running, seen) = (self.running, self.seen);

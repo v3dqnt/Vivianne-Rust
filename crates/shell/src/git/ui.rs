@@ -160,43 +160,33 @@ pub fn pill(
         .child(label.into())
 }
 
-/// A row of a list on the left of a split: icon, title, meta line, optional mark at the right.
+/// A row of a list on the left of a split: icon, title, meta line, and what marks it under those.
 pub fn list_row(
     id: impl Into<ElementId>,
     active: bool,
     icon: AnyElement,
     title: impl Into<SharedString>,
     meta: impl Into<SharedString>,
-    right: Option<AnyElement>,
+    under: Option<AnyElement>,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     div()
         .id(id)
-        .w_full()
         .flex()
         .items_start()
-        .gap(px(8.0))
-        .px(px(12.0))
-        .py(px(6.0))
-        .border_b_1()
-        .border_color(color(theme::palette().hairline))
-        .bg(color(if active {
-            theme::palette().surface_2
-        } else {
-            theme::palette().surface_1
-        }))
+        .gap(px(10.0))
+        .mx(px(6.0))
+        .mt(px(2.0))
+        .px(px(8.0))
+        .py(px(8.0))
+        .rounded(px(theme::RADIUS_CONTROL))
+        .when(active, |row| row.bg(color(theme::palette().surface_2)))
         .cursor_pointer()
-        .hover(|style| {
-            style.bg(color(if active {
-                theme::palette().surface_2
-            } else {
-                theme::palette().surface_1
-            }))
-        })
+        .hover(|style| style.bg(color(theme::palette().surface_2)))
         .on_click(on_click)
         .child(
             div()
-                .h(px(20.0))
+                .h(px(18.0))
                 .flex()
                 .items_center()
                 .flex_none()
@@ -208,6 +198,7 @@ pub fn list_row(
                 .min_w_0()
                 .flex()
                 .flex_col()
+                .gap(px(3.0))
                 .child(
                     div()
                         .text_size(px(13.0))
@@ -218,12 +209,12 @@ pub fn list_row(
                 .child(
                     div()
                         .text_size(px(theme::TEXT_XS))
-                        .text_color(color(theme::palette().ink_muted))
+                        .text_color(color(theme::palette().ink_subtle))
                         .truncate()
                         .child(meta.into()),
-                ),
+                )
+                .children(under),
         )
-        .children(right.map(|r| div().h(px(20.0)).flex().items_center().flex_none().child(r)))
 }
 
 /// A list on the left, the picked item on the right.
@@ -237,13 +228,16 @@ pub fn split(
         .flex_1()
         .min_h_0()
         .flex()
+        .border_t_1()
+        .border_color(color(theme::palette().hairline))
         .child(
             div()
                 .id((id, 0_usize))
-                .w(px(320.0))
+                .w(px(340.0))
                 .h_full()
                 .flex_none()
                 .overflow_y_scroll()
+                .pb(px(8.0))
                 .border_r_1()
                 .border_color(color(theme::palette().hairline))
                 .child(list),
@@ -255,11 +249,7 @@ pub fn split(
                 .min_w_0()
                 .h_full()
                 .overflow_y_scroll()
-                .child(
-                    detail.unwrap_or_else(|| {
-                        div().p(px(16.0)).child(muted(empty)).into_any_element()
-                    }),
-                ),
+                .child(detail.unwrap_or_else(|| super::page::empty("icons/inbox.svg", empty))),
         )
 }
 

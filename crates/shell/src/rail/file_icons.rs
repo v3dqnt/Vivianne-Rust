@@ -52,6 +52,42 @@ pub fn folder(name: &str, open: bool) -> Look {
     }
 }
 
+/// The letters a source file is marked with and what its language is called; its colour is [`file`]'s.
+#[must_use]
+pub fn language(name: &str) -> Option<(&'static str, &'static str)> {
+    let lower = name.to_ascii_lowercase();
+    let (_, ext) = lower.rsplit_once('.')?;
+    Some(match ext {
+        "rs" => ("RS", "Rust"),
+        "ts" | "tsx" | "mts" | "cts" => ("TS", "TypeScript"),
+        "js" | "jsx" | "mjs" | "cjs" => ("JS", "JavaScript"),
+        "py" | "pyw" => ("PY", "Python"),
+        "go" => ("GO", "Go"),
+        "java" => ("JV", "Java"),
+        "kt" | "kts" => ("KT", "Kotlin"),
+        "swift" => ("SW", "Swift"),
+        "c" => ("C", "C"),
+        "h" => ("H", "C header"),
+        "cpp" | "cc" | "hpp" => ("C++", "C++"),
+        "cs" => ("C#", "C#"),
+        "rb" => ("RB", "Ruby"),
+        "php" => ("PHP", "PHP"),
+        "lua" => ("LUA", "Lua"),
+        "dart" => ("DT", "Dart"),
+        "html" | "htm" => ("<>", "HTML"),
+        "css" => ("CSS", "CSS"),
+        "scss" | "sass" => ("SC", "Sass"),
+        "less" => ("LS", "Less"),
+        "vue" => ("V", "Vue"),
+        "svelte" => ("SV", "Svelte"),
+        "sh" | "bash" | "zsh" | "fish" => ("SH", "Shell"),
+        "ps1" | "psm1" => ("PS", "PowerShell"),
+        "sql" => ("SQL", "SQL"),
+        "md" | "mdx" | "markdown" => ("MD", "Markdown"),
+        _ => return None,
+    })
+}
+
 /// What a file looks like.
 #[must_use]
 pub fn file(name: &str) -> Look {
@@ -151,6 +187,25 @@ mod tests {
             "case does not matter"
         );
         assert_eq!(file("mystery").icon, "icons/file.svg");
+    }
+
+    #[test]
+    fn source_files_carry_their_languages_letters() {
+        for (name, letters, called) in [
+            ("main.rs", "RS", "Rust"),
+            ("App.TSX", "TS", "TypeScript"),
+            ("index.js", "JS", "JavaScript"),
+            ("tool.py", "PY", "Python"),
+            ("main.go", "GO", "Go"),
+            ("shim.cpp", "C++", "C++"),
+            ("README.md", "MD", "Markdown"),
+        ] {
+            assert_eq!(language(name), Some((letters, called)), "{name}");
+        }
+        // These say what they are with a picture instead.
+        for name in ["Cargo.toml", "logo.png", "data.bin", "mystery"] {
+            assert_eq!(language(name), None, "{name}");
+        }
     }
 
     #[test]

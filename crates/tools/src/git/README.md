@@ -4,6 +4,8 @@ What the Git tab reads and does, with no UI. Each piece runs the `git` program o
 
 - `mod.rs`: the repository's state (`Summary`, `Remote`, commits, branches), diffs per file, commit, sync, checkout,
   create branch, and what to ask a model to write a commit message or pull request.
+- `file.rs`: one file's standing (new, uncommitted, committed but not on the main branch, merged) and its diffs,
+  for the Files page.
 - `diff.rs`: reading a unified diff: numbered lines, hiding import-only changes, marking changed words, the
   `git apply` command.
 - `github.rs`: one REST call for the folder's GitHub repository, and where the token comes from.

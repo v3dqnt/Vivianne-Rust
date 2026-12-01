@@ -114,9 +114,4 @@ impl AppView {
         self.sidebar_open = !self.sidebar_open;
         cx.notify();
     }
-
-    pub(super) fn toggle_rail(&mut self, cx: &mut Context<Self>) {
-        self.rail_open = !self.rail_open;
-        cx.notify();
-    }
 }
