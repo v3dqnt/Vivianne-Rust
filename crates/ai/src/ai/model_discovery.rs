@@ -4,6 +4,7 @@
 //! up if we could resolve a key for it AND the live call succeeded — no
 //! fabricated entries, no guessed context windows.
 
+use crate::ai::utils::now_ms;
 use super::auth::{ApiKeyResolver, AuthState, Credential, EnvApiKeyAuth};
 use super::env_api_keys::find_env_keys;
 use serde::{Deserialize, Serialize};
@@ -410,7 +411,7 @@ pub async fn discover_all(auth: &AuthState) -> Vec<DiscoveredModel> {
 // the background and replaces it.
 
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 /// How old the list may be before a refresh is started behind it.
 pub const FRESH_FOR: Duration = Duration::from_secs(10 * 60);
@@ -425,10 +426,6 @@ struct Cached {
 }
 
 static MEMORY: Mutex<Option<Cached>> = Mutex::new(None);
-
-fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
 
 fn cache_path() -> std::path::PathBuf {
     crate::paths::viv_home_path(&["models-cache.json"])

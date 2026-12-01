@@ -21,7 +21,7 @@ const LONGEST: Duration = Duration::from_secs(10);
 /// More changed paths than this are taken in by asking git once rather than one at a time.
 const ONE_BY_ONE: usize = 40;
 /// Folders whose events are dropped unread: git's own, and build output that would drown everything else.
-const NOISY: [&str; 3] = [".git", "target", "node_modules"];
+pub const NOISY: [&str; 3] = [".git", "target", "node_modules"];
 
 /// Whether an event for `path` under `root` is worth keeping.
 fn wanted(root: &Path, path: &Path) -> bool {

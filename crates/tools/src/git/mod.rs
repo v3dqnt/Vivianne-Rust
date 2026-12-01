@@ -15,9 +15,22 @@ use crate::proc::quiet;
 /// # Errors
 /// When git cannot start or exits with a failure.
 pub async fn git(dir: &str, args: &[&str]) -> Result<String, String> {
+    git_with(std::path::Path::new(dir), &[], args).await
+}
+
+/// [`git`] with these environment variables added.
+///
+/// # Errors
+/// What git said, when it did not succeed.
+pub async fn git_with(
+    dir: &std::path::Path,
+    env: &[(&str, &std::path::Path)],
+    args: &[&str],
+) -> Result<String, String> {
     let out = quiet("git")
         .args(args)
         .current_dir(dir)
+        .envs(env.iter().copied())
         .stdin(std::process::Stdio::null())
         .output()
         .await

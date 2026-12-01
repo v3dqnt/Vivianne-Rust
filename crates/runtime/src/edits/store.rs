@@ -10,7 +10,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest as _, Sha256};
+use vivianne_ai::ai::utils::sha256_hex;
 
 /// The format of the log; a higher number is a newer build's, and is neither read nor written (R3.5).
 const FORMAT: u32 = 1;
@@ -196,16 +196,6 @@ fn private(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .fold(String::new(), |mut hex, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(hex, "{byte:02x}");
-            hex
-        })
-}
-
 impl Store {
     /// Opens the history kept in `dir`, making it when there is none.
     ///
@@ -385,6 +375,7 @@ impl Store {
     ///
     /// # Errors
     /// The log cannot be read.
+    #[cfg(test)]
     pub fn entries(&self) -> Result<Vec<Entry>, Error> {
         self.with_entries(<[Entry]>::to_vec)
     }
@@ -434,7 +425,7 @@ impl Store {
     /// # Errors
     /// The content cannot be written.
     pub fn put(&self, bytes: &[u8]) -> Result<Content, Error> {
-        let (hash, size) = (hex(bytes), bytes.len() as u64);
+        let (hash, size) = (sha256_hex(bytes), bytes.len() as u64);
         if bytes.len() > self.limits.file_bytes
             || bytes[..bytes.len().min(BINARY_PROBE)].contains(&0)
         {

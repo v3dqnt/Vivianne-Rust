@@ -8,7 +8,6 @@
 
 use std::time::Duration;
 
-use sha2::{Digest as _, Sha256};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use crate::catalog::SavedMachine;
@@ -219,14 +218,7 @@ pub async fn find_installed(machine: &SavedMachine) -> Result<Vec<String>, Strin
     Ok(found)
 }
 
-/// The SHA-256 of bytes, lowercase hex.
-#[must_use]
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
+pub use vivianne_ai::ai::utils::sha256_hex;
 
 /// Where the program to install comes from, in the order they are tried.
 #[derive(Debug, PartialEq, Eq)]

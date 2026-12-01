@@ -103,7 +103,8 @@ pub async fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     tokio::task::spawn_blocking(move || write_atomic_blocking(&path, &bytes)).await.map_err(std::io::Error::other)?
 }
 
-fn write_atomic_blocking(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+/// [`write_atomic`] for a caller already off the async threads.
+pub fn write_atomic_blocking(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let tmp = temp_beside(path);
     let result = (|| {

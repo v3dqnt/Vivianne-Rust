@@ -5,7 +5,6 @@
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
 
 /// Bytes git inspects for a NUL byte before it treats content as binary.
 const BINARY_PROBE_BYTES: usize = 8000;
@@ -54,13 +53,7 @@ pub fn capture_file(
     if bytes.len() > max_bytes {
         return Ok(Some(Capture::Oversized));
     }
-    let name = Sha256::digest(&bytes)
-        .iter()
-        .fold(String::new(), |mut hex, b| {
-            use std::fmt::Write as _;
-            let _ = write!(hex, "{b:02x}");
-            hex
-        });
+    let name = vivianne_ai::ai::utils::sha256_hex(&bytes);
     std::fs::create_dir_all(directory)?;
     let stored = directory.join(name);
     // Identical content across paths and turns shares one copy.

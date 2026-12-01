@@ -16,10 +16,29 @@ pub use record::{Recording, attach};
 pub(crate) use record::{Turn, current};
 pub use store::{Origin, Source};
 pub use timeline::{Changed, Kind, Moment};
-pub use watch::Watching;
+pub use watch::{NOISY, Watching};
 
 // How the history is kept, which only this module and tests need to know.
 #[cfg(test)]
 pub(crate) use project::Project;
 #[cfg(test)]
 pub(crate) use store::{Content, Entry, Limits};
+
+/// git in `dir` with a committer of its own, for this module's tests.
+#[cfg(test)]
+fn test_git(dir: &std::path::Path, args: &[&str]) {
+    let done = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.test",
+            "-c",
+            "core.autocrlf=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("git runs");
+    assert!(done.status.success(), "{args:?}");
+}

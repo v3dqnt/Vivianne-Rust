@@ -27,20 +27,7 @@ impl Repo {
     }
 
     fn git(&self, args: &[&str]) {
-        let done = std::process::Command::new("git")
-            .args([
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@example.test",
-                "-c",
-                "core.autocrlf=false",
-            ])
-            .args(args)
-            .current_dir(&self.dir)
-            .output()
-            .expect("git runs");
-        assert!(done.status.success(), "{args:?}");
+        crate::edits::test_git(&self.dir, args);
     }
 
     fn write(&self, name: &str, text: &str) -> PathBuf {

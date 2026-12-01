@@ -10,6 +10,7 @@
 //! - A file that ends in half a line (the process died mid-write) reads as everything before it; the next save rewrites it
 //!   clean. A damaged line anywhere else is an error, and the file is set aside, never read as if it were whole.
 
+use vivianne_tools::files::guard::write_atomic_blocking;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Read, Write};
@@ -306,12 +307,6 @@ fn disk_state(path: &Path) -> Result<Option<Disk>, Unusable> {
     Ok(Some(disk))
 }
 
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
-    let tmp = path.with_extension("jsonl.tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
-}
-
 fn rewrite(
     path: &Path,
     thread: &SavedThread,
@@ -325,7 +320,7 @@ fn rewrite(
     for line in lines {
         text.push_str(&format!("{{\"type\":\"message\",\"message\":{line}}}\n"));
     }
-    write_atomic(path, &text)?;
+    write_atomic_blocking(path, text.as_bytes()).map_err(|e| e.to_string())?;
     if let Some(stamp) = stamp_of(path) {
         remember(
             path,

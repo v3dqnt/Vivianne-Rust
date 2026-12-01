@@ -24,27 +24,7 @@ pub struct Snapshot {
     pub commit: String,
 }
 
-async fn git(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Result<String, String> {
-    let mut cmd = vivianne_tools::proc::quiet("git");
-    cmd.args(args).current_dir(dir);
-    for (k, v) in env {
-        cmd.env(k, v);
-    }
-    let out = cmd
-        .output()
-        .await
-        .map_err(|e| format!("failed to run git: {e}"))?;
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string())
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if err.is_empty() {
-            format!("git {} failed", args.join(" "))
-        } else {
-            err
-        })
-    }
-}
+use vivianne_tools::git::git_with as git;
 
 /// A folder name safe inside a ref: the scope's text, made of letters, digits and dashes.
 fn scope_ref(scope: &str) -> String {

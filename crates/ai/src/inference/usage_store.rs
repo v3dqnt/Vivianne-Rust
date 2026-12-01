@@ -94,11 +94,8 @@ impl Files {
     }
 }
 
-lazy_static::lazy_static! {
-    /// In-memory write buffer + last-flush timestamp.
-    /// Uses `tokio::sync::Mutex` so flush I/O can happen while holding the lock.
-    static ref USAGE_BUFFER: AsyncMutex<BufferState> = AsyncMutex::new(BufferState::new());
-}
+static USAGE_BUFFER: std::sync::LazyLock<AsyncMutex<BufferState>> =
+    std::sync::LazyLock::new(|| AsyncMutex::new(BufferState::new()));
 
 /// Minimum interval between flushes triggered by a record (milliseconds).
 const FLUSH_INTERVAL_MS: u64 = 5_000;

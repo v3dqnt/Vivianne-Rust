@@ -3,8 +3,8 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-/// Folders that are never worth browsing.
-const SKIPPED_DIRS: [&str; 3] = [".git", "target", "node_modules"];
+use vivianne_runtime::edits::NOISY;
+
 /// Largest file the preview will read.
 pub const PREVIEW_MAX_BYTES: u64 = 256 * 1024;
 
@@ -35,7 +35,7 @@ fn push_children(dir: &Path, depth: usize, expanded: &HashSet<PathBuf>, rows: &m
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
             let is_dir = entry.file_type().ok()?.is_dir();
-            if is_dir && SKIPPED_DIRS.contains(&name.as_str()) {
+            if is_dir && NOISY.contains(&name.as_str()) {
                 return None;
             }
             Some((name, entry.path(), is_dir))

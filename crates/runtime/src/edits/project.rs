@@ -175,6 +175,7 @@ impl Project {
     ///
     /// # Errors
     /// The log cannot be read.
+    #[cfg(test)]
     pub fn entries(&self) -> Result<Vec<Entry>, Error> {
         self.store.entries()
     }

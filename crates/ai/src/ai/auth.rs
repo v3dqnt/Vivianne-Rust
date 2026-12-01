@@ -5,6 +5,7 @@
 use crate::events::Events;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
+use crate::ai::utils::now_ms;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -614,13 +615,6 @@ pub struct PoolEntryInfo {
     pub cooldown_until: Option<u64>,
     pub last_used_at: Option<u64>,
     pub in_cooldown: bool,
-}
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 const RATE_LIMIT_COOLDOWN_MS: u64 = 60 * 60 * 1000; // 1h — matches Hermes' 429 cooldown

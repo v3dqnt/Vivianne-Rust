@@ -1,26 +1,10 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use vivianne_core::{Message, Role};
 
 use super::*;
+use crate::edits::test_git as git;
 use crate::edits::{Content, Entry, Limits, Source};
-
-fn git(dir: &Path, args: &[&str]) {
-    let done = std::process::Command::new("git")
-        .args([
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@example.test",
-            "-c",
-            "core.autocrlf=false",
-        ])
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .expect("git runs");
-    assert!(done.status.success(), "{args:?}");
-}
 
 /// A repository with one file already changed and not committed, and a recording of it.
 fn set(name: &str) -> (PathBuf, Recording) {
