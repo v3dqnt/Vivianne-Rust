@@ -349,7 +349,8 @@ fn header_of(tool: &ToolItem) -> Header {
                 chip: None,
             }
         }
-        "shell" => {
+        // A coding agent connected over ACP has its commands called "bash".
+        "shell" | "bash" => {
             let code = tool.details.as_ref().and_then(|d| d["exit_code"].as_i64());
             let chip = code.map(|c| {
                 (

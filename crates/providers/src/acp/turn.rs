@@ -987,6 +987,22 @@ pub(super) async fn run(
             },
         }
     };
+    // The answer to `session/prompt` can be taken before updates the agent sent ahead of it. They were read first,
+    // so they are queued here, and they are this turn's.
+    while let Ok(message) = incoming.try_recv() {
+        let Incoming::Update(params) = message else {
+            continue;
+        };
+        let Some(update) = params.get("update") else {
+            continue;
+        };
+        for event in updates.apply(conn, update) {
+            if let AcpEvent::Text(piece) = &event {
+                reply.push_str(piece);
+            }
+            let _ = events.send(event);
+        }
+    }
     *conn
         .sink
         .lock()
