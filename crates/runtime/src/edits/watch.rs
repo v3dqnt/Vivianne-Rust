@@ -1,0 +1,138 @@
+//! Watching a project folder, so what the person or another program changes is kept too. While an agent here is
+//! working the watcher leaves changes to the run, which knows what it did.
+
+use std::collections::BTreeSet;
+use std::path::{Component, Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::time::{Duration, Instant};
+
+use notify::{EventKind, RecursiveMode, Watcher as _};
+
+use super::record::Recording;
+use super::store::{Error, Origin, Source};
+
+/// How long a folder must be quiet before what changed in it is read, so a file being saved is read once, whole.
+const QUIET: Duration = Duration::from_millis(600);
+/// More changed paths than this are taken in by asking git once rather than one at a time.
+const ONE_BY_ONE: usize = 40;
+/// Folders whose events are dropped unread: git's own, and build output that would drown everything else.
+const NOISY: [&str; 3] = [".git", "target", "node_modules"];
+
+/// Whether an event for `path` under `root` is worth keeping.
+fn wanted(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root).is_ok_and(|within| {
+        !within.components().any(|part| {
+            matches!(part, Component::Normal(name) if NOISY.iter().any(|noisy| name == *noisy))
+        })
+    })
+}
+
+/// Changed paths waiting for the folder to be quiet.
+#[derive(Debug, Default)]
+struct Pending {
+    paths: BTreeSet<PathBuf>,
+    last: Option<Instant>,
+}
+
+impl Pending {
+    fn add(&mut self, path: PathBuf, now: Instant) {
+        self.paths.insert(path);
+        self.last = Some(now);
+    }
+
+    /// The paths, once nothing has been added for [`QUIET`].
+    fn ready(&mut self, now: Instant) -> Option<Vec<PathBuf>> {
+        let quiet = self
+            .last
+            .is_some_and(|last| now.duration_since(last) >= QUIET);
+        quiet.then(|| {
+            self.last = None;
+            std::mem::take(&mut self.paths).into_iter().collect()
+        })
+    }
+}
+
+/// A folder being watched. Dropping it stops the watching.
+pub struct Watching {
+    _watcher: notify::RecommendedWatcher,
+}
+
+impl std::fmt::Debug for Watching {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Watching").finish_non_exhaustive()
+    }
+}
+
+fn take(recording: &Recording, paths: &[PathBuf]) -> Result<(), Error> {
+    // A run in this folder looks after what changes while it works.
+    if recording.is_running() {
+        return Ok(());
+    }
+    let Some(project) = recording.project() else {
+        return Ok(());
+    };
+    if paths.len() > ONE_BY_ONE {
+        project.sweep(Source::Outside, Origin::default())?;
+        return Ok(());
+    }
+    for path in paths {
+        project.observe(path, Source::Outside, Origin::default())?;
+    }
+    Ok(())
+}
+
+fn work(recording: &Recording, root: &Path, events: &Receiver<notify::Result<notify::Event>>) {
+    let say = |error: Error| vivianne_core::debuglog::log("edits", error.to_string());
+    // What changed while nothing was watching.
+    if let Some(project) = recording.project()
+        && let Err(error) = project.sweep(Source::Outside, Origin::default())
+    {
+        say(error);
+    }
+    let mut pending = Pending::default();
+    loop {
+        match events.recv_timeout(QUIET / 2) {
+            Ok(Ok(event)) => {
+                if !matches!(event.kind, EventKind::Access(_)) {
+                    for path in event.paths.into_iter().filter(|path| wanted(root, path)) {
+                        pending.add(path, Instant::now());
+                    }
+                }
+            }
+            Ok(Err(error)) => vivianne_core::debuglog::log("edits", error.to_string()),
+            Err(RecvTimeoutError::Timeout) => {}
+            // The watcher was dropped.
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        if let Some(paths) = pending.ready(Instant::now())
+            && let Err(error) = take(recording, &paths)
+        {
+            say(error);
+        }
+    }
+}
+
+impl Recording {
+    /// Watches this recording's folder until the answer is dropped. The work is done on a thread of its own.
+    ///
+    /// # Errors
+    /// The folder cannot be watched.
+    pub fn watch(&self) -> Result<Watching, String> {
+        let root = std::fs::canonicalize(self.folder()).map_err(|e| e.to_string())?;
+        let (send, events) = channel();
+        let mut watcher = notify::recommended_watcher(send).map_err(|e| e.to_string())?;
+        watcher
+            .watch(&root, RecursiveMode::Recursive)
+            .map_err(|e| e.to_string())?;
+        let recording = self.clone();
+        std::thread::Builder::new()
+            .name("viv-edit-watch".to_owned())
+            .spawn(move || work(&recording, &root, &events))
+            .map_err(|e| e.to_string())?;
+        Ok(Watching { _watcher: watcher })
+    }
+}
+
+#[cfg(test)]
+#[path = "watch_tests.rs"]
+mod tests;

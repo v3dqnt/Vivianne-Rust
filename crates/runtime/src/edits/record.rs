@@ -124,6 +124,18 @@ impl Recording {
         }
     }
 
+    /// The folder this records in.
+    #[must_use]
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// Whether an agent of this process is working in the folder now.
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        self.shared.running.load(Ordering::SeqCst) > 0
+    }
+
     /// The project's history, opened on first use. Blocks.
     #[must_use]
     pub fn project(&self) -> Option<&Project> {

@@ -10642,6 +10642,7 @@ dependencies = [
  "flate2",
  "futures",
  "iana-time-zone",
+ "notify",
  "rand 0.9.5",
  "rusqlite",
  "serde",
