@@ -10,6 +10,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, Entity, SharedString, div, px};
 use vivianne_tools::git::diff::{self, Kind};
 use vivianne_tools::git::file::{FileState, Standing};
+use vivianne_tools::open_apps::OpenApp;
 
 use super::git::Snapshot;
 use crate::diff_view::diff_view;
@@ -41,6 +42,25 @@ pub fn read_marks<V: 'static>(
         },
         move |git, cx| {
             view.update(cx, |view, cx| got(view, git, cx)).ok();
+        },
+    );
+}
+
+/// Looks for the apps a file can be opened in off the UI thread: it searches the whole path.
+pub fn find_apps<V: 'static>(
+    cx: &mut Context<V>,
+    got: impl FnOnce(&mut V, Vec<OpenApp>, &mut Context<V>) + 'static,
+) {
+    let view = cx.entity().downgrade();
+    crate::backend::run(
+        cx,
+        async {
+            tokio::task::spawn_blocking(vivianne_tools::open_apps::list)
+                .await
+                .unwrap_or_default()
+        },
+        move |apps, cx| {
+            view.update(cx, |view, cx| got(view, apps, cx)).ok();
         },
     );
 }

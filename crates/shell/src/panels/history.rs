@@ -10,7 +10,7 @@ use gpui_kit::component::diff::{Diff, DiffState};
 use gpui_kit::component::{Icon, IconName, Selectable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Div, Entity, EventEmitter, FontWeight, SharedString, Window, div, px,
+    AnyElement, Context, Div, Entity, EventEmitter, FontWeight, SharedString, Task, Window, div, px,
 };
 use vivianne_runtime::edits::{Changed, Kind, Moment, NoDiff, Recording, Source};
 use vivianne_runtime::ledger::now_ms;
@@ -61,8 +61,8 @@ pub struct ChangesPage {
     diff: Option<Entity<DiffState>>,
     /// Said in place of a diff that cannot be drawn.
     note: Option<&'static str>,
-    /// The page is on screen, so the history is worth reading.
-    showing: bool,
+    /// Reads the history on a timer while the page is on screen; dropping it stops.
+    poll: Option<Task<()>>,
 }
 
 impl EventEmitter<ChangesEvent> for ChangesPage {}
@@ -99,22 +99,6 @@ fn why(no: NoDiff) -> &'static str {
 impl ChangesPage {
     pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
         let files = cx.new(|_| FilesView::new(root.clone()));
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(POLL).await;
-                if this
-                    .update(cx, |page, cx| {
-                        if page.showing {
-                            page.read(cx);
-                        }
-                    })
-                    .is_err()
-                {
-                    return;
-                }
-            }
-        })
-        .detach();
         Self {
             recording: Recording::for_folder(&root),
             files,
@@ -126,19 +110,28 @@ impl ChangesPage {
             picked: None,
             diff: None,
             note: None,
-            showing: false,
+            poll: None,
         }
     }
 
     pub fn show(&mut self, showing: bool, cx: &mut Context<Self>) {
-        if self.showing == showing {
+        if self.poll.is_some() == showing {
             return;
         }
-        self.showing = showing;
-        if showing {
-            self.read(cx);
-            self.files.update(cx, FilesView::refresh);
+        if !showing {
+            self.poll = None;
+            return;
         }
+        self.read(cx);
+        self.files.update(cx, FilesView::refresh);
+        self.poll = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(POLL).await;
+                if this.update(cx, Self::read).is_err() {
+                    return;
+                }
+            }
+        }));
     }
 
     /// Reads the history off the UI thread (R2.1), and redraws only when it changed.

@@ -30,18 +30,19 @@ pub struct Dock {
 }
 
 impl Dock {
-    /// Shows what the newest run changed. Redraws only when it changed.
+    /// Takes what the newest run changed, copying it only when it differs: this is asked at every frame. `true` when
+    /// the dock must be drawn again.
     pub fn set_changes(
         &mut self,
-        changes: Option<vivianne_runtime::checkpoints::LastRun>,
-        summary: Option<vivianne_runtime::changes::ChangesSummary>,
-        cx: &mut Context<Self>,
-    ) {
-        if self.changes != changes || self.summary != summary {
-            self.changes = changes;
-            self.summary = summary;
-            cx.notify();
+        changes: Option<&vivianne_runtime::checkpoints::LastRun>,
+        summary: Option<&vivianne_runtime::changes::ChangesSummary>,
+    ) -> bool {
+        let differs = self.changes.as_ref() != changes || self.summary.as_ref() != summary;
+        if differs {
+            self.changes = changes.cloned();
+            self.summary = summary.cloned();
         }
+        differs
     }
 
     /// The newest run's files with an Undo button, or nothing when it changed none.

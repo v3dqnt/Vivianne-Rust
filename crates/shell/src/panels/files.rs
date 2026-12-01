@@ -98,6 +98,37 @@ pub fn read_preview(path: &Path) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| "Not a text file".to_owned())
 }
 
+/// `512` as `512 B`, `2150` as `2.1 KB`.
+fn size_said(bytes: u64) -> String {
+    #[allow(clippy::cast_precision_loss)]
+    let kib = bytes as f64 / 1024.0;
+    match bytes {
+        0..1024 => format!("{bytes} B"),
+        1024..1_048_576 => format!("{kib:.1} KB"),
+        _ => format!("{:.1} MB", kib / 1024.0),
+    }
+}
+
+/// What is said of a file at the right of its path: its language, lines and size.
+pub fn facts(path: &Path, content: &Content) -> String {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+    let mut said = Vec::new();
+    if let Some((_, called)) = name.as_deref().and_then(super::file_icons::language) {
+        said.push(called.to_owned());
+    }
+    if let Content::Text(text) | Content::Markdown(text) = content {
+        let lines = text.lines().count();
+        said.push(format!(
+            "{lines} {}",
+            if lines == 1 { "line" } else { "lines" }
+        ));
+    }
+    if let Ok(meta) = std::fs::metadata(path) {
+        said.push(size_said(meta.len()));
+    }
+    said.join(" \u{b7} ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,5 +195,12 @@ mod tests {
             "Not a text file"
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_size_reads_in_the_unit_that_suits_it() {
+        assert_eq!(size_said(512), "512 B");
+        assert_eq!(size_said(2150), "2.1 KB");
+        assert_eq!(size_said(3 * 1_048_576), "3.0 MB");
     }
 }

@@ -2,7 +2,7 @@
 //! text, rendered markdown or an image.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use gpui_kit::base::input::EditorState;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -46,40 +46,12 @@ struct Preview {
 pub struct FilesView {
     root: PathBuf,
     expanded: HashSet<PathBuf>,
+    /// The tree as last read.
+    rows: Vec<files::Row>,
     preview: Option<Preview>,
     git: Snapshot,
     /// The editors on this machine, looked up once.
     open_apps: Vec<vivianne_tools::open_apps::OpenApp>,
-}
-
-/// `512` as `512 B`, `2150` as `2.1 KB`.
-fn size_said(bytes: u64) -> String {
-    #[allow(clippy::cast_precision_loss)]
-    let kib = bytes as f64 / 1024.0;
-    match bytes {
-        0..1024 => format!("{bytes} B"),
-        1024..1_048_576 => format!("{kib:.1} KB"),
-        _ => format!("{:.1} MB", kib / 1024.0),
-    }
-}
-
-fn facts(path: &Path, content: &Content) -> String {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
-    let mut said = Vec::new();
-    if let Some((_, called)) = name.as_deref().and_then(file_icons::language) {
-        said.push(called.to_owned());
-    }
-    if let Content::Text(text) | Content::Markdown(text) = content {
-        let lines = text.lines().count();
-        said.push(format!(
-            "{lines} {}",
-            if lines == 1 { "line" } else { "lines" }
-        ));
-    }
-    if let Ok(meta) = std::fs::metadata(path) {
-        said.push(size_said(meta.len()));
-    }
-    said.join(" \u{b7} ")
 }
 
 /// A file's mark: its language's letters on a tint of its colour, or its picture where it has no language.
@@ -138,14 +110,26 @@ impl FilesView {
         Self {
             root,
             expanded: HashSet::new(),
+            rows: Vec::new(),
             preview: None,
             git: Snapshot::default(),
-            open_apps: vivianne_tools::open_apps::list(),
+            open_apps: Vec::new(),
         }
     }
 
-    /// Reads git's marks again, and the open file's changes.
+    fn lay_out(&mut self) {
+        self.rows = files::visible_rows(&self.root, &self.expanded);
+    }
+
+    /// Reads the tree, git's marks and the open file's changes again.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.lay_out();
+        if self.open_apps.is_empty() {
+            changes::find_apps(cx, |view: &mut Self, apps, cx| {
+                view.open_apps = apps;
+                cx.notify();
+            });
+        }
         changes::read_marks(self.root.clone(), cx, |view: &mut Self, git, cx| {
             view.git = git;
             cx.notify();
@@ -214,6 +198,7 @@ impl FilesView {
             if !self.expanded.remove(&path) {
                 self.expanded.insert(path);
             }
+            self.lay_out();
             return;
         }
         self.open_file(path, window, cx);
@@ -242,7 +227,7 @@ impl FilesView {
             }
             _ => None,
         };
-        let facts = facts(&path, &content);
+        let facts = files::facts(&path, &content);
         self.preview = Some(Preview {
             path,
             content,
@@ -278,6 +263,7 @@ impl FilesView {
                             .tooltip("Close every folder")
                             .on_click(cx.listener(|view, _, _, cx| {
                                 view.expanded.clear();
+                                view.lay_out();
                                 cx.notify();
                             })),
                     )
@@ -296,7 +282,7 @@ impl FilesView {
         let p = theme::palette();
         let marks = self.git.by_path();
         let picked = self.preview.as_ref().map(|preview| preview.path.clone());
-        let rows = files::visible_rows(&self.root, &self.expanded);
+        let rows = self.rows.clone();
         div()
             .id("files-tree")
             .flex_1()
@@ -583,16 +569,4 @@ fn change_mark(kind: ChangeKind) -> impl IntoElement {
         .text_size(px(11.0))
         .text_color(color(hex))
         .child(kind.letter())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::size_said;
-
-    #[test]
-    fn a_size_reads_in_the_unit_that_suits_it() {
-        assert_eq!(size_said(512), "512 B");
-        assert_eq!(size_said(2150), "2.1 KB");
-        assert_eq!(size_said(3 * 1_048_576), "3.0 MB");
-    }
 }

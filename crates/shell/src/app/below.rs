@@ -22,17 +22,14 @@ impl AppView {
         if let Page::Thread(index) = self.page
             && let Some(thread) = self.threads.get(index)
         {
-            let (agent, changes, summary) = {
-                let chat = thread.chat.read(cx);
-                (
-                    chat.live_agent(),
-                    chat.changes().cloned(),
-                    chat.change_summary().cloned(),
-                )
-            };
+            let chat = thread.chat.clone();
+            let agent = chat.read(cx).live_agent();
             self.dock.update(cx, |dock, cx| {
                 dock.set_agent(agent, cx);
-                dock.set_changes(changes, summary, cx);
+                let chat = chat.read(cx);
+                if dock.set_changes(chat.changes(), chat.change_summary()) {
+                    cx.notify();
+                }
             });
         }
         match self.page {
