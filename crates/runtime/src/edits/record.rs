@@ -197,16 +197,15 @@ impl Recording {
     /// Begins recording the run that answers `history` in `thread`. Within another agent's turn it records into
     /// that one's message.
     pub async fn turn(&self, thread: Option<String>, history: &[Message]) -> Turn {
-        let (within, running) = match &self.within {
-            Some(within) => (within.clone(), self.join(within.owner.clone()).await),
-            None => {
-                let within = Within {
-                    origin: origin_of(thread, history),
-                    owner: runs::owner(),
-                };
-                let running = self.begin_as(within.owner.clone()).await;
-                (within, running)
-            }
+        let (within, running) = if let Some(within) = &self.within {
+            (within.clone(), self.join(within.owner.clone()).await)
+        } else {
+            let within = Within {
+                origin: origin_of(thread, history),
+                owner: runs::owner(),
+            };
+            let running = self.begin_as(within.owner.clone()).await;
+            (within, running)
         };
         Turn {
             recording: self.clone(),

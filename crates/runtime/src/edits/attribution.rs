@@ -28,6 +28,8 @@ pub(super) enum Verdict {
 }
 
 /// `turns` is how many are working in the folder now, the looking run among them once it has begun.
+// One arm for each way of seeing, so it reads as the table it is.
+#[allow(clippy::match_same_arms)]
 pub(super) fn verdict(seen: Seen, turns: usize, as_committed: bool) -> Verdict {
     match seen {
         Seen::Tool => Verdict::Record(Source::Tool),

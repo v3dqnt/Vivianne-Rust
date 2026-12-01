@@ -105,16 +105,15 @@ impl Project {
     pub fn open_at(folder: &Path, history: PathBuf, limits: Limits) -> Result<Self, Error> {
         let top = git_path(folder, &["rev-parse", "--show-toplevel"]);
         let repository = top.is_some();
-        let root = match top {
-            Some(top) => top,
-            None => {
-                let root = std::fs::canonicalize(folder)?;
-                // Without git's answer there are no ignore rules, and a repository has secrets it ignores.
-                if root.ancestors().any(|dir| dir.join(".git").exists()) {
-                    return Err(Error::Refused("git would not describe the repository"));
-                }
-                root
+        let root = if let Some(top) = top {
+            top
+        } else {
+            let root = std::fs::canonicalize(folder)?;
+            // Without git's answer there are no ignore rules, and a repository has secrets it ignores.
+            if root.ancestors().any(|dir| dir.join(".git").exists()) {
+                return Err(Error::Refused("git would not describe the repository"));
             }
+            root
         };
         let home = std::env::home_dir().and_then(|home| std::fs::canonicalize(home).ok());
         if too_broad(&root, home.as_deref()) {
@@ -173,11 +172,6 @@ impl Project {
             .filter(|name| !name.is_empty())
             .map(str::to_owned)
             .collect()
-    }
-
-    #[cfg(test)]
-    pub fn root(&self) -> &Path {
-        &self.root
     }
 
     /// Every entry, oldest first.
