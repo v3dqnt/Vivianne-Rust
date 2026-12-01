@@ -182,8 +182,8 @@ impl Recording {
     }
 
     /// A recording into `project`, for `folder`.
-    #[must_use]
-    pub fn of(project: Project, folder: PathBuf) -> Self {
+    #[cfg(test)]
+    pub(crate) fn of(project: Project, folder: PathBuf) -> Self {
         Self {
             shared: Arc::new(Shared {
                 folder: folder.clone(),
@@ -217,7 +217,7 @@ impl Recording {
 
     /// The folder this records in.
     #[must_use]
-    pub fn folder(&self) -> &Path {
+    pub(super) fn folder(&self) -> &Path {
         &self.folder
     }
 
@@ -231,7 +231,7 @@ impl Recording {
 
     /// The project's history, opened on first use; `None` while it cannot be. Blocks.
     #[must_use]
-    pub fn project(&self) -> Option<&Project> {
+    pub(crate) fn project(&self) -> Option<&Project> {
         if self.shared.project.get().is_none() {
             // A failure is not kept: what stopped it, such as a held file, may pass.
             match Project::open(&self.shared.folder) {

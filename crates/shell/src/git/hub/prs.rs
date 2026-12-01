@@ -3,8 +3,9 @@
 use gpui_kit::component::Icon;
 use gpui_kit::component::diff::DiffState;
 
-use super::pr_detail::{diff_of, state_of};
+use super::pr_detail::{state_of, whole_patch};
 use super::*;
+use crate::diff_view::diff_view;
 use crate::git::page;
 
 /// The parts of an open pull request.
@@ -87,7 +88,7 @@ impl Prs {
     /// Opens a file's diff, or closes it.
     pub(super) fn toggle_diff(&mut self, name: &str, patch: Option<&str>, cx: &mut Context<Self>) {
         if self.diffs.remove(name).is_none() {
-            let diff = patch.and_then(|patch| diff_of(name, patch, cx));
+            let diff = patch.and_then(|patch| diff_view(&whole_patch(name, patch), cx));
             self.diffs.insert(name.to_owned(), diff);
         }
         cx.notify();

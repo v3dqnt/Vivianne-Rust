@@ -175,7 +175,7 @@ impl Project {
             .collect()
     }
 
-    #[must_use]
+    #[cfg(test)]
     pub fn root(&self) -> &Path {
         &self.root
     }

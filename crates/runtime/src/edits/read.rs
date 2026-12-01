@@ -1,9 +1,10 @@
 //! What a page or a sync asks of the history: its moments when there is something new, and one file's diff. How the
 //! history is kept stays behind this.
 
+use super::project::Project;
 use super::record::Recording;
+use super::store::{Content, Error};
 use super::timeline::{Changed, Moment, moments, patch};
-use super::{Content, Project};
 
 /// The history as it was at one look.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,7 +52,7 @@ impl Recording {
         let project = self
             .project()
             .ok_or("No edit history can be kept for this folder.")?;
-        let said = |error: super::Error| error.to_string();
+        let said = |error: Error| error.to_string();
         let newest = project.newest().map_err(said)?;
         if upto == Some(newest) {
             return Ok(None);

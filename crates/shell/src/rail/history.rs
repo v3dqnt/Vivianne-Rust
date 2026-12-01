@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::diff::{Diff, DiffFile, DiffState};
+use gpui_kit::component::diff::{Diff, DiffState};
 use gpui_kit::component::{Icon, IconName, Selectable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -16,6 +16,7 @@ use vivianne_runtime::edits::{Changed, Kind, Moment, NoDiff, Recording, Source};
 
 use super::browser::FilesView;
 use super::muted;
+use crate::diff_view::diff_view;
 use crate::theme::{self, color};
 
 const LIST_WIDTH: f32 = 340.0;
@@ -228,11 +229,13 @@ impl ChangesPage {
                     if page.picked.as_ref() != Some(&picked) {
                         return;
                     }
-                    match made.map(|patch| DiffFile::parse(&patch)) {
-                        Ok(Ok(files)) if !files.is_empty() => {
-                            page.diff = Some(cx.new(|cx| DiffState::new(files, cx)));
+                    match made {
+                        Ok(patch) => {
+                            page.diff = diff_view(&patch, cx);
+                            if page.diff.is_none() {
+                                page.note = Some("Only line endings or an empty file changed.");
+                            }
                         }
-                        Ok(_) => page.note = Some("Only line endings or an empty file changed."),
                         Err(why) => page.note = Some(why),
                     }
                     cx.notify();

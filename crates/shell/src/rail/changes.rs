@@ -2,13 +2,14 @@
 //! commit or against the main branch.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::diff::{DiffFile, DiffState};
+use gpui_kit::component::diff::DiffState;
 use gpui_kit::component::{Selectable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, Entity, SharedString, div, px};
 use vivianne_tools::git::diff::{self, Kind};
 use vivianne_tools::git::file::{FileState, Standing};
 
+use crate::diff_view::diff_view;
 use crate::theme::{self, color};
 
 /// Which view of the file is showing.
@@ -57,10 +58,7 @@ pub fn diff_of(state: &FileState, shown: Shown, cx: &mut App) -> Option<Entity<D
         Shown::Changes => &state.uncommitted,
         Shown::Branch => &state.branch,
     };
-    let files = DiffFile::parse(patch)
-        .ok()
-        .filter(|files| !files.is_empty())?;
-    Some(cx.new(|cx| DiffState::new(files, cx)))
+    diff_view(patch, cx)
 }
 
 pub fn chip(state: &FileState) -> Div {

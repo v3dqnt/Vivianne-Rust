@@ -11,6 +11,7 @@ mod brand;
 mod characters;
 mod chat;
 mod demo;
+mod diff_view;
 mod explore;
 mod git;
 mod home;

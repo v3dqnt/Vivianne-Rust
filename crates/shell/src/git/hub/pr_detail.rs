@@ -1,7 +1,7 @@
 //! The picked pull request: its title and actions, then the conversation, the changed files with their diffs, or
 //! the checks.
 
-use gpui_kit::component::diff::{Diff, DiffFile, DiffState};
+use gpui_kit::component::diff::Diff;
 use gpui_kit::component::{Icon, IconName, Selectable as _};
 
 use super::prs::{PrDetail, Prs, Tab};
@@ -15,14 +15,6 @@ const DIFF_LINE: f32 = 20.0;
 /// GitHub's patch for one file, with the headers a diff reader expects.
 pub(super) fn whole_patch(name: &str, patch: &str) -> String {
     format!("diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n{patch}\n")
-}
-
-/// The diff of a file as GitHub gave it, or nothing when it cannot be read.
-pub(super) fn diff_of(name: &str, patch: &str, cx: &mut Context<Prs>) -> Option<Entity<DiffState>> {
-    let files = DiffFile::parse(&whole_patch(name, patch))
-        .ok()
-        .filter(|files| !files.is_empty())?;
-    Some(cx.new(|cx| DiffState::new(files, cx)))
 }
 
 /// A pull request's state, as a word, a picture and a colour.

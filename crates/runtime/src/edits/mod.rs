@@ -10,9 +10,14 @@ mod store;
 mod timeline;
 mod watch;
 
-pub use project::{Project, key_of};
 pub use read::{NoDiff, Timeline};
 pub use record::{Recording, Turn, attach, current};
-pub use store::{Content, Entry, Error, Limits, Origin, Source, Store};
+pub use store::{Origin, Source};
 pub use timeline::{Changed, Kind, Moment};
 pub use watch::Watching;
+
+// How the history is kept, which only this module and tests need to know.
+#[cfg(test)]
+pub(crate) use project::Project;
+#[cfg(test)]
+pub(crate) use store::{Content, Entry, Limits};

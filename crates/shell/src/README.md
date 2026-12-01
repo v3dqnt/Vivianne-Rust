@@ -19,3 +19,4 @@
   waiting on you, and a toast with a reply box for a finished reply (only when `notifications.enabled` is true in
   `~/.viv/agent/settings.json`, as in the old app). Windows only; elsewhere nothing is shown.
 - `perf.rs`: the pace of the whole window, recorded by the root view on every frame; the Debug tab reads it.
+- `diff_view.rs`: a unified diff made ready to draw, for Files, Changes and pull requests.
