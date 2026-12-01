@@ -62,20 +62,6 @@ pub fn dot(hex: u32) -> Div {
         .bg(color(hex))
 }
 
-/// A pull request's mark: purple merged, red closed, grey draft, green open.
-pub fn pr_mark(pr: &Value) -> Div {
-    let hex = if !s(pr, "merged_at").is_empty() {
-        MERGED
-    } else if s(pr, "state") == "closed" {
-        theme::palette().danger
-    } else if pr.get("draft").and_then(Value::as_bool).unwrap_or(false) {
-        theme::palette().ink_subtle
-    } else {
-        theme::palette().success
-    };
-    dot(hex)
-}
-
 pub const MERGED: u32 = 0x00a3_71f7;
 
 /// A run, job, step or check as one mark: done well, failed, running or waiting.
@@ -301,16 +287,6 @@ pub fn detail_head(
                         .on_click(move |_event, _window, cx| cx.open_url(&url))
                 })),
         )
-}
-
-/// A titled block of a detail.
-pub fn block(title: impl Into<SharedString>, children: Vec<AnyElement>) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(4.0))
-        .child(theme::label(&title.into()).pb(px(4.0)))
-        .children(children)
 }
 
 pub fn problem(error: &str) -> Div {

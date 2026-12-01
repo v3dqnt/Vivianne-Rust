@@ -8,10 +8,9 @@ use gpui_kit::component::attachment::{
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::combobox::Combobox;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Icon, IconName, Sizable as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{Anchor, Context, ExternalPaths, Focusable as _, Hsla, Window, div, px, rgb};
+use gpui_kit::{Anchor, Context, ExternalPaths, Focusable as _, Window, div, px};
 
 use super::attachments::size_label;
 use super::{Mode, Thinking, thinking_label};

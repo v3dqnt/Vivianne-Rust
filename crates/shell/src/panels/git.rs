@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// One changed file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,8 +37,6 @@ impl ChangeKind {
 /// The repository's state, read once.
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
-    pub branch: Option<String>,
-    pub last_commit: Option<String>,
     pub changes: Vec<Change>,
     /// Absolute path of the repository root.
     pub top: Option<PathBuf>,
@@ -52,8 +49,6 @@ impl Snapshot {
             return Self::default();
         };
         Self {
-            branch: run(dir, &["rev-parse", "--abbrev-ref", "HEAD"]),
-            last_commit: run(dir, &["log", "-1", "--pretty=%h %s"]),
             changes: run_raw(dir, &["status", "--porcelain"])
                 .map(|out| parse_status(&out))
                 .unwrap_or_default(),
@@ -102,7 +97,7 @@ fn run(dir: &Path, args: &[&str]) -> Option<String> {
 }
 
 fn run_raw(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
+    let out = vivianne_tools::proc::quiet_std("git")
         .args(args)
         .current_dir(dir)
         .output()

@@ -7,7 +7,7 @@ use gpui_kit::base::Disableable as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, FontWeight, SharedString, Window, div, px};
+use gpui_kit::{Context, SharedString, Window, div, px};
 use serde_json::Value;
 use vivianne_tools::dap::ui;
 

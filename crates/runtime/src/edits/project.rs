@@ -5,6 +5,8 @@ use std::path::{Component, Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
 
+use crate::ledger::now_ms;
+
 use super::attribution::{Seen, Verdict, verdict};
 use super::guard::{readable, too_broad};
 use super::runs::{self, Marker};
@@ -78,14 +80,6 @@ impl std::fmt::Debug for Project {
             .field("root", &self.root)
             .finish_non_exhaustive()
     }
-}
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-        })
 }
 
 impl Project {

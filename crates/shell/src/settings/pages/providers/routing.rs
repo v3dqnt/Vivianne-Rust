@@ -153,38 +153,6 @@ fn change(values: &Shared, cx: &mut App, edit: impl FnOnce(&mut Config)) {
     );
 }
 
-/// Reads the models once, when routing is first shown.
-fn ensure_models(values: &Shared, cx: &mut App) {
-    {
-        let mut v = values.borrow_mut();
-        if !v.providers.models.is_empty() || v.providers.is_busy("models") {
-            return;
-        }
-        v.providers.start("models");
-    }
-    let values = values.clone();
-    backend::run(
-        cx,
-        async { vivianne_ai::host::discover_models(false).await },
-        move |found, cx| {
-            {
-                let mut v = values.borrow_mut();
-                v.providers.models = found
-                    .into_iter()
-                    .map(|m| PickableModel {
-                        provider: m.provider,
-                        id: m.id,
-                        name: m.name,
-                        api: m.api,
-                    })
-                    .collect();
-                v.providers.finish("models");
-            }
-            cx.refresh_windows();
-        },
-    );
-}
-
 fn compact(n: u64) -> String {
     #[allow(clippy::cast_precision_loss)]
     let f = n as f64;

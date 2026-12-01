@@ -10,7 +10,6 @@ mod debugger;
 pub mod dock;
 mod file_icons;
 mod files;
-#[allow(dead_code)]
 mod git;
 pub mod history;
 pub mod performance;

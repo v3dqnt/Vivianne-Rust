@@ -13,6 +13,7 @@ use gpui_kit::{
     AnyElement, Context, Div, Entity, EventEmitter, FontWeight, SharedString, Window, div, px,
 };
 use vivianne_runtime::edits::{Changed, Kind, Moment, NoDiff, Recording, Source};
+use vivianne_runtime::ledger::now_ms;
 
 use super::browser::FilesView;
 use super::muted;
@@ -85,14 +86,6 @@ fn title(moment: &Moment) -> String {
         (None, Source::Outside) => "Outside".to_owned(),
         (None, Source::Tool | Source::Run) => "A chat's message".to_owned(),
     }
-}
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-        })
 }
 
 fn why(no: NoDiff) -> &'static str {

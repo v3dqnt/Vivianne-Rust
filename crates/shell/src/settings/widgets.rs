@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use gpui_kit::base::input::{Textarea, TextareaState};
-use gpui_kit::base::{h_flex, v_flex};
+use gpui_kit::base::v_flex;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -13,7 +13,7 @@ use gpui_kit::component::setting::{NumberFieldOptions, SettingField, SettingItem
 use gpui_kit::component::switch::Switch;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyView, App, AppContext as _, ClickEvent, ClipboardItem, Context, Entity, IntoElement,
+    AnyView, App, AppContext as _, ClickEvent, Context, Entity, IntoElement,
     SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder as _, px,
 };
 
@@ -32,12 +32,6 @@ pub fn note(text: impl Into<SharedString> + 'static) -> SettingItem {
             .child(text.clone())
             .into_any_element()
     })
-}
-
-/// A bold small heading, as its own item in a group.
-pub fn heading(text: impl Into<SharedString> + 'static) -> SettingItem {
-    let text = text.into();
-    SettingItem::render(move |_options, _window, _cx| theme::label(&text).into_any_element())
 }
 
 /// Muted small text to sit under a heading inside a custom element.
@@ -100,11 +94,6 @@ pub fn stat(value: impl Into<SharedString> + 'static, label: &'static str) -> im
                 .text_xs()
                 .child(label),
         )
-}
-
-/// A horizontal row with the standard gap, for stacking inline widgets.
-pub fn row(children: impl IntoIterator<Item = impl IntoElement>) -> impl IntoElement {
-    h_flex().gap_2().items_center().children(children)
 }
 
 // ---------------------------------------------------------------- fields ---
@@ -394,16 +383,6 @@ pub fn btn(
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Button {
     Button::new(key).label(label).on_click(on_click)
-}
-
-/// A ghost button that copies a URL to the clipboard, for links shown as text.
-pub fn link_btn(key: &'static str, label: &'static str, url: &'static str) -> Button {
-    Button::new(key)
-        .label(label)
-        .ghost()
-        .on_click(move |_, _, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(url.into()));
-        })
 }
 
 // -------------------------------------------------------------- tooltips ---

@@ -134,19 +134,22 @@ fn guide() -> Div {
 impl FilesView {
     #[must_use]
     pub fn new(root: PathBuf) -> Self {
-        let git = Snapshot::read(&root);
+        // Git is asked when the page is first shown, not on the thread that makes it (R2.1).
         Self {
             root,
             expanded: HashSet::new(),
             preview: None,
-            git,
+            git: Snapshot::default(),
             open_apps: vivianne_tools::open_apps::list(),
         }
     }
 
     /// Reads git's marks again, and the open file's changes.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.git = Snapshot::read(&self.root);
+        changes::read_marks(self.root.clone(), cx, |view: &mut Self, git, cx| {
+            view.git = git;
+            cx.notify();
+        });
         self.read_state(false, cx);
         cx.notify();
     }

@@ -427,15 +427,5 @@ pub struct Release {
     pub notes: Vec<String>,
 }
 
-impl Values {
-    /// Shell command timeout from the limits list, for whoever wires the store.
-    pub fn shell_timeout_secs(&self) -> f64 {
-        self.limits
-            .iter()
-            .find(|l| l.id == "shellTimeoutSecs")
-            .map_or(120.0, |l| l.value)
-    }
-}
-
 /// The values, shared between the page builders and the field callbacks.
 pub type Shared = Rc<RefCell<Values>>;

@@ -1,6 +1,8 @@
 //! The open file's changes on the Files page: whether it is merged, and its diff, red and green, against the last
 //! commit or against the main branch.
 
+use std::path::PathBuf;
+
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::diff::DiffState;
 use gpui_kit::component::{Selectable as _, Sizable as _};
@@ -9,6 +11,7 @@ use gpui_kit::{AnyElement, App, Context, Div, Entity, SharedString, div, px};
 use vivianne_tools::git::diff::{self, Kind};
 use vivianne_tools::git::file::{FileState, Standing};
 
+use super::git::Snapshot;
 use crate::diff_view::diff_view;
 use crate::theme::{self, color};
 
@@ -20,6 +23,26 @@ pub enum Shown {
     Changes,
     /// Against where this branch left the main one.
     Branch,
+}
+
+/// Reads what git says about the folder off the UI thread (R2.1) and hands it to `view`.
+pub fn read_marks<V: 'static>(
+    root: PathBuf,
+    cx: &mut Context<V>,
+    got: impl FnOnce(&mut V, Snapshot, &mut Context<V>) + 'static,
+) {
+    let view = cx.entity().downgrade();
+    crate::backend::run(
+        cx,
+        async move {
+            tokio::task::spawn_blocking(move || Snapshot::read(&root))
+                .await
+                .unwrap_or_default()
+        },
+        move |git, cx| {
+            view.update(cx, |view, cx| got(view, git, cx)).ok();
+        },
+    );
 }
 
 /// Lines added and removed by a unified diff.
