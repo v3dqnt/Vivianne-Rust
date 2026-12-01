@@ -10,7 +10,7 @@
 - `explore/`: shared projects: the directory, a project's page, asking to join.
 - `git/`: the Git tab: changes with diffs, pull requests, Actions, issues, releases, history.
 - `home/`: the Home page.
-- `rail/`: Overview, Files, Preview and Terminal beside a chat.
+- `panels/`: the parts drawn on pages: Changes and Files, the dock above the message box, Trace and the terminal.
 - `settings/`: the Settings dialog.
 - `bin/`: throwaway spike binaries.
 - `backend.rs`: the key store and coding-agent manager opened at start, and `run` to do async work from the UI.

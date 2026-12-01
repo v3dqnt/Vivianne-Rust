@@ -7,8 +7,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Focusable as _, Window, div, px};
 
 use super::{AppView, Page};
-use crate::rail::TraceView;
-use crate::rail::terminal::{PANEL_HEIGHT, TerminalView};
+use crate::panels::TraceView;
+use crate::panels::terminal::{PANEL_HEIGHT, TerminalView};
 use crate::theme::{self, color};
 
 impl AppView {

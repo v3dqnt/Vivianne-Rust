@@ -1,4 +1,4 @@
-# shell/src/rail/terminal
+# shell/src/panels/terminal
 
 A real shell in the Terminal tab, built on `alacritty_terminal` (it runs the pseudo terminal and emulates the
 screen).

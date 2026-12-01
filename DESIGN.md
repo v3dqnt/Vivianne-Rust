@@ -302,7 +302,7 @@ The first three clear 4.5 : 1 on every surface.
 
 ### Exceptions
 
-Syntax highlighting, the terminal's ANSI colours, file-type icons (`rail/file_icons.rs`) and company logos keep their own colours. The "grey" and "one accent" rules do not apply to them.
+Syntax highlighting, the terminal's ANSI colours, file-type icons (`panels/file_icons.rs`) and company logos keep their own colours. The "grey" and "one accent" rules do not apply to them.
 
 ## Typography
 

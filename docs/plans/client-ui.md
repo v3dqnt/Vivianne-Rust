@@ -16,10 +16,10 @@ Classes below were decided from each package's summary. **Before building one, r
 | `ui-attachment`, `file-upload`, `ui-file-drag` | `chat/composer/attachments.rs` |
 | `ui-chat`, `ui-conversation`, `ui-tool` | `chat/transcript.rs`, `chat/toolcalls` |
 | `ui-model-selection` | `chat/models.rs`, composer menus |
-| `ui-layout`, `ui-sidebar`, `ui-sidebar-right`, `ui-workspace` | `app`, `rail`, `home` |
-| `ui-sidebar-files`, `ui-sidebar-documentpreview`, `ui-file-actions`, `ui-open-in-app` | `rail` Files and Preview |
-| `ui-sidebar-terminal` | `rail/terminal` |
-| `ui-deliverables` | last-run card in `rail` |
+| `ui-layout`, `ui-sidebar`, `ui-sidebar-right`, `ui-workspace` | `app`, `panels`, `home` |
+| `ui-sidebar-files`, `ui-sidebar-documentpreview`, `ui-file-actions`, `ui-open-in-app` | `panels` Files and Preview |
+| `ui-sidebar-terminal` | `panels/terminal` |
+| `ui-deliverables` | last-run card in `panels` |
 | `ui-theme`, `ui-brand-official`, `locale` | `theme.rs`, appearance page (no languages) |
 | `ui-settings-general`, `ui-settings-account`, `ui-settings-models`, `ui-settings-web-search`, `ui-settings-shell`, `ui-settings-agent-loop`, `ui-settings-subagent`, `ui-settings-plugins`, `ui-settings-plugin-inventory` | `settings/pages` (agent loop, subagent and plugin rows are mostly missing) |
 | `ui-schedule` | Settings, Automations |

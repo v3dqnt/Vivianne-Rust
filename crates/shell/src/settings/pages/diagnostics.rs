@@ -412,7 +412,7 @@ fn performance_group() -> SettingGroup {
         .description("How smoothly the app is drawing, and what its background parts are doing.")
         .item(SettingItem::render(|_options, window, cx| {
             let view = window.use_keyed_state("diag-performance", cx, |_window, cx| {
-                crate::rail::performance::PerformanceView::new(cx)
+                crate::panels::performance::PerformanceView::new(cx)
             });
             div().h(gpui_kit::px(420.0)).child(view).into_any_element()
         }))

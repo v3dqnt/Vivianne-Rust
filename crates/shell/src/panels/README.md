@@ -1,6 +1,6 @@
-# shell/src/rail
+# shell/src/panels
 
-What the side panel beside a chat used to hold, each now where it is used. The panel itself is gone.
+The parts drawn on pages and under them: Changes and Files, the dock, Trace and the terminal.
 
 - `history.rs`: the Changes page: the edit history as a timeline with diffs, or the folder's files.
 - `browser.rs`: the Files part of the Changes page: an expandable tree with git change marks and each source file's language mark; the

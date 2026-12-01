@@ -12,7 +12,7 @@ use gpui_kit::{App, Bounds, Context, Entity, Window, WindowOptions, div, px, siz
 use vivianne_providers::acp::{self, AuthState, Depth};
 
 use crate::backend;
-use crate::rail::terminal::TerminalView;
+use crate::panels::terminal::TerminalView;
 use crate::theme::{self, color};
 
 /// Where the terminal's size comes from: the window is made to fit it.
