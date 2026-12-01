@@ -38,7 +38,7 @@ fn set(name: &str) -> (PathBuf, Recording) {
 }
 
 fn entries(recording: &Recording) -> Vec<Entry> {
-    recording.project().entries().expect("read")
+    recording.project().expect("opens").entries().expect("read")
 }
 
 fn origin() -> Origin {

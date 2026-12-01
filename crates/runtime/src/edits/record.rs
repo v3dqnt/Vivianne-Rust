@@ -5,19 +5,22 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use vivianne_core::Message;
 
 use super::project::Project;
 use super::store::{Error, Origin, Source};
+use crate::Agent;
 
 /// The longest first line of a message kept with its changes.
 const PROMPT_MOST: usize = 120;
 
 /// One project's history as every recorder of it in this process shares it, with how many runs are working in it.
 struct Shared {
-    project: Project,
+    folder: PathBuf,
+    /// Opened the first time it is needed, which is off the async threads; `None` when it cannot be used.
+    project: OnceLock<Option<Project>>,
     running: AtomicUsize,
 }
 
@@ -85,31 +88,27 @@ pub fn origin_of(thread: Option<String>, history: &[Message]) -> Origin {
 }
 
 impl Recording {
-    /// The recording for an agent working in `folder`, under the person's Vivianne folder.
-    ///
-    /// # Errors
-    /// The history cannot be used, or is a newer build's.
-    pub fn for_folder(folder: &Path) -> Result<Self, Error> {
-        let key = super::project::key_of(folder);
+    /// The recording for an agent working in `folder`, under the person's Vivianne folder. Nothing is read until
+    /// it is used, so it costs the thread that sets an agent up nothing.
+    #[must_use]
+    pub fn for_folder(folder: &Path) -> Self {
         let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
         let open = open.get_or_insert_with(HashMap::new);
         // One count of runs for each working folder: two worktrees share a history, not their files.
-        let named = format!("{key}\n{}", folder.display());
-        let shared = match open.get(&named).and_then(Weak::upgrade) {
-            Some(shared) => shared,
-            None => {
-                let shared = Arc::new(Shared {
-                    project: Project::open(folder)?,
-                    running: AtomicUsize::new(0),
-                });
-                open.insert(named, Arc::downgrade(&shared));
-                shared
-            }
-        };
-        Ok(Self {
+        let named = folder.display().to_string();
+        let shared = open.get(&named).and_then(Weak::upgrade).unwrap_or_else(|| {
+            let shared = Arc::new(Shared {
+                folder: folder.to_path_buf(),
+                project: OnceLock::new(),
+                running: AtomicUsize::new(0),
+            });
+            open.insert(named, Arc::downgrade(&shared));
+            shared
+        });
+        Self {
             shared,
             folder: folder.to_path_buf(),
-        })
+        }
     }
 
     /// A recording into `project`, for `folder`.
@@ -117,22 +116,33 @@ impl Recording {
     pub fn of(project: Project, folder: PathBuf) -> Self {
         Self {
             shared: Arc::new(Shared {
-                project,
+                folder: folder.clone(),
+                project: OnceLock::from(Some(project)),
                 running: AtomicUsize::new(0),
             }),
             folder,
         }
     }
 
+    /// The project's history, opened on first use. Blocks.
     #[must_use]
-    pub fn project(&self) -> &Project {
-        &self.shared.project
+    pub fn project(&self) -> Option<&Project> {
+        self.shared
+            .project
+            .get_or_init(|| match Project::open(&self.shared.folder) {
+                Ok(project) => Some(project),
+                Err(error) => {
+                    vivianne_core::debuglog::log("edits", error.to_string());
+                    None
+                }
+            })
+            .as_ref()
     }
 
     /// Off the async threads, since git and the files block (R2.1).
-    async fn blocking(&self, what: impl FnOnce(&Self) -> Result<(), Error> + Send + 'static) {
+    async fn blocking(&self, what: impl FnOnce(&Project) -> Result<(), Error> + Send + 'static) {
         let me = self.clone();
-        let done = tokio::task::spawn_blocking(move || what(&me)).await;
+        let done = tokio::task::spawn_blocking(move || me.project().map_or(Ok(()), what)).await;
         if let Ok(Err(error)) = done {
             vivianne_core::debuglog::log("edits", error.to_string());
         }
@@ -154,13 +164,13 @@ impl Recording {
     /// A run begins: what has changed since the last look was not this run's doing.
     pub async fn begin(&self) -> Running {
         let others = self.shared.running.load(Ordering::SeqCst) > 0;
-        self.blocking(move |me| {
+        self.blocking(move |project| {
             let source = if others {
                 Source::Unclear
             } else {
                 Source::Outside
             };
-            me.project().sweep(source, Origin::default()).map(drop)
+            project.sweep(source, Origin::default()).map(drop)
         })
         .await;
         self.shared.running.fetch_add(1, Ordering::SeqCst);
@@ -170,9 +180,9 @@ impl Recording {
     /// Before a file tool changes `paths`.
     pub async fn before(&self, paths: &[String]) {
         let paths = self.paths(paths);
-        self.blocking(move |me| {
+        self.blocking(move |project| {
             for path in paths {
-                me.project().before(&path)?;
+                project.before(&path)?;
             }
             Ok(())
         })
@@ -182,9 +192,9 @@ impl Recording {
     /// After a file tool changed `paths`.
     pub async fn after(&self, paths: &[String], origin: &Origin) {
         let (paths, origin) = (self.paths(paths), origin.clone());
-        self.blocking(move |me| {
+        self.blocking(move |project| {
             for path in paths {
-                me.project().observe(&path, Source::Tool, origin.clone())?;
+                project.observe(&path, Source::Tool, origin.clone())?;
             }
             Ok(())
         })
@@ -194,9 +204,15 @@ impl Recording {
     /// Finds what changed without a file tool: after a command, and at a run's end.
     pub async fn sweep(&self, origin: &Origin) {
         let (source, origin) = self.found(origin);
-        self.blocking(move |me| me.project().sweep(source, origin).map(drop))
+        self.blocking(move |project| project.sweep(source, origin).map(drop))
             .await;
     }
+}
+
+/// `agent` recording into the history of the project `folder` is in.
+#[must_use]
+pub fn attach(agent: Agent, folder: &Path) -> Agent {
+    agent.with_edits(Recording::for_folder(folder))
 }
 
 #[cfg(test)]

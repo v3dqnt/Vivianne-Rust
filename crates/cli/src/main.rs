@@ -112,6 +112,7 @@ async fn chat_here(args: Vec<String>) -> Result<(), String> {
     {
         agent = agent.with_changes(std::sync::Arc::new(recorder));
     }
+    agent = vivianne_runtime::edits::attach(agent, &workdir);
     agent.set_thread(&vivianne_runtime::orchestration::new_thread_id());
     let mut history = Vec::new();
 

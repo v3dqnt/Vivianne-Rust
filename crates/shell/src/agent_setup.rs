@@ -163,6 +163,8 @@ fn build_agent(
         .with_instructions(vec![workspace.display().to_string()])
         .with_fallbacks(fallbacks)
         .with_retry(retry);
+    // Every change a run makes is kept in the project's edit history.
+    let agent = vivianne_runtime::edits::attach(agent, workspace);
     // What each run changed, per file with line counts, kept for as long as the conversation's agent lives.
     match vivianne_runtime::changes::Recorder::new(workspace, settings.change_limits()) {
         Ok(recorder) => agent.with_changes(std::sync::Arc::new(recorder)),

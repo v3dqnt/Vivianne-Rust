@@ -62,7 +62,10 @@ impl Spawner for Standard {
             .with_max_steps(settings.max_agent_steps.value)
             .with_instructions(vec![spec.folder.display().to_string()]);
         set_standing(&agent, spec.mode);
-        Ok(agent)
+        Ok(match crate::edits::current() {
+            Some((recording, origin)) => agent.with_edits_of(recording, origin),
+            None => agent,
+        })
     }
 }
 

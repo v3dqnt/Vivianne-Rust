@@ -132,6 +132,7 @@ pub fn standard_build(folder: &Path, system: String) -> Result<Built, String> {
     {
         agent = agent.with_changes(Arc::new(recorder));
     }
+    let agent = vivianne_runtime::edits::attach(agent, folder);
     Ok(Built {
         agent,
         provider: id,
