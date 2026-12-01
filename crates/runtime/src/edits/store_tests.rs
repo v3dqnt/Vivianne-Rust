@@ -165,3 +165,84 @@ fn a_log_that_cannot_be_read_is_left_and_not_started_over() {
     assert!(dir.join("log.jsonl").is_dir());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn at(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("viv-edits-s-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+fn change(store: &Store, path: &str, text: &str) {
+    let after = store.put(text.as_bytes()).expect("kept");
+    store
+        .record(
+            path,
+            after,
+            &Content::Absent,
+            Source::Outside,
+            Origin::default(),
+            1,
+        )
+        .expect("recorded");
+}
+
+#[test]
+fn a_full_log_keeps_the_newer_half_and_what_every_file_last_held() {
+    let dir = at("full");
+    let mut store = Store::open(dir.clone(), Limits::default()).expect("opens");
+    store.most_entries = 6;
+    let reader = Store::open(dir.clone(), Limits::default()).expect("opens");
+    change(&store, "old", "kept only as a note");
+    assert_eq!(reader.entries().expect("read").len(), 1);
+    for n in 0..6 {
+        change(&store, "new", &format!("{n}"));
+    }
+    let kept = reader.entries().expect("read after the rewrite");
+    assert_eq!(kept.iter().map(|e| e.seq).collect::<Vec<_>>(), [5, 6, 7]);
+    assert!(reader.last("old").expect("read").is_some());
+    change(&reader, "new", "after");
+    assert_eq!(store.entries().expect("read").last().expect("one").seq, 8);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_log_rewritten_by_a_newer_build_while_open_is_left_alone() {
+    let dir = at("newer-later");
+    let store = Store::open(dir.clone(), Limits::default()).expect("opens");
+    std::fs::write(dir.join("log.jsonl"), "{\"format\":9}\n").expect("written");
+    assert!(matches!(store.entries(), Err(Error::Newer(9))));
+    assert!(store.seen("a", Content::Absent).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_blob_left_short_is_written_again() {
+    let dir = at("short");
+    let store = Store::open(dir.clone(), Limits::default()).expect("opens");
+    let content = store.put(b"whole").expect("kept");
+    let Content::Stored { hash, .. } = &content else {
+        panic!("stored")
+    };
+    std::fs::write(dir.join("blobs").join(hash), "").expect("cut");
+    store.put(b"whole").expect("kept");
+    assert_eq!(store.read(&content).as_deref(), Some(b"whole".as_slice()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_lock_held_too_long_is_given_up_on() {
+    let dir = at("held");
+    let store = Store::open(dir.clone(), Limits::default()).expect("opens");
+    let held = std::fs::OpenOptions::new()
+        .write(true)
+        .open(dir.join("edits.lock"))
+        .expect("opens");
+    held.lock().expect("locked");
+    assert!(matches!(
+        store.seen("a", Content::Absent),
+        Err(Error::Io(_))
+    ));
+    drop(held);
+    store.seen("a", Content::Absent).expect("free again");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -90,3 +90,6 @@ sources; the watcher against a temporary folder.
 
 External agents' own reports of what they changed (their edits are found by the sweep); recording while the app is
 closed (found at next start, with no author).
+
+**Size of the log.** At most 20,000 entries: past that the older half is dropped, in a rewrite that keeps what every
+file last held and counts up the header's `generation`, so other readers start over.

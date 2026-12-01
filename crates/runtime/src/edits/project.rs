@@ -179,6 +179,10 @@ impl Project {
         self.store.entries()
     }
 
+    pub(super) fn with_entries<T>(&self, look: impl FnOnce(&[Entry]) -> T) -> Result<T, Error> {
+        self.store.with_entries(look)
+    }
+
     pub(super) fn newest(&self) -> Result<u64, Error> {
         self.store.newest()
     }

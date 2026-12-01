@@ -57,7 +57,7 @@ impl Recording {
         if upto == Some(newest) {
             return Ok(None);
         }
-        let mut found = moments(&project.entries().map_err(said)?);
+        let mut found = project.with_entries(moments).map_err(said)?;
         found.truncate(most);
         Ok(Some(Timeline {
             moments: found,
