@@ -1,5 +1,6 @@
-//! Recording from the agent loop: what is looked at around each tool call and at a run's two ends, who it is put
-//! down to, and how an agent's subagents record into the same history. Failures are logged and never fail a run.
+//! Recording from the agent loop, one [`Turn`] for each run: what is looked at around each tool call and at the
+//! run's two ends, who it is put down to, and how an agent's subagents record into the same history. Failures are
+//! logged and never fail a run.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -7,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
-use vivianne_core::Message;
+use serde_json::Value;
+use vivianne_core::{Message, Mode};
 
 use super::project::Project;
 use super::store::{Error, Origin, Source};
@@ -32,6 +34,8 @@ pub struct Recording {
     shared: Arc<Shared>,
     /// The folder a tool's relative paths are from.
     folder: PathBuf,
+    /// The turn this is part of, for the recording of an agent started within another's turn.
+    within: Option<Origin>,
 }
 
 impl std::fmt::Debug for Recording {
@@ -43,7 +47,7 @@ impl std::fmt::Debug for Recording {
 }
 
 /// A run that is working; dropping it says it is over.
-pub struct Running(Arc<Shared>);
+struct Running(Arc<Shared>);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -52,23 +56,88 @@ impl Drop for Running {
 }
 
 tokio::task_local! {
-    static CURRENT: (Recording, Origin);
+    static CURRENT: Recording;
 }
 
-/// Runs `work` so that an agent built inside it (a subagent) can record as its parent does.
-pub async fn scope<F: Future>(recording: Recording, origin: Origin, work: F) -> F::Output {
-    CURRENT.scope((recording, origin), work).await
-}
-
-/// The recording and origin of the agent whose tool call this is, if it records.
+/// For an agent being built inside a tool call (a subagent): the recording that puts its changes down to the message
+/// that started it. `None` when the calling agent does not record.
 #[must_use]
-pub fn current() -> Option<(Recording, Origin)> {
+pub fn current() -> Option<Recording> {
     CURRENT.try_with(Clone::clone).ok()
 }
 
+/// One run's recording. Make it with [`Recording::turn`], wrap every tool call in [`Turn::around`], and
+/// [`Turn::finish`] it; one that is dropped unfinished finishes on a thread of its own.
+pub struct Turn {
+    recording: Recording,
+    origin: Origin,
+    /// Held while the run works. A turn within another's has none: that one looks after the run.
+    running: Mutex<Option<Running>>,
+}
+
+impl std::fmt::Debug for Turn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Turn")
+            .field("recording", &self.recording)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Turn {
+    /// Runs one tool call, recording what it changes. `args` are the ones the tool is given, so that a relative path
+    /// in them means the same file here.
+    pub async fn around<F: Future>(&self, tool: &str, args: &Value, work: F) -> F::Output {
+        let edited = crate::changes::edited_paths(tool, args);
+        self.recording.before(&edited).await;
+        let mut child = self.recording.clone();
+        child.within = Some(self.origin.clone());
+        let done = CURRENT.scope(child, work).await;
+        if !edited.is_empty() {
+            self.recording.after(&edited, &self.origin).await;
+        } else if Mode::Ask.needs_approval(tool) {
+            // A command or another tool that changes things without naming what.
+            self.recording.sweep(&self.origin).await;
+        }
+        done
+    }
+
+    fn end(&self) -> Option<Running> {
+        self.running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+
+    /// The run is over: what it changed and no tool call showed is taken in.
+    pub async fn finish(&self) {
+        if let Some(running) = self.end() {
+            self.recording.sweep(&self.origin).await;
+            drop(running);
+        }
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let Some(running) = self.end() else {
+            return;
+        };
+        // The run was dropped part way. What it changed is still its own.
+        let (recording, origin) = (self.recording.clone(), self.origin.clone());
+        std::thread::spawn(move || {
+            let (source, origin) = recording.found(&origin);
+            if let Some(project) = recording.project()
+                && let Err(error) = project.sweep(source, origin)
+            {
+                vivianne_core::debuglog::log("edits", error.to_string());
+            }
+            drop(running);
+        });
+    }
+}
+
 /// What caused the changes of the turn that answers `history`.
-#[must_use]
-pub fn origin_of(thread: Option<String>, history: &[Message]) -> Origin {
+fn origin_of(thread: Option<String>, history: &[Message]) -> Origin {
     let prompt = history
         .iter()
         .rev()
@@ -108,6 +177,7 @@ impl Recording {
         Self {
             shared,
             folder: folder.to_path_buf(),
+            within: None,
         }
     }
 
@@ -121,6 +191,21 @@ impl Recording {
                 running: AtomicUsize::new(0),
             }),
             folder,
+            within: None,
+        }
+    }
+
+    /// Begins recording the run that answers `history` in `thread`. Within another agent's turn it records into
+    /// that one's message.
+    pub async fn turn(&self, thread: Option<String>, history: &[Message]) -> Turn {
+        let (origin, running) = match &self.within {
+            Some(origin) => (origin.clone(), None),
+            None => (origin_of(thread, history), Some(self.begin().await)),
+        };
+        Turn {
+            recording: self.clone(),
+            origin,
+            running: Mutex::new(running),
         }
     }
 
@@ -174,7 +259,7 @@ impl Recording {
     }
 
     /// A run begins: what has changed since the last look was not this run's doing.
-    pub async fn begin(&self) -> Running {
+    async fn begin(&self) -> Running {
         let others = self.shared.running.load(Ordering::SeqCst) > 0;
         self.blocking(move |project| {
             let source = if others {
@@ -190,7 +275,7 @@ impl Recording {
     }
 
     /// Before a file tool changes `paths`.
-    pub async fn before(&self, paths: &[String]) {
+    async fn before(&self, paths: &[String]) {
         let paths = self.paths(paths);
         self.blocking(move |project| {
             for path in paths {
@@ -202,7 +287,7 @@ impl Recording {
     }
 
     /// After a file tool changed `paths`.
-    pub async fn after(&self, paths: &[String], origin: &Origin) {
+    async fn after(&self, paths: &[String], origin: &Origin) {
         let (paths, origin) = (self.paths(paths), origin.clone());
         self.blocking(move |project| {
             for path in paths {
@@ -214,7 +299,7 @@ impl Recording {
     }
 
     /// Finds what changed without a file tool: after a command, and at a run's end.
-    pub async fn sweep(&self, origin: &Origin) {
+    async fn sweep(&self, origin: &Origin) {
         let (source, origin) = self.found(origin);
         self.blocking(move |project| project.sweep(source, origin).map(drop))
             .await;

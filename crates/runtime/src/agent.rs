@@ -16,10 +16,10 @@ use vivianne_tools::{ToolResult, Toolbox};
 
 use crate::AgentEvent;
 use crate::attempts::Attempts;
-use crate::repeats::Repeats;
 use crate::compact;
 use crate::context::{self, Breakdown};
 use crate::history;
+use crate::repeats::Repeats;
 use crate::resilience::{Chain, Failure, RetryPolicy, Stopped, retry};
 use crate::sections::{Sections, order};
 use crate::workspace_context::{WorkspaceContext, touched_paths};
@@ -120,10 +120,6 @@ pub struct Agent {
     changes: Option<Arc<crate::changes::Recorder>>,
     /// Where every change this agent makes is kept.
     edits: Option<crate::edits::Recording>,
-    /// What changes are put down to. A subagent keeps its parent's; otherwise it is set at each turn.
-    edits_origin: Mutex<crate::edits::Origin>,
-    /// This agent works inside another's run, which looks at the folder's two ends itself.
-    edits_within: bool,
     /// Longest a tool call may run when the tool names no limit of its own; `None` leaves it to the tool.
     tool_timeout: Option<std::time::Duration>,
     /// Runs on every tool result before the model sees it.
@@ -244,8 +240,6 @@ impl Agent {
             workspace: None,
             changes: None,
             edits: None,
-            edits_origin: Mutex::default(),
-            edits_within: false,
             tool_timeout: None,
             result_filter: None,
             sections: Mutex::new(Sections::default()),
@@ -271,7 +265,11 @@ impl Agent {
         if crate::orchestration::caller().is_some() {
             return None;
         }
-        let thread = self.thread.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+        let thread = self
+            .thread
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()?;
         Some(crate::orchestration::Caller {
             thread,
             mode: self.mode(),
@@ -323,10 +321,18 @@ impl Agent {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(call.id.clone(), tx);
         // What the person is asked to allow: what it runs, touches or types.
-        let detail = ["command", "path", "text", "signal", "sessionId", "job_id", "task_id"]
-            .iter()
-            .find_map(|k| call.args[k].as_str())
-            .unwrap_or_default();
+        let detail = [
+            "command",
+            "path",
+            "text",
+            "signal",
+            "sessionId",
+            "job_id",
+            "task_id",
+        ]
+        .iter()
+        .find_map(|k| call.args[k].as_str())
+        .unwrap_or_default();
         send(
             events,
             AgentEvent::Approval {
@@ -502,7 +508,10 @@ impl Agent {
 
     /// The conversation this agent answers, once a surface has said.
     pub(crate) fn thread_name(&self) -> Option<String> {
-        self.thread.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.thread
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(crate) fn has_tool(&self, name: &str) -> bool {
@@ -616,26 +625,6 @@ impl Agent {
         self
     }
 
-    /// As [`Self::with_edits`], for an agent started within another's turn: its changes are put down to that turn.
-    #[must_use]
-    pub fn with_edits_of(
-        mut self,
-        recording: crate::edits::Recording,
-        origin: crate::edits::Origin,
-    ) -> Self {
-        self.edits = Some(recording);
-        self.edits_origin = Mutex::new(origin);
-        self.edits_within = true;
-        self
-    }
-
-    fn edit_origin(&self) -> crate::edits::Origin {
-        self.edits_origin
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-
     /// Records what each run changes in the working folder: files with their line counts, and each file's comparison.
     #[must_use]
     pub fn with_changes(mut self, recorder: Arc<crate::changes::Recorder>) -> Self {
@@ -726,22 +715,22 @@ impl Agent {
                 .start(vivianne_context::time::turn_of(history))
                 .await;
         }
-        let edits = self.edits.as_ref().filter(|_| !self.edits_within);
-        let _working = match edits {
+        let turn = match &self.edits {
             Some(edits) => {
-                let thread = self.thread.lock().unwrap_or_else(PoisonError::into_inner).clone();
-                *self
-                    .edits_origin
+                let thread = self
+                    .thread
                     .lock()
-                    .unwrap_or_else(PoisonError::into_inner) =
-                    crate::edits::origin_of(thread, history);
-                Some(edits.begin().await)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                Some(edits.turn(thread, history).await)
             }
             None => None,
         };
         // A turn the person stops, by the token or by dropping this future, takes its subagents with it.
         let mut subagents = StopsSubagents(self.caller().map(|c| c.thread));
-        let outcome = self.run_loop(history, events, thinking, cancel).await;
+        let outcome = self
+            .run_loop(history, events, thinking, cancel, turn.as_ref())
+            .await;
         if !cancel.is_cancelled() {
             subagents.0 = None;
         }
@@ -749,8 +738,8 @@ impl Agent {
             // However the run ended, what it changed so far is recorded.
             let _ = recorder.finish().await;
         }
-        if let Some(edits) = edits {
-            edits.sweep(&self.edit_origin()).await;
+        if let Some(turn) = &turn {
+            turn.finish().await;
         }
         outcome
     }
@@ -761,6 +750,7 @@ impl Agent {
         events: &UnboundedSender<AgentEvent>,
         thinking: Thinking,
         cancel: &CancellationToken,
+        turn: Option<&crate::edits::Turn>,
     ) -> Result<(), AgentError> {
         // The connected MCP servers' tools, read again if a server changed its list.
         self.tools.refresh().await;
@@ -853,7 +843,13 @@ impl Agent {
             self.save_now(history)?;
             touched.extend(calls.iter().flat_map(|c| touched_paths(&c.args)));
             let stopped = self
-                .run_tools(&calls, history, events, cancel, (&mut attempts, &mut repeats))
+                .run_tools(
+                    &calls,
+                    history,
+                    events,
+                    cancel,
+                    (&mut attempts, &mut repeats, turn),
+                )
                 .await;
             if stopped {
                 // Nobody will answer what was still being asked.
@@ -879,7 +875,7 @@ impl Agent {
         history: &mut Vec<Message>,
         events: &UnboundedSender<AgentEvent>,
         cancel: &CancellationToken,
-        (attempts, repeats): (&mut Attempts, &mut Repeats),
+        (attempts, repeats, turn): (&mut Attempts, &mut Repeats, Option<&crate::edits::Turn>),
     ) -> bool {
         let mut stopped = false;
         let mut next = 0;
@@ -902,7 +898,7 @@ impl Agent {
                 futures::future::join_all(group.iter().map(|call| async {
                     tokio::select! {
                         () = cancel.cancelled() => None,
-                        answer = self.run_tool(call, events) => Some(answer),
+                        answer = self.run_tool(call, events, turn) => Some(answer),
                     }
                 }))
                 .await
@@ -1124,7 +1120,12 @@ impl Agent {
         crate::title::parse_title(&text)
     }
 
-    async fn run_tool(&self, call: &ToolCall, events: &UnboundedSender<AgentEvent>) -> Message {
+    async fn run_tool(
+        &self,
+        call: &ToolCall,
+        events: &UnboundedSender<AgentEvent>,
+        turn: Option<&crate::edits::Turn>,
+    ) -> Message {
         send(
             events,
             AgentEvent::ToolStart {
@@ -1172,51 +1173,43 @@ impl Agent {
                     recorder.capture(std::path::Path::new(&path)).await;
                 }
             }
-            let edited = crate::changes::edited_paths(&call.name, &call.args);
-            if let Some(edits) = &self.edits {
-                edits.before(&edited).await;
-            }
             let caller = self.caller();
             let run = async {
                 let run = self.tools.execute(&call.name, &call.args);
-                // A subagent built while the tool runs records as this agent does.
-                let run = async {
-                    match &self.edits {
-                        Some(edits) => {
-                            crate::edits::scope(edits.clone(), self.edit_origin(), run).await
-                        }
-                        None => run.await,
-                    }
-                };
                 match caller {
                     Some(caller) => crate::orchestration::scope(caller, run).await,
                     None => run.await,
                 }
             };
             let limit = self.tools.timeout_of(&call.name).or(self.tool_timeout);
-            let ran = match limit {
-                Some(limit) => match tokio::time::timeout(limit, run).await {
-                    Ok(done) => done,
-                    Err(_) => Some(ToolResult {
-                        content: format!(
-                            "`{}` did not finish within {} seconds and was stopped",
-                            call.name,
-                            limit.as_secs().max(1)
-                        ),
-                        is_error: true,
-                        details: None,
-                    }),
-                },
-                None => run.await,
-            };
-            if let Some(edits) = &self.edits {
-                if !edited.is_empty() {
-                    edits.after(&edited, &self.edit_origin()).await;
-                } else if Mode::Ask.needs_approval(&call.name) {
-                    // A command or another tool that changes things without naming what.
-                    edits.sweep(&self.edit_origin()).await;
+            let timed = async {
+                match limit {
+                    Some(limit) => match tokio::time::timeout(limit, run).await {
+                        Ok(done) => done,
+                        Err(_) => Some(ToolResult {
+                            content: format!(
+                                "`{}` did not finish within {} seconds and was stopped",
+                                call.name,
+                                limit.as_secs().max(1)
+                            ),
+                            is_error: true,
+                            details: None,
+                        }),
+                    },
+                    None => run.await,
                 }
-            }
+            };
+            let ran = match turn {
+                Some(turn) => {
+                    // The arguments as the tool gets them, once the working directory has moved.
+                    let args = self
+                        .tools
+                        .working_directory()
+                        .localize(&call.name, &call.args);
+                    turn.around(&call.name, &args, timed).await
+                }
+                None => timed.await,
+            };
             let result = ran.unwrap_or_else(|| ToolResult {
                 content: format!("unknown tool `{}`", call.name),
                 is_error: true,
@@ -2265,7 +2258,10 @@ mod tests {
         let tools = Toolbox::coding(std::path::Path::new("."));
         let agent = Agent::new(Scripted::new(Vec::new()), "m", None, tools);
         let sent = agent.system_prompt(Mode::Ask).unwrap_or_default();
-        assert!(sent.contains(vivianne_context::file_ref::FILE_REFERENCE_PROMPT), "{sent}");
+        assert!(
+            sent.contains(vivianne_context::file_ref::FILE_REFERENCE_PROMPT),
+            "{sent}"
+        );
     }
 
     #[tokio::test]
@@ -2468,17 +2464,36 @@ mod tests {
             prompt: "work".to_owned(),
             read_only: false,
         };
-        let handle = crate::orchestration::start_coding(Arc::new(Waiting), &caller, "agent-1".into(), "works".into(), job)
-            .expect("started");
+        let handle = crate::orchestration::start_coding(
+            Arc::new(Waiting),
+            &caller,
+            "agent-1".into(),
+            "works".into(),
+            job,
+        )
+        .expect("started");
         let (tx, _rx) = unbounded_channel();
         let mut history = user("go");
-        agent.run(&mut history, &tx, Thinking::default()).await.expect("runs");
-        assert!(!handle.status().is_done(), "a turn that finished leaves it working");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .expect("runs");
+        assert!(
+            !handle.status().is_done(),
+            "a turn that finished leaves it working"
+        );
         let cancel = CancellationToken::new();
         cancel.cancel();
         history.push(Message::new(Role::User, "again"));
-        agent.run_until(&mut history, &tx, Thinking::default(), &cancel).await.expect("stops");
-        assert!(matches!(handle.status(), crate::orchestration::Status::Cancelled(_)), "{:?}", handle.status());
+        agent
+            .run_until(&mut history, &tx, Thinking::default(), &cancel)
+            .await
+            .expect("stops");
+        assert!(
+            matches!(handle.status(), crate::orchestration::Status::Cancelled(_)),
+            "{:?}",
+            handle.status()
+        );
     }
 
     #[tokio::test]
@@ -2667,10 +2682,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_file_tools_edit_goes_into_the_edit_history_with_its_message() {
-        let base = std::env::temp_dir().join(format!(
-            "viv-agent-edits-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("viv-agent-edits-{}", uuid::Uuid::new_v4().simple()));
         let dir = base.join("work");
         std::fs::create_dir_all(&dir).expect("dir");
         let project = crate::edits::Project::open_at(
@@ -2707,6 +2720,60 @@ mod tests {
             (origin.thread.as_deref(), origin.prompt.as_deref()),
             (Some("t1"), Some("add a line"))
         );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn after_the_working_directory_moves_an_edit_is_recorded_where_it_was_made() {
+        let base =
+            std::env::temp_dir().join(format!("viv-agent-moved-{}", uuid::Uuid::new_v4().simple()));
+        let dir = base.join("work");
+        std::fs::create_dir_all(dir.join("sub")).expect("dir");
+        let dir = std::fs::canonicalize(dir).expect("real");
+        let project = crate::edits::Project::open_at(
+            &dir,
+            base.join("history"),
+            crate::edits::Limits::default(),
+        )
+        .expect("history");
+        let recording = crate::edits::Recording::of(project, dir.clone());
+        let call = |id: &str, name: &str, args: Value| {
+            ChatEvent::ToolCall(ToolCall {
+                id: id.into(),
+                name: name.into(),
+                args,
+            })
+        };
+        let provider = Scripted::new(vec![
+            vec![
+                call("m", "working_directory", json!({ "path": "sub" })),
+                ChatEvent::Done,
+            ],
+            vec![
+                call(
+                    "w",
+                    "write",
+                    json!({ "path": "notes.txt", "content": "one" }),
+                ),
+                ChatEvent::Done,
+            ],
+            vec![ChatEvent::Text("ok".into()), ChatEvent::Done],
+        ]);
+        let mut tools = Toolbox::new(&dir);
+        tools.add(vivianne_tools::workdir::WorkingDirectoryTool::new(
+            tools.working_directory().clone(),
+        ));
+        tools.add(Writer(dir.clone()));
+        let agent = Agent::new(provider, "m", None, tools).with_edits(recording.clone());
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("add a line");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .expect("runs");
+        let made = recording.project().expect("opens").entries().expect("read");
+        let said: Vec<_> = made.iter().map(|e| (e.path.as_str(), e.source)).collect();
+        assert_eq!(said, [("sub/notes.txt", crate::edits::Source::Tool)]);
         let _ = std::fs::remove_dir_all(&base);
     }
 

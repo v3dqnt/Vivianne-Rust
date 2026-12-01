@@ -63,7 +63,7 @@ impl Spawner for Standard {
             .with_instructions(vec![spec.folder.display().to_string()]);
         set_standing(&agent, spec.mode);
         Ok(match crate::edits::current() {
-            Some((recording, origin)) => agent.with_edits_of(recording, origin),
+            Some(recording) => agent.with_edits(recording),
             None => agent,
         })
     }

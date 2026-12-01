@@ -106,3 +106,84 @@ async fn with_two_runs_in_a_folder_a_found_change_is_nobodys() {
         (Source::Unclear, None)
     );
 }
+
+fn typed(text: &str) -> Vec<Message> {
+    vec![Message::new(Role::User, text)]
+}
+
+#[tokio::test]
+async fn a_turn_puts_a_file_tools_change_and_a_commands_down_to_its_message() {
+    let (dir, recording) = set("turn");
+    let turn = recording.turn(Some("t1".to_owned()), &typed("Do it")).await;
+    let args = serde_json::json!({ "path": "a.txt" });
+    turn.around("write", &args, async {
+        std::fs::write(dir.join("a.txt"), "tool\n").expect("written");
+    })
+    .await;
+    turn.around("shell", &serde_json::json!({}), async {
+        std::fs::write(dir.join("s.txt"), "command\n").expect("written");
+    })
+    .await;
+    turn.finish().await;
+    let made = entries(&recording);
+    let said: Vec<_> = made
+        .iter()
+        .map(|e| (e.path.as_str(), e.source, e.origin.prompt.as_deref()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("a.txt", Source::Tool, Some("Do it")),
+            ("s.txt", Source::Run, Some("Do it")),
+        ]
+    );
+    assert!(!recording.is_running());
+}
+
+#[tokio::test]
+async fn an_agent_built_inside_a_tool_call_records_into_the_same_message() {
+    let (dir, recording) = set("child");
+    let turn = recording
+        .turn(Some("t1".to_owned()), &typed("Parent"))
+        .await;
+    turn.around("agent", &serde_json::json!({}), async {
+        let child = current().expect("recording");
+        let inner = child.turn(Some("sub".to_owned()), &typed("Child")).await;
+        let args = serde_json::json!({ "path": "c.txt" });
+        inner
+            .around("write", &args, async {
+                std::fs::write(dir.join("c.txt"), "by the child\n").expect("written");
+            })
+            .await;
+        inner.finish().await;
+        assert!(recording.is_running(), "the parent's run goes on");
+    })
+    .await;
+    turn.finish().await;
+    let made = entries(&recording);
+    assert_eq!(made.len(), 1, "{made:?}");
+    assert_eq!(
+        (
+            made[0].origin.thread.as_deref(),
+            made[0].origin.prompt.as_deref()
+        ),
+        (Some("t1"), Some("Parent"))
+    );
+}
+
+#[tokio::test]
+async fn a_turn_dropped_unfinished_still_takes_in_what_it_changed() {
+    let (dir, recording) = set("dropped");
+    let turn = recording
+        .turn(Some("t1".to_owned()), &typed("Stop me"))
+        .await;
+    std::fs::write(dir.join("d.txt"), "half done\n").expect("written");
+    drop(turn);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while recording.is_running() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let made = entries(&recording);
+    assert_eq!(made.len(), 1, "{made:?}");
+    assert_eq!(made[0].origin.thread.as_deref(), Some("t1"));
+}
