@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,8 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("the edit history is damaged: {0}")]
     Damaged(String),
+    #[error("no edit history is kept here: {0}")]
+    Refused(&'static str),
 }
 
 /// A file's content at one moment.
@@ -200,7 +203,12 @@ impl Store {
         let mut new = false;
         let held = store.lock()?;
         let log = store.log();
-        let text = std::fs::read(&log).unwrap_or_default();
+        // Only a log that is not there may be made. One that cannot be read now is left as it is.
+        let text = match std::fs::read(&log) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(e.into()),
+        };
         match text.iter().position(|b| *b == b'\n') {
             // Nothing, or a first line that never finished.
             None => {
@@ -322,9 +330,19 @@ impl Store {
             return Ok(Content::Omitted { hash, size });
         }
         let blob = self.dir.join("blobs").join(&hash);
-        if !blob.exists() {
-            // Whole or not at all (R3.4).
-            let part = blob.with_extension(format!("{}.part", std::process::id()));
+        if blob.exists() {
+            // Used again, so not the oldest any more.
+            if let Ok(file) = OpenOptions::new().write(true).open(&blob) {
+                let _ = file.set_modified(std::time::SystemTime::now());
+            }
+        } else {
+            // Whole or not at all (R3.4). Its own name, since two threads may keep the same content at once.
+            static PARTS: AtomicUsize = AtomicUsize::new(0);
+            let part = blob.with_extension(format!(
+                "{}-{}.part",
+                std::process::id(),
+                PARTS.fetch_add(1, Ordering::Relaxed)
+            ));
             std::fs::write(&part, bytes)?;
             std::fs::rename(&part, &blob)?;
         }
@@ -407,6 +425,8 @@ impl Store {
         };
         let mut blobs: Vec<_> = found
             .flatten()
+            // One still being written is someone's.
+            .filter(|entry| entry.path().extension().is_none_or(|e| e != "part"))
             .filter_map(|entry| {
                 let meta = entry.metadata().ok()?;
                 Some((meta.modified().ok()?, meta.len(), entry.path()))

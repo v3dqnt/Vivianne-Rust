@@ -21,8 +21,8 @@ const PROMPT_MOST: usize = 120;
 /// One project's history as every recorder of it in this process shares it, with how many runs are working in it.
 struct Shared {
     folder: PathBuf,
-    /// Opened the first time it is needed, which is off the async threads; `None` when it cannot be used.
-    project: OnceLock<Option<Project>>,
+    /// Opened the first time it is needed, which is off the async threads.
+    project: OnceLock<Project>,
     running: AtomicUsize,
 }
 
@@ -187,7 +187,7 @@ impl Recording {
         Self {
             shared: Arc::new(Shared {
                 folder: folder.clone(),
-                project: OnceLock::from(Some(project)),
+                project: OnceLock::from(project),
                 running: AtomicUsize::new(0),
             }),
             folder,
@@ -221,19 +221,17 @@ impl Recording {
         self.shared.running.load(Ordering::SeqCst) > 0
     }
 
-    /// The project's history, opened on first use. Blocks.
+    /// The project's history, opened on first use; `None` while it cannot be. Blocks.
     #[must_use]
     pub fn project(&self) -> Option<&Project> {
-        self.shared
-            .project
-            .get_or_init(|| match Project::open(&self.shared.folder) {
-                Ok(project) => Some(project),
-                Err(error) => {
-                    vivianne_core::debuglog::log("edits", error.to_string());
-                    None
-                }
-            })
-            .as_ref()
+        if self.shared.project.get().is_none() {
+            // A failure is not kept: what stopped it, such as a held file, may pass.
+            match Project::open(&self.shared.folder) {
+                Ok(project) => drop(self.shared.project.set(project)),
+                Err(error) => vivianne_core::debuglog::log("edits", error.to_string()),
+            }
+        }
+        self.shared.project.get()
     }
 
     /// Off the async threads, since git and the files block (R2.1).

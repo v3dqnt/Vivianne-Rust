@@ -5,17 +5,19 @@ use std::path::{Component, Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
 
+use super::guard::{readable, too_broad};
 use super::store::{Content, Entry, Error, Limits, Origin, Source, Store};
 
-/// Folders never recorded outside a repository, where there are no ignore rules to ask.
-const SKIPPED: [&str; 3] = [".git", "target", "node_modules"];
-/// The most files one sweep records, so a generated tree that is not ignored cannot stall a run.
+/// The most changes one sweep records, so a generated tree that is not ignored cannot stall a run. The next sweep
+/// carries on.
 const SWEEP_MOST: usize = 500;
 
 /// What git printed when it succeeded.
 fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
     let out = vivianne_tools::proc::quiet_std("git")
         .args(args)
+        // Looking must not lock the index against the person's or the agent's own git.
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .current_dir(dir)
         .stdin(std::process::Stdio::null())
         .output()
@@ -63,6 +65,9 @@ pub struct Project {
     root: PathBuf,
     repository: bool,
     store: Store,
+    /// Folders nothing is read from: the history, and the person's Vivianne folder.
+    never: Vec<PathBuf>,
+    sweep_most: usize,
 }
 
 impl std::fmt::Debug for Project {
@@ -94,28 +99,54 @@ impl Project {
     /// As [`Self::open`], keeping the history in `history`.
     ///
     /// # Errors
-    /// As [`Self::open`].
+    /// As [`Self::open`]; also for a folder too broad to record, and a repository git will not describe.
     pub fn open_at(folder: &Path, history: PathBuf, limits: Limits) -> Result<Self, Error> {
         let top = git_path(folder, &["rev-parse", "--show-toplevel"]);
         let repository = top.is_some();
         let root = match top {
             Some(top) => top,
-            None => std::fs::canonicalize(folder)?,
+            None => {
+                let root = std::fs::canonicalize(folder)?;
+                // Without git's answer there are no ignore rules, and a repository has secrets it ignores.
+                if root.ancestors().any(|dir| dir.join(".git").exists()) {
+                    return Err(Error::Refused("git would not describe the repository"));
+                }
+                root
+            }
         };
+        let home = std::env::home_dir().and_then(|home| std::fs::canonicalize(home).ok());
+        if too_broad(&root, home.as_deref()) {
+            return Err(Error::Refused("the folder holds too much of this computer"));
+        }
+        let store = Store::open(history.clone(), limits)?;
+        let never = [history, vivianne_ai::paths::viv_home_path(&[])]
+            .into_iter()
+            .filter_map(|folder| std::fs::canonicalize(folder).ok())
+            // One that holds the project, rather than lies in it, says nothing about the project's files.
+            .filter(|folder| !root.starts_with(folder))
+            .collect();
         let project = Self {
             root,
             repository,
-            store: Store::open(history, limits)?,
+            store,
+            never,
+            sweep_most: SWEEP_MOST,
         };
         // What is already uncommitted when a history starts was changed before it: noted, not recorded.
         if project.store.is_new() {
-            for name in project.changed_in_git() {
-                if let Some(now) = project.now(&name)? {
-                    project.store.seen(&name, now)?;
+            for name in project.readable(project.changed_in_git()) {
+                match project.now(&name) {
+                    Ok(Some(now)) => project.store.seen(&name, now)?,
+                    Ok(None) => {}
+                    Err(error) => vivianne_core::debuglog::log("edits", format!("{name}: {error}")),
                 }
             }
         }
         Ok(project)
+    }
+
+    fn readable(&self, names: Vec<String>) -> Vec<String> {
+        readable(&self.root, self.repository, &self.never, names)
     }
 
     /// The files git calls changed or new, never ignored ones.
@@ -134,15 +165,12 @@ impl Project {
             ],
         )
         .unwrap_or_default();
-        let mut names: Vec<String> = said
-            .split(|b| *b == 0)
+        said.split(|b| *b == 0)
             .filter_map(|line| line.get(3..))
             .filter_map(|name| std::str::from_utf8(name).ok())
             .filter(|name| !name.is_empty())
             .map(str::to_owned)
-            .collect();
-        names.truncate(SWEEP_MOST);
-        names
+            .collect()
     }
 
     #[must_use]
@@ -180,19 +208,22 @@ impl Project {
                 return None;
             };
             let part = part.to_str()?;
-            if part == ".git" || (!self.repository && SKIPPED.contains(&part)) {
-                return None;
-            }
             parts.push(part);
         }
         if parts.is_empty() {
             return None;
         }
-        let name = parts.join("/");
-        // An ignored file is never read: it may hold a secret.
-        let ignored =
-            self.repository && git(&self.root, &["check-ignore", "-q", "--", &name]).is_some();
-        (!ignored).then_some(name)
+        // The path as it was given must be let through as well as the one it leads to.
+        let given = path
+            .strip_prefix(&self.root)
+            .ok()
+            .and_then(|within| within.to_str())
+            .map(|within| within.replace('\\', "/"));
+        let mut asked = vec![parts.join("/")];
+        asked.extend(given.filter(|given| *given != asked[0]));
+        let all = asked.len();
+        let mut kept = self.readable(asked);
+        (kept.len() == all).then(|| kept.swap_remove(0))
     }
 
     /// What the file holds now; `None` when it is something other than a file.
@@ -230,7 +261,15 @@ impl Project {
             .is_some_and(|said| said.is_empty())
     }
 
-    fn take_in(&self, name: &str, source: Source, origin: Origin) -> Result<Option<Entry>, Error> {
+    /// `as_committed` is whether git calls the file the same as the last commit, when the caller already knows.
+    /// `name` has been let through by [`Self::readable`].
+    fn take_in(
+        &self,
+        name: &str,
+        source: Source,
+        origin: Origin,
+        as_committed: Option<bool>,
+    ) -> Result<Option<Entry>, Error> {
         let Some(now) = self.now(name)? else {
             return Ok(None);
         };
@@ -242,7 +281,7 @@ impl Project {
             return Ok(None);
         }
         // A checkout, pull or rebase leaves files as git has them: that is not editing. A tool's call is.
-        if source != Source::Tool && self.unchanged_in_git(name) {
+        if source != Source::Tool && as_committed.unwrap_or_else(|| self.unchanged_in_git(name)) {
             self.store.seen(name, now)?;
             return Ok(None);
         }
@@ -262,7 +301,7 @@ impl Project {
         origin: Origin,
     ) -> Result<Option<Entry>, Error> {
         match self.name_of(path) {
-            Some(name) => self.take_in(&name, source, origin),
+            Some(name) => self.take_in(&name, source, origin, None),
             None => Ok(None),
         }
     }
@@ -276,7 +315,7 @@ impl Project {
         let Some(name) = self.name_of(path) else {
             return Ok(None);
         };
-        let gap = self.take_in(&name, Source::Outside, Origin::default())?;
+        let gap = self.take_in(&name, Source::Outside, Origin::default(), None)?;
         if let Some(now) = self.now(&name)? {
             self.store.seen(&name, now)?;
         }
@@ -301,11 +340,21 @@ impl Project {
             .into_iter()
             .filter(|name| !listed.contains(name.as_str()))
             .collect();
+        let listed: std::collections::HashSet<String> = names.iter().cloned().collect();
         names.extend(known);
-        names.truncate(SWEEP_MOST);
         let mut made = Vec::new();
-        for name in names {
-            made.extend(self.take_in(&name, source, origin.clone())?);
+        for name in self.readable(names) {
+            if made.len() >= self.sweep_most {
+                vivianne_core::debuglog::log("edits", "a sweep left changes for the next one");
+                break;
+            }
+            // What git does not list is as it has it.
+            let as_committed = Some(!listed.contains(&name));
+            match self.take_in(&name, source, origin.clone(), as_committed) {
+                Ok(entry) => made.extend(entry),
+                // One file another program holds must not stop the rest.
+                Err(error) => vivianne_core::debuglog::log("edits", format!("{name}: {error}")),
+            }
         }
         Ok(made)
     }

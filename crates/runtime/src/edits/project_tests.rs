@@ -191,3 +191,120 @@ fn a_path_outside_the_project_is_left_alone_and_worktrees_share_a_history() {
     assert_eq!(key_of(&repo.dir), key_of(&second));
     assert_ne!(key_of(&repo.dir), key_of(Path::new(&std::env::temp_dir())));
 }
+
+/// Whether any kept content holds `secret`.
+fn kept(history: &Path, secret: &str) -> bool {
+    std::fs::read_dir(history.join("blobs"))
+        .expect("blobs")
+        .flatten()
+        .any(|blob| {
+            std::fs::read(blob.path())
+                .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains(secret))
+        })
+}
+
+#[test]
+fn a_recorded_file_that_becomes_ignored_is_not_read_again() {
+    let repo = Repo::new("ignored-later");
+    let project = repo.open();
+    repo.write("local.cfg", "plain\n");
+    project.sweep(Source::Run, thread("t")).expect("swept");
+    repo.write(".gitignore", "secret.env\nlocal.cfg\n");
+    repo.write("local.cfg", "TOKEN-LATER\n");
+    let made = project.sweep(Source::Run, thread("t")).expect("swept");
+    assert!(made.iter().all(|e| e.path != "local.cfg"), "{made:?}");
+    assert!(!kept(&repo.history, "TOKEN-LATER"));
+}
+
+/// A folder that is really somewhere else.
+fn link(from: &Path, to: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(to, from).expect("linked");
+    #[cfg(windows)]
+    assert!(
+        std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([from, to])
+            .output()
+            .expect("runs")
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn a_linked_folder_is_never_read_through() {
+    let repo = Repo::new("linked");
+    let project = repo.open();
+    let outside = repo.dir.parent().expect("base").join("outside");
+    std::fs::create_dir_all(&outside).expect("made");
+    std::fs::write(outside.join("key.txt"), "TOKEN-OUTSIDE\n").expect("written");
+    link(&repo.dir.join("away"), &outside);
+    project.sweep(Source::Run, thread("t")).expect("swept");
+    let through = project.observe(&repo.dir.join("away/key.txt"), Source::Tool, thread("t"));
+    assert_eq!(through.expect("ok"), None);
+    assert!(!kept(&repo.history, "TOKEN-OUTSIDE"));
+}
+
+#[test]
+fn a_repository_inside_the_project_is_left_to_its_own_rules() {
+    let repo = Repo::new("nested");
+    let project = repo.open();
+    repo.write("sub/.gitignore", ".env\n");
+    repo.write("sub/.env", "TOKEN-NESTED\n");
+    let inner = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(repo.dir.join("sub"))
+        .status()
+        .expect("git runs");
+    assert!(inner.success());
+    let path = repo.dir.join("sub/.env");
+    let made = project.observe(&path, Source::Tool, thread("t"));
+    assert_eq!(made.expect("ok"), None);
+    assert!(!kept(&repo.history, "TOKEN-NESTED"));
+}
+
+#[test]
+fn a_plain_folder_keeps_no_secrets_and_not_its_own_history() {
+    let base = std::env::temp_dir().join(format!("viv-edits-p-plain-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let history = base.join(".history");
+    std::fs::create_dir_all(base.join(".ssh")).expect("made");
+    let project = Project::open_at(&base, history.clone(), Limits::default()).expect("opens");
+    for name in [
+        ".env",
+        "prod.env",
+        ".ssh/config",
+        "server.pem",
+        ".history/log.jsonl",
+    ] {
+        std::fs::write(base.join(name), "TOKEN-PLAIN\n").ok();
+        let made = project.observe(&base.join(name), Source::Tool, thread("t"));
+        assert_eq!(made.expect("ok"), None, "{name}");
+    }
+    assert!(!kept(&history, "TOKEN-PLAIN"));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn the_home_folder_and_what_holds_it_are_never_recorded() {
+    let home = Path::new("/people/a");
+    assert!(too_broad(home, Some(home)));
+    assert!(too_broad(Path::new("/people"), Some(home)));
+    assert!(too_broad(Path::new("/"), None));
+    assert!(!too_broad(Path::new("/people/a/work"), Some(home)));
+}
+
+#[test]
+fn a_sweep_past_its_most_takes_the_rest_next_time() {
+    let repo = Repo::new("many");
+    let mut project = repo.open();
+    project.sweep_most = 2;
+    for name in ["m1", "m2", "m3", "m4", "m5"] {
+        repo.write(name, "x\n");
+    }
+    for expected in [2, 2, 1, 0] {
+        let made = project.sweep(Source::Run, thread("t")).expect("swept");
+        assert_eq!(made.len(), expected);
+    }
+}

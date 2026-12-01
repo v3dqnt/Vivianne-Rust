@@ -58,3 +58,17 @@ fn a_file_changed_in_a_watched_folder_is_recorded_as_outside() {
     );
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn a_folder_that_never_goes_quiet_is_still_read() {
+    let mut pending = Pending::default();
+    let start = Instant::now();
+    let mut now = start;
+    while now < start + LONGEST {
+        pending.add("log".into(), now);
+        assert_eq!(pending.ready(now), None);
+        now += QUIET / 2;
+    }
+    pending.add("log".into(), now);
+    assert_eq!(pending.ready(now), Some(vec![PathBuf::from("log")]));
+}

@@ -1,5 +1,6 @@
 //! The edit history: every change to a project's files, with what caused it. Design: `docs/plans/change-history.md`.
 
+mod guard;
 mod project;
 mod record;
 mod store;

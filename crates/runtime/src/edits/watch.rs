@@ -13,6 +13,8 @@ use super::store::{Error, Origin, Source};
 
 /// How long a folder must be quiet before what changed in it is read, so a file being saved is read once, whole.
 const QUIET: Duration = Duration::from_millis(600);
+/// What is pending is read after this long even if the folder never goes quiet, as under a server writing its log.
+const LONGEST: Duration = Duration::from_secs(10);
 /// More changed paths than this are taken in by asking git once rather than one at a time.
 const ONE_BY_ONE: usize = 40;
 /// Folders whose events are dropped unread: git's own, and build output that would drown everything else.
@@ -31,21 +33,24 @@ fn wanted(root: &Path, path: &Path) -> bool {
 #[derive(Debug, Default)]
 struct Pending {
     paths: BTreeSet<PathBuf>,
+    first: Option<Instant>,
     last: Option<Instant>,
 }
 
 impl Pending {
     fn add(&mut self, path: PathBuf, now: Instant) {
         self.paths.insert(path);
+        self.first.get_or_insert(now);
         self.last = Some(now);
     }
 
-    /// The paths, once nothing has been added for [`QUIET`].
+    /// The paths, once nothing has been added for [`QUIET`], or the first has waited [`LONGEST`].
     fn ready(&mut self, now: Instant) -> Option<Vec<PathBuf>> {
-        let quiet = self
-            .last
-            .is_some_and(|last| now.duration_since(last) >= QUIET);
-        quiet.then(|| {
+        let waited = |since: Option<Instant>, long: Duration| {
+            since.is_some_and(|since| now.duration_since(since) >= long)
+        };
+        (waited(self.last, QUIET) || waited(self.first, LONGEST)).then(|| {
+            self.first = None;
             self.last = None;
             std::mem::take(&mut self.paths).into_iter().collect()
         })

@@ -44,7 +44,11 @@ a thread did it, the thread, the turn and the first line of the message.
 the last commit gets none, unless a file tool changed it: it only updates what was last recorded, so a checkout, pull
 or rebase does not look like editing. Git is asked rather than bytes compared, because line endings are converted.
 
-**Limits.** Files git ignores are never read. Outside a repository, `target`, `node_modules` and `.git` are skipped.
+**Limits.** A file git ignores is never read, and nor is one git will not answer about. Nothing is read through a link
+or junction, or inside a repository nested in the project. Outside a repository, `target`, `node_modules`, key folders
+such as `.ssh`, and files named like secrets (`.env`, `.pem`, `.key`, `credentials`) are skipped. A drive's root, the
+home folder and anything above it get no history, and nor does a repository git will not describe. The history and the
+Vivianne folder are never read, wherever they are. One sweep records at most 500 changes; the next carries on.
 A file over 2 MB, or binary, is listed without its content. Contents are capped at 500 MB per repository: the oldest
 are dropped and their entries kept.
 
