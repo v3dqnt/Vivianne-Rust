@@ -93,3 +93,5 @@ closed (found at next start, with no author).
 
 **Size of the log.** At most 20,000 entries: past that the older half is dropped, in a rewrite that keeps what every
 file last held and counts up the header's `generation`, so other readers start over.
+A coding agent started in the background holds a mark of its own for as long as it runs, so what it writes is its
+parent's message's. Watching is set up on its own thread, and a reported path that is gone has the folder asked again.

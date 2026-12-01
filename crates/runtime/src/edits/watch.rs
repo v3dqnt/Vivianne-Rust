@@ -82,7 +82,8 @@ fn take(recording: &Recording, paths: &[PathBuf]) -> Result<(), Error> {
     let Some(project) = recording.project() else {
         return Ok(());
     };
-    if paths.len() > ONE_BY_ONE {
+    // A folder renamed or removed may be all that is reported, so its files are asked after.
+    if paths.len() > ONE_BY_ONE || paths.iter().any(|path| !path.exists()) {
         project.sweep(Seen::Watched, &Origin::default())?;
         return Ok(());
     }
@@ -135,26 +136,33 @@ fn work(
     }
 }
 
+fn watch_until(recording: &Recording, stop: &AtomicBool) -> Result<(), String> {
+    let root = std::fs::canonicalize(recording.folder()).map_err(|e| e.to_string())?;
+    let (send, events) = channel();
+    let mut watcher = notify::recommended_watcher(send).map_err(|e| e.to_string())?;
+    watcher
+        .watch(&root, RecursiveMode::Recursive)
+        .map_err(|e| e.to_string())?;
+    work(recording, &root, &events, stop);
+    Ok(())
+}
+
 impl Recording {
-    /// Watches this recording's folder until the answer is dropped. The work is done on a thread of its own.
+    /// Watches this recording's folder until the answer is dropped. Setting up and the work are done on a thread of
+    /// their own, since registering a large tree can take long (R2.1).
     ///
     /// # Errors
-    /// The folder cannot be watched.
+    /// The thread cannot be started.
     pub fn watch(&self) -> Result<Watching, String> {
-        let root = std::fs::canonicalize(self.folder()).map_err(|e| e.to_string())?;
-        let (send, events) = channel();
-        let mut watcher = notify::recommended_watcher(send).map_err(|e| e.to_string())?;
-        watcher
-            .watch(&root, RecursiveMode::Recursive)
-            .map_err(|e| e.to_string())?;
         let recording = self.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
         std::thread::Builder::new()
             .name("viv-edit-watch".to_owned())
             .spawn(move || {
-                work(&recording, &root, &events, &stopped);
-                drop(watcher);
+                if let Err(why) = watch_until(&recording, &stopped) {
+                    vivianne_core::debuglog::log("edits", why);
+                }
             })
             .map_err(|e| e.to_string())?;
         Ok(Watching { stop })

@@ -181,7 +181,7 @@ mod tests {
             model: None,
             provider: None,
             confinement: vivianne_tools::confinement::Confinement::default(),
-        team: false,
+            team: false,
             depth: 0,
             member: None,
         }
@@ -208,6 +208,83 @@ mod tests {
         .expect("started");
         handle.wait(Duration::from_secs(5)).await;
         (handle, fake)
+    }
+
+    /// Writes a file itself, as a real coding agent does.
+    struct Writes(PathBuf);
+
+    #[async_trait]
+    impl CodingAgents for Writes {
+        async fn run(
+            &self,
+            _thread: &str,
+            _job: &CodingJob,
+            _events: &mpsc::UnboundedSender<AcpEvent>,
+            _cancel: &CancellationToken,
+        ) -> Result<TurnEnd, String> {
+            // Long enough that the parent's turn is over.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            std::fs::write(&self.0, "by the coding agent\n").map_err(|e| e.to_string())?;
+            Ok(TurnEnd {
+                outcome: Outcome::Finished,
+                reply: String::new(),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn what_a_background_coding_agent_writes_is_the_message_that_started_it() {
+        let base = std::env::temp_dir().join(format!(
+            "viv-coding-edits-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let dir = base.join("work");
+        std::fs::create_dir_all(&dir).expect("made");
+        let project = crate::edits::Project::open_at(
+            &dir,
+            base.join("history"),
+            crate::edits::Limits::default(),
+        )
+        .expect("history");
+        let recording = crate::edits::Recording::of(project, dir.clone());
+        let history = [vivianne_core::Message::new(
+            vivianne_core::Role::User,
+            "Have it written",
+        )];
+        let turn = recording.turn(Some("t1".to_owned()), &history).await;
+        let job = CodingJob {
+            agent: "claude-acp".to_owned(),
+            folder: dir.clone(),
+            prompt: "write".to_owned(),
+            read_only: false,
+        };
+        let mut started = None;
+        turn.around("task", &json!({}), async {
+            started = subagents::start_coding(
+                Arc::new(Writes(dir.join("made.txt"))),
+                &caller("coding-edits"),
+                "writer".to_owned(),
+                "writes".to_owned(),
+                job,
+            )
+            .ok();
+        })
+        .await;
+        turn.finish().await;
+        started
+            .expect("started")
+            .wait(Duration::from_secs(20))
+            .await;
+        // The agent's own turn finishes after it reports.
+        let until = std::time::Instant::now() + Duration::from_secs(15);
+        let entries = || recording.project().expect("opens").entries().expect("read");
+        while entries().is_empty() && std::time::Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let made = entries();
+        assert_eq!(made.len(), 1, "{made:?}");
+        assert_eq!(made[0].origin.prompt.as_deref(), Some("Have it written"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[tokio::test]

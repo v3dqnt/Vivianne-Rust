@@ -293,7 +293,20 @@ pub fn start_coding(
     job: CodingJob,
 ) -> Result<Arc<Handle>, String> {
     let handle = register(caller, name, description, job.agent.clone())?;
-    tokio::spawn(coding::drive(agents, job, handle.clone()));
+    // Asked here: the task that drives it is not within the parent's tool call.
+    let edits = crate::edits::current();
+    let driver = handle.clone();
+    tokio::spawn(async move {
+        // It writes files itself, so the folder is marked as worked in for as long as it runs.
+        let turn = match &edits {
+            Some(edits) => Some(edits.turn(None, &[]).await),
+            None => None,
+        };
+        coding::drive(agents, job, driver).await;
+        if let Some(turn) = turn {
+            turn.finish().await;
+        }
+    });
     Ok(handle)
 }
 

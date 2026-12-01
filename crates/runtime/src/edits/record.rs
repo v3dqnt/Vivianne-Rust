@@ -279,19 +279,13 @@ impl Recording {
 
     /// A run begins: what has changed since the last look was not this run's doing.
     async fn begin_as(&self, owner: String) -> Running {
-        let marker = self
-            .blocking(move |project| {
-                // A look that fails must not leave the run unmarked.
-                if let Err(error) = project.sweep(Seen::RunStart, &Origin::default()) {
-                    vivianne_core::debuglog::log("edits", error.to_string());
-                }
-                project.mark(&owner)
-            })
+        let running = self.join(owner).await;
+        self.blocking(|project| project.sweep(Seen::RunStart, &Origin::default()).map(drop))
             .await;
-        Running { _marker: marker }
+        running
     }
 
-    /// A subagent's turn counts with the one that started it.
+    /// Marks a turn as working. A subagent's counts with the one that started it.
     async fn join(&self, owner: String) -> Running {
         let marker = self.blocking(move |project| project.mark(&owner)).await;
         Running { _marker: marker }

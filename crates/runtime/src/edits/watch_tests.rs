@@ -42,7 +42,8 @@ fn a_file_changed_in_a_watched_folder_is_recorded_as_outside() {
     let project = Project::open_at(&dir, base.join("history"), Limits::default()).expect("opens");
     let recording = Recording::of(project, dir.clone());
     let watching = recording.watch().expect("watches");
-    std::thread::sleep(Duration::from_millis(500));
+    // Watching is set up on its own thread.
+    std::thread::sleep(Duration::from_millis(1500));
     std::fs::write(dir.join("a.txt"), "typed by a person\n").expect("written");
     let entries = || recording.project().expect("opens").entries().expect("read");
     let until = Instant::now() + Duration::from_secs(15);

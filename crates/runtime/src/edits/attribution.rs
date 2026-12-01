@@ -10,7 +10,7 @@ pub(super) enum Seen {
     Tool,
     /// As a file tool is about to change the file.
     BeforeTool,
-    /// As a run begins, before it is counted.
+    /// As a run begins, once it is counted: what it finds was there before it.
     RunStart,
     /// By a run's own look, after a command or at its end.
     DuringRun,
@@ -27,7 +27,7 @@ pub(super) enum Verdict {
     Leave,
 }
 
-/// `turns` is how many are working in the folder now, the looking run among them once it has begun.
+/// `turns` is how many are working in the folder now, the looking run among them.
 // One arm for each way of seeing, so it reads as the table it is.
 #[allow(clippy::match_same_arms)]
 pub(super) fn verdict(seen: Seen, turns: usize, as_committed: bool) -> Verdict {
@@ -38,7 +38,7 @@ pub(super) fn verdict(seen: Seen, turns: usize, as_committed: bool) -> Verdict {
         // A checkout, pull or rebase leaves files as git has them: that is not editing. A tool's call is.
         _ if as_committed => Verdict::Note,
         Seen::Watched => Verdict::Record(Source::Outside),
-        Seen::RunStart if turns > 0 => Verdict::Record(Source::Unclear),
+        Seen::RunStart if turns > 1 => Verdict::Record(Source::Unclear),
         Seen::RunStart => Verdict::Record(Source::Outside),
         Seen::BeforeTool | Seen::DuringRun if turns > 1 => Verdict::Record(Source::Unclear),
         Seen::BeforeTool => Verdict::Record(Source::Outside),
@@ -60,8 +60,8 @@ mod tests {
             (Seen::Watched, 1, true, Verdict::Leave),
             (Seen::Watched, 0, true, Verdict::Note),
             (Seen::Watched, 0, false, record(Outside)),
-            (Seen::RunStart, 0, false, record(Outside)),
-            (Seen::RunStart, 1, false, record(Unclear)),
+            (Seen::RunStart, 1, false, record(Outside)),
+            (Seen::RunStart, 2, false, record(Unclear)),
             (Seen::BeforeTool, 1, false, record(Outside)),
             (Seen::BeforeTool, 2, false, record(Unclear)),
             (Seen::DuringRun, 1, false, record(Run)),
