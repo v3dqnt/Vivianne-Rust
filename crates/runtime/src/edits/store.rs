@@ -142,6 +142,8 @@ pub struct Store {
     dir: PathBuf,
     limits: Limits,
     read: Mutex<Read>,
+    /// This call made the history.
+    new: bool,
 }
 
 impl std::fmt::Debug for Store {
@@ -193,8 +195,10 @@ impl Store {
             dir,
             limits,
             read: Mutex::new(Read::default()),
+            new: false,
         };
-        let _held = store.lock()?;
+        let mut new = false;
+        let held = store.lock()?;
         let log = store.log();
         let text = std::fs::read(&log).unwrap_or_default();
         match text.iter().position(|b| *b == b'\n') {
@@ -204,6 +208,7 @@ impl Store {
                     .map_err(|e| Error::Damaged(e.to_string()))?;
                 header.push(b'\n');
                 std::fs::write(&log, header)?;
+                new = true;
             }
             Some(end) => {
                 let header: Header = serde_json::from_slice(&text[..end])
@@ -213,8 +218,14 @@ impl Store {
                 }
             }
         }
-        drop(_held);
-        Ok(store)
+        drop(held);
+        Ok(Self { new, ..store })
+    }
+
+    /// Whether opening it made it.
+    #[must_use]
+    pub fn is_new(&self) -> bool {
+        self.new
     }
 
     fn log(&self) -> PathBuf {

@@ -102,11 +102,47 @@ impl Project {
             Some(top) => top,
             None => std::fs::canonicalize(folder)?,
         };
-        Ok(Self {
+        let project = Self {
             root,
             repository,
             store: Store::open(history, limits)?,
-        })
+        };
+        // What is already uncommitted when a history starts was changed before it: noted, not recorded.
+        if project.store.is_new() {
+            for name in project.changed_in_git() {
+                if let Some(now) = project.now(&name)? {
+                    project.store.seen(&name, now)?;
+                }
+            }
+        }
+        Ok(project)
+    }
+
+    /// The files git calls changed or new, never ignored ones.
+    fn changed_in_git(&self) -> Vec<String> {
+        if !self.repository {
+            return Vec::new();
+        }
+        let said = git(
+            &self.root,
+            &[
+                "status",
+                "--porcelain",
+                "-z",
+                "--no-renames",
+                "--untracked-files=all",
+            ],
+        )
+        .unwrap_or_default();
+        let mut names: Vec<String> = said
+            .split(|b| *b == 0)
+            .filter_map(|line| line.get(3..))
+            .filter_map(|name| std::str::from_utf8(name).ok())
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect();
+        names.truncate(SWEEP_MOST);
+        names
     }
 
     #[must_use]
@@ -256,24 +292,7 @@ impl Project {
         if !self.repository {
             return Ok(Vec::new());
         }
-        let said = git(
-            &self.root,
-            &[
-                "status",
-                "--porcelain",
-                "-z",
-                "--no-renames",
-                "--untracked-files=all",
-            ],
-        )
-        .unwrap_or_default();
-        let mut names: Vec<String> = said
-            .split(|b| *b == 0)
-            .filter_map(|line| line.get(3..))
-            .filter_map(|name| std::str::from_utf8(name).ok())
-            .filter(|name| !name.is_empty())
-            .map(str::to_owned)
-            .collect();
+        let mut names = self.changed_in_git();
         // A file put back by a checkout is no longer listed, and what was last known of it is out of date.
         let listed: std::collections::HashSet<&str> = names.iter().map(String::as_str).collect();
         let known: Vec<String> = self
