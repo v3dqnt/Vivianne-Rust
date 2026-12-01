@@ -5,3 +5,5 @@ Written plans for work not yet (or only partly) built: shared projects (`project
 `derived-theme.md` is the plan for deriving every UI colour from background, accent and contrast, as `DESIGN.md` describes.
 
 `workspace.md` is the design for a sidebar per workspace, tied to a shared project's GitHub repository. `workspace-stage1.md` is its first build plan.
+
+`change-history.md` is the design for the agent's edit history, kept on this computer.
