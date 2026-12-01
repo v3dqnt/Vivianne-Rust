@@ -12,7 +12,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Div, Entity, EventEmitter, FontWeight, SharedString, Window, div, px,
 };
-use vivianne_runtime::edits::{Changed, Content, Moment, Recording, Source, moments, patch};
+use vivianne_runtime::edits::{Changed, Kind, Moment, NoDiff, Recording, Source};
 
 use super::browser::FilesView;
 use super::muted;
@@ -40,9 +40,9 @@ enum Mode {
 /// Which file of which moment is picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Picked {
-    /// The moment's time and thread, which stay the same as newer moments arrive.
-    moment: (u64, Option<String>),
-    path: String,
+    moment: u64,
+    thread: Option<String>,
+    file: Changed,
 }
 
 pub struct ChangesPage {
@@ -50,8 +50,11 @@ pub struct ChangesPage {
     files: Entity<FilesView>,
     mode: Mode,
     moments: Vec<Moment>,
-    read_once: bool,
-    open: HashSet<(u64, Option<String>)>,
+    /// How far the history was read, once it has been.
+    upto: Option<u64>,
+    /// Why it cannot be read.
+    unreadable: Option<String>,
+    open: HashSet<u64>,
     picked: Option<Picked>,
     diff: Option<Entity<DiffState>>,
     /// Said in place of a diff that cannot be drawn.
@@ -83,10 +86,6 @@ fn title(moment: &Moment) -> String {
     }
 }
 
-fn key(moment: &Moment) -> (u64, Option<String>) {
-    (moment.at_ms, moment.origin.thread.clone())
-}
-
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -95,17 +94,11 @@ fn now_ms() -> u64 {
         })
 }
 
-/// The text of one side, `None` for no file, or why it cannot be shown.
-fn side(recording: &Recording, content: &Content) -> Result<Option<String>, &'static str> {
-    match content {
-        Content::Absent => Ok(None),
-        Content::Omitted { .. } => Err("This file is binary or too large to keep."),
-        Content::Stored { .. } => recording
-            .project()
-            .and_then(|project| project.read(content))
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .map(Some)
-            .ok_or("This content is no longer kept."),
+fn why(no: NoDiff) -> &'static str {
+    match no {
+        NoDiff::NotKept => "This file is binary or too large to keep.",
+        NoDiff::Gone => "This content is no longer kept.",
+        NoDiff::NoHistory => "The change could not be read.",
     }
 }
 
@@ -133,7 +126,8 @@ impl ChangesPage {
             files,
             mode: Mode::Timeline,
             moments: Vec::new(),
-            read_once: false,
+            upto: None,
+            unreadable: None,
             open: HashSet::new(),
             picked: None,
             diff: None,
@@ -155,32 +149,36 @@ impl ChangesPage {
 
     /// Reads the history off the UI thread (R2.1), and redraws only when it changed.
     fn read(&mut self, cx: &mut Context<Self>) {
-        let recording = self.recording.clone();
+        let (recording, upto) = (self.recording.clone(), self.upto);
         let view = cx.entity().downgrade();
         crate::backend::run(
             cx,
             async move {
-                tokio::task::spawn_blocking(move || {
-                    let entries = recording.project().and_then(|p| p.entries().ok());
-                    let mut found = moments(&entries.unwrap_or_default());
-                    found.truncate(SHOWN);
-                    found
-                })
-                .await
-                .unwrap_or_default()
+                tokio::task::spawn_blocking(move || recording.moments_since(upto, SHOWN))
+                    .await
+                    .unwrap_or_else(|error| Err(error.to_string()))
             },
             move |found, cx| {
-                view.update(cx, |page, cx| {
-                    if !page.read_once || page.moments != found {
+                view.update(cx, |page, cx| match found {
+                    Ok(None) => {}
+                    Ok(Some(timeline)) => {
                         // The first moment is opened, so the page does not start closed.
-                        if !page.read_once
-                            && let Some(newest) = found.first()
+                        if page.upto.is_none()
+                            && let Some(newest) = timeline.moments.first()
                         {
-                            page.open.insert(key(newest));
+                            page.open.insert(newest.id);
                         }
-                        page.read_once = true;
-                        page.moments = found;
+                        page.upto = Some(timeline.upto);
+                        page.unreadable = None;
+                        page.moments = timeline.moments;
+                        page.follow_picked(cx);
                         cx.notify();
+                    }
+                    Err(error) => {
+                        if page.unreadable.as_ref() != Some(&error) {
+                            page.unreadable = Some(error);
+                            cx.notify();
+                        }
                     }
                 })
                 .ok();
@@ -188,26 +186,41 @@ impl ChangesPage {
         );
     }
 
-    fn pick(&mut self, moment: (u64, Option<String>), file: &Changed, cx: &mut Context<Self>) {
-        let picked = Picked {
-            moment,
-            path: file.path.clone(),
+    /// The picked file's moment may have been added to: its diff is then read again.
+    fn follow_picked(&mut self, cx: &mut Context<Self>) {
+        let Some(picked) = &self.picked else {
+            return;
         };
+        let now = self
+            .moments
+            .iter()
+            .find(|moment| moment.id == picked.moment)
+            .and_then(|moment| moment.files.iter().find(|f| f.path == picked.file.path));
+        if let Some(now) = now.filter(|now| **now != picked.file).cloned() {
+            let (moment, thread) = (picked.moment, picked.thread.clone());
+            self.pick(
+                Picked {
+                    moment,
+                    thread,
+                    file: now,
+                },
+                cx,
+            );
+        }
+    }
+
+    fn pick(&mut self, picked: Picked, cx: &mut Context<Self>) {
         self.picked = Some(picked.clone());
         self.diff = None;
         self.note = None;
-        let (recording, file) = (self.recording.clone(), file.clone());
+        let (recording, file) = (self.recording.clone(), picked.file.clone());
         let view = cx.entity().downgrade();
         crate::backend::run(
             cx,
             async move {
-                tokio::task::spawn_blocking(move || {
-                    let before = side(&recording, &file.before)?;
-                    let after = side(&recording, &file.after)?;
-                    Ok(patch(&file.path, before.as_deref(), after.as_deref()))
-                })
-                .await
-                .unwrap_or(Err("The change could not be read."))
+                tokio::task::spawn_blocking(move || recording.diff(&file).map_err(why))
+                    .await
+                    .unwrap_or_else(|_| Err(why(NoDiff::NoHistory)))
             },
             move |made: Result<String, &'static str>, cx| {
                 view.update(cx, |page, cx| {
@@ -258,7 +271,8 @@ impl ChangesPage {
         let p = theme::palette();
         let now = now_ms();
         let rows = self.moments.iter().enumerate().map(|(index, moment)| {
-            let this = key(moment);
+            let this = moment.id;
+            let thread = moment.origin.thread.clone();
             let open = self.open.contains(&this);
             let count = moment.files.len();
             let said = format!(
@@ -266,7 +280,6 @@ impl ChangesPage {
                 ago(moment.at_ms, now),
                 if count == 1 { "file" } else { "files" }
             );
-            let head_key = this.clone();
             let head = div()
                 .id(("moment", index))
                 .flex()
@@ -278,8 +291,8 @@ impl ChangesPage {
                 .cursor_pointer()
                 .hover(|style| style.bg(color(theme::palette().surface_2)))
                 .on_click(cx.listener(move |page, _, _, cx| {
-                    if !page.open.remove(&head_key) {
-                        page.open.insert(head_key.clone());
+                    if !page.open.remove(&this) {
+                        page.open.insert(this);
                     }
                     cx.notify();
                 }))
@@ -316,16 +329,21 @@ impl ChangesPage {
                 );
             let files = open.then(|| {
                 moment.files.iter().enumerate().map(|(at, file)| {
-                    let selected = self
-                        .picked
-                        .as_ref()
-                        .is_some_and(|picked| picked.moment == this && picked.path == file.path);
-                    let mark = match (&file.before, &file.after) {
-                        (Content::Absent, _) => ("A", p.success),
-                        (_, Content::Absent) => ("D", p.danger),
-                        _ => ("M", p.accent_text),
+                    let selected = self.picked.as_ref().is_some_and(|picked| {
+                        picked.moment == this && picked.file.path == file.path
+                    });
+                    let mark = match file.kind() {
+                        Kind::Added => ("A", p.success),
+                        Kind::Deleted => ("D", p.danger),
+                        Kind::Modified => ("M", p.accent_text),
                     };
-                    let (moment_key, file) = (this.clone(), file.clone());
+                    // Within a message, a file no tool was seen to change may be anyone's work.
+                    let found = thread.is_some() && file.source == Source::Run;
+                    let picked = Picked {
+                        moment: this,
+                        thread: thread.clone(),
+                        file: file.clone(),
+                    };
                     div()
                         .id(SharedString::from(format!("moment-{index}-{at}")))
                         .flex()
@@ -339,9 +357,18 @@ impl ChangesPage {
                         .when(selected, |row| row.bg(color(theme::palette().surface_2)))
                         .hover(|style| style.bg(color(theme::palette().surface_2)))
                         .child(div().text_color(color(mark.1)).child(mark.0))
-                        .child(div().min_w_0().truncate().child(file.path.clone()))
+                        .child(div().flex_1().min_w_0().truncate().child(file.path.clone()))
+                        .when(found, |row| {
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(theme::TEXT_XS))
+                                    .text_color(color(theme::palette().ink_subtle))
+                                    .child("found"),
+                            )
+                        })
                         .on_click(cx.listener(move |page, _, _, cx| {
-                            page.pick(moment_key.clone(), &file, cx);
+                            page.pick(picked.clone(), cx);
                         }))
                 })
             });
@@ -374,13 +401,16 @@ impl ChangesPage {
                 .child(muted(said.to_owned()))
                 .into_any_element()
         };
-        if self.read_once && self.moments.is_empty() {
+        if let Some(error) = &self.unreadable {
+            return quiet(error);
+        }
+        if self.upto.is_some() && self.moments.is_empty() {
             return quiet("Nothing has changed since this history started.");
         }
         let Some(picked) = &self.picked else {
             return quiet("Pick a file to see what changed.");
         };
-        let thread = picked.moment.1.clone();
+        let thread = picked.thread.clone();
         let head = div()
             .flex()
             .flex_none()
@@ -396,7 +426,7 @@ impl ChangesPage {
                     .min_w_0()
                     .truncate()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(picked.path.clone()),
+                    .child(picked.file.path.clone()),
             )
             .children(thread.map(|thread| {
                 Button::new("changes-open-chat")

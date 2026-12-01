@@ -309,6 +309,16 @@ impl Store {
         Ok(read.entries.clone())
     }
 
+    /// The newest entry's number, 0 with none. Copies nothing.
+    ///
+    /// # Errors
+    /// The log cannot be read.
+    pub(super) fn newest(&self) -> Result<u64, Error> {
+        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
+        self.refresh(&mut read, false)?;
+        Ok(read.entries.last().map_or(0, |entry| entry.seq))
+    }
+
     /// What `path` held when it was last recorded or noted.
     ///
     /// # Errors

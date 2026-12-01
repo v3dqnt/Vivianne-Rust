@@ -188,6 +188,10 @@ impl Project {
         self.store.entries()
     }
 
+    pub(super) fn newest(&self) -> Result<u64, Error> {
+        self.store.newest()
+    }
+
     /// The bytes of a content, while they are still kept.
     #[must_use]
     pub fn read(&self, content: &Content) -> Option<Vec<u8>> {

@@ -77,3 +77,26 @@ fn a_patch_names_the_file_and_a_new_one_comes_from_nothing() {
     assert!(made.contains("--- /dev/null\n+++ b/n.txt\n"), "{made}");
     assert_eq!(patch("a", Some("same\n"), Some("same\n")), "");
 }
+
+#[test]
+fn a_moment_keeps_its_id_as_it_grows_and_says_which_files_were_only_found() {
+    let first = vec![entry(7, 0, Some("t"), 1, "a", "0", "1")];
+    let mut more = first.clone();
+    let mut found = entry(8, 3, Some("t"), 1, "b", "0", "1");
+    found.source = Source::Run;
+    more.push(found);
+    let (before, after) = (moments(&first), moments(&more));
+    assert_eq!((before[0].id, after[0].id), (7, 7));
+    let said: Vec<_> = after[0]
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.source, f.kind()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("a", Source::Tool, Kind::Modified),
+            ("b", Source::Run, Kind::Modified)
+        ]
+    );
+}

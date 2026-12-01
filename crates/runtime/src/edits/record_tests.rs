@@ -233,3 +233,24 @@ async fn a_subagent_still_at_work_keeps_the_folder_busy_and_counts_with_its_pare
     );
     assert!(!recording.is_running());
 }
+
+#[tokio::test]
+async fn the_history_is_given_again_only_when_there_is_more_and_a_change_has_its_diff() {
+    let (dir, recording) = set("read");
+    let empty = recording
+        .moments_since(None, 10)
+        .expect("read")
+        .expect("first look");
+    assert_eq!((empty.moments.len(), empty.upto), (0, 0));
+    assert_eq!(recording.moments_since(Some(empty.upto), 10), Ok(None));
+    let turn = recording.turn(Some("t1".to_owned()), &typed("Add")).await;
+    std::fs::write(dir.join("n.txt"), "new\n").expect("written");
+    turn.finish().await;
+    let now = recording
+        .moments_since(Some(empty.upto), 10)
+        .expect("read")
+        .expect("more");
+    let diff = recording.diff(&now.moments[0].files[0]).expect("a diff");
+    assert!(diff.contains("+new\n"), "{diff}");
+    assert_eq!(recording.moments_since(Some(now.upto), 10), Ok(None));
+}
