@@ -22,8 +22,8 @@ const PROMPT_MOST: usize = 120;
 /// One project's history as every recorder of it in this process shares it.
 struct Shared {
     folder: PathBuf,
-    /// Opened the first time it is needed, which is off the async threads.
-    project: OnceLock<Project>,
+    /// Opened the first time it is needed, which is off the async threads; `None` when it never can be.
+    project: OnceLock<Option<Project>>,
 }
 
 static OPEN: Mutex<Option<HashMap<String, Weak<Shared>>>> = Mutex::new(None);
@@ -65,13 +65,13 @@ tokio::task_local! {
 /// For an agent being built inside a tool call (a subagent): the recording that puts its changes down to the message
 /// that started it. `None` when the calling agent does not record.
 #[must_use]
-pub fn current() -> Option<Recording> {
+pub(crate) fn current() -> Option<Recording> {
     CURRENT.try_with(Clone::clone).ok()
 }
 
 /// One run's recording. Make it with [`Recording::turn`], wrap every tool call in [`Turn::around`], and
 /// [`Turn::finish`] it; one that is dropped unfinished finishes on a thread of its own.
-pub struct Turn {
+pub(crate) struct Turn {
     recording: Recording,
     within: Within,
     /// Held while the run works, a subagent's too: it can outlive the turn that started it.
@@ -138,6 +138,11 @@ impl Drop for Turn {
     }
 }
 
+/// Whether opening would fail the same way again. A file or disk error, such as a held file, may pass.
+fn lasting(error: &Error) -> bool {
+    !matches!(error, Error::Io(_))
+}
+
 /// What caused the changes of the turn that answers `history`.
 fn origin_of(thread: Option<String>, history: &[Message]) -> Origin {
     let prompt = history
@@ -181,13 +186,18 @@ impl Recording {
         }
     }
 
+    /// Whether it is settled that this folder has no history.
+    pub(super) fn never(&self) -> bool {
+        matches!(self.shared.project.get(), Some(None))
+    }
+
     /// A recording into `project`, for `folder`.
     #[cfg(test)]
     pub(crate) fn of(project: Project, folder: PathBuf) -> Self {
         Self {
             shared: Arc::new(Shared {
                 folder: folder.clone(),
-                project: OnceLock::from(project),
+                project: OnceLock::from(Some(project)),
             }),
             folder,
             within: None,
@@ -196,7 +206,7 @@ impl Recording {
 
     /// Begins recording the run that answers `history` in `thread`. Within another agent's turn it records into
     /// that one's message.
-    pub async fn turn(&self, thread: Option<String>, history: &[Message]) -> Turn {
+    pub(crate) async fn turn(&self, thread: Option<String>, history: &[Message]) -> Turn {
         let (within, running) = if let Some(within) = &self.within {
             (within.clone(), self.join(within.owner.clone()).await)
         } else {
@@ -232,13 +242,19 @@ impl Recording {
     #[must_use]
     pub(crate) fn project(&self) -> Option<&Project> {
         if self.shared.project.get().is_none() {
-            // A failure is not kept: what stopped it, such as a held file, may pass.
-            match Project::open(&self.shared.folder) {
-                Ok(project) => drop(self.shared.project.set(project)),
-                Err(error) => vivianne_core::debuglog::log("edits", error.to_string()),
-            }
+            let opened = match Project::open(&self.shared.folder) {
+                Ok(project) => Some(project),
+                Err(error) => {
+                    vivianne_core::debuglog::log("edits", error.to_string());
+                    if !lasting(&error) {
+                        return None;
+                    }
+                    None
+                }
+            };
+            drop(self.shared.project.set(opened));
         }
-        self.shared.project.get()
+        self.shared.project.get().and_then(Option::as_ref)
     }
 
     /// Off the async threads, since git and the files block (R2.1).

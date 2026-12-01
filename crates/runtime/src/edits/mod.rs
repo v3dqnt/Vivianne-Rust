@@ -11,7 +11,8 @@ mod timeline;
 mod watch;
 
 pub use read::{NoDiff, Timeline};
-pub use record::{Recording, Turn, attach, current};
+pub use record::{Recording, attach};
+pub(crate) use record::{Turn, current};
 pub use store::{Origin, Source};
 pub use timeline::{Changed, Kind, Moment};
 pub use watch::Watching;

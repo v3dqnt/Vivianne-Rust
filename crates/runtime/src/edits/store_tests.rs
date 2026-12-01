@@ -155,3 +155,13 @@ fn two_writers_of_one_history_lose_nothing() {
     assert_eq!(seqs, (1..=50).collect::<Vec<_>>());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_log_that_cannot_be_read_is_left_and_not_started_over() {
+    let dir = std::env::temp_dir().join(format!("viv-edits-s-unread-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("log.jsonl")).expect("made");
+    assert!(Store::open(dir.clone(), Limits::default()).is_err());
+    assert!(dir.join("log.jsonl").is_dir());
+    let _ = std::fs::remove_dir_all(&dir);
+}

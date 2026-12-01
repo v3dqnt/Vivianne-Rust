@@ -53,7 +53,8 @@ or rebase does not look like editing. Git is asked rather than bytes compared, b
 or junction, or inside a repository nested in the project. Outside a repository, `target`, `node_modules`, key folders
 such as `.ssh`, and files named like secrets (`.env`, `.pem`, `.key`, `credentials`) are skipped. A drive's root, the
 home folder and anything above it get no history, and nor does a repository git will not describe. The history and the
-Vivianne folder are never read, wherever they are. One sweep records at most 500 changes; the next carries on.
+Vivianne folder are never read, wherever they are. One sweep records at most 500 changes; the next carries on. A sweep still reads every changed and known file, so a very
+large untracked tree makes each one slow.
 A file over 2 MB, or binary, is listed without its content. Contents are capped at 500 MB per repository: the oldest
 are dropped and their entries kept.
 

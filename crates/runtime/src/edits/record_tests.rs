@@ -254,3 +254,16 @@ async fn the_history_is_given_again_only_when_there_is_more_and_a_change_has_its
     assert!(diff.contains("+new\n"), "{diff}");
     assert_eq!(recording.moments_since(Some(now.upto), 10), Ok(None));
 }
+
+#[test]
+fn only_an_error_that_may_pass_is_tried_again() {
+    use crate::edits::store::Error;
+    assert!(!lasting(&Error::Io(std::io::Error::other("held"))));
+    for settled in [
+        Error::Refused("too broad"),
+        Error::Newer(9),
+        Error::Damaged("header".to_owned()),
+    ] {
+        assert!(lasting(&settled), "{settled}");
+    }
+}

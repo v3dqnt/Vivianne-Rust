@@ -10,8 +10,8 @@ use super::guard::{readable, too_broad};
 use super::runs::{self, Marker};
 use super::store::{Content, Entry, Error, Limits, Origin, Source, Store};
 
-/// The most changes one sweep records, so a generated tree that is not ignored cannot stall a run. The next sweep
-/// carries on.
+/// The most changes one sweep records; the next carries on. It bounds what is written, not what is read: every changed
+/// and known file is still read each time.
 const SWEEP_MOST: usize = 500;
 
 /// What git printed when it succeeded.

@@ -3,6 +3,8 @@
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
@@ -60,7 +62,14 @@ impl Pending {
 
 /// A folder being watched. Dropping it stops the watching.
 pub struct Watching {
-    _watcher: notify::RecommendedWatcher,
+    /// Tells the thread, which holds the watcher, to end.
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Watching {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
 }
 
 impl std::fmt::Debug for Watching {
@@ -85,16 +94,26 @@ fn take(recording: &Recording, paths: &[PathBuf]) -> Result<(), Error> {
     Ok(())
 }
 
-fn work(recording: &Recording, root: &Path, events: &Receiver<notify::Result<notify::Event>>) {
+fn work(
+    recording: &Recording,
+    root: &Path,
+    events: &Receiver<notify::Result<notify::Event>>,
+    stop: &AtomicBool,
+) {
     let say = |error: Error| vivianne_core::debuglog::log("edits", error.to_string());
     // What changed while nothing was watching.
-    if let Some(project) = recording.project()
+    let project = recording.project();
+    // A folder that may have no history is not watched at all.
+    if recording.never() {
+        return;
+    }
+    if let Some(project) = project
         && let Err(error) = project.sweep(Seen::Watched, &Origin::default())
     {
         say(error);
     }
     let mut pending = Pending::default();
-    loop {
+    while !stop.load(Ordering::SeqCst) {
         match events.recv_timeout(QUIET / 2) {
             Ok(Ok(event)) => {
                 if !matches!(event.kind, EventKind::Access(_)) {
@@ -105,7 +124,7 @@ fn work(recording: &Recording, root: &Path, events: &Receiver<notify::Result<not
             }
             Ok(Err(error)) => vivianne_core::debuglog::log("edits", error.to_string()),
             Err(RecvTimeoutError::Timeout) => {}
-            // The watcher was dropped.
+            // The watcher is gone.
             Err(RecvTimeoutError::Disconnected) => return,
         }
         if let Some(paths) = pending.ready(Instant::now())
@@ -129,11 +148,16 @@ impl Recording {
             .watch(&root, RecursiveMode::Recursive)
             .map_err(|e| e.to_string())?;
         let recording = self.clone();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
         std::thread::Builder::new()
             .name("viv-edit-watch".to_owned())
-            .spawn(move || work(&recording, &root, &events))
+            .spawn(move || {
+                work(&recording, &root, &events, &stopped);
+                drop(watcher);
+            })
             .map_err(|e| e.to_string())?;
-        Ok(Watching { _watcher: watcher })
+        Ok(Watching { stop })
     }
 }
 
