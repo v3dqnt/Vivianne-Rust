@@ -15,7 +15,14 @@ fn store(dir: &std::path::Path) -> Store {
 fn record(store: &Store, path: &str, text: &str) -> Option<Entry> {
     let content = store.put(text.as_bytes()).expect("put");
     store
-        .record(path, content, &Content::Absent, Source::Tool, Origin::default(), 7)
+        .record(
+            path,
+            content,
+            &Content::Absent,
+            Source::Tool,
+            Origin::default(),
+            7,
+        )
         .expect("recorded")
 }
 
@@ -32,7 +39,10 @@ fn what_is_recorded_is_there_after_reopening() {
     let reopened = store(&dir);
     let entries = reopened.entries().expect("read");
     assert_eq!(entries, [made, again.clone()]);
-    assert_eq!(reopened.read(&again.after).as_deref(), Some(b"two".as_slice()));
+    assert_eq!(
+        reopened.read(&again.after).as_deref(),
+        Some(b"two".as_slice())
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -57,7 +67,8 @@ fn a_torn_last_line_is_dropped_and_the_next_entry_is_whole() {
         .append(true)
         .open(dir.join("log.jsonl"))
         .expect("log");
-    log.write_all(b"{\"entry\":{\"seq\":2,\"pa").expect("half a line");
+    log.write_all(b"{\"entry\":{\"seq\":2,\"pa")
+        .expect("half a line");
     drop(log);
     let after = store(&dir);
     assert_eq!(after.entries().expect("read").len(), 1);
@@ -76,28 +87,40 @@ fn a_newer_format_is_neither_read_nor_written() {
         Store::open(dir.clone(), Limits::default()),
         Err(Error::Newer(99))
     ));
-    assert_eq!(std::fs::read_to_string(dir.join("log.jsonl")).expect("kept"), header);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("log.jsonl")).expect("kept"),
+        header
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn binary_and_oversized_contents_are_named_but_not_kept() {
     let dir = dir("omitted");
-    let limits = Limits { file_bytes: 4, ..Limits::default() };
+    let limits = Limits {
+        file_bytes: 4,
+        ..Limits::default()
+    };
     let store = Store::open(dir.clone(), limits).expect("opens");
     for bytes in [b"12345".as_slice(), b"a\0b"] {
         let content = store.put(bytes).expect("put");
         assert!(matches!(content, Content::Omitted { .. }), "{content:?}");
         assert_eq!(store.read(&content), None);
     }
-    assert!(matches!(store.put(b"1234").expect("put"), Content::Stored { .. }));
+    assert!(matches!(
+        store.put(b"1234").expect("put"),
+        Content::Stored { .. }
+    ));
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn past_the_cap_the_oldest_contents_go_and_their_entries_stay() {
     let dir = dir("cap");
-    let limits = Limits { total_bytes: 10, ..Limits::default() };
+    let limits = Limits {
+        total_bytes: 10,
+        ..Limits::default()
+    };
     let store = Store::open(dir.clone(), limits).expect("opens");
     let old = record(&store, "a.txt", "aaaaaaaa").expect("entry");
     std::thread::sleep(std::time::Duration::from_millis(20));

@@ -48,9 +48,15 @@ pub enum Error {
 pub enum Content {
     /// There was no file.
     Absent,
-    Stored { hash: String, size: u64 },
+    Stored {
+        hash: String,
+        size: u64,
+    },
     /// Binary or too large: known by its hash, not kept.
-    Omitted { hash: String, size: u64 },
+    Omitted {
+        hash: String,
+        size: u64,
+    },
 }
 
 impl Content {
@@ -113,7 +119,10 @@ pub struct Entry {
 enum Line {
     Entry(Entry),
     /// What a file held, noted without an entry: a commit, or the state before the first change.
-    Seen { path: String, content: Content },
+    Seen {
+        path: String,
+        content: Content,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -137,7 +146,9 @@ pub struct Store {
 
 impl std::fmt::Debug for Store {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Store").field("dir", &self.dir).finish_non_exhaustive()
+        f.debug_struct("Store")
+            .field("dir", &self.dir)
+            .finish_non_exhaustive()
     }
 }
 
@@ -161,11 +172,13 @@ fn private(dir: &Path) -> std::io::Result<()> {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().fold(String::new(), |mut hex, byte| {
-        use std::fmt::Write as _;
-        let _ = write!(hex, "{byte:02x}");
-        hex
-    })
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
 }
 
 impl Store {
@@ -222,10 +235,7 @@ impl Store {
     /// Takes in what has been appended since the last look. `held` says no one else is writing, so a last line without
     /// its end was torn and is cut off.
     fn refresh(&self, read: &mut Read, held: bool) -> Result<(), Error> {
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(held)
-            .open(self.log())?;
+        let mut file = OpenOptions::new().read(true).write(held).open(self.log())?;
         file.seek(SeekFrom::Start(read.offset))?;
         let mut new = Vec::new();
         file.read_to_end(&mut new)?;
@@ -279,6 +289,16 @@ impl Store {
         Ok(read.last.get(path).cloned())
     }
 
+    /// Every path anything is known of.
+    ///
+    /// # Errors
+    /// The log cannot be read.
+    pub fn known(&self) -> Result<Vec<String>, Error> {
+        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
+        self.refresh(&mut read, false)?;
+        Ok(read.last.keys().cloned().collect())
+    }
+
     /// Keeps `bytes` and says what they are. Binary and oversized content is named and not kept.
     ///
     /// # Errors
@@ -320,7 +340,11 @@ impl Store {
         let _held = self.lock()?;
         let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
         self.refresh(&mut read, true)?;
-        if read.last.get(path).is_some_and(|last| last.same_as(&content)) {
+        if read
+            .last
+            .get(path)
+            .is_some_and(|last| last.same_as(&content))
+        {
             return Ok(());
         }
         let line = Line::Seen {
