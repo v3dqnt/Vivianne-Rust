@@ -10,7 +10,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Div, SharedString, Stateful, div, px};
 use vivianne_runtime::store::Summary;
 
-use super::{AppView, Page, banner};
+use super::{AppView, Page, banner, page};
 use crate::settings;
 use crate::theme::{self, color};
 
@@ -131,36 +131,13 @@ fn pages(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         .flex_col()
         .gap(px(1.0))
         .pt(px(8.0))
-        .child(
-            row("sidebar-inbox", app.page == Page::Inbox)
-                .child(icon(IconName::Inbox))
-                .child("Inbox")
-                .on_click(cx.listener(|app, _, _, cx| app.show_inbox(cx))),
-        )
-        .child(
-            row("sidebar-issues", app.page == Page::Issues)
-                .child(icon(Icon::empty().path("icons/circle-dot.svg")))
-                .child("Issues")
-                .on_click(cx.listener(|app, _, window, cx| app.show_issues(window, cx))),
-        )
-        .child(
-            row("sidebar-reviews", app.page == Page::Reviews)
-                .child(icon(Icon::empty().path("icons/git-pull-request.svg")))
-                .child("Reviews")
-                .on_click(cx.listener(|app, _, window, cx| app.show_reviews(window, cx))),
-        )
-        .child(
-            row("sidebar-files", app.page == Page::Files)
-                .child(icon(Icon::empty().path("icons/clock.svg")))
-                .child("Changes")
-                .on_click(cx.listener(|app, _, _, cx| app.show_files(cx))),
-        )
-        .child(
-            row("sidebar-pair", app.page == Page::Pair)
-                .child(icon(Icon::empty().path("icons/users.svg")))
-                .child("Pair")
-                .on_click(cx.listener(|app, _, _, cx| app.open_pair(cx))),
-        )
+        .children(page::listed().map(|listed| {
+            let to = listed.page;
+            row(listed.id, app.page == to)
+                .child(icon(listed.icon))
+                .children(to.name())
+                .on_click(cx.listener(move |app, _, window, cx| app.go(to, window, cx)))
+        }))
 }
 
 fn open_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {

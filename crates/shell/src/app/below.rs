@@ -15,7 +15,7 @@ impl AppView {
     /// Gives the dock and the trace the state of the chat they are about. Called while drawing.
     pub(super) fn follow_chat(&mut self, cx: &mut Context<Self>) {
         // The history is read only while its page is on screen.
-        let showing = self.page == Page::Files;
+        let showing = self.page == Page::Changes;
         self.views
             .changes
             .update(cx, |changes, cx| changes.show(showing, cx));
@@ -50,8 +50,8 @@ impl AppView {
         }
     }
 
-    pub(super) fn show_files(&mut self, cx: &mut Context<Self>) {
-        self.page = Page::Files;
+    pub(super) fn show_changes(&mut self, cx: &mut Context<Self>) {
+        self.page = Page::Changes;
         cx.notify();
     }
 

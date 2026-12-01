@@ -2,6 +2,7 @@
 
 mod banner;
 mod below;
+mod page;
 mod pages;
 pub mod requests;
 mod session_actions;
@@ -30,29 +31,7 @@ use crate::rail::history::{ChangesEvent, ChangesPage};
 use crate::rail::terminal::TerminalView;
 use crate::theme::{self, color};
 use crate::{ToggleSidebar, ToggleTerminal};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Page {
-    Home,
-    /// Messages for the workspace.
-    Inbox,
-    /// The repository's issues.
-    Issues,
-    /// The repository's pull requests.
-    Reviews,
-    /// The folder's files.
-    Files,
-    /// The trace of a chat, by its index in `AppView::threads`.
-    Trace(usize),
-    /// The project's repository.
-    Git,
-    /// Working on the project with a partner.
-    Pair,
-    /// Shared projects on the service.
-    Explore,
-    /// Index into `AppView::threads`.
-    Thread(usize),
-}
+use page::Page;
 
 struct Thread {
     chat: Entity<ChatView>,
@@ -489,71 +468,6 @@ impl AppView {
                 }),
         );
         rows
-    }
-
-    fn body(&self) -> gpui_kit::AnyElement {
-        match self.page {
-            Page::Home => div()
-                .flex_1()
-                .min_h_0()
-                .bg(color(theme::palette().canvas))
-                .child(self.views.home.clone())
-                .into_any_element(),
-            Page::Inbox => div()
-                .flex_1()
-                .min_h_0()
-                .child(workspace::inbox())
-                .into_any_element(),
-            Page::Issues => div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .children(self.views.issues.as_ref().map(|(view, _)| view.clone()))
-                .into_any_element(),
-            Page::Reviews => div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .children(self.views.reviews.as_ref().map(|(view, _)| view.clone()))
-                .into_any_element(),
-            Page::Files => div()
-                .flex_1()
-                .min_h_0()
-                .child(self.views.changes.clone())
-                .into_any_element(),
-            Page::Trace(_) => div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .children(self.trace.clone())
-                .into_any_element(),
-            Page::Pair => div()
-                .flex_1()
-                .min_h_0()
-                .bg(color(theme::palette().canvas))
-                .child(self.views.pair.clone())
-                .into_any_element(),
-            Page::Git => div()
-                .flex_1()
-                .min_h_0()
-                .bg(color(theme::palette().canvas))
-                .child(self.views.git.clone())
-                .into_any_element(),
-            Page::Explore => div()
-                .flex_1()
-                .min_h_0()
-                .bg(color(theme::palette().canvas))
-                .child(self.explore.clone())
-                .into_any_element(),
-            Page::Thread(index) => div()
-                .flex_1()
-                .min_h_0()
-                .children(self.threads.get(index).map(|thread| thread.chat.clone()))
-                .into_any_element(),
-        }
     }
 }
 

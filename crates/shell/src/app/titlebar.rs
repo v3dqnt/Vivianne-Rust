@@ -11,18 +11,6 @@ use gpui_kit::{AnyElement, Context, FontWeight, div, px};
 use super::{AppView, Page};
 use crate::theme::{self, color};
 
-/// What the strip calls the page; a chat and Home name themselves.
-fn page_name(page: Page) -> Option<&'static str> {
-    match page {
-        Page::Inbox => Some("Inbox"),
-        Page::Issues => Some("Issues"),
-        Page::Reviews => Some("Reviews"),
-        Page::Files => Some("Changes"),
-        Page::Trace(_) => Some("Trace"),
-        Page::Home | Page::Git | Page::Pair | Page::Explore | Page::Thread(_) => None,
-    }
-}
-
 pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     let bar = TitleBar::new()
         .border_b_0()
@@ -46,7 +34,7 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                 )
             })
             .children(back_to_chat(app, cx))
-            .children(page_name(app.page).map(|name| {
+            .children(app.page.named_above().map(|name| {
                 div()
                     .text_size(px(theme::TEXT_SM))
                     .font_weight(FontWeight::SEMIBOLD)
