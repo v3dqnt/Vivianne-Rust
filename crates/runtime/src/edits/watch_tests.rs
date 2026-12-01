@@ -2,7 +2,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::*;
-use crate::edits::{Limits, Project};
+use crate::edits::{Limits, Project, Source};
 
 #[test]
 fn gits_folder_and_build_output_are_dropped_unread() {

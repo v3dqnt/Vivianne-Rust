@@ -232,6 +232,17 @@ impl Store {
 
     /// Whether opening it made it.
     #[must_use]
+    pub(super) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Runs `work` while no other writer of this history is.
+    pub(super) fn locked<T>(&self, work: impl FnOnce() -> T) -> Result<T, Error> {
+        let _held = self.lock()?;
+        Ok(work())
+    }
+
+    #[must_use]
     pub fn is_new(&self) -> bool {
         self.new
     }

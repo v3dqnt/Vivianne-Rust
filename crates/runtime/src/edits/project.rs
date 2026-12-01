@@ -5,7 +5,9 @@ use std::path::{Component, Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
 
+use super::attribution::{Seen, Verdict, verdict};
 use super::guard::{readable, too_broad};
+use super::runs::{self, Marker};
 use super::store::{Content, Entry, Error, Limits, Origin, Source, Store};
 
 /// The most changes one sweep records, so a generated tree that is not ignored cannot stall a run. The next sweep
@@ -261,15 +263,46 @@ impl Project {
             .is_some_and(|said| said.is_empty())
     }
 
+    /// The markers of the turns working in this working folder: worktrees share a history, not their files.
+    fn runs_dir(&self) -> PathBuf {
+        let digest = Sha256::digest(self.root.to_string_lossy().as_bytes());
+        let folder = digest.iter().take(8).fold(String::new(), |mut hex, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        });
+        self.store.dir().join("runs").join(folder)
+    }
+
+    /// Says a turn owned by `owner` works here, until the answer is dropped.
+    pub(super) fn mark(&self, owner: &str) -> Result<Marker, Error> {
+        let dir = self.runs_dir();
+        Ok(self.store.locked(|| runs::mark(&dir, owner))??)
+    }
+
+    /// How many turns, of any process, are working here.
+    ///
+    /// # Errors
+    /// The history cannot be locked.
+    pub(super) fn turns(&self) -> Result<usize, Error> {
+        let dir = self.runs_dir();
+        self.store.locked(|| runs::working(&dir))
+    }
+
     /// `as_committed` is whether git calls the file the same as the last commit, when the caller already knows.
     /// `name` has been let through by [`Self::readable`].
     fn take_in(
         &self,
         name: &str,
-        source: Source,
-        origin: Origin,
+        seen: Seen,
+        turns: usize,
+        origin: &Origin,
         as_committed: Option<bool>,
     ) -> Result<Option<Entry>, Error> {
+        // Asked first without git, so a file that is not to be looked at is not read.
+        if verdict(seen, turns, false) == Verdict::Leave {
+            return Ok(None);
+        }
         let Some(now) = self.now(name)? else {
             return Ok(None);
         };
@@ -280,11 +313,21 @@ impl Project {
         {
             return Ok(None);
         }
-        // A checkout, pull or rebase leaves files as git has them: that is not editing. A tool's call is.
-        if source != Source::Tool && as_committed.unwrap_or_else(|| self.unchanged_in_git(name)) {
-            self.store.seen(name, now)?;
-            return Ok(None);
-        }
+        let as_committed =
+            seen != Seen::Tool && as_committed.unwrap_or_else(|| self.unchanged_in_git(name));
+        let source = match verdict(seen, turns, as_committed) {
+            Verdict::Record(source) => source,
+            Verdict::Note => {
+                self.store.seen(name, now)?;
+                return Ok(None);
+            }
+            Verdict::Leave => return Ok(None),
+        };
+        // Only what is surely a run's own work carries its message.
+        let origin = match source {
+            Source::Tool | Source::Run => origin.clone(),
+            Source::Unclear | Source::Outside => Origin::default(),
+        };
         let before = self.committed(name)?;
         self.store
             .record(name, now, &before, source, origin, now_ms())
@@ -294,28 +337,34 @@ impl Project {
     ///
     /// # Errors
     /// The file or the history cannot be read or written.
-    pub fn observe(
+    pub(super) fn observe(
         &self,
         path: &Path,
-        source: Source,
-        origin: Origin,
+        seen: Seen,
+        origin: &Origin,
     ) -> Result<Option<Entry>, Error> {
         match self.name_of(path) {
-            Some(name) => self.take_in(&name, source, origin, None),
+            Some(name) => self.take_in(&name, seen, self.turns()?, origin, None),
             None => Ok(None),
         }
     }
 
     /// Called before a tool changes `path`: what is there now was not made by that call. A difference from what was
-    /// last known is recorded as made outside, and what is there is noted so the call starts from it.
+    /// last known is recorded, and what is there is noted so the call starts from it.
     ///
     /// # Errors
     /// As [`Self::observe`].
-    pub fn before(&self, path: &Path) -> Result<Option<Entry>, Error> {
+    pub(super) fn before(&self, path: &Path) -> Result<Option<Entry>, Error> {
         let Some(name) = self.name_of(path) else {
             return Ok(None);
         };
-        let gap = self.take_in(&name, Source::Outside, Origin::default(), None)?;
+        let gap = self.take_in(
+            &name,
+            Seen::BeforeTool,
+            self.turns()?,
+            &Origin::default(),
+            None,
+        )?;
         if let Some(now) = self.now(&name)? {
             self.store.seen(&name, now)?;
         }
@@ -327,8 +376,9 @@ impl Project {
     ///
     /// # Errors
     /// As [`Self::observe`].
-    pub fn sweep(&self, source: Source, origin: Origin) -> Result<Vec<Entry>, Error> {
-        if !self.repository {
+    pub(super) fn sweep(&self, seen: Seen, origin: &Origin) -> Result<Vec<Entry>, Error> {
+        let turns = self.turns()?;
+        if !self.repository || verdict(seen, turns, false) == Verdict::Leave {
             return Ok(Vec::new());
         }
         let mut names = self.changed_in_git();
@@ -350,7 +400,7 @@ impl Project {
             }
             // What git does not list is as it has it.
             let as_committed = Some(!listed.contains(&name));
-            match self.take_in(&name, source, origin.clone(), as_committed) {
+            match self.take_in(&name, seen, turns, origin, as_committed) {
                 Ok(entry) => made.extend(entry),
                 // One file another program holds must not stop the rest.
                 Err(error) => vivianne_core::debuglog::log("edits", format!("{name}: {error}")),

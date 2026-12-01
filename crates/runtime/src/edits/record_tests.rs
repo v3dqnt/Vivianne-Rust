@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use vivianne_core::{Message, Role};
 
 use super::*;
-use crate::edits::{Content, Entry, Limits};
+use crate::edits::{Content, Entry, Limits, Source};
 
 fn git(dir: &Path, args: &[&str]) {
     let done = std::process::Command::new("git")
@@ -186,4 +186,50 @@ async fn a_turn_dropped_unfinished_still_takes_in_what_it_changed() {
     let made = entries(&recording);
     assert_eq!(made.len(), 1, "{made:?}");
     assert_eq!(made[0].origin.thread.as_deref(), Some("t1"));
+}
+
+/// Two recorders of one history on disk stand for two processes: the app and `viv`, say.
+#[tokio::test]
+async fn another_processes_run_in_the_folder_is_seen() {
+    let (dir, app) = set("processes");
+    let history = dir.parent().expect("base").join("history");
+    let other = Project::open_at(&dir, history, Limits::default()).expect("opens");
+    let cli = Recording::of(other, dir.clone());
+    let theirs = cli.turn(Some("cli".to_owned()), &typed("Theirs")).await;
+    assert!(app.is_running(), "the watcher must stay quiet");
+    let ours = app.turn(Some("app".to_owned()), &typed("Ours")).await;
+    std::fs::write(dir.join("w.txt"), "whose\n").expect("written");
+    ours.finish().await;
+    theirs.finish().await;
+    assert!(!app.is_running());
+    let made = entries(&app);
+    assert_eq!(
+        (made[0].source, made[0].origin.thread.as_deref()),
+        (Source::Unclear, None)
+    );
+}
+
+#[tokio::test]
+async fn a_subagent_still_at_work_keeps_the_folder_busy_and_counts_with_its_parent() {
+    let (dir, recording) = set("background");
+    let turn = recording
+        .turn(Some("t1".to_owned()), &typed("Parent"))
+        .await;
+    let mut kept = None;
+    turn.around("agent", &serde_json::json!({}), async {
+        let child = current().expect("recording");
+        kept = Some(child.turn(Some("sub".to_owned()), &typed("Child")).await);
+    })
+    .await;
+    turn.finish().await;
+    let child = kept.expect("started");
+    assert!(recording.is_running());
+    std::fs::write(dir.join("late.txt"), "after the parent\n").expect("written");
+    child.finish().await;
+    let made = entries(&recording);
+    assert_eq!(
+        (made[0].source, made[0].origin.prompt.as_deref()),
+        (Source::Run, Some("Parent"))
+    );
+    assert!(!recording.is_running());
 }

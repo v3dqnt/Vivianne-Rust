@@ -37,8 +37,13 @@ a thread did it, the thread, the turn and the first line of the message.
 |---|---|
 | `tool` | A file tool of the thread's agent or its subagents changed it; observed on both sides of the call |
 | `run` | Found changed after a shell command or at a run's end, while only that thread was running here |
-| `unclear` | As `run`, with more than one run in the folder |
+| `unclear` | As `run`, with more than one turn working in the folder |
 | `outside` | Found by the watcher, or at start, with no run |
+
+Only `tool` and `run` carry a thread's message. Who is working is shared between processes: each turn holds a locked
+file under the history's `runs/<working folder>/` while it works, so the app, `viv`, `viv acp` and the server see each
+other, and a crash frees its mark. A subagent holds its own, counted with the turn that started it. Worktrees share a
+history but not marks.
 
 **One rule:** a file whose content differs from what was last recorded gets an entry. A file git reports unchanged from
 the last commit gets none, unless a file tool changed it: it only updates what was last recorded, so a checkout, pull

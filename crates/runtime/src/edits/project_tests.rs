@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::edits::attribution::Seen;
 
 struct Repo {
     dir: PathBuf,
@@ -73,13 +74,13 @@ fn a_tool_edit_of_a_committed_file_starts_from_the_commit() {
     let path = repo.dir.join("a.txt");
     assert_eq!(
         project
-            .observe(&path, Source::Outside, Origin::default())
+            .observe(&path, Seen::Watched, &Origin::default())
             .expect("ok"),
         None
     );
     repo.write("a.txt", "two\n");
     let made = project
-        .observe(&path, Source::Tool, thread("t"))
+        .observe(&path, Seen::Tool, &thread("t"))
         .expect("ok")
         .expect("an entry");
     assert_eq!((made.path.as_str(), made.source), ("a.txt", Source::Tool));
@@ -92,17 +93,20 @@ fn what_git_calls_unchanged_is_no_edit_unless_a_tool_made_it() {
     let repo = Repo::new("clean");
     let project = repo.open();
     repo.write("a.txt", "two\n");
-    project.sweep(Source::Run, thread("t")).expect("swept");
+    project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
     // A checkout puts the committed content back: not editing.
     repo.git(&["checkout", "-q", "--", "a.txt"]);
-    assert_eq!(project.sweep(Source::Run, thread("t")).expect("swept"), []);
-    let outside = project.observe(&repo.dir.join("a.txt"), Source::Outside, Origin::default());
+    assert_eq!(
+        project.sweep(Seen::DuringRun, &thread("t")).expect("swept"),
+        []
+    );
+    let outside = project.observe(&repo.dir.join("a.txt"), Seen::Watched, &Origin::default());
     assert_eq!(outside.expect("ok"), None);
     // A tool that writes the committed content back did edit.
     repo.write("a.txt", "three\n");
-    project.sweep(Source::Run, thread("t")).expect("swept");
+    project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
     repo.write("a.txt", "one\n");
-    let back = project.observe(&repo.dir.join("a.txt"), Source::Tool, thread("t"));
+    let back = project.observe(&repo.dir.join("a.txt"), Seen::Tool, &thread("t"));
     assert!(back.expect("ok").is_some());
 }
 
@@ -111,11 +115,11 @@ fn after_a_checkout_the_next_edit_starts_from_what_was_checked_out() {
     let repo = Repo::new("back");
     let project = repo.open();
     repo.write("a.txt", "two\n");
-    project.sweep(Source::Run, thread("t")).expect("swept");
+    project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
     repo.git(&["checkout", "-q", "--", "a.txt"]);
-    project.sweep(Source::Run, thread("t")).expect("swept");
+    project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
     repo.write("a.txt", "three\n");
-    let made = project.sweep(Source::Run, thread("t")).expect("swept");
+    let made = project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
     assert_eq!(Repo::text(&project, &made[0].before), "one\n");
 }
 
@@ -127,7 +131,7 @@ fn a_sweep_finds_new_changed_and_removed_files_and_never_ignored_ones() {
     repo.write("secret.env", "KEY=1\n");
     std::fs::remove_file(repo.dir.join("a.txt")).expect("removed");
     let mut found: Vec<_> = project
-        .sweep(Source::Run, thread("t"))
+        .sweep(Seen::DuringRun, &thread("t"))
         .expect("swept")
         .into_iter()
         .map(|e| (e.path, e.after == Content::Absent))
@@ -137,7 +141,7 @@ fn a_sweep_finds_new_changed_and_removed_files_and_never_ignored_ones() {
         found,
         [("a.txt".to_owned(), true), ("new/b.txt".to_owned(), false)]
     );
-    let secret = project.observe(&repo.dir.join("secret.env"), Source::Tool, thread("t"));
+    let secret = project.observe(&repo.dir.join("secret.env"), Seen::Tool, &thread("t"));
     assert_eq!(secret.expect("ok"), None);
     let kept: Vec<_> = std::fs::read_dir(repo.history.join("blobs"))
         .expect("blobs")
@@ -156,7 +160,7 @@ fn a_change_made_between_two_tool_calls_is_not_the_agents() {
     let path = repo.dir.join("a.txt");
     repo.write("a.txt", "agent\n");
     project
-        .observe(&path, Source::Tool, thread("t"))
+        .observe(&path, Seen::Tool, &thread("t"))
         .expect("ok");
     repo.write("a.txt", "person\n");
     // What a tool call does first: take in what is there before it changes anything.
@@ -175,7 +179,7 @@ fn a_path_outside_the_project_is_left_alone_and_worktrees_share_a_history() {
     std::fs::write(&elsewhere, "x").expect("written");
     assert_eq!(
         project
-            .observe(&elsewhere, Source::Tool, thread("t"))
+            .observe(&elsewhere, Seen::Tool, &thread("t"))
             .expect("ok"),
         None
     );
@@ -208,10 +212,10 @@ fn a_recorded_file_that_becomes_ignored_is_not_read_again() {
     let repo = Repo::new("ignored-later");
     let project = repo.open();
     repo.write("local.cfg", "plain\n");
-    project.sweep(Source::Run, thread("t")).expect("swept");
+    project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
     repo.write(".gitignore", "secret.env\nlocal.cfg\n");
     repo.write("local.cfg", "TOKEN-LATER\n");
-    let made = project.sweep(Source::Run, thread("t")).expect("swept");
+    let made = project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
     assert!(made.iter().all(|e| e.path != "local.cfg"), "{made:?}");
     assert!(!kept(&repo.history, "TOKEN-LATER"));
 }
@@ -240,8 +244,8 @@ fn a_linked_folder_is_never_read_through() {
     std::fs::create_dir_all(&outside).expect("made");
     std::fs::write(outside.join("key.txt"), "TOKEN-OUTSIDE\n").expect("written");
     link(&repo.dir.join("away"), &outside);
-    project.sweep(Source::Run, thread("t")).expect("swept");
-    let through = project.observe(&repo.dir.join("away/key.txt"), Source::Tool, thread("t"));
+    project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
+    let through = project.observe(&repo.dir.join("away/key.txt"), Seen::Tool, &thread("t"));
     assert_eq!(through.expect("ok"), None);
     assert!(!kept(&repo.history, "TOKEN-OUTSIDE"));
 }
@@ -259,7 +263,7 @@ fn a_repository_inside_the_project_is_left_to_its_own_rules() {
         .expect("git runs");
     assert!(inner.success());
     let path = repo.dir.join("sub/.env");
-    let made = project.observe(&path, Source::Tool, thread("t"));
+    let made = project.observe(&path, Seen::Tool, &thread("t"));
     assert_eq!(made.expect("ok"), None);
     assert!(!kept(&repo.history, "TOKEN-NESTED"));
 }
@@ -279,7 +283,7 @@ fn a_plain_folder_keeps_no_secrets_and_not_its_own_history() {
         ".history/log.jsonl",
     ] {
         std::fs::write(base.join(name), "TOKEN-PLAIN\n").ok();
-        let made = project.observe(&base.join(name), Source::Tool, thread("t"));
+        let made = project.observe(&base.join(name), Seen::Tool, &thread("t"));
         assert_eq!(made.expect("ok"), None, "{name}");
     }
     assert!(!kept(&history, "TOKEN-PLAIN"));
@@ -304,7 +308,7 @@ fn a_sweep_past_its_most_takes_the_rest_next_time() {
         repo.write(name, "x\n");
     }
     for expected in [2, 2, 1, 0] {
-        let made = project.sweep(Source::Run, thread("t")).expect("swept");
+        let made = project.sweep(Seen::DuringRun, &thread("t")).expect("swept");
         assert_eq!(made.len(), expected);
     }
 }

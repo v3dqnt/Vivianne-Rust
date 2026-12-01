@@ -7,7 +7,9 @@ Kept on this computer only, one per repository, under `~/.viv/agent/edit-history
 - `guard.rs`: which files may be read at all (never ignored or linked ones, nor secrets outside a repository), and
   which folders may have a history.
 - `project.rs`: one project's history, and the rule for what counts as a change.
-- `record.rs`: what the agent loop does around tool calls and at a run's two ends, and who a change is put down to.
+- `record.rs`: a `Turn`: what the agent loop does around tool calls and at a run's two ends.
+- `attribution.rs`: who a change is put down to, the one place that decides it.
+- `runs.rs`: the locked marker files that say which turns of any process are working in a folder.
 - `watch.rs`: watching a folder for the person's own changes while no run is working in it.
 
 Failures are logged and never fail a run.

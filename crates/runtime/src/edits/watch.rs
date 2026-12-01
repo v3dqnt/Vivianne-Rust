@@ -8,8 +8,9 @@ use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecursiveMode, Watcher as _};
 
+use super::attribution::Seen;
 use super::record::Recording;
-use super::store::{Error, Origin, Source};
+use super::store::{Error, Origin};
 
 /// How long a folder must be quiet before what changed in it is read, so a file being saved is read once, whole.
 const QUIET: Duration = Duration::from_millis(600);
@@ -69,19 +70,17 @@ impl std::fmt::Debug for Watching {
 }
 
 fn take(recording: &Recording, paths: &[PathBuf]) -> Result<(), Error> {
-    // A run in this folder looks after what changes while it works.
-    if recording.is_running() {
-        return Ok(());
-    }
     let Some(project) = recording.project() else {
         return Ok(());
     };
     if paths.len() > ONE_BY_ONE {
-        project.sweep(Source::Outside, Origin::default())?;
+        project.sweep(Seen::Watched, &Origin::default())?;
         return Ok(());
     }
     for path in paths {
-        project.observe(path, Source::Outside, Origin::default())?;
+        if let Err(error) = project.observe(path, Seen::Watched, &Origin::default()) {
+            vivianne_core::debuglog::log("edits", format!("{}: {error}", path.display()));
+        }
     }
     Ok(())
 }
@@ -90,7 +89,7 @@ fn work(recording: &Recording, root: &Path, events: &Receiver<notify::Result<not
     let say = |error: Error| vivianne_core::debuglog::log("edits", error.to_string());
     // What changed while nothing was watching.
     if let Some(project) = recording.project()
-        && let Err(error) = project.sweep(Source::Outside, Origin::default())
+        && let Err(error) = project.sweep(Seen::Watched, &Origin::default())
     {
         say(error);
     }
