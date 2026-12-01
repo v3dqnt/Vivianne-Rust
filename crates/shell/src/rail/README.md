@@ -2,7 +2,8 @@
 
 What the side panel beside a chat used to hold, each now where it is used. The panel itself is gone.
 
-- `browser.rs`: the Files page: an expandable tree with git change marks and each source file's language mark; the
+- `history.rs`: the Changes page: the edit history as a timeline with diffs, or the folder's files.
+- `browser.rs`: the Files part of the Changes page: an expandable tree with git change marks and each source file's language mark; the
   picked file as numbered text, rendered markdown or an image, under its path, with Copy path and Open in.
 - `dock.rs`: above the message box: background work, and what the newest run changed with Undo. Draws nothing when
   there is neither.

@@ -151,8 +151,8 @@ fn pages(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         )
         .child(
             row("sidebar-files", app.page == Page::Files)
-                .child(icon(IconName::Folder))
-                .child("Files")
+                .child(icon(Icon::empty().path("icons/clock.svg")))
+                .child("Changes")
                 .on_click(cx.listener(|app, _, _, cx| app.show_files(cx))),
         )
         .child(

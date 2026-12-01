@@ -1,0 +1,470 @@
+//! The Changes page: a Timeline of the project's edit history (each message's changes, and changes made outside) with
+//! the picked file's diff, or the folder's Files.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::diff::{Diff, DiffFile, DiffState};
+use gpui_kit::component::{Icon, IconName, Selectable as _, Sizable as _};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, Context, Div, Entity, EventEmitter, FontWeight, SharedString, Window, div, px,
+};
+use vivianne_runtime::edits::{Changed, Content, Moment, Recording, Source, moments, patch};
+
+use super::browser::FilesView;
+use super::muted;
+use crate::theme::{self, color};
+
+const LIST_WIDTH: f32 = 340.0;
+/// How often the history is read again while the page is open.
+const POLL: Duration = Duration::from_secs(2);
+/// The most moments listed, newest first.
+const SHOWN: usize = 200;
+
+/// What the page asks the app to do.
+#[derive(Debug, Clone)]
+pub enum ChangesEvent {
+    /// Go to the chat with this id.
+    OpenChat(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Timeline,
+    Files,
+}
+
+/// Which file of which moment is picked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Picked {
+    /// The moment's time and thread, which stay the same as newer moments arrive.
+    moment: (u64, Option<String>),
+    path: String,
+}
+
+pub struct ChangesPage {
+    recording: Recording,
+    files: Entity<FilesView>,
+    mode: Mode,
+    moments: Vec<Moment>,
+    read_once: bool,
+    open: HashSet<(u64, Option<String>)>,
+    picked: Option<Picked>,
+    diff: Option<Entity<DiffState>>,
+    /// Said in place of a diff that cannot be drawn.
+    note: Option<&'static str>,
+    /// The page is on screen, so the history is worth reading.
+    showing: bool,
+}
+
+impl EventEmitter<ChangesEvent> for ChangesPage {}
+
+/// `90_000` ago as `1m ago`.
+fn ago(at_ms: u64, now_ms: u64) -> String {
+    let seconds = now_ms.saturating_sub(at_ms) / 1000;
+    match seconds {
+        0..60 => "just now".to_owned(),
+        60..3600 => format!("{}m ago", seconds / 60),
+        3600..86_400 => format!("{}h ago", seconds / 3600),
+        _ => format!("{}d ago", seconds / 86_400),
+    }
+}
+
+/// What a moment is called: the message that caused it, or why there is none.
+fn title(moment: &Moment) -> String {
+    match (&moment.origin.prompt, moment.source) {
+        (Some(prompt), _) => prompt.clone(),
+        (None, Source::Unclear) => "Unclear which chat".to_owned(),
+        (None, Source::Outside) => "Outside".to_owned(),
+        (None, Source::Tool | Source::Run) => "A chat's message".to_owned(),
+    }
+}
+
+fn key(moment: &Moment) -> (u64, Option<String>) {
+    (moment.at_ms, moment.origin.thread.clone())
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
+/// The text of one side, `None` for no file, or why it cannot be shown.
+fn side(recording: &Recording, content: &Content) -> Result<Option<String>, &'static str> {
+    match content {
+        Content::Absent => Ok(None),
+        Content::Omitted { .. } => Err("This file is binary or too large to keep."),
+        Content::Stored { .. } => recording
+            .project()
+            .and_then(|project| project.read(content))
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .map(Some)
+            .ok_or("This content is no longer kept."),
+    }
+}
+
+impl ChangesPage {
+    pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
+        let files = cx.new(|_| FilesView::new(root.clone()));
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(POLL).await;
+                if this
+                    .update(cx, |page, cx| {
+                        if page.showing {
+                            page.read(cx);
+                        }
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        })
+        .detach();
+        Self {
+            recording: Recording::for_folder(&root),
+            files,
+            mode: Mode::Timeline,
+            moments: Vec::new(),
+            read_once: false,
+            open: HashSet::new(),
+            picked: None,
+            diff: None,
+            note: None,
+            showing: false,
+        }
+    }
+
+    pub fn show(&mut self, showing: bool, cx: &mut Context<Self>) {
+        if self.showing == showing {
+            return;
+        }
+        self.showing = showing;
+        if showing {
+            self.read(cx);
+            self.files.update(cx, FilesView::refresh);
+        }
+    }
+
+    /// Reads the history off the UI thread (R2.1), and redraws only when it changed.
+    fn read(&mut self, cx: &mut Context<Self>) {
+        let recording = self.recording.clone();
+        let view = cx.entity().downgrade();
+        crate::backend::run(
+            cx,
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    let entries = recording.project().and_then(|p| p.entries().ok());
+                    let mut found = moments(&entries.unwrap_or_default());
+                    found.truncate(SHOWN);
+                    found
+                })
+                .await
+                .unwrap_or_default()
+            },
+            move |found, cx| {
+                view.update(cx, |page, cx| {
+                    if !page.read_once || page.moments != found {
+                        // The first moment is opened, so the page does not start closed.
+                        if !page.read_once
+                            && let Some(newest) = found.first()
+                        {
+                            page.open.insert(key(newest));
+                        }
+                        page.read_once = true;
+                        page.moments = found;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            },
+        );
+    }
+
+    fn pick(&mut self, moment: (u64, Option<String>), file: &Changed, cx: &mut Context<Self>) {
+        let picked = Picked {
+            moment,
+            path: file.path.clone(),
+        };
+        self.picked = Some(picked.clone());
+        self.diff = None;
+        self.note = None;
+        let (recording, file) = (self.recording.clone(), file.clone());
+        let view = cx.entity().downgrade();
+        crate::backend::run(
+            cx,
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    let before = side(&recording, &file.before)?;
+                    let after = side(&recording, &file.after)?;
+                    Ok(patch(&file.path, before.as_deref(), after.as_deref()))
+                })
+                .await
+                .unwrap_or(Err("The change could not be read."))
+            },
+            move |made: Result<String, &'static str>, cx| {
+                view.update(cx, |page, cx| {
+                    // Another file may have been picked meanwhile.
+                    if page.picked.as_ref() != Some(&picked) {
+                        return;
+                    }
+                    match made.map(|patch| DiffFile::parse(&patch)) {
+                        Ok(Ok(files)) if !files.is_empty() => {
+                            page.diff = Some(cx.new(|cx| DiffState::new(files, cx)));
+                        }
+                        Ok(_) => page.note = Some("Only line endings or an empty file changed."),
+                        Err(why) => page.note = Some(why),
+                    }
+                    cx.notify();
+                })
+                .ok();
+            },
+        );
+        cx.notify();
+    }
+
+    fn switch(&self, cx: &mut Context<Self>) -> Div {
+        let tab = |id: &'static str, said: &'static str, mode: Mode, cx: &mut Context<Self>| {
+            Button::new(id)
+                .ghost()
+                .xsmall()
+                .label(said)
+                .selected(self.mode == mode)
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    page.mode = mode;
+                    cx.notify();
+                }))
+        };
+        div()
+            .flex()
+            .flex_none()
+            .gap(px(2.0))
+            .px(px(12.0))
+            .py(px(6.0))
+            .border_t_1()
+            .border_color(color(theme::palette().hairline))
+            .child(tab("changes-timeline", "Timeline", Mode::Timeline, cx))
+            .child(tab("changes-files", "Files", Mode::Files, cx))
+    }
+
+    fn list(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = theme::palette();
+        let now = now_ms();
+        let rows = self.moments.iter().enumerate().map(|(index, moment)| {
+            let this = key(moment);
+            let open = self.open.contains(&this);
+            let count = moment.files.len();
+            let said = format!(
+                "{} \u{b7} {count} {}",
+                ago(moment.at_ms, now),
+                if count == 1 { "file" } else { "files" }
+            );
+            let head_key = this.clone();
+            let head = div()
+                .id(("moment", index))
+                .flex()
+                .items_start()
+                .gap(px(6.0))
+                .px(px(8.0))
+                .py(px(7.0))
+                .rounded(px(theme::RADIUS_CONTROL))
+                .cursor_pointer()
+                .hover(|style| style.bg(color(theme::palette().surface_2)))
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    if !page.open.remove(&head_key) {
+                        page.open.insert(head_key.clone());
+                    }
+                    cx.notify();
+                }))
+                .child(
+                    Icon::new(if open {
+                        IconName::ChevronDown
+                    } else {
+                        IconName::ChevronRight
+                    })
+                    .size(px(13.0))
+                    .text_color(color(p.ink_subtle)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .truncate()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(color(if moment.origin.thread.is_some() {
+                                    p.ink
+                                } else {
+                                    p.ink_muted
+                                }))
+                                .child(title(moment)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::TEXT_XS))
+                                .text_color(color(p.ink_subtle))
+                                .child(said),
+                        ),
+                );
+            let files = open.then(|| {
+                moment.files.iter().enumerate().map(|(at, file)| {
+                    let selected = self
+                        .picked
+                        .as_ref()
+                        .is_some_and(|picked| picked.moment == this && picked.path == file.path);
+                    let mark = match (&file.before, &file.after) {
+                        (Content::Absent, _) => ("A", p.success),
+                        (_, Content::Absent) => ("D", p.danger),
+                        _ => ("M", p.accent_text),
+                    };
+                    let (moment_key, file) = (this.clone(), file.clone());
+                    div()
+                        .id(SharedString::from(format!("moment-{index}-{at}")))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .pl(px(27.0))
+                        .pr(px(8.0))
+                        .py(px(3.0))
+                        .rounded(px(theme::RADIUS_CONTROL))
+                        .cursor_pointer()
+                        .when(selected, |row| row.bg(color(theme::palette().surface_2)))
+                        .hover(|style| style.bg(color(theme::palette().surface_2)))
+                        .child(div().text_color(color(mark.1)).child(mark.0))
+                        .child(div().min_w_0().truncate().child(file.path.clone()))
+                        .on_click(cx.listener(move |page, _, _, cx| {
+                            page.pick(moment_key.clone(), &file, cx);
+                        }))
+                })
+            });
+            div()
+                .flex()
+                .flex_col()
+                .child(head)
+                .children(files.into_iter().flatten())
+        });
+        div()
+            .id("timeline")
+            .w(px(LIST_WIDTH))
+            .flex_none()
+            .h_full()
+            .overflow_y_scroll()
+            .p(px(6.0))
+            .border_r_1()
+            .border_color(color(p.hairline))
+            .children(rows)
+    }
+
+    fn detail(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = theme::palette();
+        let quiet = |said: &str| {
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(muted(said.to_owned()))
+                .into_any_element()
+        };
+        if self.read_once && self.moments.is_empty() {
+            return quiet("Nothing has changed since this history started.");
+        }
+        let Some(picked) = &self.picked else {
+            return quiet("Pick a file to see what changed.");
+        };
+        let thread = picked.moment.1.clone();
+        let head = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(14.0))
+            .py(px(7.0))
+            .border_b_1()
+            .border_color(color(p.hairline))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(picked.path.clone()),
+            )
+            .children(thread.map(|thread| {
+                Button::new("changes-open-chat")
+                    .outline()
+                    .xsmall()
+                    .label("Open chat")
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(ChangesEvent::OpenChat(thread.clone()));
+                    }))
+            }));
+        let body = match (&self.diff, self.note) {
+            (Some(diff), _) => Diff::new(diff)
+                .header_visible(false)
+                .size_full()
+                .into_any_element(),
+            (None, Some(note)) => quiet(note),
+            (None, None) => quiet("Reading\u{2026}"),
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(head)
+            .child(div().flex_1().min_h_0().child(body))
+            .into_any_element()
+    }
+}
+
+impl Render for ChangesPage {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = match self.mode {
+            Mode::Files => self.files.clone().into_any_element(),
+            Mode::Timeline => div()
+                .size_full()
+                .flex()
+                .border_t_1()
+                .border_color(color(theme::palette().hairline))
+                .text_size(px(theme::TEXT_SM))
+                .child(self.list(cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .overflow_hidden()
+                        .child(self.detail(cx)),
+                )
+                .into_any_element(),
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(self.switch(cx))
+            .child(div().flex_1().min_h_0().child(body))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ago;
+
+    #[test]
+    fn a_time_reads_in_its_largest_unit() {
+        let now = 10 * 86_400_000;
+        assert_eq!(ago(now, now), "just now");
+        assert_eq!(ago(now - 90_000, now), "1m ago");
+        assert_eq!(ago(now - 3 * 3_600_000, now), "3h ago");
+        assert_eq!(ago(now - 2 * 86_400_000, now), "2d ago");
+    }
+}

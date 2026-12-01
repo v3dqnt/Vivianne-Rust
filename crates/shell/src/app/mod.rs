@@ -25,8 +25,8 @@ use crate::git::{GitEvent, GitView, Issues, Prs};
 use crate::home::{HomeEvent, HomeView, ThreadRow};
 use crate::pair::{PairEvent, PairView};
 use crate::rail::TraceView;
-use crate::rail::browser::FilesView;
 use crate::rail::dock::{Dock, DockEvent};
+use crate::rail::history::{ChangesEvent, ChangesPage};
 use crate::rail::terminal::TerminalView;
 use crate::theme::{self, color};
 use crate::{ToggleSidebar, ToggleTerminal};
@@ -58,10 +58,12 @@ struct Thread {
     chat: Entity<ChatView>,
 }
 
-/// The views that belong to one project: its Home, its files and its repository.
+/// The views that belong to one project: its Home, its changes and its repository.
 struct Views {
     home: Entity<HomeView>,
-    files: Entity<FilesView>,
+    changes: Entity<ChangesPage>,
+    /// Keeps what changes in the folder, while it is the one open.
+    _watching: Option<vivianne_runtime::edits::Watching>,
     /// How the folder's dev server starts, when it has one.
     dev_command: Option<String>,
     git: Entity<GitView>,
@@ -69,7 +71,7 @@ struct Views {
     /// Made when first opened.
     issues: Option<(Entity<Issues>, Subscription)>,
     reviews: Option<(Entity<Prs>, Subscription)>,
-    _events: [Subscription; 3],
+    _events: [Subscription; 4],
 }
 
 pub struct AppView {
@@ -149,7 +151,19 @@ impl AppView {
 
     fn views(workspace: &Path, window: &mut Window, cx: &mut Context<Self>) -> Views {
         let home = cx.new(|cx| HomeView::new(workspace.to_path_buf(), window, cx));
-        let files = cx.new(|_| FilesView::new(workspace.to_path_buf()));
+        let changes = cx.new(|cx| ChangesPage::new(workspace.to_path_buf(), cx));
+        let changes_events =
+            cx.subscribe_in(
+                &changes,
+                window,
+                |app, _page, event, window, cx| match event {
+                    ChangesEvent::OpenChat(id) => app.open_saved(id, window, cx),
+                },
+            );
+        let watching = vivianne_runtime::edits::Recording::for_folder(workspace)
+            .watch()
+            .map_err(|why| vivianne_core::debuglog::log("edits", why))
+            .ok();
         let dev_command = vivianne_tools::dev_server::detect_command(workspace);
         let git = cx.new(|cx| GitView::new(workspace.to_path_buf(), cx));
         let pair = cx.new(|cx| PairView::new(workspace.to_path_buf(), window, cx));
@@ -172,13 +186,14 @@ impl AppView {
             });
         Views {
             home,
-            files,
+            changes,
+            _watching: watching,
             dev_command,
             git,
             pair,
             issues: None,
             reviews: None,
-            _events: [home_events, git_events, pair_events],
+            _events: [home_events, git_events, pair_events, changes_events],
         }
     }
 
@@ -506,7 +521,7 @@ impl AppView {
             Page::Files => div()
                 .flex_1()
                 .min_h_0()
-                .child(self.views.files.clone())
+                .child(self.views.changes.clone())
                 .into_any_element(),
             Page::Trace(_) => div()
                 .flex_1()

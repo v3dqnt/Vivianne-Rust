@@ -14,6 +14,11 @@ use crate::theme::{self, color};
 impl AppView {
     /// Gives the dock and the trace the state of the chat they are about. Called while drawing.
     pub(super) fn follow_chat(&mut self, cx: &mut Context<Self>) {
+        // The history is read only while its page is on screen.
+        let showing = self.page == Page::Files;
+        self.views
+            .changes
+            .update(cx, |changes, cx| changes.show(showing, cx));
         if let Page::Thread(index) = self.page
             && let Some(thread) = self.threads.get(index)
         {
@@ -47,9 +52,6 @@ impl AppView {
 
     pub(super) fn show_files(&mut self, cx: &mut Context<Self>) {
         self.page = Page::Files;
-        self.views
-            .files
-            .update(cx, crate::rail::browser::FilesView::refresh);
         cx.notify();
     }
 

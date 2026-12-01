@@ -17,7 +17,7 @@ fn page_name(page: Page) -> Option<&'static str> {
         Page::Inbox => Some("Inbox"),
         Page::Issues => Some("Issues"),
         Page::Reviews => Some("Reviews"),
-        Page::Files => Some("Files"),
+        Page::Files => Some("Changes"),
         Page::Trace(_) => Some("Trace"),
         Page::Home | Page::Git | Page::Pair | Page::Explore | Page::Thread(_) => None,
     }
