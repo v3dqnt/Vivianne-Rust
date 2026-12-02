@@ -20,6 +20,9 @@ use gpui_kit::{
 use vivianne_runtime::query::Query;
 use vivianne_runtime::query::trajectory::{self, Kind, Line, Record, Span};
 
+use vivianne_ui_base::focus::Reachable as _;
+use vivianne_ui_base::text::plural;
+
 use crate::theme::{self, color};
 
 const REFRESH: Duration = Duration::from_secs(1);
@@ -107,6 +110,9 @@ impl TraceView {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(REFRESH).await;
+                if !vivianne_ui_base::perf::window_active() {
+                    continue;
+                }
                 if this.update(cx, TraceView::load).is_err() {
                     return;
                 }
@@ -340,6 +346,7 @@ impl TraceView {
                                 .w(relative(waited))
                                 .bg(color(theme::palette().surface_3)),
                         )
+                        .reachable()
                         .tooltip(move |window, cx| {
                             gpui_kit::component::tooltip::Tooltip::new(label.clone())
                                 .build(window, cx)
@@ -370,6 +377,7 @@ impl TraceView {
                     .text_color(color(theme::palette().ink_muted))
                     .child(if folded { "▸" } else { "▾" })
                     .child(format!("{title} · {records} records"))
+                    .reachable_list()
                     .on_click(cx.listener(move |view, _, _, cx| {
                         if !view.folded.remove(&turn) {
                             view.folded.insert(turn);
@@ -416,6 +424,7 @@ impl TraceView {
                             .text_color(color(theme::palette().ink_subtle))
                             .child(state),
                     )
+                    .reachable_list()
                     .on_click(cx.listener(move |view, _, _, cx| view.select(index, false, cx)))
                     .into_any_element()
             }
@@ -444,10 +453,10 @@ impl TraceView {
                 .map(|ms| format!("first token after {}", duration(ms))),
         );
         if record.images > 0 {
-            facts.push(format!("{} images", record.images));
+            facts.push(plural(record.images as u64, "image", "images"));
         }
         if record.files > 0 {
-            facts.push(format!("{} files", record.files));
+            facts.push(plural(record.files as u64, "file", "files"));
         }
         if record.failed {
             facts.push("failed".to_owned());

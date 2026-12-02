@@ -40,7 +40,7 @@ use vivianne_providers::env::Selection;
 
 use crate::theme::color;
 use composer::{Composer, Mode, Thinking, compose_message, display_message};
-use items::{Change, Item, apply};
+use items::{Change, Item, NoticeKind, apply};
 use models::{ModelChoice, Picker, choices};
 use session::{Finished, Session};
 
@@ -297,7 +297,10 @@ impl ChatView {
             }
             Err(problem) => {
                 self.push_item(
-                    Item::Notice(format!("Can't use {}: {problem}", choice.name)),
+                    Item::Alert(
+                        NoticeKind::Error,
+                        format!("Can't use {}: {problem}", choice.name),
+                    ),
                     cx,
                 );
                 self.show_selection(window, cx);
@@ -381,10 +384,13 @@ impl ChatView {
             }
             Ok(AuthState::Failed(why)) | Err(why) => {
                 self.push_item(
-                    Item::Notice(format!(
-                        "Can't use {}: {why} Set it up in Settings, Providers, Coding agents.",
-                        choice.name
-                    )),
+                    Item::Alert(
+                        NoticeKind::Error,
+                        format!(
+                            "Can't use {}: {why} Set it up in Settings, Providers, Coding agents.",
+                            choice.name
+                        ),
+                    ),
                     cx,
                 );
                 self.show_selection(window, cx);
@@ -428,7 +434,10 @@ impl ChatView {
                 }
                 Ok(vivianne_providers::acp::AuthState::Failed(why)) | Err(why) => {
                     chat.push_item(
-                        Item::Notice(format!("Signing in to {} failed: {why}", choice.name)),
+                        Item::Alert(
+                            NoticeKind::Error,
+                            format!("Signing in to {} failed: {why}", choice.name),
+                        ),
                         cx,
                     );
                     chat.show_selection(window, cx);
@@ -522,7 +531,7 @@ impl ChatView {
         );
         if choice.tools == Some(false) {
             self.push_item(
-                Item::Notice(format!("{} does not list tool calling, so it may not be able to read or change anything here. Pick another model for work in the project.", choice.name)),
+                Item::Alert(NoticeKind::Warning, format!("{} does not list tool calling, so it may not be able to read or change anything here. Pick another model for work in the project.", choice.name)),
                 cx,
             );
         }
@@ -644,7 +653,7 @@ impl ChatView {
         let Some(run) = started else {
             let refusal = session.take_refusal();
             if let Some(why) = refusal {
-                self.push_item(Item::Notice(why), cx);
+                self.push_item(Item::Alert(NoticeKind::Warning, why), cx);
             }
             return;
         };
@@ -722,7 +731,7 @@ impl ChatView {
                 None => Some(session.lost()),
             }
         {
-            self.push_item(Item::Notice(format!("Error: {error}")), cx);
+            self.push_item(Item::Alert(NoticeKind::Error, error.to_string()), cx);
             // A workflow does not go on after a step that failed.
             self.steps.clear();
         }
@@ -806,14 +815,17 @@ impl ChatView {
             move |result, cx| {
                 chat.update(cx, |chat, cx| {
                     let notice = match result {
-                        Ok(report) => format!(
+                        Ok(report) => Item::Notice(format!(
                             "Undid the last run: restored {} files, removed {}.",
                             report.restored.len(),
                             report.removed.len()
+                        )),
+                        Err(problem) => Item::Alert(
+                            NoticeKind::Error,
+                            format!("Couldn't undo the last run: {problem}"),
                         ),
-                        Err(problem) => format!("Couldn't undo the last run: {problem}"),
                     };
-                    chat.push_item(Item::Notice(notice), cx);
+                    chat.push_item(notice, cx);
                     chat.refresh_changes(cx);
                 })
                 .ok();
@@ -1057,8 +1069,7 @@ impl ChatView {
         });
         match first {
             None => NEW_THREAD_TITLE.to_owned(),
-            // A title is shown, so a credential in it is masked.
-            Some(text) => shorten(&vivianne_runtime::secrets::mask(text), TITLE_MAX_CHARS),
+            Some(text) => saved_title(text),
         }
     }
 
@@ -1347,6 +1358,13 @@ impl Render for ChatView {
 const NEW_THREAD_TITLE: &str = "New thread";
 const TITLE_MAX_CHARS: usize = 28;
 
+/// A thread's title as any list shows it: a credential in it masked, then cut to one short line. Open threads and
+/// the saved ones in the sidebar both go through this, so neither can show a pasted key (B1).
+#[must_use]
+pub fn saved_title(text: &str) -> String {
+    shorten(&vivianne_runtime::secrets::mask(text), TITLE_MAX_CHARS)
+}
+
 /// Cut `text` to `max` characters on one line, adding an ellipsis when shortened.
 fn shorten(text: &str, max: usize) -> String {
     let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1359,7 +1377,18 @@ fn shorten(text: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::shorten;
+    use super::{TITLE_MAX_CHARS, saved_title, shorten};
+
+    #[test]
+    fn a_saved_title_is_masked_and_capped_like_an_open_one() {
+        let key = "sk-abcdefghij1234567890abcd";
+        let said = saved_title(&format!("use {key} now"));
+        assert!(!said.contains("1234567890"), "{said}");
+        assert!(said.chars().count() <= TITLE_MAX_CHARS + 1);
+        let long = saved_title(&"word ".repeat(100));
+        assert!(long.chars().count() <= TITLE_MAX_CHARS + 1);
+        assert!(long.ends_with('\u{2026}'));
+    }
 
     #[test]
     fn short_text_is_kept_whole() {

@@ -15,10 +15,17 @@ use vivianne_remote::catalog::Catalog;
 use vivianne_remote::client::{Hub, View};
 
 use crate::values::Shared;
-use crate::widgets::{error_text, keyed_input, mono, muted, strong};
+use crate::widgets::{checked_input, error_text, keyed_input, mono, muted, strong};
 
 const TARGET: &str = "machine-target";
 const LABEL: &str = "machine-label";
+
+/// What is wrong with a machine's address as typed: an ssh alias, `user@host` or an `ssh://` address has no spaces.
+fn target_problem(text: &str) -> Option<&'static str> {
+    text.trim()
+        .contains(char::is_whitespace)
+        .then_some("An address has no spaces: an ssh alias, user@host, or ssh://user@host:2222.")
+}
 
 /// The last problem with adding or changing a machine, shown under the form.
 static PROBLEM: Mutex<String> = Mutex::new(String::new());
@@ -58,7 +65,7 @@ pub fn page(values: &Shared) -> SettingPage {
                 .description("An ssh alias, user@host, or ssh://user@host:2222. Never a password. The remote needs `viv` installed: run `viv machine install <label>` from a terminal to put it there (it asks first).")
                 .item(SettingItem::render(move |_o, window, cx| {
                     let values = add.clone();
-                    let target = keyed_input(
+                    let target = checked_input(
                         TARGET,
                         &values,
                         |v| v.key_drafts.get(TARGET).cloned().unwrap_or_default(),
@@ -66,6 +73,7 @@ pub fn page(values: &Shared) -> SettingPage {
                             v.key_drafts.insert(TARGET.to_owned(), x);
                         },
                         "workbox, or me@host",
+                        target_problem,
                         window,
                         cx,
                     );
@@ -87,7 +95,7 @@ pub fn page(values: &Shared) -> SettingPage {
                         .flex_col()
                         .gap_2()
                         .child(
-                            h_flex().gap_2().child(target).child(label).child(
+                            h_flex().gap_2().items_start().child(div().flex_1().child(target)).child(div().flex_1().child(label)).child(
                                 Button::new("machine-add")
                                     .small()
                                     .label("Add")
@@ -241,4 +249,17 @@ fn row(v: &View) -> impl IntoElement + use<> {
                         }),
                 ),
         )
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::target_problem;
+
+    #[test]
+    fn an_address_with_a_space_is_a_problem_in_words() {
+        assert!(target_problem("me@host").is_none());
+        assert!(target_problem("ssh://me@host:2222").is_none());
+        assert!(target_problem("  workbox ").is_none());
+        assert!(target_problem("my box").is_some_and(|why| why.contains("no spaces")));
+    }
 }

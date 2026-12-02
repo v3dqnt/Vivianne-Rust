@@ -184,20 +184,10 @@ pub fn clear_image(kind: Kind) -> Result<(), String> {
     })
 }
 
-/// Up to two capital letters for a name with no photo.
+/// Up to two capital letters for a name with no photo (whole characters, so an emoji or an accent is not cut).
 #[must_use]
 pub fn initials(name: &str) -> String {
-    let letters: String = name
-        .split_whitespace()
-        .filter_map(|w| w.chars().next())
-        .take(2)
-        .flat_map(char::to_uppercase)
-        .collect();
-    if letters.is_empty() {
-        "?".to_owned()
-    } else {
-        letters
-    }
+    vivianne_ui_base::text::initials(name)
 }
 
 #[cfg(test)]

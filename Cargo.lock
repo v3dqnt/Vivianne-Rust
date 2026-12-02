@@ -10751,6 +10751,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "unicode-segmentation",
  "vivianne-ai",
  "vivianne-core",
  "vivianne-hub",

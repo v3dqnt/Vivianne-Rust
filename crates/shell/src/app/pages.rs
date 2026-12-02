@@ -54,7 +54,11 @@ impl AppView {
         cx.spawn(async move |this, cx| {
             if let Ok((chats, folders)) = found.await {
                 this.update(cx, |app, cx| {
-                    app.recent = chats;
+                    app.recent = if vivianne_ui_base::worst::enabled() {
+                        vivianne_ui_base::worst::saved_threads(&app.workspace.display().to_string())
+                    } else {
+                        chats
+                    };
                     app.folders = folders;
                     cx.notify();
                 })

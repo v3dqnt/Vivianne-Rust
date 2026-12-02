@@ -204,6 +204,12 @@ impl Prs {
                     .small()
                     .label(said)
                     .selected(d.tab == tab)
+                    // The open tab is also bold, so it is not told by its tint alone.
+                    .font_weight(if d.tab == tab {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::NORMAL
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| this.show_tab(tab, cx)))
             }))
     }

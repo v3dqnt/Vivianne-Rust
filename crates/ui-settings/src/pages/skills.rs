@@ -134,7 +134,11 @@ fn hub_row(values: &Shared, index: usize, skill: &HubSkill) -> impl IntoElement 
                         .gap_2()
                         .items_center()
                         .child(strong(skill.name.clone()))
-                        .child(pill(SharedString::from(format!("{} files", skill.files)))),
+                        .child(pill(SharedString::from(vivianne_ui_base::text::plural(
+                            u64::from(skill.files),
+                            "file",
+                            "files",
+                        )))),
                 )
                 .child(muted(skill.desc.clone())),
         )

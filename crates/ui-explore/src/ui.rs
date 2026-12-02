@@ -6,7 +6,7 @@ use gpui_kit::component::alert::Alert;
 use gpui_kit::component::avatar::Avatar;
 use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader, EmptyTitle};
 use gpui_kit::component::group_box::{GroupBox, GroupBoxVariants as _};
-use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::Size;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::prelude::*;
 use gpui_kit::{Div, SharedString, Stateful, div, px};
@@ -65,7 +65,7 @@ pub fn loading(text: &'static str) -> Div {
         .flex()
         .items_center()
         .gap(px(8.0))
-        .child(Spinner::new().small())
+        .child(vivianne_ui_base::motion::spinner(Size::Small, None))
         .child(muted(text))
 }
 

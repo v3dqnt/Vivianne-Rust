@@ -600,7 +600,8 @@ fn note_outcome(thread: &str, error: Option<&str>) {
             ledger::now_ms() + RATE_LIMIT_WAIT_MS,
             "rate limited".to_owned(),
         ),
-        Some(e) => Outcome::Paused(e.chars().take(200).collect()),
+        // The ledger keeps a short reason; the transcript's notice has the whole error.
+        Some(e) => Outcome::Paused(crate::shorten(e, 200)),
         None => match ledger::get(thread).and_then(|l| l.cap_reached(ledger::now_ms())) {
             Some(why) => Outcome::Paused(why),
             None => Outcome::Done,

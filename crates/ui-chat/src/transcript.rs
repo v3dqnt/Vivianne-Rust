@@ -5,12 +5,12 @@ use std::collections::HashSet;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::text::TextView;
-use gpui_kit::component::{IconName, Sizable as _};
+use gpui_kit::component::{Icon, IconName, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Div, SharedString, div, px, relative};
 
 use super::ChatView;
-use super::items::Item;
+use super::items::{Item, NoticeKind};
 use super::toolcalls;
 use crate::theme::{self, color};
 
@@ -28,7 +28,8 @@ pub fn render_item(
             toolcalls::render(tool, !folded.contains(&tool.id) && !tool.is_error, cx)
         }
         Item::Approval { id, title, answer } => approval(id, title, *answer, cx),
-        Item::Notice(text) => notice(text),
+        Item::Notice(text) => notice(NoticeKind::Info, text),
+        Item::Alert(kind, text) => notice(*kind, text),
     }
 }
 
@@ -148,12 +149,19 @@ fn user(text: &str) -> AnyElement {
 }
 
 /// Something the app says that is not part of the conversation: a small centred line between hairlines, so it
-/// reads as a marker in the thread and is never mistaken for what the assistant wrote. A problem is in amber.
-fn notice(text: &str) -> AnyElement {
-    let problem = text.starts_with("Can't use")
-        || text.starts_with("Error")
-        || text.starts_with("Couldn't")
-        || (text.starts_with("Signing in") && text.contains("failed"));
+/// reads as a marker in the thread and is never mistaken for what the assistant wrote. A problem or a warning also
+/// has an icon and a leading word, so its severity is not told by colour alone.
+fn notice(kind: NoticeKind, text: &str) -> AnyElement {
+    let hue = match kind {
+        NoticeKind::Error => theme::palette().danger,
+        NoticeKind::Warning => theme::palette().warning,
+        NoticeKind::Info => theme::palette().ink_muted,
+    };
+    let icon = match kind {
+        NoticeKind::Error => Some(IconName::CircleX),
+        NoticeKind::Warning => Some(IconName::TriangleAlert),
+        NoticeKind::Info => None,
+    };
     let rule = || {
         div()
             .flex_1()
@@ -168,13 +176,16 @@ fn notice(text: &str) -> AnyElement {
         .child(
             div()
                 .max_w(relative(0.8))
+                .flex()
+                .items_start()
+                .gap(px(6.0))
                 .text_size(px(theme::TEXT_SM))
-                .text_color(color(if problem {
-                    theme::palette().warning
-                } else {
-                    theme::palette().ink_muted
-                }))
-                .child(text.to_owned()),
+                .text_color(color(hue))
+                .children(icon.map(|name| Icon::new(name).size(px(14.0)).flex_none()))
+                .child(match kind.label() {
+                    Some(word) => format!("{word}: {text}"),
+                    None => text.to_owned(),
+                }),
         )
         .child(rule())
         .into_any_element()

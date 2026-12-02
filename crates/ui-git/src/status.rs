@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use super::ui::{github, list, n, s};
+use super::ui::{count, github, list, n, s};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrState {
@@ -42,10 +42,6 @@ pub struct Github {
     pub open_prs: Option<u32>,
     pub open_issues: Option<u32>,
     pub failing_runs: Option<u32>,
-}
-
-fn count(v: &Value) -> u32 {
-    u32::try_from(list(v).len()).unwrap_or(u32::MAX)
 }
 
 /// Rolls a pull request's check runs up into one word and the names of what failed.
@@ -107,7 +103,10 @@ pub async fn fetch(root: String, branch: String) -> Github {
         get(format!(
             "/repos/{{repo}}/pulls?head={owner}:{branch}&state=all&per_page=1"
         )),
-        get("/repos/{repo}/pulls?state=open&per_page=100".to_owned()),
+        count(
+            root.clone(),
+            "/repos/{repo}/pulls?state=open&per_page=1".to_owned()
+        ),
         get("/repos/{repo}".to_owned()),
         get(format!(
             "/repos/{{repo}}/actions/runs?branch={branch}&per_page=10"
@@ -143,8 +142,8 @@ pub async fn fetch(root: String, branch: String) -> Github {
             failing,
         });
     }
-    let open_prs = count(&open);
-    // GitHub counts pull requests as issues too.
+    let open_prs = open;
+    // GitHub counts pull requests as issues too. Both numbers are the repository's own, not the length of a page.
     let open_issues = info
         .as_ref()
         .map_or(0, |i| u32::try_from(n(i, "open_issues_count")).unwrap_or(0))

@@ -19,9 +19,11 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, EventEmitter, FontWeight, Subscription, Window, div, px,
+    AnyElement, Context, Entity, EventEmitter, FocusHandle, FontWeight, KeyDownEvent, Subscription,
+    Window, div, px,
 };
 use vivianne_tools::git::{self, Attention, Branch, Commit, Direction, Remote, Summary, time};
+use vivianne_ui_base::focus::{self, Reachable as _};
 
 use self::changes::ChangesView;
 use self::compose::{Compose, Kind};
@@ -92,6 +94,8 @@ pub struct GitView {
     github: Github,
     loading: bool,
     tab: Tab,
+    /// One per tab, so the arrow keys can move focus along the row.
+    tab_focus: Vec<FocusHandle>,
     panel: Option<Panel>,
     /// Listens to the open GitHub tab; dropped with it.
     _hub: Option<Subscription>,
@@ -113,6 +117,7 @@ impl GitView {
             github: Github::default(),
             loading: true,
             tab: Tab::Changes,
+            tab_focus: TABS.iter().map(|_| cx.focus_handle()).collect(),
             panel: None,
             _hub: None,
             busy: None,
@@ -124,6 +129,9 @@ impl GitView {
             let mut tick = 0_u32;
             loop {
                 cx.background_executor().timer(POLL).await;
+                if !vivianne_ui_base::perf::window_active() {
+                    continue;
+                }
                 tick += 1;
                 if this
                     .update(cx, |view, cx| {
@@ -428,7 +436,11 @@ impl GitView {
             .flex()
             .items_center()
             .gap(px(8.0))
-            .children(note.map(|(text, bad)| div().max_w(px(360.0)).truncate().text_size(px(theme::TEXT_XS)).text_color(color(if bad { theme::palette().danger } else { theme::palette().ink_muted })).child(text)))
+            .children(note.map(|(text, bad)| {
+                // Wrapped to three lines, the whole of it on hover: the reason is in the end of a GitHub error.
+                let whole = gpui_kit::SharedString::from(text.clone());
+                div().id("git-note").max_w(px(360.0)).line_clamp(3).text_size(px(theme::TEXT_XS)).text_color(color(if bad { theme::palette().danger } else { theme::palette().ink_muted })).tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(whole.clone()).build(window, cx)).child(text)
+            }))
             .children((changed > 0).then(|| {
                 Button::new("git-commit").primary().xsmall().label(format!("Commit {changed}")).tooltip("Commit the changes, with a message written from the diff").on_click(cx.listener(|this, _e, window, cx| this.open_dialog(Kind::Commit, String::new(), window, cx)))
             }))
@@ -547,19 +559,37 @@ impl GitView {
         }
     }
 
+    /// Left and Right on a tab open the one before or after it, coming round at the ends, and take focus along.
+    fn step_tab(
+        &mut self,
+        from: usize,
+        step: focus::Step,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let to = focus::wrap(from, TABS.len(), step);
+        self.set_tab(TABS[to].0, cx);
+        self.tab_focus[to].focus(window, cx);
+    }
+
     fn tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
+            .id("git-tabs")
             .h(px(32.0))
             .flex_none()
             .px(px(8.0))
             .flex()
             .gap(px(4.0))
+            // One row that scrolls sideways when the pane is narrow: never wrapped, never cut off.
+            .overflow_x_scroll()
             .border_b_1()
             .border_color(color(theme::palette().hairline))
             .children(TABS.iter().enumerate().map(|(i, (tab, label))| {
                 let (tab, selected, count) = (*tab, self.tab == *tab, self.count(*tab));
                 div()
                     .id(("git-tab", i))
+                    .flex_none()
+                    .whitespace_nowrap()
                     .px(px(8.0))
                     .flex()
                     .items_center()
@@ -583,6 +613,12 @@ impl GitView {
                         theme::palette().surface_1
                     }))
                     .hover(|style| style.text_color(color(theme::palette().ink)))
+                    .reachable_with(&self.tab_focus[i])
+                    .on_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
+                        if let Some(step) = focus::arrow(&e.keystroke.key, true) {
+                            this.step_tab(i, step, window, cx);
+                        }
+                    }))
                     .on_click(cx.listener(move |this, _e, _w, cx| this.set_tab(tab, cx)))
                     .child(*label)
                     .children((count > 0).then(|| {
@@ -606,7 +642,12 @@ impl GitView {
                             } else {
                                 theme::palette().ink
                             }))
-                            .child(count.to_string())
+                            // A red badge says what it counts, so it is not red alone.
+                            .child(if red {
+                                format!("{count} failing")
+                            } else {
+                                count.to_string()
+                            })
                     }))
             }))
     }

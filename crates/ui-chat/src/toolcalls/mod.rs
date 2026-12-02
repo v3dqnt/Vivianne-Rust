@@ -4,7 +4,7 @@
 mod bodies;
 mod parse;
 
-use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::Size;
 use gpui_kit::component::{Icon, IconName, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Hsla, SharedString, div, px, rgb};
@@ -12,6 +12,8 @@ use gpui_kit::{AnyElement, Context, Hsla, SharedString, div, px, rgb};
 use super::ChatView;
 use super::items::ToolItem;
 use crate::theme::{self, color};
+use vivianne_ui_base::text::{bytes, plural};
+use vivianne_ui_base::tip::clipped;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tone {
@@ -48,13 +50,9 @@ pub fn render(tool: &ToolItem, folded: bool, cx: &mut Context<ChatView>) -> AnyE
                 .child(header.verb),
         )
         .child(
-            div()
-                .min_w_0()
-                .overflow_hidden()
-                .whitespace_nowrap()
+            clipped(format!("tool-target-{}", tool.id), header.target)
                 .font_family(theme::MONO)
-                .text_size(px(12.0))
-                .child(header.target),
+                .text_size(px(12.0)),
         )
         .children(chip(header.chip.as_ref(), running))
         .child(
@@ -82,10 +80,7 @@ pub fn render(tool: &ToolItem, folded: bool, cx: &mut Context<ChatView>) -> AnyE
 
 fn icon_slot(header: &Header, running: bool) -> AnyElement {
     if running {
-        return Spinner::new()
-            .small()
-            .color(Hsla::from(rgb(theme::palette().accent_text)))
-            .into_any_element();
+        return vivianne_ui_base::motion::spinner(Size::Small, Some(Hsla::from(rgb(theme::palette().accent_text))));
     }
     Icon::new(header.icon.clone())
         .size_4()
@@ -132,9 +127,6 @@ fn detail_str<'a>(tool: &'a ToolItem, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
-fn plural(n: u64, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
 
 /// The desktop tools in the words a person would use: "Clicked @s1:e5", "Looked at Notepad". What a tool returned is
 /// never shown here (it is private, and the transcript folds it); only whether it worked.
@@ -369,7 +361,7 @@ fn header_of(tool: &ToolItem) -> Header {
             icon: IconName::File,
             verb: "Wrote",
             target: path,
-            chip: plain(detail_u64(tool, "bytes").map(|n| format!("{n} bytes"))),
+            chip: plain(detail_u64(tool, "bytes").map(|n| bytes(n))),
         },
         "edit" => Header {
             icon: IconName::Replace,

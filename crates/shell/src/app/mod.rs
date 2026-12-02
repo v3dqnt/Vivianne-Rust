@@ -92,6 +92,13 @@ impl AppView {
         vivianne_runtime::orchestration::set_hub(Arc::new(hub::AppHub(hub::bridge().clone())));
         // The folder the app was started in is a project from now on.
         let _ = vivianne_runtime::projects::add_folder(&workspace);
+        // Background loops and the continuous redraw rest while the window has no focus.
+        crate::perf::set_window_active(window.is_window_active());
+        cx.observe_window_activation(window, |_app, window, cx| {
+            crate::perf::set_window_active(window.is_window_active());
+            cx.notify();
+        })
+        .detach();
         let views = Self::views(&workspace, window, cx);
         let dock = cx.new(|_| Dock::default());
         cx.subscribe(&dock, |app, _dock, event, cx| match event {
@@ -477,7 +484,7 @@ impl AppView {
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::perf::record_frame();
-        if crate::perf::continuous() {
+        if crate::perf::continuous() && window.is_window_active() {
             window.request_animation_frame();
         }
         let rows = self.thread_rows(cx);

@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Releases asked for in one page.
+const PER_PAGE: usize = 30;
+
 pub struct Releases {
     list: Load<Vec<Value>>,
 }
@@ -11,7 +14,7 @@ impl Releases {
         ui::call(
             cx,
             &root,
-            "/repos/{repo}/releases?per_page=30".to_owned(),
+            format!("/repos/{{repo}}/releases?per_page={PER_PAGE}"),
             "GET",
             None,
             |this: &mut Self, answer, cx| {
@@ -42,6 +45,7 @@ impl Render for Releases {
                 .flex()
                 .flex_col()
                 .gap(px(16.0))
+                .children(ui::cap_note(releases.len(), PER_PAGE))
                 .children(releases.iter().map(|r| {
                     let url = s(r, "html_url").to_owned();
                     let published = if s(r, "published_at").is_empty() {

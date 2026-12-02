@@ -294,6 +294,60 @@ pub fn keyed_input(
     Input::new(&state.read(cx).input).w_full()
 }
 
+/// What is wrong with a field's text, shown only once the person has left the field: typing is not scolded halfway.
+#[must_use]
+pub fn shown_problem(
+    left: bool,
+    text: &str,
+    check: fn(&str) -> Option<&'static str>,
+) -> Option<&'static str> {
+    if left { check(text) } else { None }
+}
+
+/// Whether the person has left the field once, kept with its input.
+struct Left {
+    left: bool,
+    _subscription: Subscription,
+}
+
+/// [`keyed_input`] with an error slot under it: `check` says what is wrong with the text, and the problem is shown in
+/// words (`error_text`) after the person leaves the field.
+pub fn checked_input(
+    key: &'static str,
+    values: &Shared,
+    get: fn(&Values) -> String,
+    set: fn(&mut Values, String),
+    placeholder: &'static str,
+    check: fn(&str) -> Option<&'static str>,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui_kit::AnyElement {
+    let value = get(&values.borrow());
+    let state = keyed_state(key, values, set, value.clone(), placeholder, false, window, cx);
+    sync_input(&state, &value, window, cx);
+    let input = state.read(cx).input.clone();
+    let watched = input.clone();
+    let left = window.use_keyed_state(
+        SharedString::from(format!("{key}-left")),
+        cx,
+        move |_, cx: &mut Context<Left>| Left {
+            left: false,
+            _subscription: cx.subscribe(&watched, |this, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Blur) {
+                    this.left = true;
+                    cx.refresh_windows();
+                }
+            }),
+        },
+    );
+    let problem = shown_problem(left.read(cx).left, &value, check);
+    v_flex()
+        .gap_1()
+        .child(Input::new(&input).w_full())
+        .children(problem.map(error_text))
+        .into_any_element()
+}
+
 /// [`keyed_input`] for a secret: the text is hidden, with a button to show it.
 pub fn keyed_secret(
     key: &'static str,
@@ -455,4 +509,20 @@ pub fn confirm(
                 }
             })
     });
+}
+
+#[cfg(test)]
+mod field_error_tests {
+    use super::shown_problem;
+
+    fn no_spaces(text: &str) -> Option<&'static str> {
+        text.contains(' ').then_some("No spaces.")
+    }
+
+    #[test]
+    fn a_problem_waits_until_the_person_has_left_the_field() {
+        assert_eq!(shown_problem(false, "a b", no_spaces), None);
+        assert_eq!(shown_problem(true, "a b", no_spaces), Some("No spaces."));
+        assert_eq!(shown_problem(true, "ab", no_spaces), None);
+    }
 }

@@ -15,6 +15,8 @@ pub(crate) use vivianne_ui_base::{theme};
 
 mod machines;
 
+use vivianne_ui_base::tip::clipped;
+
 use crate::theme::color;
 
 /// What Home asks the app to do.
@@ -49,6 +51,8 @@ enum HomeTab {
 const COLUMN_MAX: f32 = 1040.0;
 const PROJECT_LIST_WIDTH: f32 = 240.0;
 const GENERAL: &str = "General";
+/// Threads listed in a project before "N more"; the search finds the rest.
+const THREADS_LISTED: usize = 100;
 
 pub struct HomeView {
     tab: HomeTab,
@@ -81,10 +85,14 @@ impl HomeView {
             tab: HomeTab::Projects,
             selected_project: 1,
             project_name,
-            projects: vivianne_runtime::projects::list()
-                .into_iter()
-                .filter_map(|p| p.path.map(|path| (p.name, PathBuf::from(path))))
-                .collect(),
+            projects: if vivianne_ui_base::worst::enabled() {
+                vivianne_ui_base::worst::projects()
+            } else {
+                vivianne_runtime::projects::list()
+                    .into_iter()
+                    .filter_map(|p| p.path.map(|path| (p.name, PathBuf::from(path))))
+                    .collect()
+            },
             project_path,
             search,
             threads: Vec::new(),
@@ -102,9 +110,19 @@ impl HomeView {
                 cx.background_executor()
                     .timer(std::time::Duration::from_secs(1))
                     .await;
-                let views = vivianne_remote::client::Hub::global().views();
+                if !vivianne_ui_base::perf::window_active() {
+                    continue;
+                }
+                let mut views = vivianne_remote::client::Hub::global().views();
+                if vivianne_ui_base::worst::enabled() {
+                    views = vivianne_ui_base::worst::machines(views);
+                }
                 let alive = this
                     .update(cx, |home, cx| {
+                        // Only the Machines tab shows them.
+                        if home.tab != HomeTab::Machines {
+                            return;
+                        }
                         if home.machine_views != views {
                             home.machine_views = views;
                             cx.notify();
@@ -220,7 +238,7 @@ impl HomeView {
                         }
                         cx.notify();
                     }))
-                    .child(name)
+                    .child(clipped(format!("project-name-{index}"), name))
             }))
     }
 
@@ -259,17 +277,17 @@ impl HomeView {
                         div()
                             .flex()
                             .flex_col()
+                            .flex_1()
+                            .min_w_0()
                             .child(
-                                div()
+                                clipped("home-project-heading", heading)
                                     .text_size(px(theme::TEXT_TITLE - 2.0))
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                    .child(heading),
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD),
                             )
                             .child(
-                                div()
+                                clipped("home-project-path", subtitle)
                                     .text_size(px(12.0))
-                                    .text_color(color(theme::palette().ink_muted))
-                                    .child(subtitle),
+                                    .text_color(color(theme::palette().ink_muted)),
                             ),
                     )
                     .child(
@@ -282,24 +300,33 @@ impl HomeView {
                     ),
             )
             .child(Input::new(&self.search))
-            .child(Self::thread_list(rows, cx))
+            .child(Self::thread_list(rows, !query.is_empty(), cx))
     }
 
-    fn thread_list(rows: Vec<(usize, ThreadRow)>, cx: &mut Context<Self>) -> impl IntoElement {
+    fn thread_list(
+        rows: Vec<(usize, ThreadRow)>,
+        searching: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         if rows.is_empty() {
             return div()
                 .py(px(32.0))
                 .flex()
                 .justify_center()
                 .text_color(color(theme::palette().ink_muted))
-                .child("No threads yet")
+                .child(if searching {
+                    "No thread matches that search."
+                } else {
+                    "No threads yet. New thread starts one."
+                })
                 .into_any_element();
         }
+        let more = vivianne_ui_base::text::more(rows.len(), THREADS_LISTED);
         div()
             .flex()
             .flex_col()
             .gap(px(2.0))
-            .children(rows.into_iter().map(|(index, row)| {
+            .children(rows.into_iter().take(THREADS_LISTED).map(|(index, row)| {
                 let status = match (&row.saved, row.running) {
                     (Some(_), _) => "Saved",
                     (None, true) => "Working",
@@ -323,13 +350,23 @@ impl HomeView {
                             None => HomeEvent::OpenThread(index),
                         });
                     }))
-                    .child(div().child(row.title))
+                    .gap(px(12.0))
+                    .child(clipped(format!("thread-title-{index}"), row.title).flex_1())
                     .child(
                         div()
+                            .flex_none()
                             .text_size(px(12.0))
                             .text_color(color(theme::palette().ink_muted))
                             .child(status),
                     )
+            }))
+            .children(more.map(|more| {
+                div()
+                    .px(px(12.0))
+                    .py(px(8.0))
+                    .text_size(px(12.0))
+                    .text_color(color(theme::palette().ink_subtle))
+                    .child(more)
             }))
             .into_any_element()
     }

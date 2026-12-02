@@ -5,7 +5,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{Disableable as _, IconName, Selectable as _, Sizable as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, ClipboardItem, Context, Window, div, px};
+use gpui_kit::{AnyElement, ClipboardItem, Context, FontWeight, Window, div, px};
 use vivianne_projects::about::CATEGORIES;
 use vivianne_projects::membership::Status;
 use vivianne_projects::wire::Listing;
@@ -210,6 +210,13 @@ impl ExploreView {
                     .xsmall()
                     .label(if category.is_empty() { "all" } else { category })
                     .selected(self.category == category)
+                    .flex_none()
+                    // The chosen category is also bold, so it is not told by its tint alone.
+                    .font_weight(if self.category == category {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::NORMAL
+                    })
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.category = category;
                         view.search_again(cx);
@@ -239,7 +246,15 @@ impl ExploreView {
                         .on_click(cx.listener(|view, _, _, cx| view.search_again(cx))),
                 ),
             )
-            .child(div().flex().flex_wrap().gap(px(4.0)).children(categories))
+            // One row that scrolls sideways, never wrapped into several.
+            .child(
+                div()
+                    .id("explore-categories")
+                    .flex()
+                    .gap(px(4.0))
+                    .overflow_x_scroll()
+                    .children(categories),
+            )
             .when(waiting, |list| list.child(loading("Looking…")))
             .when(empty, |list| {
                 list.child(nothing(

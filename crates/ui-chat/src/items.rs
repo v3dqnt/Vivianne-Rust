@@ -16,12 +16,38 @@ pub struct ToolItem {
     pub details: Option<Value>,
 }
 
+/// How serious a notice is. The transcript says it with an icon and a word, not with colour alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeKind {
+    /// Something went wrong and was not done.
+    Error,
+    /// Something to know, or something refused, that is not a failure.
+    Warning,
+    /// A plain marker in the thread.
+    Info,
+}
+
+impl NoticeKind {
+    /// The word that leads the notice; a plain note needs none.
+    #[must_use]
+    pub fn label(self) -> Option<&'static str> {
+        match self {
+            Self::Error => Some("Error"),
+            Self::Warning => Some("Warning"),
+            Self::Info => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
     User(String),
     Assistant(String),
     Tool(ToolItem),
+    /// A plain note: `NoticeKind::Info`.
     Notice(String),
+    /// A notice that is a problem or a warning, with its severity.
+    Alert(NoticeKind, String),
     /// A coding agent asks to do something. `answer` is `None` until the user decides.
     Approval {
         id: String,
@@ -153,11 +179,17 @@ pub fn apply(items: &mut Vec<Item>, event: &AgentEvent) -> Change {
             Change::Appended
         }
         AgentEvent::StepLimit => {
-            items.push(Item::Notice("Stopped: step limit reached.".to_owned()));
+            items.push(Item::Alert(
+                NoticeKind::Warning,
+                "Stopped: step limit reached.".to_owned(),
+            ));
             Change::Appended
         }
         AgentEvent::Fallback { to, reason, .. } => {
-            items.push(Item::Notice(format!("Switched to {to}: {reason}")));
+            items.push(Item::Alert(
+                NoticeKind::Warning,
+                format!("Switched to {to}: {reason}"),
+            ));
             Change::Appended
         }
         AgentEvent::Compacted { before, after } => {
@@ -291,7 +323,17 @@ mod tests {
     fn step_limit_adds_a_notice() {
         let mut items = Vec::new();
         apply(&mut items, &AgentEvent::StepLimit);
-        assert!(matches!(items.as_slice(), [Item::Notice(_)]));
+        assert!(matches!(
+            items.as_slice(),
+            [Item::Alert(NoticeKind::Warning, _)]
+        ));
+    }
+
+    #[test]
+    fn only_a_problem_or_a_warning_leads_with_a_word() {
+        assert_eq!(NoticeKind::Error.label(), Some("Error"));
+        assert_eq!(NoticeKind::Warning.label(), Some("Warning"));
+        assert_eq!(NoticeKind::Info.label(), None);
     }
 
     #[test]

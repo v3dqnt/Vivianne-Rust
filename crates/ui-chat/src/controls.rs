@@ -16,6 +16,7 @@ use vivianne_tools::confinement::{self, SandboxMode};
 
 pub use vivianne_ui_base::confirm::{confirm, needs_risk_ok};
 
+use super::items::NoticeKind;
 use super::{ChatView, Item, PLACEHOLDER};
 use crate::ui_state::ThreadControls;
 
@@ -200,7 +201,10 @@ impl ChatView {
                 cx.notify();
             }
             Err(why) => self.push_item(
-                Item::Notice(format!("Couldn't change agent teamwork: {why}.")),
+                Item::Alert(
+                    NoticeKind::Error,
+                    format!("Couldn't change agent teamwork: {why}."),
+                ),
                 cx,
             ),
         }

@@ -5,6 +5,9 @@ use gpui_kit::component::Icon;
 use super::*;
 use crate::page;
 
+/// Issues asked for in one page (pull requests among them, which are then left out).
+const PER_PAGE: usize = 50;
+
 struct IssueDetail {
     number: i64,
     issue: Load<Value>,
@@ -15,8 +18,12 @@ pub struct Issues {
     root: String,
     /// `owner/name`, once git has said.
     repository: Option<String>,
+    /// Why git could not say, shown by the header.
+    repository_error: Option<String>,
     closed: bool,
     list: Load<Vec<Value>>,
+    /// The page came back full, so GitHub has more than is listed.
+    capped: bool,
     picked: Option<IssueDetail>,
     act: Act,
     title: Entity<InputState>,
@@ -32,8 +39,10 @@ impl Issues {
         let mut this = Self {
             root,
             repository: None,
+            repository_error: None,
             closed: false,
             list: Load::Loading,
+            capped: false,
             picked: None,
             act: Act::default(),
             title,
@@ -47,7 +56,10 @@ impl Issues {
             async move { vivianne_tools::git::github::repo(&dir).await },
             move |found, cx| {
                 view.update(cx, |this, cx| {
-                    this.repository = found.ok();
+                    (this.repository, this.repository_error) = match found {
+                        Ok(name) => (Some(name), None),
+                        Err(why) => (None, Some(why)),
+                    };
                     cx.notify();
                 })
                 .ok();
@@ -70,11 +82,14 @@ impl Issues {
         ui::call(
             cx,
             &root,
-            format!("/repos/{{repo}}/issues?state={state}&per_page=50&sort=updated"),
+            format!("/repos/{{repo}}/issues?state={state}&per_page={PER_PAGE}&sort=updated"),
             "GET",
             None,
             move |this, answer, cx| {
                 if this.closed == want {
+                    this.capped = answer
+                        .as_ref()
+                        .is_ok_and(|v| ui::hit_cap(list(v).len(), PER_PAGE));
                     // GitHub lists pull requests among the issues.
                     this.list = Load::from(answer.map(|v| {
                         list(&v)
@@ -295,6 +310,7 @@ impl Render for Issues {
         let head = page::list_head(
             "Issues",
             self.repository.as_deref(),
+            self.repository_error.as_deref(),
             self.closed,
             move |closed, _, cx| view.update(cx, |this, cx| this.show_state(closed, cx)),
             cx.listener(|this, _, _, cx| this.show_state(this.closed, cx)),
@@ -385,7 +401,15 @@ impl Render for Issues {
             .child(create)
             .children(self.list.error().map(problem))
             .children(matches!(self.list, Load::Loading).then(loading))
-            .children(rows);
+            .children(rows)
+            .children(self.capped.then(|| {
+                let shown = self.list.data().map_or(0, Vec::len);
+                ui::faint(format!(
+                    "Showing the first {shown}; see all on GitHub"
+                ))
+                .px(px(12.0))
+                .py(px(8.0))
+            }));
         let detail = self.picked.as_ref().map(|d| self.detail(d, cx));
         split(listing, detail, empty, "issues")
     }

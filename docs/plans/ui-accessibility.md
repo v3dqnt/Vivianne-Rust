@@ -33,7 +33,20 @@ Written on 2026-12-02 from a read-only audit by a Haiku subagent. Items marked *
 
 Cancel is the first and default choice of every confirmation (`ui-base/src/confirm.rs`, tested); a machine error reads "Error: ..." in the danger colour (`widgets::error_text`); the unquote, search and new-project buttons have tooltips; the GitHub and Git spinners say what they wait for; tab counts use the full ink colour; `toggle()` says On or Off; the 12 clickable rows that had a hover style also have a pressed style (`theme::pressed`).
 
-Not yet: the "Working…" label on busy sidebar rows, keeping the repository lookup's error (item 6), the "3 failing" label on the Actions badge, and the destructive confirmations' danger styling (the native prompt has no danger variant; only the safer default was done). Stages 2 and 3 are untouched.
+Not yet: the "Working…" label on busy sidebar rows (with the motion pass) and the destructive confirmations' danger styling (the native prompt has no danger variant; only the safer default was done).
+
+### Done later on 2026-12-02 (rest of Stage 1, Stage 2, Stage 3)
+
+- Item 6: the GitHub repository lookup keeps its error (`repository_error` in `Prs` and `Issues`) and `page::list_head` shows "Error: ..." in the danger colour by the header. Item 7: the Actions badge reads "N failing".
+- Item 10: `NoticeKind` (Error, Warning, Info) and `Item::Alert(kind, text)` in `ui-chat/src/items.rs`; the transcript draws an icon and the word "Error" or "Warning" with it. `Item::Notice` is the plain Info note. The text-prefix guess is gone. Used for: can't use a model or agent, sign-in failed, a failed turn, undo failed, teamwork change failed (Error); step limit, fallback to another model, no tool calling, a refused send (Warning). Other notices stay Info.
+- Item 11: `widgets::checked_input` is a keyed input with an error slot under it, shown with `error_text` after the person leaves the field (`shown_problem`, tested). Wired for one field: the machine address on the Machines page (`target_problem`, tested). `field_input` and `field_number` are drawn by gpui-kit's `SettingField`, which has no slot under the field and no blur event, so they are not changed.
+- Item 12: the open PR tab and the chosen explore category are also bold; the explore category chips are one row that scrolls sideways.
+- Item 13: the Git tab row is one row that scrolls sideways (no wrap, no clipping).
+- Item 14: not done. `notify.rs` has no window handle by design (no GPUI types), so a title change off Windows needs the shell to do it. A shell command per platform (`osascript`, `notify-send`) was left out: it builds a command line from message text.
+- Stage 3: `ui-base/src/focus.rs` is the one shared way: `.reachable()` / `.reachable_list()` / `.reachable_framed()` / `.reachable_with(handle)` on a `div().id(..)`. GPUI already turns Enter and Space on a focused element into its `on_click`, and creates the element's focus handle by id, so no state is kept in the views. The ring is a 2px accent line inside the row's edge (an inset shadow, so no layout shift and no clipping), shown only for keyboard focus (`focus_visible`). `reachable_list` adds Up and Down along the tab order. Applied to: every sidebar row, the GitHub list rows (`git/ui.rs` `list_row`), the Changes file rows, the History moment and file rows, the Trace turn, record and span rows, the profile banner and avatar (border ring, because the picture covers an inset line), and the Git tab row (Left and Right with wrap-around, focus moves with the tab). Tested: the key mapping and wrap-around (`focus::tests`).
+- Not applicable: `app/switcher.rs` already uses buttons and menus (its clickable parts are `Button`s with their own focus). `app/banner.rs:104` is the window's drag strip, not a control, so it has no keyboard action to give.
+
+Not done in Stage 3: the other clickable `div`s (`git/hub/pr_detail.rs`, `panels/debugger.rs`, and any not listed above), and the global list and tab keys. Nothing was run in a window: the focus ring, Enter and Space, and the scrolling rows are unchecked on screen, and a mouse click now also gives the row focus (it can take it from the composer).
 
 ## Stage 2: structure
 
@@ -118,4 +131,30 @@ Method: for every value a screen renders, use the longest value the data layer a
 
 **Limits to build the worst case from:** thread title 28; saved chats 40; machine threads 30, activity tail 1,200 characters; changes view 1,500 lines; job log 400 lines; tool body 260 px; dock files 12; attachment 64 KB; file preview 256 KB; schedule title 120; display name 60; notification body 200; slug 48; GitHub page sizes 30 to 100.
 
-**The switch:** `ui-base/src/demo.rs` today holds only an offline chat provider (`VIV_DEMO=1`), and no project, thread, PR, issue or machine data. A `VIV_WORST_CASE=1` fixture goes next to it, read at the data boundaries: the saved thread list (`app/mod.rs:399`), `projects::list` (Home and `app/pages.rs`), `Hub::global().views()` (Home machines) and the GitHub reads in `ui-git`. It is dev-only and never reaches a release build. Not yet built.
+**The switch:** `ui-base/src/demo.rs` today holds only an offline chat provider (`VIV_DEMO=1`), and no project, thread, PR, issue or machine data. A `VIV_WORST_CASE=1` fixture goes next to it, read at the data boundaries: the saved thread list (`app/mod.rs:399`), `projects::list` (Home and `app/pages.rs`), `Hub::global().views()` (Home machines) and the GitHub reads in `ui-git`. It is dev-only and never reaches a release build. Built (dev only, debug builds): `ui-base/src/worst.rs`, switched on by `VIV_WORST_CASE=1`.
+
+Wired (a few lines each, at the data boundary): the sidebar's saved thread list (`app/pages.rs`, `refresh_recent`), Home's project list (`ui-home/src/lib.rs`, `HomeView::new`) and Home's machines (`watching_machines`: each saved machine gets a 60-character label and nine worst thread titles; with no saved machine there is nothing to change).
+
+Not wired, on purpose: the GitHub reads in `ui-git` (they are JSON from the network; faking them needs a fixture server, not a switch), `Hub::global().views()` for a machine that does not exist, open threads (they are made by chatting), and the chat error (a 600-character `worst::error_text()` exists, but no screen reads it yet).
+
+**Status of B1 to B15** (what was done, 2026-12-02):
+
+| # | State | What changed |
+|---|---|---|
+| B1 | Fixed | Saved titles go through `ui_chat::saved_title` (mask, then cap), the same function open threads use. Tested. |
+| B2 | Fixed | A list that came back as full as asked ends with "Showing the first N; see all on GitHub" (PRs 50, issues 50, Actions 60, releases 30; `ui::cap_note`, tested). The open-PR count is now the repository's own (one item per page and the last page of the `Link` header, `github::count` / `last_page`, tested), and open issues are `open_issues_count` minus that. Pagination is not built (the note first, as recommended). |
+| B3 | Fixed | The Git note wraps to three lines, the whole text in a tooltip. |
+| B4 | Partly | The transcript's notice already shows the whole error, wrapped. The 200-character cut was the ledger's stored reason (a short summary): it now ends with an ellipsis and keeps whole characters. |
+| B5 | Fixed | Machine thread rows: title and state text truncate in their own flex slots, with the whole value in a tooltip; the machine label too. |
+| B6 | Fixed | Project names, the heading and the path truncate, with a tooltip. |
+| B7 | Fixed | The tool header target truncates with an ellipsis, with a tooltip (`ui_base::tip::clipped`). |
+| B8 | Fixed | `plural()` moved to `ui_base::text`; Trace and Skills use it. |
+| B9 | Fixed | The tool body size uses the byte formatter (now `ui_base::text::bytes`; the attachment label calls it). |
+| B10 | Fixed | History times use `tools::git::time::ago_secs`: a date from 30 days, and a clock more than a minute ahead shows a date rather than "just now". Tested. |
+| B11 | Fixed | Avatars and settings initials take the first grapheme (`unicode-segmentation`, already in the lock file), "?" when empty. Tested. |
+| B12 | Fixed | The sidebar lists 20 open threads then "N more", and says what to do when the project has none. |
+| B13 | Fixed | Explore members and Home threads are capped at 100 with "N more". Not virtualized. |
+| B14 | Fixed | The job log says "Last 400 of N lines. The whole log is on GitHub." (a link to the job page); `log_tail` tested. |
+| B15 | Fixed | Home: a project with no threads says how to start one (and a search with no match says so); a machine with no threads says what to do. Explore's members cannot be empty (the owner is one). |
+
+Skipped: release body length and PR comment counts (B13 mentions them): a release body is a markdown block and a PR conversation is read in full per PR; no cap was added without a measure of the cost.

@@ -22,12 +22,13 @@ tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 anyhow = "1"
+unicode-segmentation = "1"
 # The same exact version as the app's: the kit brings its own GPUI snapshot (ADR 0016).
 gpui-kit = { version = "=0.9.1", features = ["syntect"] }
 
 [target.'cfg(windows)'.dependencies]
 # Native notifications.
-windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "UI_Notifications", "Data_Xml_Dom", "Foundation", "Foundation_Collections"] }
+windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "UI_Notifications", "Data_Xml_Dom", "Foundation", "Foundation_Collections", "UI_ViewManagement"] }
 
 [dev-dependencies]
 async-trait.workspace = true

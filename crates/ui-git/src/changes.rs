@@ -8,7 +8,8 @@ use std::time::Duration;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::spinner::Spinner;
+use vivianne_ui_base::focus::Reachable as _;
+use vivianne_ui_base::motion;
 use gpui_kit::component::text::TextView;
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -660,7 +661,7 @@ impl Render for ChangesView {
         let body: gpui_kit::AnyElement = if !self.read_once {
             div()
                 .p(px(16.0))
-                .child(Spinner::new().small())
+                .child(motion::busy("Loading…"))
                 .into_any_element()
         } else if self.changes.is_empty() {
             div()
@@ -723,6 +724,7 @@ impl ChangesView {
             .cursor_pointer()
             .hover(|style| style.bg(color(theme::palette().surface_2)))
             .active(crate::theme::pressed)
+            .reachable_list()
             .on_click(cx.listener(move |view, _e, _w, cx| view.toggle(&path, cx)))
             .child(
                 div()
@@ -772,7 +774,7 @@ impl ChangesView {
             let inner = match shown {
                 None => div()
                     .p(px(12.0))
-                    .child(Spinner::new().small())
+                    .child(motion::busy("Loading…"))
                     .into_any_element(),
                 Some(d) if d.lines.is_empty() => div()
                     .p(px(12.0))

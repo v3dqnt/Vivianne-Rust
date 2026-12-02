@@ -1,7 +1,10 @@
 //! The Actions tab: runs, their jobs and logs.
 
-use super::logs::{load_repos, parse_repo, save_repos, strip_ansi, strip_stamp};
+use super::logs::{LOG_LINES, load_repos, log_tail, parse_repo, save_repos};
 use super::*;
+
+/// Runs asked for in one page.
+const RUNS_PER_PAGE: usize = 60;
 
 struct RunDetail {
     id: i64,
@@ -78,6 +81,9 @@ impl Actions {
             let mut tick = 0_u32;
             loop {
                 cx.background_executor().timer(Duration::from_secs(5)).await;
+                if !vivianne_ui_base::perf::window_active() {
+                    continue;
+                }
                 tick += 1;
                 let gone = this
                     .update(cx, |this, cx| {
@@ -117,7 +123,7 @@ impl Actions {
     fn reload(&mut self, cx: &mut Context<Self>) {
         let (root, path, target) = (
             self.root.clone(),
-            self.path("/repos/{repo}/actions/runs?per_page=60"),
+            self.path("/repos/{repo}/actions/runs?per_page={RUNS_PER_PAGE}"),
             self.target.clone(),
         );
         ui::call(cx, &root, path, "GET", None, move |this, answer, cx| {
@@ -415,9 +421,9 @@ impl Actions {
             let log = (s(job, "status") == "completed").then(|| match d.logs.get(&id) {
                 Some(Load::Done(text)) => {
                     // From the end: where it failed is usually the last screen.
-                    let lines: Vec<String> =
-                        text.lines().map(|l| strip_ansi(strip_stamp(l))).collect();
-                    let tail = lines[lines.len().saturating_sub(400)..].join("\n");
+                    let (tail, total) = log_tail(text);
+                    let cut = total > LOG_LINES;
+                    let page_url = s(job, "html_url").to_owned();
                     div()
                         .id(("job-log", usize::try_from(id).unwrap_or(0)))
                         .max_h(px(420.0))
@@ -428,6 +434,18 @@ impl Actions {
                         .py(px(8.0))
                         .font_family(theme::MONO)
                         .text_size(px(theme::TEXT_SM))
+                        .children(cut.then(|| {
+                            div()
+                                .id(("job-log-cut", usize::try_from(id).unwrap_or(0)))
+                                .pb(px(6.0))
+                                .text_size(px(theme::TEXT_XS))
+                                .text_color(color(theme::palette().accent_text))
+                                .cursor_pointer()
+                                .on_click(move |_e, _w, cx| cx.open_url(&page_url))
+                                .child(format!(
+                                    "Last {LOG_LINES} of {total} lines. The whole log is on GitHub."
+                                ))
+                        }))
                         .child(if tail.is_empty() {
                             "No log.".to_owned()
                         } else {
@@ -593,7 +611,12 @@ impl Render for Actions {
             .child(workflows)
             .children(self.runs.error().map(problem))
             .children(matches!(self.runs, Load::Loading).then(loading))
-            .children(shown);
+            .children(shown)
+            .children(
+                self.runs
+                    .data()
+                    .and_then(|runs| ui::cap_note(runs.len(), RUNS_PER_PAGE)),
+            );
         let detail = self.picked.as_ref().map(|d| self.detail(d, cx));
         split(listing, detail, empty, "actions")
     }

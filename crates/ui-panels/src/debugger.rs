@@ -30,6 +30,9 @@ impl DebuggerView {
                 cx.background_executor()
                     .timer(std::time::Duration::from_millis(POLL_MS))
                     .await;
+                if !vivianne_ui_base::perf::window_active() {
+                    continue;
+                }
                 let (thread, frame) = match this.read_with(cx, |v, _| (v.thread.clone(), v.frame)) {
                     Ok(pair) => pair,
                     Err(_) => break,

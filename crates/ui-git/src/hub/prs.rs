@@ -8,6 +8,9 @@ use super::*;
 use crate::diff_view::diff_view;
 use crate::page;
 
+/// Pull requests asked for in one page.
+const PER_PAGE: usize = 50;
+
 /// The parts of an open pull request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
@@ -29,6 +32,8 @@ pub struct Prs {
     root: String,
     /// `owner/name`, once git has said.
     repository: Option<String>,
+    /// Why git could not say, shown by the header.
+    repository_error: Option<String>,
     closed: bool,
     list: Load<Vec<Value>>,
     picked: Option<PrDetail>,
@@ -46,6 +51,7 @@ impl Prs {
         let mut this = Self {
             root,
             repository: None,
+            repository_error: None,
             closed: false,
             list: Load::Loading,
             picked: None,
@@ -61,7 +67,10 @@ impl Prs {
             async move { vivianne_tools::git::github::repo(&dir).await },
             move |found, cx| {
                 view.update(cx, |this, cx| {
-                    this.repository = found.ok();
+                    (this.repository, this.repository_error) = match found {
+                        Ok(name) => (Some(name), None),
+                        Err(why) => (None, Some(why)),
+                    };
                     cx.notify();
                 })
                 .ok();
@@ -100,7 +109,7 @@ impl Prs {
         ui::call(
             cx,
             &self.root.clone(),
-            format!("/repos/{{repo}}/pulls?state={state}&per_page=50&sort=updated&direction=desc"),
+            format!("/repos/{{repo}}/pulls?state={state}&per_page={PER_PAGE}&sort=updated&direction=desc"),
             "GET",
             None,
             move |this, answer, cx| {
@@ -240,6 +249,7 @@ impl Render for Prs {
         let head = page::list_head(
             "Reviews",
             self.repository.as_deref(),
+            self.repository_error.as_deref(),
             self.closed,
             move |closed, _, cx| view.update(cx, |this, cx| this.show_state(closed, cx)),
             cx.listener(|this, _, _, cx| this.show_state(this.closed, cx)),
@@ -291,7 +301,12 @@ impl Render for Prs {
             .child(head)
             .children(self.list.error().map(problem))
             .children(matches!(self.list, Load::Loading).then(loading))
-            .children(rows);
+            .children(rows)
+            .children(
+                self.list
+                    .data()
+                    .and_then(|list| ui::cap_note(list.len(), PER_PAGE)),
+            );
         let detail = self.picked.as_ref().map(|d| self.detail(d, cx));
         split(listing, detail, empty, "prs")
     }

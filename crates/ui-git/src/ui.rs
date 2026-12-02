@@ -2,7 +2,7 @@
 
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::Size;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Div, ElementId, FontWeight, Hsla, SharedString, Stateful, Window,
@@ -11,6 +11,7 @@ use gpui_kit::{
 use serde_json::Value;
 
 use crate::theme::{self, color};
+use vivianne_ui_base::focus::Reachable as _;
 
 /// A string field of GitHub's JSON, or empty.
 pub fn s<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -38,6 +39,21 @@ pub fn muted(text: impl Into<SharedString>) -> Div {
         .text_size(px(theme::TEXT_SM))
         .text_color(color(theme::palette().ink_muted))
         .child(text.into())
+}
+
+/// Whether a list asked for `per_page` items and got that many, so there are probably more on GitHub (B2).
+#[must_use]
+pub fn hit_cap(got: usize, per_page: usize) -> bool {
+    got >= per_page
+}
+
+/// The line under a list that hit its page size: says it is cut, so a short list is not taken for the whole.
+pub fn cap_note(got: usize, per_page: usize) -> Option<Div> {
+    hit_cap(got, per_page).then(|| {
+        faint(format!("Showing the first {got}; see all on GitHub"))
+            .px(px(12.0))
+            .py(px(8.0))
+    })
 }
 
 pub fn faint(text: impl Into<SharedString>) -> Div {
@@ -72,9 +88,7 @@ pub fn status_mark(status: &str, conclusion: &str) -> AnyElement {
                 .size(px(14.0))
                 .flex_none()
                 .child(
-                    Spinner::new()
-                        .xsmall()
-                        .color(Hsla::from(rgb(theme::palette().warning))),
+                    vivianne_ui_base::motion::spinner(Size::XSmall, Some(Hsla::from(rgb(theme::palette().warning)))),
                 )
                 .into_any_element()
         } else {
@@ -170,6 +184,7 @@ pub fn list_row(
         .cursor_pointer()
         .hover(|style| style.bg(color(theme::palette().surface_2)))
         .active(crate::theme::pressed)
+        .reachable_list()
         .on_click(on_click)
         .child(
             div()
@@ -310,6 +325,12 @@ pub async fn github(
     vivianne_tools::git::github::request(saved, &root, &path, method, body.as_ref(), raw).await
 }
 
+/// How many items a GitHub list has, without reading them.
+pub async fn count(root: String, path: String) -> Result<u32, String> {
+    let saved = vivianne_ai::host::stored_api_key("github");
+    vivianne_tools::git::github::count(saved, &root, &path).await
+}
+
 /// Runs one GitHub call and hands the answer to the view that asked, on the UI thread.
 pub fn call<V: 'static>(
     cx: &mut gpui_kit::Context<V>,
@@ -448,5 +469,12 @@ mod tests {
             ("x", "", "me", "", 3)
         );
         assert!(list(&v).is_empty());
+    }
+
+    #[test]
+    fn a_full_page_is_a_cut_list() {
+        assert!(hit_cap(50, 50));
+        assert!(!hit_cap(49, 50));
+        assert!(!hit_cap(0, 50));
     }
 }

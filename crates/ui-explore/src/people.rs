@@ -17,6 +17,9 @@ use super::ui::{avatar, card, chip, label, loading, muted, nothing, person, row,
 use super::{ExploreView, Open};
 use crate::theme::{self, color};
 
+/// People listed before "N more".
+const MEMBERS_LISTED: usize = 100;
+
 /// The roles you could give `target`, by the same rules the service applies.
 pub fn role_choices(me: &Membership, target: &Membership) -> Vec<Role> {
     Role::ALL
@@ -105,8 +108,13 @@ impl ExploreView {
         let removes = allowed(open, Permission::RemoveMembers);
         let hands_on = allowed(open, Permission::TransferOwnership);
         let mut rows = Vec::new();
+        let mut left_out = 0;
         for (index, member) in members.members.iter().enumerate() {
             if member.status == Status::Removed {
+                continue;
+            }
+            if rows.len() >= MEMBERS_LISTED {
+                left_out += 1;
                 continue;
             }
             let user = member.user.0.clone();
@@ -208,6 +216,9 @@ impl ExploreView {
             rows.push(line.into_any_element());
         }
         page = page.children(rows);
+        if left_out > 0 {
+            page = page.child(muted(format!("{left_out} more")));
+        }
         if allowed(open, Permission::InviteMembers) {
             page = page.child(self.invite_card(cx));
         }

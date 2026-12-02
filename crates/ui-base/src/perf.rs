@@ -26,6 +26,7 @@ static CLOCK: Mutex<Clock> = Mutex::new(Clock {
     intervals: VecDeque::new(),
 });
 static CONTINUOUS: AtomicBool = AtomicBool::new(false);
+static WINDOW_ACTIVE: AtomicBool = AtomicBool::new(true);
 
 /// Notes that a frame was drawn now. Called by the root view on every frame.
 pub fn record_frame() {
@@ -71,4 +72,16 @@ pub fn continuous() -> bool {
 pub fn set_continuous(on: bool) {
     CONTINUOUS.store(on, Ordering::Relaxed);
     reset();
+}
+
+/// Whether the app's window has focus. Polling loops that only keep a view fresh check this and skip their work
+/// while it is false, so a window in the background costs nothing. True until the window says otherwise.
+#[must_use]
+pub fn window_active() -> bool {
+    WINDOW_ACTIVE.load(Ordering::Relaxed)
+}
+
+/// Set by the root view whenever the window gains or loses focus.
+pub fn set_window_active(active: bool) {
+    WINDOW_ACTIVE.store(active, Ordering::Relaxed);
 }

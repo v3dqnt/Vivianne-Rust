@@ -15,6 +15,8 @@ use gpui_kit::{Context, Entity, SharedString, Window, div, px};
 use vivianne_remote::client::{Hub, View};
 use vivianne_remote::protocol::{AgentState, ClientMessage, WireEvent};
 
+use vivianne_ui_base::tip::clipped;
+
 use super::HomeView;
 use crate::theme::{self, color};
 
@@ -154,11 +156,13 @@ impl HomeView {
             .child(
                 div()
                     .flex()
+                    .flex_1()
+                    .min_w_0()
                     .gap(px(8.0))
-                    .child(div().child(v.machine.label.clone()))
-                    .children((!badge.is_empty()).then(|| div().child(badge))),
+                    .child(clipped(format!("machine-label-{id}"), v.machine.label.clone()))
+                    .children((!badge.is_empty()).then(|| div().flex_none().child(badge))),
             )
-            .child(muted(v.status_text()));
+            .child(div().flex_none().pl(px(8.0)).child(muted(v.status_text())));
         let mut block = div()
             .flex()
             .flex_col()
@@ -173,7 +177,15 @@ impl HomeView {
             block = block.child(controls);
         }
         if v.threads.is_empty() {
-            block = block.child(div().pl(px(24.0)).child(muted("No threads")));
+            block = block.child(
+                div()
+                    .pl(px(24.0))
+                    .child(muted(if cached {
+                        "No threads"
+                    } else {
+                        "No threads on this machine yet. Run a prompt above to start one."
+                    })),
+            );
         }
         for t in v.threads.iter().take(30) {
             let state = v
@@ -198,8 +210,14 @@ impl HomeView {
                     .h(px(32.0))
                     .pl(px(24.0))
                     .pr(px(12.0))
-                    .child(div().child(t.title.clone()))
-                    .child(muted(format!("{} · {state}", v.machine.label))),
+                    .gap(px(8.0))
+                    .child(clipped(format!("machine-thread-{id}-{}", t.id), t.title.clone()).flex_1())
+                    .child(
+                        div().flex_none().max_w(px(260.0)).child(clipped(
+                            format!("machine-state-{id}-{}", t.id),
+                            format!("{} · {state}", v.machine.label),
+                        ).text_size(px(12.0)).text_color(color(theme::palette().ink_muted))),
+                    ),
             );
         }
         // What the machine's runs have said lately, and the approval one of them is waiting for.

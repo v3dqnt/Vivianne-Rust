@@ -65,7 +65,7 @@ pub fn state(said: &'static str, icon: &'static str, hue: u32) -> Div {
 
 /// A person, by the first letter of their name.
 pub fn avatar(name: &str) -> Div {
-    let letter: String = name.chars().take(1).flat_map(char::to_uppercase).collect();
+    let letter = vivianne_ui_base::text::initial(name);
     div()
         .size(px(20.0))
         .flex_none()
@@ -83,6 +83,8 @@ pub fn avatar(name: &str) -> Div {
 pub fn list_head(
     title: &'static str,
     repository: Option<&str>,
+    // Why the repository is not known, when the lookup failed: said in words, so it is not read as "no repository".
+    lookup_error: Option<&str>,
     closed: bool,
     pick: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
     refresh: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -120,6 +122,12 @@ pub fn list_head(
                                 .truncate()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(name.to_owned())
+                        }))
+                        .children(lookup_error.map(|why| {
+                            div()
+                                .text_size(px(theme::TEXT_SM))
+                                .text_color(color(theme::palette().danger))
+                                .child(format!("Error: {why}"))
                         })),
                 )
                 .child(

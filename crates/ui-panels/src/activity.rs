@@ -72,6 +72,9 @@ impl Dock {
             cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor().timer(REFRESH).await;
+                    if !vivianne_ui_base::perf::window_active() {
+                        continue;
+                    }
                     if this.update(cx, |dock, cx| dock.read_activity(cx)).is_err() {
                         return;
                     }

@@ -14,6 +14,7 @@ use gpui_kit::{
 };
 use vivianne_runtime::edits::{Changed, Kind, Moment, NoDiff, Recording, Source};
 use vivianne_runtime::ledger::now_ms;
+use vivianne_ui_base::focus::Reachable as _;
 
 use super::browser::FilesView;
 use super::muted;
@@ -67,15 +68,10 @@ pub struct ChangesPage {
 
 impl EventEmitter<ChangesEvent> for ChangesPage {}
 
-/// `90_000` ago as `1m ago`.
+/// `90_000` ago as `1m ago`; a month or more back, or a clock ahead, as a date.
 fn ago(at_ms: u64, now_ms: u64) -> String {
-    let seconds = now_ms.saturating_sub(at_ms) / 1000;
-    match seconds {
-        0..60 => "just now".to_owned(),
-        60..3600 => format!("{}m ago", seconds / 60),
-        3600..86_400 => format!("{}h ago", seconds / 3600),
-        _ => format!("{}d ago", seconds / 86_400),
-    }
+    let secs = |ms: u64| i64::try_from(ms / 1000).unwrap_or(i64::MAX);
+    vivianne_tools::git::time::ago_secs(secs(at_ms), secs(now_ms))
 }
 
 /// What a moment is called: the message that caused it, or why there is none.
@@ -127,6 +123,9 @@ impl ChangesPage {
         self.poll = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(POLL).await;
+                if !vivianne_ui_base::perf::window_active() {
+                    continue;
+                }
                 if this.update(cx, Self::read).is_err() {
                     return;
                 }
@@ -280,6 +279,7 @@ impl ChangesPage {
                 .cursor_pointer()
                 .hover(|style| style.bg(color(theme::palette().surface_2)))
                 .active(crate::theme::pressed)
+                .reachable_list()
                 .on_click(cx.listener(move |page, _, _, cx| {
                     if !page.open.remove(&this) {
                         page.open.insert(this);
@@ -347,6 +347,7 @@ impl ChangesPage {
                         .when(selected, |row| row.bg(color(theme::palette().surface_2)))
                         .hover(|style| style.bg(color(theme::palette().surface_2)))
                         .active(crate::theme::pressed)
+                        .reachable_list()
                         .child(div().text_color(color(mark.1)).child(mark.0))
                         .child(div().flex_1().min_w_0().truncate().child(file.path.clone()))
                         .when(found, |row| {
@@ -487,5 +488,8 @@ mod tests {
         assert_eq!(ago(now - 90_000, now), "1m ago");
         assert_eq!(ago(now - 3 * 3_600_000, now), "3h ago");
         assert_eq!(ago(now - 2 * 86_400_000, now), "2d ago");
+        // A month or more back is a date; so is a clock that is hours ahead.
+        assert_eq!(ago(0, 400 * 86_400_000), "Jan 1, 1970");
+        assert_eq!(ago(now + 3_600_000, now), "Jan 11, 1970");
     }
 }

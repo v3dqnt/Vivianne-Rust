@@ -4,11 +4,12 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::Size;
 use gpui_kit::component::{Icon, IconName, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Div, SharedString, Stateful, div, px};
 use vivianne_runtime::store::Summary;
+use vivianne_ui_base::focus::Reachable as _;
 
 use super::{AppView, Page, banner, page};
 use crate::settings;
@@ -17,6 +18,8 @@ use crate::theme::{self, color};
 pub const WIDTH: f32 = 248.0;
 /// Chats on disk listed under the open ones. Home has the rest.
 const RECENT: usize = 40;
+/// Open chats listed before "N more".
+const OPEN_LISTED: usize = 20;
 
 /// A project folder by its last part.
 pub fn project_name(folder: &Path) -> String {
@@ -55,6 +58,8 @@ fn row(id: impl Into<SharedString>, selected: bool) -> Stateful<Div> {
         .when(selected, |row| row.bg(color(p.surface_2)))
         .hover(move |style| style.bg(color(p.surface_2)))
         .active(crate::theme::pressed)
+        // Tab reaches every row, Enter and Space open it, Up and Down move along the list.
+        .reachable_list()
 }
 
 fn icon(name: impl Into<Icon>) -> Icon {
@@ -65,6 +70,17 @@ fn icon(name: impl Into<Icon>) -> Icon {
 
 fn one_line(text: impl Into<SharedString>) -> Div {
     div().min_w_0().truncate().child(text.into())
+}
+
+/// A quiet line in the list: "12 more", or what to do when it is empty.
+fn note(text: impl Into<SharedString>) -> AnyElement {
+    div()
+        .px(px(8.0))
+        .py(px(4.0))
+        .text_size(px(theme::TEXT_XS))
+        .text_color(color(theme::palette().ink_subtle))
+        .child(text.into())
+        .into_any_element()
 }
 
 fn heading(text: &str) -> Div {
@@ -97,6 +113,8 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
 }
 
 fn below(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
+    let (open, saved) = (open_chats(app, cx), saved_chats(app, cx));
+    let empty = open.is_empty() && saved.is_empty();
     div()
         .flex_1()
         .min_h_0()
@@ -115,8 +133,9 @@ fn below(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                 .flex_col()
                 .gap(px(1.0))
                 .child(heading("Threads"))
-                .children(open_chats(app, cx))
-                .children(saved_chats(app, cx)),
+                .children(open)
+                .children(saved)
+                .children(empty.then(|| note("No threads in this project yet. Start one from Home."))),
         )
         .child(
             row("sidebar-settings", false)
@@ -153,8 +172,10 @@ fn open_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
                 .then(|| (index, chat.title(), chat.is_running()))
         })
         .collect();
+    let more = vivianne_ui_base::text::more(chats.len(), OPEN_LISTED);
     chats
         .into_iter()
+        .take(OPEN_LISTED)
         .map(|(index, title, running)| {
             let selected = app.page == Page::Thread(index);
             let group = SharedString::from(format!("sidebar-chat-{index}"));
@@ -163,10 +184,7 @@ fn open_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
                 .child(one_line(title).flex_1())
                 // Working: a spinner where the close button goes.
                 .child(if running {
-                    Spinner::new()
-                        .xsmall()
-                        .color(color(theme::palette().accent_text).into())
-                        .into_any_element()
+                    vivianne_ui_base::motion::spinner(Size::XSmall, Some(color(theme::palette().accent_text).into()))
                 } else {
                     div()
                         .when(!selected, |slot| {
@@ -190,6 +208,7 @@ fn open_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
                 )
                 .into_any_element()
         })
+        .chain(more.map(note))
         .collect()
 }
 
@@ -204,7 +223,7 @@ fn saved_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
         .map(|(index, (workspace, chat))| {
             let (folder, id) = (PathBuf::from(workspace), chat.id.clone());
             row(format!("sidebar-saved-{index}"), false)
-                .child(one_line(chat.title.clone()).flex_1())
+                .child(one_line(crate::chat::saved_title(&chat.title)).flex_1())
                 .on_click(cx.listener(move |app, _, window, cx| {
                     app.open_recent(folder.clone(), &id, window, cx);
                 }))

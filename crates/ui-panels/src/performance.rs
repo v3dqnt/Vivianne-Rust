@@ -74,6 +74,9 @@ impl PerformanceView {
                 cx.background_executor()
                     .timer(std::time::Duration::from_millis(500))
                     .await;
+                if !vivianne_ui_base::perf::window_active() {
+                    continue;
+                }
                 if this.update(cx, |_, cx| cx.notify()).is_err() {
                     break;
                 }

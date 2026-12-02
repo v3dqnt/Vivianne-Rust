@@ -10,7 +10,7 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::Size;
 use gpui_kit::component::text::TextView;
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -65,7 +65,7 @@ pub(crate) fn loading_with(what: &str) -> AnyElement {
         .flex()
         .items_center()
         .gap(px(8.0))
-        .child(Spinner::new().small())
+        .child(vivianne_ui_base::motion::spinner(Size::Small, None))
         .child(
             div()
                 .text_color(crate::theme::color(crate::theme::palette().ink_muted))

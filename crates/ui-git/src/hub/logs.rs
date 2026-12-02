@@ -58,6 +58,16 @@ pub(super) fn strip_stamp(line: &str) -> &str {
     line
 }
 
+/// How many lines of a job's log are shown, from the end.
+pub(super) const LOG_LINES: usize = 400;
+
+/// The last `LOG_LINES` lines of a log, cleaned, and how many lines it had in all.
+pub(super) fn log_tail(text: &str) -> (String, usize) {
+    let lines: Vec<String> = text.lines().map(|l| strip_ansi(strip_stamp(l))).collect();
+    let tail = lines[lines.len().saturating_sub(LOG_LINES)..].join("\n");
+    (tail, lines.len())
+}
+
 /// A log line without the colour codes the runner put in it.
 pub(super) fn strip_ansi(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
@@ -90,6 +100,17 @@ mod tests {
         assert_eq!(parse_repo(" o/r ").as_deref(), Some("o/r"));
         assert_eq!(parse_repo("o/r/extra"), None);
         assert_eq!(parse_repo("not a repo"), None);
+    }
+
+    #[test]
+    fn a_long_log_keeps_its_end_and_says_how_long_it_was() {
+        let long: String = (0..LOG_LINES + 5).map(|n| format!("line {n}\n")).collect();
+        let (tail, total) = log_tail(&long);
+        assert_eq!(total, LOG_LINES + 5);
+        assert_eq!(tail.lines().count(), LOG_LINES);
+        assert!(tail.starts_with("line 5"));
+        assert_eq!(log_tail("one\ntwo"), ("one\ntwo".to_owned(), 2));
+        assert_eq!(log_tail(""), (String::new(), 0));
     }
 
     #[test]

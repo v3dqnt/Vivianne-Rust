@@ -32,13 +32,7 @@ impl AttachedFile {
 /// "812 B", "12 KB", "3.4 MB".
 #[must_use]
 pub fn size_label(bytes: u64) -> String {
-    const KB: u64 = 1024;
-    const MB: u64 = KB * 1024;
-    match bytes {
-        0..KB => format!("{bytes} B"),
-        KB..MB => format!("{} KB", bytes / KB),
-        _ => format!("{}.{} MB", bytes / MB, (bytes % MB) * 10 / MB),
-    }
+    vivianne_ui_base::text::bytes(bytes)
 }
 
 /// What the model receives: the typed text, then each attached file. Small text

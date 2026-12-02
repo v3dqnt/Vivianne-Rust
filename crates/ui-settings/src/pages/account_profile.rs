@@ -18,6 +18,7 @@ use crate::crop;
 use crate::profile::{self, Kind};
 use crate::values::Shared;
 use crate::widgets::keyed_input;
+use vivianne_ui_base::focus::Reachable as _;
 use crate::theme::{self, color};
 
 const BANNER_HEIGHT: f32 = 136.0;
@@ -88,6 +89,7 @@ fn banner(p: &profile::Profile) -> impl IntoElement {
         .cursor_pointer()
         // Without a picture: a plain surface, so the page has a top.
         .bg(color(theme::palette().surface_1))
+        .reachable_framed()
         .on_click(|_e, window, cx| pick(Kind::Banner, window, cx));
     let base = match &p.banner {
         Some(path) => base.child(
@@ -116,6 +118,7 @@ fn avatar(p: &profile::Profile) -> impl IntoElement {
         .flex()
         .items_center()
         .justify_center()
+        .reachable_framed()
         .on_click(|_e, window, cx| pick(Kind::Avatar, window, cx));
     let base = match &p.avatar {
         Some(path) => base.child(
