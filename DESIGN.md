@@ -1,32 +1,33 @@
 ---
 version: alpha
 name: Vivianne
-description: "The look of the Vivianne desktop app: a dense, dark, developer tool. Three inputs (background, accent, contrast) from which every colour is derived. A near-black window with even surface steps and hairlines, one accent, lavender by default, for selection, focus and links, a primary button in the text colour, tight corners, SemiBold headings in Allo and monospace capitals for section labels."
+description: "The look of the Vivianne desktop app: a dense, dark, developer tool. Three inputs (background, accent, contrast) from which every colour is derived. A dark grey window, never black, with a darker sidebar, with even surface steps and hairlines, one accent, lavender by default, for selection, focus and links, a primary button in the text colour, tight corners, SemiBold headings in Allo and monospace capitals for section labels."
 
 colors:
-  canvas: "#010102"
-  surface-1: "#0f0f10"
-  surface-2: "#171718"
-  surface-3: "#212122"
-  recess: "#0b0b0c"
-  hairline: "#252525"
-  hairline-strong: "#353536"
-  ink: "#f7f7f7"
-  ink-muted: "#d9d9d9"
-  ink-subtle: "#8f8f90"
-  ink-disabled: "#676767"
+  canvas: "#141415"
+  sidebar: "#0c0c0d"
+  surface-1: "#212122"
+  surface-2: "#282829"
+  surface-3: "#313132"
+  recess: "#1d1d1e"
+  hairline: "#353536"
+  hairline-strong: "#444445"
+  ink: "#f8f8f8"
+  ink-muted: "#dcdcdc"
+  ink-subtle: "#989898"
+  ink-disabled: "#727273"
   accent: "#5e6ad2"
-  accent-text: "#7882d9"
+  accent-text: "#8b94df"
   on-accent: "#ffffff"
-  primary: "#f7f7f7"
-  primary-hover: "#e3e3e3"
-  primary-pressed: "#d0d0d0"
-  on-primary: "#010102"
+  primary: "#f8f8f8"
+  primary-hover: "#e6e6e6"
+  primary-pressed: "#d4d4d4"
+  on-primary: "#141415"
   success: "#30d158"
   warning: "#ff9f0a"
-  danger: "#ff453a"
-  diff-added: "#112b18"
-  diff-removed: "#371514"
+  danger: "#ff665d"
+  diff-added: "#203a27"
+  diff-removed: "#462a29"
   scrim: "#000000"
 
 typography:
@@ -93,7 +94,7 @@ components:
     textColor: "{colors.ink}"
     typography: "{typography.body}"
   sidebar:
-    backgroundColor: "{colors.surface-1}"
+    backgroundColor: "{colors.sidebar}"
     textColor: "{colors.ink-muted}"
     typography: "{typography.body-sm}"
     padding: "{spacing.xs}"
@@ -241,7 +242,7 @@ This replaces the Apple-style look now in `theme.rs`, and the look recorded in A
 
 | Input | Default | Range |
 |---|---|---|
-| `background` | `#010102` | any colour |
+| `background` | `#141415` | any colour |
 | `accent` | `#5e6ad2` | any colour |
 | `contrast` | 0.5 | 0 (soft) to 1 (strong) |
 
@@ -251,6 +252,7 @@ Every other colour is derived from these. No screen picks its own.
 - **Readability guard.** A mid-tone background that cannot reach 12 : 1 with that text is pushed darker or lighter until it can.
 - **Surfaces and lines** are the background mixed toward the text pole. With `k = 0.5 + contrast`: recess 4% × k, surface-1 5.5%, surface-2 8.7%, surface-3 12.5%, hairline 14%, hairline-strong 20.5%.
 - **Text** is mixed the same way: ink 97%, muted 77% + 16% × contrast, subtle 46% + 20% × contrast, disabled 40%.
+- **Sidebar** is the background mixed 40% toward black, or 4% in a light palette: always darker than the canvas.
 - **Floors.** Ink (7 : 1), muted, subtle, accent-text and the status colours (4.5 : 1) are moved further toward the pole until they meet the floor on every surface. At the extreme end ink can land slightly under 7, never under 6.5.
 - **Buttons.** Primary is ink with the background as its text; hover and pressed mix 8% and 16% back toward the background.
 - **Status** starts from `#30d158`, `#ff9f0a`, `#ff453a`. Diff fills are recess mixed 16% toward success and 18% toward danger.
@@ -261,8 +263,9 @@ Every other colour is derived from these. No screen picks its own.
 
 | Token | Use |
 |---|---|
-| `canvas` | The window, transcript and title bar |
-| `surface-1` | Sidebar, rail, side list, cards, composer, inputs, dialogs |
+| `sidebar` | The left sidebar, full height |
+| `canvas` | The window, transcript and the strip with the window controls |
+| `surface-1` | Rail, side list, cards, composer, inputs, dialogs |
 | `surface-2` | Your messages, selected rows and tabs, menus, secondary buttons, badges, row hover |
 | `surface-3` | Hover on anything already on `surface-2`, selected segment, meter track |
 | `recess` | Code, diffs, terminal, tool output |
@@ -275,9 +278,9 @@ A card, input or segmented control may share its container's `surface-1` (inside
 
 | Token | Use | On `canvas` |
 |---|---|---|
-| `ink` | Body, headings | 19.5 : 1 |
-| `ink-muted` | Secondary text | 14.8 : 1 |
-| `ink-subtle` | Labels, hints, placeholders, hashes | 6.5 : 1 |
+| `ink` | Body, headings | 17.3 : 1 |
+| `ink-muted` | Secondary text | 13.4 : 1 |
+| `ink-subtle` | Labels, hints, placeholders, hashes | 6.4 : 1 |
 | `ink-disabled` | Disabled controls only, never information | under 4.5 : 1 |
 
 The first three clear 4.5 : 1 on every surface.
@@ -346,7 +349,9 @@ Depth comes from the surface steps and hairlines above. No drop shadows. A dialo
 
 ## Components
 
-**Title bar.** The sidebar button and the name on the left, wordless icon buttons on the right, on `canvas` with a `hairline` below.
+**No header bar.** The sidebar runs the full height of the window, with its collapse button at its top. The column beside it begins with a strip on `canvas`, with no line under it: the page's name on the left, wordless icon buttons and the window controls on the right. The window is dragged by that strip or by the top of the sidebar.
+
+**Sidebar.** From the top: the workspace's name with its menu, search and new chat; Inbox, Issues, Reviews; the workspace's threads; Settings.
 
 **Sidebar.** Left, `surface-1` with a `hairline`. New chat and Home; a "Shared projects" section (the way to the directory, then the projects you belong to); a "Chats" section where each chat has its project's name under it; Settings at the foot. Rows are `list-row-selected` when open.
 

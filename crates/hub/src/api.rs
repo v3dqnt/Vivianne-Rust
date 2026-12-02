@@ -12,7 +12,8 @@ use vivianne_projects::service::{Call, Error, NewProject, Projects};
 use vivianne_projects::store::StoreError;
 use vivianne_projects::wire::{
     self, Create, Decide, Directory, EditListing, Invite, Join, Listing, MineEntry, Offer,
-    OwnRequest, Requested, SetLifecycle, SetRole, SetStatus, SetVisibility, Standing,
+    OwnRequest, Requested, SetLifecycle, SetRepository, SetRole, SetStatus, SetVisibility,
+    Standing,
 };
 
 use crate::backend::Backend;
@@ -57,7 +58,7 @@ fn refused(error: &Error) -> Response {
         Error::Invalid(_) | Error::Key | Error::Join(JoinError::Note) => 400,
         Error::Join(JoinError::Cooldown | JoinError::Queue) => 429,
         Error::Store(StoreError::Unavailable) => 503,
-        Error::Join(_) | Error::Store(_) | Error::Lifecycle { .. } => 409,
+        Error::Join(_) | Error::Store(_) | Error::Lifecycle { .. } | Error::Newer => 409,
     };
     failure(status, &error.to_string())
 }
@@ -294,6 +295,11 @@ fn project_route<B: Backend>(
             answer(projects.set_visibility(call, id, to.visibility), |p| {
                 record(&p)
             })
+        }
+        ("PUT", ["repository"]) => {
+            let to: SetRepository = body(request)?;
+            let done = projects.set_repository(call, id, to.revision, to.repository.as_deref());
+            answer(done, |p| record(&p))
         }
         ("PUT", ["lifecycle"]) => {
             let to: SetLifecycle = body(request)?;

@@ -6,7 +6,7 @@ service's to decide, and `projects::permission` only chooses which controls to s
 - `mod.rs`: the page's state and what it reads.
 - `connect.rs`: which service is used, and signing in.
 - `list.rs`: the header, the directory and your own projects.
-- `detail.rs`: one project's page: overview and settings.
+- `detail.rs`: one project's page: overview and settings, including the repository it is linked to.
 - `people.rs`: join requests, members and activity.
 - `manage.rs`: everything that changes something, with its confirmations.
 - `form.rs`: making and editing a project.

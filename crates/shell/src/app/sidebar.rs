@@ -1,5 +1,5 @@
-//! The left sidebar: starting and finding work. New chat and Home, the shared projects you belong to and the way
-//! to the rest of them, then your chats from every project, each saying which project it is in.
+//! The left sidebar, the full height of the window: the collapse button, the workspace's name with its menu,
+//! Inbox, Issues and Reviews, then the workspace's threads, and Settings.
 
 use std::path::{Path, PathBuf};
 
@@ -7,16 +7,20 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Icon, IconName, Sizable as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Div, SharedString, Stateful, div, px};
+use gpui_kit::{
+    AnyElement, Context, Div, MouseButton, SharedString, Stateful, WindowControlArea, div, px,
+};
 use vivianne_runtime::store::Summary;
 
-use super::{AppView, Page};
+use super::{AppView, Page, switcher};
 use crate::settings;
 use crate::theme::{self, color};
 
 pub const WIDTH: f32 = 248.0;
-/// Chats on disk listed under the open ones. Home has the rest of this project's.
+/// Chats on disk listed under the open ones. Home has the rest.
 const RECENT: usize = 40;
+/// The room macOS's window buttons take at the top left.
+const MAC_BUTTONS: f32 = if cfg!(target_os = "macos") { 72.0 } else { 0.0 };
 
 /// A project folder by its last part.
 pub fn project_name(folder: &Path) -> String {
@@ -26,14 +30,15 @@ pub fn project_name(folder: &Path) -> String {
     )
 }
 
-/// The saved chats to list: newest first, without those already open.
+/// The saved chats of `workspace` to list: newest first, without those already open.
 pub fn recent<'a>(
     saved: &'a [(String, Summary)],
-    open: &[String],
+    workspace: &'a Path,
+    open: &'a [String],
 ) -> impl Iterator<Item = &'a (String, Summary)> {
     saved
         .iter()
-        .filter(|(_, chat)| !open.contains(&chat.id))
+        .filter(move |(folder, chat)| Path::new(folder) == workspace && !open.contains(&chat.id))
         .take(RECENT)
 }
 
@@ -55,8 +60,8 @@ fn row(id: impl Into<SharedString>, selected: bool) -> Stateful<Div> {
         .hover(move |style| style.bg(color(p.surface_2)))
 }
 
-fn icon(name: IconName) -> Icon {
-    Icon::new(name)
+fn icon(name: impl Into<Icon>) -> Icon {
+    Icon::new(name.into())
         .size(px(15.0))
         .text_color(color(theme::palette().ink_subtle))
 }
@@ -65,23 +70,36 @@ fn one_line(text: impl Into<SharedString>) -> Div {
     div().min_w_0().truncate().child(text.into())
 }
 
-/// A chat: what it is about, and under that the project it is in.
-fn two_lines(title: String, project: String) -> Div {
-    div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .child(one_line(title))
-        .child(
-            one_line(project)
-                .text_size(px(11.0))
-                .text_color(color(theme::palette().ink_subtle)),
-        )
-}
-
 fn heading(text: &str) -> Div {
     theme::label(text).px(px(8.0)).pt(px(14.0)).pb(px(4.0))
+}
+
+/// Hides or shows the sidebar. The strip over the page has it while the sidebar is hidden.
+pub fn collapse_button(cx: &mut Context<AppView>) -> Button {
+    Button::new("toggle-sidebar")
+        .ghost()
+        .small()
+        .icon(IconName::PanelLeft)
+        .tooltip("Show or hide the sidebar")
+        .on_click(cx.listener(|app, _, _, cx| app.toggle_sidebar(cx)))
+}
+
+/// The top of the sidebar, which also drags the window: there is no header bar above it.
+fn top(cx: &mut Context<AppView>) -> impl IntoElement {
+    div()
+        .h(px(34.0))
+        .flex_none()
+        .flex()
+        .items_center()
+        .pl(px(MAC_BUTTONS))
+        .child(collapse_button(cx))
+        .child(
+            div()
+                .flex_1()
+                .h_full()
+                .window_control_area(WindowControlArea::Drag)
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move()),
+        )
 }
 
 pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
@@ -93,23 +111,23 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         .flex()
         .flex_col()
         .px(px(8.0))
-        .py(px(8.0))
-        .bg(color(p.surface_1))
+        .pb(px(8.0))
+        .bg(color(p.sidebar))
         .border_r_1()
         .border_color(color(p.hairline))
-        .child(top(app, cx))
+        .child(top(cx))
+        .child(switcher::render(app, cx))
+        .child(pages(app, cx))
         .child(
             div()
-                .id("sidebar-lists")
+                .id("sidebar-threads")
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
                 .gap(px(1.0))
-                .child(heading("Shared projects"))
-                .children(shared(app, cx))
-                .child(heading("Chats"))
+                .child(heading("Threads"))
                 .children(open_chats(app, cx))
                 .children(saved_chats(app, cx)),
         )
@@ -121,69 +139,52 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         )
 }
 
-fn top(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
+fn pages(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
         .gap(px(1.0))
+        .pt(px(8.0))
         .child(
-            row("sidebar-new", false)
-                .child(icon(IconName::Plus))
-                .child("New chat")
-                .on_click(cx.listener(|app, _, window, cx| app.new_thread(window, cx))),
+            row("sidebar-inbox", app.page == Page::Inbox)
+                .child(icon(IconName::Inbox))
+                .child("Inbox")
+                .on_click(cx.listener(|app, _, _, cx| app.show_inbox(cx))),
         )
         .child(
-            row("sidebar-home", app.page == Page::Home)
-                .child(icon(IconName::LayoutDashboard))
-                .child("Home")
-                .on_click(cx.listener(|app, _, _, cx| app.show_home(cx))),
+            row("sidebar-issues", app.page == Page::Issues)
+                .child(icon(Icon::empty().path("icons/circle-dot.svg")))
+                .child("Issues")
+                .on_click(cx.listener(|app, _, window, cx| app.show_issues(window, cx))),
         )
-}
-
-/// The way into shared projects, then the ones you belong to. Their names are strangers' text: plain, one line.
-fn shared(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
-    let explore = app.explore.read(cx);
-    let (viewing, memberships) = (explore.viewing(), explore.memberships());
-    let on_explore = app.page == Page::Explore;
-    let browse = row("sidebar-explore", on_explore && viewing.is_none())
-        .child(icon(IconName::Globe))
-        .child("Explore projects")
-        .on_click(cx.listener(|app, _, _, cx| app.show_explore(None, cx)))
-        .into_any_element();
-    let mine = memberships.into_iter().enumerate().map(|(index, listing)| {
-        let selected = on_explore && viewing.as_ref() == Some(&listing.id);
-        let name = listing.name.clone();
-        row(format!("sidebar-project-{index}"), selected)
-            .child(icon(IconName::Folder))
-            .child(one_line(name).flex_1())
-            .on_click(cx.listener(move |app, _, _, cx| app.show_explore(Some(listing.clone()), cx)))
-            .into_any_element()
-    });
-    std::iter::once(browse).chain(mine).collect()
+        .child(
+            row("sidebar-reviews", app.page == Page::Reviews)
+                .child(icon(Icon::empty().path("icons/git-pull-request.svg")))
+                .child("Reviews")
+                .on_click(cx.listener(|app, _, window, cx| app.show_reviews(window, cx))),
+        )
 }
 
 fn open_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
-    let chats: Vec<(String, String, bool)> = app
+    // The index is the chat's among all open ones, whichever workspace they are in.
+    let chats: Vec<(usize, String, bool)> = app
         .threads
         .iter()
-        .map(|thread| {
+        .enumerate()
+        .filter_map(|(index, thread)| {
             let chat = thread.chat.read(cx);
-            (
-                chat.title(),
-                project_name(chat.workspace()),
-                chat.is_running(),
-            )
+            (chat.workspace() == app.workspace.as_path())
+                .then(|| (index, chat.title(), chat.is_running()))
         })
         .collect();
     chats
         .into_iter()
-        .enumerate()
-        .map(|(index, (title, project, running))| {
+        .map(|(index, title, running)| {
             let selected = app.page == Page::Thread(index);
             let group = SharedString::from(format!("sidebar-chat-{index}"));
             row(format!("sidebar-open-{index}"), selected)
                 .group(group.clone())
-                .child(two_lines(title, project))
+                .child(one_line(title).flex_1())
                 // Working: a spinner where the close button goes.
                 .child(if running {
                     Spinner::new()
@@ -222,12 +223,12 @@ fn saved_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
         .iter()
         .filter_map(|t| t.chat.read(cx).thread_id().map(str::to_owned))
         .collect();
-    recent(&app.recent, &open)
+    recent(&app.recent, &app.workspace, &open)
         .enumerate()
         .map(|(index, (workspace, chat))| {
             let (folder, id) = (PathBuf::from(workspace), chat.id.clone());
             row(format!("sidebar-saved-{index}"), false)
-                .child(two_lines(chat.title.clone(), project_name(&folder)))
+                .child(one_line(chat.title.clone()).flex_1())
                 .on_click(cx.listener(move |app, _, window, cx| {
                     app.open_recent(folder.clone(), &id, window, cx);
                 }))
@@ -252,18 +253,24 @@ mod tests {
     }
 
     #[test]
-    fn open_chats_are_not_listed_twice_and_each_names_its_project() {
-        let all = [saved("/w/alpha", "a"), saved("/w/beta", "b")];
-        let listed: Vec<_> = recent(&all, &["a".to_owned()])
-            .map(|(folder, chat)| (project_name(Path::new(folder)), chat.id.as_str()))
+    fn only_this_workspaces_chats_are_listed_and_open_ones_not_twice() {
+        let all = [
+            saved("/w/alpha", "a"),
+            saved("/w/beta", "b"),
+            saved("/w/beta", "c"),
+        ];
+        let open = ["b".to_owned()];
+        let listed: Vec<_> = recent(&all, Path::new("/w/beta"), &open)
+            .map(|(_, chat)| chat.id.as_str())
             .collect();
-        assert_eq!(listed, [("beta".to_owned(), "b")]);
+        assert_eq!(listed, ["c"]);
+        assert_eq!(project_name(Path::new("/w/beta")), "beta");
         assert_eq!(project_name(Path::new("/")), "/");
     }
 
     #[test]
     fn only_so_many_saved_chats_are_listed() {
         let all: Vec<_> = (0..100).map(|n| saved("/w", &n.to_string())).collect();
-        assert_eq!(recent(&all, &[]).count(), RECENT);
+        assert_eq!(recent(&all, Path::new("/w"), &[]).count(), RECENT);
     }
 }

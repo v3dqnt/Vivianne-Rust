@@ -3,3 +3,5 @@
 Written plans for work not yet (or only partly) built: shared projects (`projects.md`, with the owner's proposal in `public-projects-proposal.md`), self-improvement, usage and telemetry, the DeepSeek Harness port (`deepseek-port.md`), what is left of it (`gaps-roadmap.md`) and its web UI (`client-ui.md`), and the findings behind computer use.
 
 `derived-theme.md` is the plan for deriving every UI colour from background, accent and contrast, as `DESIGN.md` describes.
+
+`workspace.md` is the design for a sidebar per workspace, tied to a shared project's GitHub repository. `workspace-stage1.md` is its first build plan.

@@ -12,6 +12,7 @@ fn seed(background: u32, accent: u32, contrast: f32) -> Seed {
 fn default_seed_gives_the_design_values() {
     let p = derive(Seed::default());
     assert!(p.dark);
+    assert_eq!(p.sidebar, 0x0c0c0d);
     assert_eq!(
         [
             p.canvas,
@@ -23,26 +24,39 @@ fn default_seed_gives_the_design_values() {
             p.hairline_strong
         ],
         [
-            0x010102, 0x0b0b0c, 0x0f0f10, 0x171718, 0x212122, 0x252525, 0x353536
+            0x141415, 0x1d1d1e, 0x212122, 0x282829, 0x313132, 0x353536, 0x444445
         ]
     );
     assert_eq!(
         [p.ink, p.ink_muted, p.ink_subtle, p.ink_disabled],
-        [0xf7f7f7, 0xd9d9d9, 0x8f8f90, 0x676767]
+        [0xf8f8f8, 0xdcdcdc, 0x989898, 0x727273]
     );
     assert_eq!(
         [p.accent, p.accent_text, p.on_accent],
-        [0x5e6ad2, 0x7882d9, 0xffffff]
+        [0x5e6ad2, 0x8b94df, 0xffffff]
     );
     assert_eq!(
         [p.primary, p.primary_hover, p.primary_pressed, p.on_primary],
-        [0xf7f7f7, 0xe3e3e3, 0xd0d0d0, 0x010102]
+        [0xf8f8f8, 0xe6e6e6, 0xd4d4d4, 0x141415]
     );
     assert_eq!(
         [p.success, p.warning, p.danger],
-        [0x30d158, 0xff9f0a, 0xff453a]
+        [0x30d158, 0xff9f0a, 0xff665d]
     );
-    assert_eq!([p.diff_added, p.diff_removed], [0x112b18, 0x371514]);
+    assert_eq!([p.diff_added, p.diff_removed], [0x203a27, 0x462a29]);
+}
+
+#[test]
+fn the_sidebar_is_darker_than_the_canvas_and_neither_is_black() {
+    for background in [Seed::default().background, 0xffffff, 0x1e1e2e] {
+        let p = derive(seed(background, 0x5e6ad2, 0.5));
+        assert!(
+            contrast_ratio(p.sidebar, 0xffffff) > contrast_ratio(p.canvas, 0xffffff),
+            "{background:06x}"
+        );
+    }
+    let p = derive(Seed::default());
+    assert!(p.canvas != 0 && p.sidebar != 0);
 }
 
 #[test]
@@ -91,7 +105,14 @@ fn floors_hold_for_any_inputs() {
                     for contrast in [0.0, 0.5, 1.0] {
                         let s = seed(r << 16 | g << 8 | b, accent, contrast);
                         let p = derive(s);
-                        for under in [p.canvas, p.recess, p.surface_1, p.surface_2, p.surface_3] {
+                        for under in [
+                            p.canvas,
+                            p.sidebar,
+                            p.recess,
+                            p.surface_1,
+                            p.surface_2,
+                            p.surface_3,
+                        ] {
                             assert!(contrast_ratio(p.ink, under) >= 6.5, "ink {s:?}");
                             for text in [
                                 p.ink_muted,

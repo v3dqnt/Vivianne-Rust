@@ -17,6 +17,9 @@ use crate::permission::{Denied, Role};
 use crate::service::{Call, Error, NewProject, Projects};
 use crate::store::{Guard, Store, StoreError, Write};
 
+#[path = "scenarios_repository.rs"]
+mod repository_links;
+
 fn ids() -> String {
     static NEXT: AtomicUsize = AtomicUsize::new(1);
     format!("id-{}", NEXT.fetch_add(1, Ordering::Relaxed))
@@ -531,4 +534,7 @@ pub fn all<S: Store>(fresh: impl Fn() -> S) {
     expired_requests_leave_the_queue(&fresh());
     listing_edits_and_search(&fresh());
     only_my_own_are_listed_to_me(&fresh());
+    repository_links::only_the_owner_links_a_repository(&fresh());
+    repository_links::an_archived_project_keeps_its_repository(&fresh());
+    repository_links::a_newer_record_is_not_rewritten(&fresh());
 }

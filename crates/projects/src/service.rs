@@ -15,6 +15,7 @@ use crate::model::{
     self, FORMAT, Invalid, JoinPolicy, Lifecycle, Policy, Project, ProjectId, UserId, Visibility,
 };
 use crate::permission::{Denied, Permission, Role, authorize, can_see_listing};
+use crate::repository;
 use crate::store::{Guard, Store, StoreError, Write};
 
 pub const MAX_KEY: usize = 64;
@@ -37,6 +38,9 @@ pub enum Error {
     Lifecycle { from: Lifecycle, to: Lifecycle },
     #[error("an idempotency key is 1 to {MAX_KEY} letters, digits or hyphens")]
     Key,
+    /// Rewriting it would drop what this build does not know of (R3.5).
+    #[error("this project was saved by a newer version and is left as it is")]
+    Newer,
 }
 
 /// Who is asking and when. `user` comes from the authenticated session.
@@ -116,6 +120,11 @@ pub(crate) fn check_key(key: Option<&str>) -> Result<(), Error> {
     ok.then_some(()).ok_or(Error::Key)
 }
 
+/// Whether this build may rewrite the record.
+fn writable(project: &Project) -> Result<(), Error> {
+    (project.format <= FORMAT).then_some(()).ok_or(Error::Newer)
+}
+
 impl<S: Store> Projects<'_, S> {
     /// The project and the actor's membership. A project the actor may not even see is reported as missing.
     pub(crate) fn seen(
@@ -167,6 +176,7 @@ impl<S: Store> Projects<'_, S> {
             name: new.name,
             summary,
             about,
+            repository: None,
             visibility: new.visibility,
             lifecycle: Lifecycle::Draft,
             join_policy: new.join_policy,
@@ -204,6 +214,7 @@ impl<S: Store> Projects<'_, S> {
         about: About,
     ) -> Result<Project, Error> {
         let (mut project, actor) = self.allowed(call, id, Permission::EditSettings)?;
+        writable(&project)?;
         if project.revision != revision {
             return Err(Error::Store(crate::store::StoreError::Conflict));
         }
@@ -215,6 +226,34 @@ impl<S: Store> Projects<'_, S> {
         project.format = FORMAT;
         project.revision += 1;
         let log = event(call, &project, "project.edit", &id.0, &[]);
+        self.store
+            .commit(guards, vec![Write::Project(project.clone())], vec![log])?;
+        Ok(project)
+    }
+
+    /// Names the project's repository, or with `None` takes the name away. The owner's to do. `revision` is the
+    /// project's as the caller read it.
+    pub fn set_repository(
+        &self,
+        call: &Call,
+        id: &ProjectId,
+        revision: u64,
+        repository: Option<&str>,
+    ) -> Result<Project, Error> {
+        let (mut project, actor) = self.allowed(call, id, Permission::ConnectRepository)?;
+        writable(&project)?;
+        if project.revision != revision {
+            return Err(Error::Store(crate::store::StoreError::Conflict));
+        }
+        let name = repository
+            .map(|typed| repository::parse(typed).ok_or(Invalid::Repository))
+            .transpose()?;
+        let guards = guards(&project, &actor);
+        let to = name.clone().unwrap_or_else(|| "none".to_owned());
+        project.repository = name;
+        project.format = FORMAT;
+        project.revision += 1;
+        let log = event(call, &project, "project.repository", &id.0, &[("to", &to)]);
         self.store
             .commit(guards, vec![Write::Project(project.clone())], vec![log])?;
         Ok(project)
@@ -233,6 +272,7 @@ impl<S: Store> Projects<'_, S> {
             Permission::EditSettings
         };
         let (mut project, actor) = self.allowed(call, id, needed)?;
+        writable(&project)?;
         let guards = guards(&project, &actor);
         project.visibility = visibility;
         project.policy_version += 1;
@@ -272,6 +312,7 @@ impl<S: Store> Projects<'_, S> {
         if platform_only || !from.can_become(to) {
             return Err(Error::Lifecycle { from, to });
         }
+        writable(&project)?;
         project.lifecycle = to;
         project.revision += 1;
         let state = format!("{to:?}");

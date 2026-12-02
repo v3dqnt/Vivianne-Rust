@@ -10,6 +10,7 @@ use gpui_kit::{AnyElement, Context, div, px};
 use vivianne_projects::membership::Status;
 use vivianne_projects::model::{JoinPolicy, Lifecycle, Visibility};
 use vivianne_projects::permission::{Permission, Role, can};
+use vivianne_projects::repository;
 
 use super::ui::{card, chip, field, loading, muted, title, warning_chip};
 use super::{ExploreView, Open, Section};
@@ -23,6 +24,13 @@ pub fn joining(policy: JoinPolicy) -> &'static str {
         JoinPolicy::InviteOnly => "By invitation only.",
         JoinPolicy::Closed => "Not taking new members.",
     }
+}
+
+/// The record's repository, only when it is a name this app would have made: what a service sends is checked before
+/// it is shown or used.
+fn repository_of(open: &Open) -> Option<&str> {
+    let name = open.record.as_ref()?.repository.as_deref()?;
+    (repository::parse(name).as_deref() == Some(name)).then_some(name)
 }
 
 fn section(name: &'static str, text: &str) -> Option<AnyElement> {
@@ -119,7 +127,7 @@ impl ExploreView {
             Section::Overview => self.overview(open, cx).into_any_element(),
             Section::Requests => Self::requests(open, cx).into_any_element(),
             Section::People => self.people(open, cx).into_any_element(),
-            Section::Settings => Self::settings(open, cx).into_any_element(),
+            Section::Settings => self.settings(open, cx).into_any_element(),
             Section::Activity => Self::activity(open).into_any_element(),
         };
         div()
@@ -170,6 +178,11 @@ impl ExploreView {
                 ))
             })
             .child(self.membership(open, cx))
+            .children(repository_of(open).map(|name| muted(format!("Repository: {name}"))))
+            .when(
+                repository_of(open).is_none() && allowed(open, Permission::ConnectRepository),
+                |page| page.child(muted("Link a repository in Settings.".to_owned())),
+            )
             .children(section("Summary", &listing.summary))
             .children(section("About", &listing.about.description))
             .children(section("How to contribute", &listing.about.guidance))
@@ -271,7 +284,37 @@ impl ExploreView {
             .into_any_element()
     }
 
-    fn settings(open: &Open, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// The owner's field for the repository, with the one linked now.
+    fn repository_setting(&self, open: &Open, cx: &mut Context<Self>) -> GroupBox {
+        let linked = repository_of(open);
+        card()
+            .children(linked.map(|name| muted(format!("Linked to {name}"))))
+            .child(field(
+                "GitHub repository",
+                Input::new(&self.repository_input),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new("explore-link-repository")
+                            .outline()
+                            .label("Link")
+                            .on_click(cx.listener(|view, _, _, cx| view.link_repository(cx))),
+                    )
+                    .when(linked.is_some(), |row| {
+                        row.child(
+                            Button::new("explore-unlink-repository")
+                                .ghost()
+                                .label("Unlink")
+                                .on_click(cx.listener(|view, _, _, cx| view.unlink_repository(cx))),
+                        )
+                    }),
+            )
+    }
+
+    fn settings(&self, open: &Open, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let listing = &open.listing;
         let public = listing.visibility == Visibility::Public;
         let button = |id: &'static str, text: &'static str| Button::new(id).outline().label(text);
@@ -282,6 +325,9 @@ impl ExploreView {
                 button("explore-edit", "Edit details")
                     .on_click(cx.listener(|view, _, window, cx| view.edit_project(window, cx))),
             ));
+        }
+        if allowed(open, Permission::ConnectRepository) {
+            page = page.child(self.repository_setting(open, cx));
         }
         if allowed(open, Permission::Unpublish) {
             let (what, text) = if public {

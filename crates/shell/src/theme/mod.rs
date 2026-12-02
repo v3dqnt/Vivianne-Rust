@@ -116,7 +116,7 @@ pub fn apply(cx: &mut App) {
         colors.sidebar_accent = hsla(p.surface_3);
         colors.accent_foreground = hsla(p.ink);
         colors.sidebar_accent_foreground = hsla(p.ink);
-        colors.sidebar = hsla(p.surface_1);
+        colors.sidebar = hsla(p.sidebar);
         colors.list_active = hsla(p.surface_2);
         colors.list_active_border = hsla(p.accent_text);
         colors.ring = hsla(p.accent_text);

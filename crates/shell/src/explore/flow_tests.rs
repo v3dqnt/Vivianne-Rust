@@ -130,6 +130,85 @@ fn an_owner_makes_publishes_and_approves_and_the_asker_joins(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn an_owner_links_and_unlinks_a_repository(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let hub = hub();
+    let owner = client(&hub, Some("owner"));
+    let (view, cx) =
+        cx.add_window_view(|window, cx| ExploreView::build(Some(owner), Runner::Here, window, cx));
+    cx.update(|_, cx| view.update(cx, ExploreView::open_page));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.new_project(window, cx));
+        view.update(cx, |view, cx| {
+            let form = view.form.as_ref().expect("form");
+            form.type_name("Chart Maker", window, cx);
+            view.submit(cx);
+        });
+    });
+    cx.run_until_parked();
+
+    let typed = |cx: &mut gpui::VisualTestContext, text: &'static str| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.repository_input
+                    .update(cx, |input, cx| input.set_value(text, window, cx));
+            });
+        });
+    };
+    let state = |cx: &mut gpui::VisualTestContext| {
+        cx.run_until_parked();
+        cx.read(|cx| {
+            let view = view.read(cx);
+            let open = view.open.as_ref().expect("open");
+            (
+                open.record.as_ref().and_then(|p| p.repository.clone()),
+                view.problem.clone(),
+                view.notice.clone(),
+            )
+        })
+    };
+
+    typed(cx, "https://evil.test/a/b");
+    cx.update(|_, cx| view.update(cx, ExploreView::link_repository));
+    let (linked, problem, _) = state(cx);
+    assert_eq!(linked, None);
+    assert_eq!(
+        problem.as_deref(),
+        Some("a repository is owner/name on github.com, or its address")
+    );
+
+    typed(cx, "https://github.com/acme/charts");
+    cx.update(|_, cx| view.update(cx, ExploreView::link_repository));
+    assert_eq!(
+        state(cx),
+        (
+            Some("acme/charts".to_owned()),
+            None,
+            Some("Repository linked.".to_owned())
+        )
+    );
+
+    cx.update(|_, cx| view.update(cx, ExploreView::unlink_repository));
+    assert_eq!(
+        state(cx),
+        (None, None, Some("Repository unlinked.".to_owned()))
+    );
+
+    // What was typed on one project is not carried to the next one opened.
+    typed(cx, "acme/other");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let listing = view.open.as_ref().expect("open").listing.clone();
+            view.back(cx);
+            view.show(listing, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.read(|cx| assert_eq!(view.read(cx).repository_input.read(cx).value(), ""));
+}
+
+#[gpui::test]
 fn signed_out_you_can_look_but_not_manage(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
     let hub = hub();

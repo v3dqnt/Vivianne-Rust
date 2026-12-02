@@ -53,6 +53,27 @@ impl Hub {
 }
 
 #[test]
+fn the_repository_is_the_owners_to_set_and_only_members_see_it() {
+    let hub = Hub::new();
+    let (owner, ann) = (hub.token("owner"), hub.token("ann"));
+    let id = hub.project(&owner, "demo");
+    let path = format!("/v1/projects/{id}/repository");
+    let to = json!({ "revision": 2, "repository": "acme/charts" });
+    assert_eq!(hub.send(&ann, "PUT", &path, &to).status, 403);
+    let done = hub.send(&owner, "PUT", &path, &to);
+    assert_eq!(
+        (done.status, &done.body["repository"]),
+        (200, &json!("acme/charts"))
+    );
+    assert_eq!(hub.send(&owner, "PUT", &path, &to).status, 409);
+    let bad = json!({ "revision": 3, "repository": "https://evil.test/a/b" });
+    assert_eq!(hub.send(&owner, "PUT", &path, &bad).status, 400);
+    let outsider = hub.send(&ann, "GET", &format!("/v1/projects/{id}"), &json!({}));
+    assert_eq!(outsider.status, 200);
+    assert!(!outsider.body.to_string().contains("acme"));
+}
+
+#[test]
 fn the_directory_is_searched_as_typed_and_what_is_mine_is_only_mine() {
     let hub = Hub::new();
     let (owner, ann) = (hub.token("owner"), hub.token("ann"));

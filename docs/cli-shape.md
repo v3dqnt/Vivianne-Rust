@@ -105,6 +105,7 @@ HTTP, JSON in and out. Every call but the directory and sign-in needs `Authoriza
 | `GET /v1/projects/{id}` | |
 | `PUT /v1/projects/{id}/visibility` | `visibility` |
 | `PUT /v1/projects/{id}/lifecycle` | `lifecycle` |
+| `PUT /v1/projects/{id}/repository` | `revision`, `repository?` (`owner/name` or a github.com address; absent or null clears it; the owner only) |
 | `GET /v1/projects/{id}/members?after=USER` | |
 | `PUT /v1/projects/{id}/members/{user}/role` | `role` |
 | `PUT /v1/projects/{id}/members/{user}/status` | `status`, `block?` |

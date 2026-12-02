@@ -287,6 +287,18 @@ impl<T: Transport> Client<T> {
             .await
     }
 
+    /// Names the project's repository, or with `None` takes the name away. `revision` as for `edit_listing`.
+    pub async fn set_repository(
+        &self,
+        id: &ProjectId,
+        revision: u64,
+        repository: Option<&str>,
+    ) -> Result<Project, Error> {
+        let body = json!({ "revision": revision, "repository": repository });
+        self.call(Request::put(Self::at(id, "/repository"), body), true)
+            .await
+    }
+
     pub async fn set_lifecycle(&self, id: &ProjectId, to: Lifecycle) -> Result<Project, Error> {
         let body = json!({ "lifecycle": to });
         self.call(Request::put(Self::at(id, "/lifecycle"), body), true)
