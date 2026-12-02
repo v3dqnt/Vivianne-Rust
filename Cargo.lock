@@ -10781,7 +10781,6 @@ dependencies = [
 name = "vivianne-ui-chat"
 version = "0.0.1"
 dependencies = [
- "async-trait",
  "futures",
  "gpui-kit",
  "gpui-pre",

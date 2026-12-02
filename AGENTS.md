@@ -10,6 +10,7 @@
 - `crates/runtime`: the one agent loop, saved threads, checkpoints, automations, orchestration (subagents, the task board), the ledger.
 - `crates/memory`, `crates/multiplayer`, `crates/remote` (machines, and the `viv acp` server), `crates/telemetry`: features on top.
 - `crates/cli` (`viv`) and `crates/shell` (`vivianne`, the GPUI app): the two surfaces. They only wire.
+- `crates/ui-*`: the app's screens, one crate each (`ui-base` under all of them; then `ui-panels`, `ui-signin`, `ui-characters`, `ui-settings`, `ui-chat`, `ui-explore`, `ui-git`, `ui-home`), so an edit to one screen rebuilds that crate and the thin shell on top, not every screen. A screen may use `ui-base` and the screens below it, never one above (`scripts/check-boundaries.sh`).
 - The allowed crate graph is `scripts/check-boundaries.sh`; the diagram is `docs/architecture.md`.
 
 ## State and configuration
