@@ -25,6 +25,7 @@ const SHAPES: [&str; 8] = [
 ];
 
 /// All the shapes as one set, to ask once whether any matches, and each alone, to replace it.
+#[allow(clippy::expect_used)] // literal patterns, every one exercised by the tests
 fn compiled() -> &'static (RegexSet, Vec<Regex>) {
     static COMPILED: OnceLock<(RegexSet, Vec<Regex>)> = OnceLock::new();
     COMPILED.get_or_init(|| {
@@ -45,7 +46,7 @@ pub fn mask(text: &str) -> (Cow<'_, str>, usize) {
     }
     let mut out = text.to_owned();
     let mut hidden = 0;
-    for i in matching.iter() {
+    for i in &matching {
         let found = shapes[i].find_iter(&out).count();
         if found > 0 {
             hidden += found;

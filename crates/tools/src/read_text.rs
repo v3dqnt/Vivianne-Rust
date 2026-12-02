@@ -41,6 +41,7 @@ pub(crate) fn scan(path: &Path, start: usize, end: Option<usize>, keep: usize) -
 }
 
 #[cfg(test)]
+#[allow(clippy::format_push_string, clippy::format_collect)] // test text built the plain way
 mod tests {
     use super::*;
 
