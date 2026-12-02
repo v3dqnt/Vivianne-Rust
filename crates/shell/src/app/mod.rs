@@ -147,6 +147,9 @@ impl AppView {
                 window,
                 |app, _page, event, window, cx| match event {
                     ChangesEvent::OpenChat(id) => app.open_saved(id, window, cx),
+                    ChangesEvent::OpenPullRequest(number) => {
+                        app.open_pull_request(*number, window, cx);
+                    }
                 },
             );
         let watching = vivianne_runtime::edits::Recording::for_folder(workspace)

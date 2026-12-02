@@ -161,6 +161,54 @@ pub async fn log_stats(dir: &str, limit: u32) -> Vec<(String, CommitStat)> {
     parse_log_numstat(&text)
 }
 
+/// The digits of a pull request number, or nothing.
+fn pr_digits(text: &str) -> Option<u64> {
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok().filter(|n| *n > 0)
+}
+
+/// The pull request a commit subject names, with no network: GitHub's merge commit ("Merge pull request #123 from
+/// owner/branch") or the squash and rebase suffix ("Fix thing (#123)"). A "#123" anywhere else ("fixes #123") is no
+/// pull request of this commit.
+#[must_use]
+pub fn pr_number(subject: &str) -> Option<u64> {
+    let subject = subject.trim();
+    if let Some(rest) = subject.strip_prefix("Merge pull request #") {
+        let (digits, after) = rest.split_once(' ')?;
+        return after.starts_with("from ").then(|| pr_digits(digits)).flatten();
+    }
+    let (_, tail) = subject.strip_suffix(')')?.rsplit_once(" (#")?;
+    pr_digits(tail)
+}
+
+/// Reads `git rev-list`: one full hash a line; anything else (an error's words) is left out.
+#[must_use]
+pub fn parse_rev_list(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| l.len() >= 7 && l.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The most commits of one pull request that are looked for.
+const BRANCH_LIMIT: &str = "--max-count=500";
+
+/// The commits a merge brought in: those reachable from its second parent and not from its first, newest first.
+/// Empty for a commit that is not a merge, or when git cannot say.
+pub async fn merge_branch_commits(dir: &str, hash: &str) -> Vec<String> {
+    let Ok(hash) = plain(hash) else {
+        return Vec::new();
+    };
+    let range = format!("{hash}^1..{hash}^2");
+    git(dir, &["rev-list", BRANCH_LIMIT, &range])
+        .await
+        .map(|text| parse_rev_list(&text))
+        .unwrap_or_default()
+}
+
 /// Runs git with every path after `--` taken as it is written: `a[b].txt` names that file, not a pattern.
 pub(super) async fn literal(dir: &str, args: &[&str]) -> Result<String, String> {
     git_with(
@@ -331,6 +379,39 @@ mod tests {
         assert_eq!(plain(" abc123 "), Ok("abc123"));
     }
 
+    #[test]
+    fn a_pull_request_is_named_by_a_merge_subject_or_a_squash_suffix() {
+        assert_eq!(pr_number("Merge pull request #123 from owner/branch"), Some(123));
+        assert_eq!(pr_number("Fix thing (#45)"), Some(45));
+        assert_eq!(pr_number("  Fix thing (#45)  "), Some(45));
+        assert_eq!(pr_number("Add (a) thing (#7)"), Some(7));
+        // Nothing else is a pull request of the commit.
+        assert_eq!(pr_number("Fix #123 in the parser"), None);
+        assert_eq!(pr_number("fixes #123"), None);
+        assert_eq!(pr_number("Fix thing (#12) again"), None);
+        assert_eq!(pr_number("Fix thing (#)"), None);
+        assert_eq!(pr_number("Fix thing (#1a)"), None);
+        assert_eq!(pr_number("Fix thing (#0)"), None);
+        assert_eq!(pr_number("Fix thing (#99999999999999999999999)"), None);
+        assert_eq!(pr_number("Fix thing(#4)"), None);
+        assert_eq!(pr_number("Merge pull request #12"), None);
+        assert_eq!(pr_number("Merge pull request #x from a/b"), None);
+        assert_eq!(pr_number("Merge pull request #12 into main"), None);
+        assert_eq!(pr_number("Merge branch 'main' (#3 )"), None);
+        assert_eq!(pr_number(""), None);
+    }
+
+    #[test]
+    fn a_rev_list_is_its_hashes() {
+        let a = "a".repeat(40);
+        let b = "0123456789abcdef".repeat(2) + "01234567";
+        assert_eq!(
+            parse_rev_list(&format!("{a}\n{b}\r\n\nfatal: bad revision 'x^2'\n")),
+            [a, b]
+        );
+        assert!(parse_rev_list("").is_empty());
+    }
+
     fn have_git() -> bool {
         std::process::Command::new("git")
             .arg("--version")
@@ -416,6 +497,48 @@ mod tests {
             Some((1, 1))
         );
         assert!(commit_files(&d, "--version").await.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_merge_knows_the_commits_of_its_branch() {
+        if !have_git() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("viv-git-branch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("made");
+        let d = dir.display().to_string();
+        run(&d, &["init", "-q", "-b", "main"]).await;
+        std::fs::write(dir.join("a.txt"), "a
+").expect("written");
+        run(&d, &["add", "."]).await;
+        run(&d, &["commit", "-qm", "first"]).await;
+        run(&d, &["switch", "-qc", "side"]).await;
+        let mut side = Vec::new();
+        for name in ["one", "two"] {
+            std::fs::write(dir.join(format!("{name}.txt")), "s
+").expect("written");
+            run(&d, &["add", "."]).await;
+            run(&d, &["commit", "-qm", name]).await;
+            side.insert(0, git(&d, &["rev-parse", "HEAD"]).await.expect("hash").trim().to_owned());
+        }
+        run(&d, &["switch", "-q", "main"]).await;
+        std::fs::write(dir.join("m.txt"), "m
+").expect("written");
+        run(&d, &["add", "."]).await;
+        run(&d, &["commit", "-qm", "main work"]).await;
+        let message = "Merge pull request #7 from owner/side";
+        run(&d, &["merge", "-q", "--no-ff", "-m", message, "side"]).await;
+        let merged = git(&d, &["rev-parse", "HEAD"]).await.expect("hash");
+        let merged = merged.trim();
+        // Only the side branch's commits, newest first: not main's own, not the merge.
+        assert_eq!(merge_branch_commits(&d, merged).await, side);
+        // A commit that is not a merge has no branch; nor does a name that is an option.
+        assert!(merge_branch_commits(&d, "HEAD~1").await.is_empty());
+        assert!(merge_branch_commits(&d, "--all").await.is_empty());
+        let subject = git(&d, &["log", "-n1", "--format=%s", merged]).await.expect("subject");
+        assert_eq!(pr_number(&subject), Some(7));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

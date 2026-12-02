@@ -32,22 +32,10 @@ pub(super) fn state_of(pr: &Value) -> (&'static str, &'static str, u32) {
 }
 
 fn counts(added: i64, removed: i64) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .gap(px(6.0))
+    let line = |n: i64| u64::try_from(n).unwrap_or(0);
+    vivianne_ui_base::counts::added_removed(line(added), line(removed))
         .font_family(theme::MONO)
         .text_size(px(theme::TEXT_XS))
-        .child(
-            div()
-                .text_color(color(theme::palette().success))
-                .child(format!("+{added}")),
-        )
-        .child(
-            div()
-                .text_color(color(theme::palette().danger))
-                .child(format!("\u{2212}{removed}")),
-        )
 }
 
 fn branch(name: &str) -> Div {
@@ -350,7 +338,7 @@ impl Prs {
                     .h(px(height))
                     .border_t_1()
                     .border_color(color(theme::palette().hairline))
-                    .child(Diff::new(diff).header_visible(false).size_full())
+                    .child(Diff::new(diff).header_visible(false).soft_wrap(true).size_full())
                     .into_any_element()
             }
             None => div()

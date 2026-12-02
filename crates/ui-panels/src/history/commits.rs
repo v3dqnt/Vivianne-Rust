@@ -12,6 +12,7 @@ use gpui_kit::{
 use vivianne_tools::git::commits::{CommitFile, CommitStat};
 use vivianne_tools::git::worktree::WorkFile;
 use vivianne_tools::git::{self, Commit};
+use vivianne_ui_base::counts::added_removed;
 use vivianne_ui_base::error::error_text;
 use vivianne_ui_base::focus::Reachable as _;
 use vivianne_ui_base::motion;
@@ -81,6 +82,11 @@ pub(super) struct GitState {
     pub commits: Vec<Commit>,
     /// Totals by hash; a commit never changes, so each is read once.
     pub stats: HashMap<String, CommitStat>,
+    /// The commits of each pull request's merge, by the merge's hash; a merge's branch never changes, so each is
+    /// read once.
+    pub branches: HashMap<String, Vec<String>>,
+    /// Pull request groups opened or closed by hand, by the merge's hash; the others follow `groups::open_by_default`.
+    pub groups_open: HashMap<String, bool>,
     pub work: Vec<WorkFile>,
     /// Why the working tree could not be read.
     pub error: Option<String>,
@@ -99,6 +105,7 @@ pub(super) struct GitState {
 pub(super) struct Loaded {
     commits: Vec<Commit>,
     stats: HashMap<String, CommitStat>,
+    branches: HashMap<String, Vec<String>>,
     work: Result<Vec<WorkFile>, String>,
     github: Github,
 }
@@ -107,12 +114,23 @@ pub(super) struct Loaded {
 async fn load(
     root: String,
     mut stats: HashMap<String, CommitStat>,
+    mut branches: HashMap<String, Vec<String>>,
     github: Github,
 ) -> Loaded {
     let commits = git::log(&root, SHOWN).await;
     stats.retain(|hash, _| commits.iter().any(|c| c.hash == *hash));
     if commits.iter().any(|c| !stats.contains_key(&c.hash)) {
         stats.extend(git::commits::log_stats(&root, SHOWN).await);
+    }
+    branches.retain(|hash, _| commits.iter().any(|c| c.hash == *hash));
+    for merge in commits
+        .iter()
+        .filter(|c| c.merge && git::commits::pr_number(&c.message).is_some())
+    {
+        if !branches.contains_key(&merge.hash) {
+            let found = git::commits::merge_branch_commits(&root, &merge.hash).await;
+            branches.insert(merge.hash.clone(), found);
+        }
     }
     let github = match github {
         Github::Unread => git::remote(&root)
@@ -124,6 +142,7 @@ async fn load(
     Loaded {
         commits,
         stats,
+        branches,
         work: git::worktree::work_files(&root).await,
         github,
     }
@@ -171,17 +190,15 @@ pub(super) fn counts(added: Option<u32>, removed: Option<u32>) -> Div {
         .font_family(theme::MONO)
         .text_size(px(theme::TEXT_XS));
     match (added, removed) {
-        (Some(a), Some(d)) => row
-            .child(div().text_color(color(p.success)).child(format!("+{a}")))
-            .child(div().text_color(color(p.danger)).child(format!("\u{2212}{d}"))),
+        (Some(a), Some(d)) => row.child(added_removed(a, d)),
         _ => row
             .text_color(color(p.ink_muted))
             .child("binary".to_owned()),
     }
 }
 
-/// The word "Merge" in a frame, so a merge is not told by colour.
-fn merge_badge() -> Div {
+/// A word in a frame ("Merge", "PR #12"), so what a commit is is not told by colour.
+fn badge(text: String) -> Div {
     let p = theme::palette();
     div()
         .flex_none()
@@ -191,7 +208,19 @@ fn merge_badge() -> Div {
         .border_color(color(p.hairline_strong))
         .text_size(px(theme::TEXT_XS))
         .text_color(color(p.ink_muted))
-        .child("Merge")
+        .child(text)
+}
+
+/// The quick action that goes to a pull request on the Reviews page.
+pub(super) fn pr_button(id: impl Into<gpui_kit::ElementId>, number: u64, cx: &mut Context<ChangesPage>) -> Button {
+    Button::new(id)
+        .ghost()
+        .xsmall()
+        .icon(Icon::empty().path("icons/git-pull-request.svg"))
+        .tooltip(format!("Open pull request #{number}"))
+        .on_click(cx.listener(move |_, _, _, cx| {
+            cx.emit(super::ChangesEvent::OpenPullRequest(number));
+        }))
 }
 
 impl ChangesPage {
@@ -201,13 +230,14 @@ impl ChangesPage {
             return;
         }
         self.git.reading = true;
-        let (root, stats, github) = (
+        let (root, stats, branches, github) = (
             self.root.clone(),
             self.git.stats.clone(),
+            self.git.branches.clone(),
             self.git.github.clone(),
         );
         let view = cx.entity().downgrade();
-        crate::backend::run(cx, load(root, stats, github), move |loaded, cx| {
+        crate::backend::run(cx, load(root, stats, branches, github), move |loaded, cx| {
             view.update(cx, |page, cx| page.apply_git(loaded, cx)).ok();
         });
     }
@@ -222,6 +252,7 @@ impl ChangesPage {
         let changed = !git.read
             || git.commits != loaded.commits
             || git.stats != loaded.stats
+            || git.branches != loaded.branches
             || git.work != work
             || git.error != error;
         git.github = loaded.github;
@@ -229,8 +260,8 @@ impl ChangesPage {
             return;
         }
         let before = std::mem::replace(&mut git.work, work);
-        (git.read, git.commits, git.stats, git.error) =
-            (true, loaded.commits, loaded.stats, error);
+        (git.read, git.commits, git.stats, git.branches, git.error) =
+            (true, loaded.commits, loaded.stats, loaded.branches, error);
         self.follow_work(&before, cx);
         cx.notify();
     }
@@ -269,15 +300,12 @@ impl ChangesPage {
         let when = git::time::epoch(&commit.date)
             .and_then(|secs| u64::try_from(secs).ok())
             .map_or_else(String::new, |secs| ago(secs * 1000, now));
-        let stat = self.git.stats.get(&commit.hash).map_or_else(String::new, |s| {
-            format!(
-                " \u{b7} {} +{} \u{2212}{}",
-                plural(u64::from(s.files), "file", "files"),
-                s.added,
-                s.removed
-            )
+        let stat = self.git.stats.get(&commit.hash);
+        let files = stat.map_or_else(String::new, |s| {
+            format!(" \u{b7} {}", plural(u64::from(s.files), "file", "files"))
         });
         let hash = commit.hash.clone();
+        let pr = git::commits::pr_number(&commit.message);
         let head = div()
             .id(("commit", index))
             .flex_1()
@@ -327,15 +355,23 @@ impl ChangesPage {
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(color(p.ink)),
                             )
-                            .children(commit.merge.then(merge_badge)),
+                            .children(commit.merge.then(|| badge("Merge".to_owned())))
+                            .children(
+                                pr.filter(|_| !commit.merge)
+                                    .map(|number| badge(format!("PR #{number}"))),
+                            ),
                     )
                     .child(
-                        clipped(
-                            format!("commit-meta-{index}"),
-                            format!("{} \u{b7} {when}{stat}", commit.author),
-                        )
-                        .text_size(px(theme::TEXT_XS))
-                        .text_color(color(p.ink_subtle)),
+                        div()
+                            .flex()
+                            .gap(px(6.0))
+                            .text_size(px(theme::TEXT_XS))
+                            .text_color(color(p.ink_subtle))
+                            .child(clipped(
+                                format!("commit-meta-{index}"),
+                                format!("{} \u{b7} {when}{files}", commit.author),
+                            ))
+                            .children(stat.map(|s| added_removed(s.added, s.removed))),
                     ),
             );
         let copy = hash.clone();
@@ -350,6 +386,7 @@ impl ChangesPage {
                         cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
                     }),
             )
+            .children(pr.map(|number| pr_button(("commit-pr", index), number, cx)))
             .children(self.git.github.url().map(|repo| {
                 let url = format!("{repo}/commit/{hash}");
                 Button::new(("commit-github", index))

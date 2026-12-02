@@ -40,6 +40,14 @@ impl AppView {
         cx.notify();
     }
 
+    /// The Reviews page with this pull request picked.
+    pub(super) fn open_pull_request(&mut self, number: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_reviews(window, cx);
+        if let Some((reviews, _)) = &self.views.reviews {
+            reviews.update(cx, |reviews, cx| reviews.select(number, cx));
+        }
+    }
+
     fn on_github<T: 'static>(
         &mut self,
         _from: Entity<T>,

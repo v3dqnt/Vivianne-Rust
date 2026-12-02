@@ -7,6 +7,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, FontWeight, SharedString, Window, div, px};
 use vivianne_tools::git::worktree::{self, WorkFile};
+use vivianne_ui_base::counts::added_removed;
 use vivianne_ui_base::error::error_text;
 use vivianne_ui_base::focus::Reachable as _;
 use vivianne_ui_base::motion;
@@ -176,12 +177,12 @@ impl ChangesPage {
                     .child(div().font_weight(FontWeight::SEMIBOLD).child("Working tree"))
                     .child(
                         div()
+                            .flex()
+                            .gap(px(6.0))
                             .text_size(px(theme::TEXT_XS))
                             .text_color(color(p.ink_subtle))
-                            .child(format!(
-                                "{} \u{b7} +{added} \u{2212}{removed}",
-                                plural(work.len() as u64, "file", "files")
-                            )),
+                            .child(format!("{} \u{b7}", plural(work.len() as u64, "file", "files")))
+                            .child(added_removed(added, removed)),
                     )
                     .children(self.git.busy.map(|what| motion::busy(format!("{what}\u{2026}")))),
             )

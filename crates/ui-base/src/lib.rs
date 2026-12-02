@@ -6,6 +6,7 @@ pub mod assets;
 pub mod backend;
 pub mod brand;
 pub mod confirm;
+pub mod counts;
 pub mod demo;
 pub mod diff_view;
 pub mod error;

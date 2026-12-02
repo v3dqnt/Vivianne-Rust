@@ -28,6 +28,32 @@ pub(super) struct PrDetail {
     pub(super) reviews: Load<Vec<Value>>,
 }
 
+/// What to do about a pull request somebody asked to be shown, given the list as it is now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Next {
+    /// It is in the list: pick it.
+    Open,
+    /// It is not in this tab's list: look in the other tab.
+    Flip,
+    /// It is in neither list.
+    Missing,
+    /// The list has not come.
+    Wait,
+    /// The list could not be read, which the page already says.
+    Drop,
+}
+
+/// `flipped` is whether the other tab has been looked in already.
+fn next(list: &Load<Vec<Value>>, number: i64, flipped: bool) -> Next {
+    match list {
+        Load::Loading => Next::Wait,
+        Load::Failed(_) => Next::Drop,
+        Load::Done(prs) if prs.iter().any(|p| n(p, "number") == number) => Next::Open,
+        Load::Done(_) if flipped => Next::Missing,
+        Load::Done(_) => Next::Flip,
+    }
+}
+
 pub struct Prs {
     root: String,
     /// `owner/name`, once git has said.
@@ -37,6 +63,10 @@ pub struct Prs {
     closed: bool,
     list: Load<Vec<Value>>,
     picked: Option<PrDetail>,
+    /// A pull request asked for before the list had it: its number, and whether the other tab was looked in.
+    wish: Option<(i64, bool)>,
+    /// A pull request that was asked for and is in neither tab, said in words.
+    missing: Option<i64>,
     pub(super) act: Act,
     pub(super) comment: Entity<TextareaState>,
     /// The files opened, by name, each with its diff when it has one.
@@ -55,6 +85,8 @@ impl Prs {
             closed: false,
             list: Load::Loading,
             picked: None,
+            wish: None,
+            missing: None,
             act: Act::default(),
             comment,
             diffs: HashMap::new(),
@@ -77,6 +109,38 @@ impl Prs {
             },
         );
         this
+    }
+
+    /// Shows this pull request: at once when the list has it, in the other tab when that has it, and when the list
+    /// has not come yet, as soon as it does. When neither tab has it, the list says so.
+    pub fn select(&mut self, number: u64, cx: &mut Context<Self>) {
+        self.wish = i64::try_from(number).ok().map(|n| (n, false));
+        self.missing = None;
+        self.settle(cx);
+    }
+
+    /// Acts on a wish as far as the list allows.
+    fn settle(&mut self, cx: &mut Context<Self>) {
+        let Some((number, flipped)) = self.wish else {
+            return;
+        };
+        match next(&self.list, number, flipped) {
+            Next::Wait => {}
+            Next::Drop => self.wish = None,
+            Next::Open => {
+                self.wish = None;
+                self.open(number, cx);
+            }
+            Next::Flip => {
+                self.wish = Some((number, true));
+                self.show_state(!self.closed, cx);
+            }
+            Next::Missing => {
+                self.wish = None;
+                self.missing = Some(number);
+                cx.notify();
+            }
+        }
     }
 
     fn show_state(&mut self, closed: bool, cx: &mut Context<Self>) {
@@ -115,6 +179,7 @@ impl Prs {
             move |this, answer, cx| {
                 if this.closed == want {
                     this.list = Load::from(answer.map(|v| list(&v).to_vec()));
+                    this.settle(cx);
                     cx.notify();
                 }
             },
@@ -301,6 +366,11 @@ impl Render for Prs {
             .child(head)
             .children(self.list.error().map(problem))
             .children(matches!(self.list, Load::Loading).then(loading))
+            .children(self.missing.map(|number| {
+                muted(format!("Pull request #{number} is not in this list."))
+                    .px(px(12.0))
+                    .py(px(6.0))
+            }))
             .children(rows)
             .children(
                 self.list
@@ -309,5 +379,23 @@ impl Render for Prs {
             );
         let detail = self.picked.as_ref().map(|d| self.detail(d, cx));
         split(listing, detail, empty, "prs")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Load, Next, next};
+    use serde_json::json;
+
+    #[test]
+    fn a_wanted_pull_request_is_picked_looked_for_in_the_other_tab_or_said_missing() {
+        let list = Load::Done(vec![json!({ "number": 7 }), json!({ "number": 9 })]);
+        assert_eq!(next(&list, 9, false), Next::Open);
+        assert_eq!(next(&list, 9, true), Next::Open);
+        assert_eq!(next(&list, 3, false), Next::Flip);
+        assert_eq!(next(&list, 3, true), Next::Missing);
+        assert_eq!(next(&Load::Done(Vec::new()), 3, false), Next::Flip);
+        assert_eq!(next(&Load::Loading, 3, false), Next::Wait);
+        assert_eq!(next(&Load::Failed("no".to_owned()), 3, true), Next::Drop);
     }
 }

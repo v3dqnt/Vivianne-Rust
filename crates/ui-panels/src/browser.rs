@@ -480,7 +480,7 @@ fn preview_body(preview: &Preview) -> AnyElement {
     if let Some(diff) = &preview.diff {
         return div()
             .size_full()
-            .child(Diff::new(diff).header_visible(false).size_full())
+            .child(Diff::new(diff).header_visible(false).soft_wrap(true).size_full())
             .into_any_element();
     }
     let page = |id: &'static str| {

@@ -6,6 +6,7 @@
 mod commit_dialog;
 mod commits;
 mod detail;
+mod groups;
 mod worktree;
 
 use std::collections::HashSet;
@@ -39,6 +40,8 @@ const SHOWN: usize = 200;
 pub enum ChangesEvent {
     /// Go to the chat with this id.
     OpenChat(String),
+    /// Go to Reviews with this pull request picked.
+    OpenPullRequest(u64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -367,11 +370,14 @@ impl ChangesPage {
         let p = theme::palette();
         let now = now_ms();
         let moments: Vec<u64> = self.moments.iter().map(|m| m.at_ms).collect();
-        let commits: Vec<Option<i64>> = self
-            .git
-            .commits
+        // The commits that sit inside a pull request's group are not also listed loose.
+        let plan = groups::plan(&self.git.commits, &self.git.branches);
+        let loose: Vec<usize> = (0..self.git.commits.len())
+            .filter(|i| !plan.inside.contains(i))
+            .collect();
+        let commits: Vec<Option<i64>> = loose
             .iter()
-            .map(|c| vivianne_tools::git::time::epoch(&c.date))
+            .map(|&i| vivianne_tools::git::time::epoch(&self.git.commits[i].date))
             .collect();
         let rows: Vec<AnyElement> = interleave(&moments, &commits)
             .into_iter()
@@ -379,7 +385,7 @@ impl ChangesPage {
                 Entry::Moment(i) => self
                     .moment_row(i, &self.moments[i], now, cx)
                     .into_any_element(),
-                Entry::Commit(i) => self.commit_row(i, now, cx),
+                Entry::Commit(i) => self.timeline_commit(loose[i], &plan, now, cx),
             })
             .collect();
         let nothing_in_git = self.git.read

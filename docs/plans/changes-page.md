@@ -21,6 +21,13 @@ A developer who lets the agent edit their code and has to decide quickly: keep t
 4. **Risk flags in plain words.** Flag deletions, very large diffs, sensitive paths (`.env`, CI files, lockfiles, migrations) and the existing "found" case (a change no tool was seen making). Simple path rules, no model, so they work with any model.
 5. **"Ask about this" from a diff.** Send the picked file or hunk to the chat as a quote (the composer already supports quotes). Discussing a change is cheaper than rejecting it and starting over.
 
+## Done on the Timeline
+
+- Diffs wrap long lines (`Diff::soft_wrap`) on the Changes page, in a pull request's files and in Files.
+- `+N` and `−N` counts are coloured by one helper (`ui-base/src/counts.rs`); the sign and number stay in the text.
+- A commit tied to a pull request has an "Open pull request #N" action that selects it on Reviews (the other tab is tried, and a missing one is said in words).
+- Commits are grouped under their pull request (`history/groups.rs`); a squash commit carries a "PR #N" badge.
+
 ## Leave out for now
 
 - AI-written summaries of each diff: a model call per moment, a delay, and quality that depends on the model.

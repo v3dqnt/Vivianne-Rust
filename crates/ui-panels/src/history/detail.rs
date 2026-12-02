@@ -150,6 +150,7 @@ impl ChangesPage {
         let body = match (&self.diff, &self.note) {
             (Some(diff), _) => Diff::new(diff)
                 .header_visible(false)
+                .soft_wrap(true)
                 .size_full()
                 .into_any_element(),
             (None, Some(note)) => quiet(note),

@@ -133,19 +133,10 @@ impl Dock {
                         .text_color(color(theme::palette().ink_muted))
                         .child("large".to_owned())
                 } else {
-                    div()
-                        .flex()
-                        .gap(px(6.0))
-                        .child(
-                            div()
-                                .text_color(color(theme::palette().success))
-                                .child(format!("+{}", file.added)),
-                        )
-                        .child(
-                            div()
-                                .text_color(color(theme::palette().danger))
-                                .child(format!("\u{2212}{}", file.deleted)),
-                        )
+                    vivianne_ui_base::counts::added_removed(
+                        u64::try_from(file.added).unwrap_or(0),
+                        u64::try_from(file.deleted).unwrap_or(0),
+                    )
                 };
                 div()
                     .flex()
