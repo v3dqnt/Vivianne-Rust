@@ -6,7 +6,7 @@
 use std::cell::Cell;
 use std::sync::OnceLock;
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::{IconName, Sizable as _};
 use gpui_kit::prelude::*;
@@ -245,7 +245,7 @@ impl ChatView {
 }
 
 /// Whether there is a plan to approve: plan mode, nothing running, and a reply to the person's last message.
-fn approvable(mode: Mode, running: bool, reply: Option<&str>) -> bool {
+pub(super) fn approvable(mode: Mode, running: bool, reply: Option<&str>) -> bool {
     mode == Mode::Plan && !running && reply.is_some_and(|text| !text.trim().is_empty())
 }
 
@@ -254,21 +254,18 @@ fn after_plan(before: Mode) -> Mode {
     if before == Mode::Plan { Mode::Ask } else { before }
 }
 
-/// Shown under a finished plan; a click leaves plan mode and tells the agent to carry it out.
-pub fn plan_approve(chat: &ChatView, cx: &mut Context<ChatView>) -> Option<AnyElement> {
-    approvable(chat.composer.mode, chat.is_running(), chat.last_reply().as_deref()).then(|| {
-        Button::new("plan-approve")
-            .primary()
-            .xsmall()
-            .label("Approve plan")
-            .tooltip("Leave plan mode and carry out the plan")
-            .on_click(cx.listener(|chat, _e, window, cx| {
-                let back = after_plan(chat.controls.before_plan);
-                chat.set_mode(back, cx);
-                chat.ask(vivianne_core::APPROVE_PLAN_MESSAGE, window, cx);
-            }))
-            .into_any_element()
-    })
+impl ChatView {
+    /// Approving the plan under a reply: plan mode off, then the agent is told to carry it out.
+    pub(super) fn approve_plan(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let back = after_plan(self.controls.before_plan);
+        self.set_mode(back, cx);
+        self.ask(vivianne_core::APPROVE_PLAN_MESSAGE, window, cx);
+    }
+
+    /// Staying in plan mode: the message box is where to say what to change.
+    pub(super) fn keep_planning(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.draft_message("Change the plan: ", window, cx);
+    }
 }
 
 /// Shown while planning; a click leaves plan mode.

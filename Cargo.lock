@@ -10785,6 +10785,7 @@ dependencies = [
  "futures",
  "gpui-kit",
  "gpui-pre",
+ "serde",
  "serde_json",
  "tokio",
  "tokio-util",

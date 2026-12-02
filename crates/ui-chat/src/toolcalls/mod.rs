@@ -11,6 +11,11 @@ use gpui_kit::{AnyElement, Context, Hsla, SharedString, div, px, rgb};
 
 use super::ChatView;
 use super::items::ToolItem;
+use super::motion::{conceal, reveal};
+use vivianne_ui_base::focus::Reachable as _;
+
+/// About how tall an open result is: the bodies hold themselves to 260 pixels and a line or two of their own.
+const BODY_HEIGHT: f32 = 320.0;
 use crate::theme::{self, color};
 use vivianne_ui_base::text::{bytes, plural};
 use vivianne_ui_base::tip::clipped;
@@ -30,7 +35,8 @@ struct Header {
     chip: Option<(String, Tone)>,
 }
 
-pub fn render(tool: &ToolItem, folded: bool, cx: &mut Context<ChatView>) -> AnyElement {
+/// One call. `open` shows its result; `moving` is set while it is opening (`true`) or closing.
+pub fn render(tool: &ToolItem, open: bool, moving: Option<bool>, cx: &mut Context<ChatView>) -> AnyElement {
     let header = header_of(tool);
     let running = tool.output.is_none();
     let id = tool.id.clone();
@@ -38,10 +44,15 @@ pub fn render(tool: &ToolItem, folded: bool, cx: &mut Context<ChatView>) -> AnyE
         .id(SharedString::from(format!("tool-{}", tool.id)))
         .flex()
         .items_center()
-        .gap(px(8.0))
-        .py(px(2.0))
+        .gap(px(10.0))
+        .px(px(10.0))
+        .py(px(7.0))
+        .rounded(px(theme::RADIUS_CONTROL))
         .cursor_pointer()
-        .text_size(px(13.0))
+        .hover(|style| style.bg(color(theme::palette().surface_2)))
+        .active(theme::pressed)
+        .reachable()
+        .text_size(px(theme::TEXT_SM))
         .on_click(cx.listener(move |chat, _event, _window, cx| chat.toggle_tool(&id, cx)))
         .child(icon_slot(&header, running))
         .child(
@@ -55,26 +66,38 @@ pub fn render(tool: &ToolItem, folded: bool, cx: &mut Context<ChatView>) -> AnyE
                 .text_size(px(12.0)),
         )
         .children(chip(header.chip.as_ref(), running))
+        .child(div().flex_1())
         .child(
-            Icon::new(if folded {
-                IconName::ChevronRight
-            } else {
+            Icon::new(if open {
                 IconName::ChevronDown
+            } else {
+                IconName::ChevronRight
             })
             .size_3()
             .text_color(color(theme::palette().ink_muted)),
         );
-    let body = (!folded && !running)
+    // Closing keeps the result on screen until it has folded away.
+    let body = ((open || moving == Some(false)) && !running)
         .then(|| bodies::render(tool))
-        .flatten();
+        .flatten()
+        .map(|body| {
+            let body = div().px(px(10.0)).pb(px(10.0)).child(body);
+            let id = format!("tool-body-{}", tool.id);
+            match moving {
+                Some(true) => reveal(id, body, BODY_HEIGHT),
+                Some(false) => conceal(id, body, BODY_HEIGHT),
+                None => body.into_any_element(),
+            }
+        });
     div()
         .flex()
         .flex_col()
-        .gap(px(6.0))
+        .rounded(px(theme::RADIUS_SURFACE))
+        .border_1()
+        .border_color(color(theme::palette().hairline))
+        .bg(color(theme::palette().surface_1))
         .child(row)
-        .when_some(body, |column, body| {
-            column.child(div().pl(px(22.0)).child(body))
-        })
+        .children(body)
         .into_any_element()
 }
 
@@ -101,11 +124,11 @@ fn chip(chip: Option<&(String, Tone)>, running: bool) -> Option<AnyElement> {
     };
     Some(
         div()
-            .px(px(6.0))
+            .flex_none()
+            .px(px(8.0))
             .py(px(1.0))
-            .rounded(px(theme::RADIUS_CONTROL))
-            .border_1()
-            .border_color(color(theme::palette().hairline_strong))
+            .rounded_full()
+            .bg(color(theme::palette().surface_3))
             .text_size(px(11.0))
             .text_color(color(text_color))
             .child(text)

@@ -1,31 +1,49 @@
 //! Draws transcript items. Replies are markdown, rendered by Kit's `TextView`;
 //! tool calls get their own views (see `toolcalls`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::text::TextView;
 use gpui_kit::component::{Icon, IconName, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Div, SharedString, div, px, relative};
 
 use super::ChatView;
+use super::bubbles;
+use super::cards::CardState;
 use super::items::{Item, NoticeKind};
 use super::toolcalls;
 use crate::theme::{self, color};
 
-pub fn render_item(
-    index: usize,
-    item: &Item,
-    folded: &HashSet<String>,
-    cx: &mut Context<ChatView>,
-) -> AnyElement {
+/// What the person has done with the rows, as the renderer needs it.
+pub struct Rows<'a> {
+    pub open: &'a HashSet<String>,
+    pub moving: &'a HashMap<String, bool>,
+    pub cards: &'a HashMap<String, CardState>,
+    /// The reply that is a plan waiting for approval.
+    pub plan: Option<usize>,
+}
+
+pub fn render_item(index: usize, item: &Item, rows: &Rows, cx: &mut Context<ChatView>) -> AnyElement {
     match item {
-        Item::User(text) => super::masked::said(index, text, folded, user, cx),
-        Item::Assistant(text) => assistant_with_quote(index, text, cx),
+        Item::User(text) => {
+            let said = super::masked::said(index, text, rows.open, move |t, cx| bubbles::said(index, t, cx), cx);
+            // Only the person's own words can be gone back to.
+            let own = matches!(super::voice::of(text), super::voice::Voice::You);
+            under(said, bubbles::actions(index, own, None, cx)).into_any_element()
+        }
+        Item::Assistant(text) => {
+            if text.trim().is_empty() {
+                return div().into_any_element();
+            }
+            let reply = bubbles::reply(index, text, rows.cards, cx);
+            let reply = if rows.plan == Some(index) { bubbles::plan(reply, cx) } else { reply };
+            under(reply, bubbles::actions(index, false, Some(text.clone()), cx)).into_any_element()
+        }
         // A tool call shows one line until it is opened; a failure shows its output, since that is what to read.
         Item::Tool(tool) => {
-            toolcalls::render(tool, !folded.contains(&tool.id) && !tool.is_error, cx)
+            let open = rows.open.contains(&tool.id) || tool.is_error;
+            toolcalls::render(tool, open, rows.moving.get(&tool.id).copied(), cx)
         }
         Item::Approval { id, title, answer } => approval(id, title, *answer, cx),
         Item::Notice(text) => notice(NoticeKind::Info, text),
@@ -108,46 +126,6 @@ fn approval(id: &str, title: &str, answer: Option<bool>, cx: &mut Context<ChatVi
     }
 }
 
-/// What you said: a quiet bubble on the right, so the two sides of the conversation are told apart at a glance
-/// without the accent colour on every message.
-fn user(text: &str) -> AnyElement {
-    let split = vivianne_runtime::quotes::split(text);
-    let body = if split.quotes.is_empty() {
-        text.to_owned()
-    } else {
-        split.body
-    };
-    div()
-        .flex()
-        .justify_end()
-        .pt(px(6.0))
-        .child(
-            div()
-                .max_w(relative(0.8))
-                .px(px(14.0))
-                .py(px(9.0))
-                .rounded(px(theme::RADIUS_SURFACE))
-                .bg(color(theme::palette().surface_2))
-                .text_color(color(theme::palette().ink))
-                .flex()
-                .flex_col()
-                .gap(px(6.0))
-                .children(split.quotes.into_iter().map(|quoted| {
-                    div()
-                        .pl(px(8.0))
-                        .border_l_2()
-                        .border_color(color(theme::palette().accent))
-                        .text_size(px(theme::TEXT_SM))
-                        .text_color(color(theme::palette().ink_muted))
-                        .max_h(px(72.0))
-                        .overflow_hidden()
-                        .child(quoted)
-                }))
-                .when(!body.is_empty(), |bubble| bubble.child(body)),
-        )
-        .into_any_element()
-}
-
 /// Something the app says that is not part of the conversation: a small centred line between hairlines, so it
 /// reads as a marker in the thread and is never mistaken for what the assistant wrote. A problem or a warning also
 /// has an icon and a leading word, so its severity is not told by colour alone.
@@ -191,24 +169,6 @@ fn notice(kind: NoticeKind, text: &str) -> AnyElement {
         .into_any_element()
 }
 
-/// A reply with a quiet "Quote" under it, which puts the reply into the composer as a Markdown blockquote.
-fn assistant_with_quote(index: usize, text: &str, cx: &mut Context<ChatView>) -> AnyElement {
-    let reply = assistant(index, text);
-    if text.trim().is_empty() {
-        return reply;
-    }
-    let quoted = text.to_owned();
-    let quote = Button::new(SharedString::from(format!("quote-{index}")))
-        .icon(IconName::Undo2)
-        .ghost()
-        .small()
-        .tooltip("Reply with this quoted")
-        .on_click(cx.listener(move |chat, _event, window, cx| {
-            chat.quote_into_composer(&quoted, window, cx)
-        }));
-    under(reply, quote.into_any_element()).into_any_element()
-}
-
 /// A reply with something small under it, at its left. The reply is held to the column's width: left to size itself
 /// it takes the width of its longest line and runs off the window, so only the small thing's row is left-aligned.
 fn under(reply: AnyElement, small: AnyElement) -> Div {
@@ -220,16 +180,6 @@ fn under(reply: AnyElement, small: AnyElement) -> Div {
         .gap(px(2.0))
         .child(reply)
         .child(div().flex().child(small))
-}
-
-fn assistant(index: usize, text: &str) -> AnyElement {
-    TextView::markdown(
-        SharedString::from(format!("reply-{index}")),
-        text.to_owned(),
-    )
-    .selectable(true)
-    .stream_fade(true)
-    .into_any_element()
 }
 
 #[cfg(test)]
@@ -260,12 +210,12 @@ mod layout_tests {
             let list = StyleRefinement::default().px(px(theme::SIDE_PAD));
             div().size_full().flex().flex_col().child(
                 div().flex_1().min_h_0().child(
-                    MessageScroller::new("messages", self.scroller.clone(), |_, _, _| {
+                    MessageScroller::new("messages", self.scroller.clone(), |_, _, app| {
                         div().debug_selector(|| "row".to_owned()).child(
                             under(
                                 div()
                                     .debug_selector(|| "reply".to_owned())
-                                    .child(assistant(0, REPLY))
+                                    .child(crate::typeset::markdown("reply-0", REPLY, app))
                                     .into_any_element(),
                                 div().size(px(10.0)).into_any_element(),
                             )

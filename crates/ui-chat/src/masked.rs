@@ -15,19 +15,19 @@ pub fn said(
     index: usize,
     text: &str,
     open: &HashSet<String>,
-    draw: fn(&str) -> AnyElement,
+    draw: impl Fn(&str, &gpui_kit::App) -> AnyElement,
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
     let masked = vivianne_runtime::secrets::mask(text);
     if masked == text {
-        return draw(text);
+        return draw(text, cx);
     }
     let key = format!("reveal-{index}");
     let shown = open.contains(&key);
     div()
         .flex()
         .flex_col()
-        .child(draw(if shown { text } else { &masked }))
+        .child(draw(if shown { text } else { &masked }, cx))
         .child(
             div().flex().justify_end().child(
                 Button::new(SharedString::from(key.clone()))

@@ -6,18 +6,24 @@ pub(crate) use vivianne_ui_signin as signin;
 pub(crate) use vivianne_ui_base::{backend, demo, notify, theme, ui_state};
 
 pub mod agent_setup;
+mod bubbles;
+mod cards;
 mod composer;
 mod controls;
 mod items;
 mod masked;
 mod menu;
 mod models;
+mod motion;
 mod own_tools;
+mod rewind;
 mod run;
 mod session;
 mod thread_usage;
 mod toolcalls;
 mod transcript;
+mod typeset;
+mod voice;
 
 pub use controls::{confirm, needs_risk_ok};
 
@@ -93,8 +99,12 @@ pub struct ChatView {
     /// What the app draws just above the message box.
     above_composer: Option<gpui_kit::AnyView>,
     running: bool,
-    /// Tool calls the user has folded shut, by id.
+    /// Tool calls and hidden things the person has opened, by id.
     folded_tools: HashSet<String>,
+    /// Tool calls opening or closing right now, and which way: `true` is opening.
+    moving: std::collections::HashMap<String, bool>,
+    /// What the person has done with the cards in replies.
+    cards: std::collections::HashMap<String, cards::CardState>,
     /// What this thread has used, shown in the status row. Read again after each reply.
     thread_usage: Option<vivianne_ai::inference::usage_store::DayUsage>,
     /// The thread's name and who gave it (`user` or `auto`); `None` until something has been said.
@@ -199,6 +209,8 @@ impl ChatView {
             above_composer: None,
             running: false,
             folded_tools: HashSet::new(),
+            moving: std::collections::HashMap::new(),
+            cards: std::collections::HashMap::new(),
             thread_usage: None,
             title: None,
             changes: None,
@@ -1034,9 +1046,43 @@ impl ChatView {
 
     /// Fold or unfold one tool call's output.
     fn toggle_tool(&mut self, id: &str, cx: &mut Context<Self>) {
-        if !self.folded_tools.remove(id) {
+        let opening = !self.folded_tools.remove(id);
+        if opening {
             self.folded_tools.insert(id.to_owned());
         }
+        self.moving.insert(id.to_owned(), opening);
+        let id = id.to_owned();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(motion::MOVE).await;
+            let _ = this.update(cx, |chat, cx| {
+                // Another click meanwhile has its own movement to finish.
+                if chat.moving.get(&id) == Some(&opening) {
+                    chat.moving.remove(&id);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        self.remeasure(cx);
+        cx.notify();
+    }
+
+    /// The rows' heights changed: the list measures them again.
+    fn remeasure(&mut self, cx: &mut Context<Self>) {
+        let all = 0..self.items.len();
+        self.scroller.update(cx, |scroller, cx| scroller.remeasure_items(all, cx));
+    }
+
+    /// The conversation as it is after going back to before the message at `index`.
+    fn rewound(&mut self, index: usize, thread: String, history: Vec<vivianne_core::Message>, cx: &mut Context<Self>) {
+        if let Ok(session) = self.session.as_mut() {
+            session.restore(thread, history);
+        }
+        self.items.truncate(index);
+        let count = self.items.len();
+        self.scroller = cx.new(|cx| MessageScrollerState::new(count, cx));
+        self.moving.clear();
+        self.cards.clear();
         cx.notify();
     }
 
@@ -1306,9 +1352,16 @@ impl ChatView {
                 "messages",
                 self.scroller.clone(),
                 move |index, _window, app| {
-                    chat.update(app, |chat, cx| match chat.items.get(index) {
-                        Some(item) => transcript::render_item(index, item, &chat.folded_tools, cx),
-                        None => div().into_any_element(),
+                    chat.update(app, |chat, cx| {
+                        // A plan awaiting approval is the last reply while planning, once the agent has stopped.
+                        let plan = controls::approvable(chat.composer.mode, chat.running, chat.last_reply().as_deref())
+                            .then(|| chat.items.iter().rposition(|i| matches!(i, Item::Assistant(_))))
+                            .flatten();
+                        let rows = transcript::Rows { open: &chat.folded_tools, moving: &chat.moving, cards: &chat.cards, plan };
+                        match chat.items.get(index) {
+                            Some(item) => transcript::render_item(index, item, &rows, cx),
+                            None => div().into_any_element(),
+                        }
                     })
                 },
             )
