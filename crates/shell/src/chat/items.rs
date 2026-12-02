@@ -54,7 +54,7 @@ pub fn from_history(history: &[vivianne_core::Message]) -> Vec<Item> {
                         id: call.id.clone(),
                         name: call.name.clone(),
                         args: call.args.clone(),
-                        is_error: answer.is_some_and(|a| a.text.starts_with("error: ")),
+                        is_error: answer.is_some_and(vivianne_core::Message::failed),
                         output: answer.map(|a| a.text.clone()),
                         details: None,
                     }));

@@ -84,7 +84,7 @@ pub fn render_transcript(messages: &[Message], preview: usize) -> String {
                 }
             }
             Role::Tool => {
-                let failed = text.starts_with("error:");
+                let failed = message.failed();
                 let body: String = text
                     .chars()
                     .take(if failed { preview * 2 } else { preview })

@@ -1261,7 +1261,7 @@ impl Agent {
                 args: None,
             },
         );
-        Message::tool_result(&call.id, output)
+        Message::tool_result(&call.id, output).failing(result.is_error)
     }
 
     fn request(

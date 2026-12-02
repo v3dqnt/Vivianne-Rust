@@ -26,7 +26,7 @@ pub fn calls_with_outcomes(history: &[Message]) -> Vec<(String, serde_json::Valu
     let results: HashMap<&str, bool> = history
         .iter()
         .filter(|m| m.role == Role::Tool)
-        .filter_map(|m| Some((m.tool_call_id.as_deref()?, !m.text.starts_with("error:"))))
+        .filter_map(|m| Some((m.tool_call_id.as_deref()?, !m.failed())))
         .collect();
     history
         .iter()
@@ -145,7 +145,7 @@ fn mask_by_size(history: &mut [Message]) -> bool {
             "{MASK_MARKER} to save context: {what} ({} KB). Run it again if you need it.]",
             history[i].text.len() / 1024 + 1
         );
-        if history[i].text.starts_with("error: ") {
+        if history[i].failed() {
             note.push_str("\nIt failed:\n");
             note.push_str(&error_lines(&history[i].text));
         }
@@ -390,6 +390,7 @@ mod tests {
             context: None,
             at: None,
             timing: None,
+            failed: None,
         }
     }
 

@@ -130,7 +130,7 @@ pub fn events(history: &[Message]) -> Vec<Event> {
                 turn,
                 call_id: message.tool_call_id.clone().unwrap_or_default(),
                 text: message.text.clone(),
-                is_error: message.text.starts_with("error:"),
+                is_error: message.failed(),
             }),
             Role::System => out.push(Event::Context {
                 seq,

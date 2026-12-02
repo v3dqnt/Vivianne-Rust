@@ -329,6 +329,10 @@ pub struct Message {
     /// Set on assistant messages the agent loop streamed: how long the reply took. Absent in older threads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timing: Option<Timing>,
+    /// Set on tool messages by the loop: whether the tool failed. Absent in older threads, where the text's `error:`
+    /// start says it, and in messages not made by the loop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<bool>,
 }
 
 fn lenient_context<'de, D>(deserializer: D) -> Result<Option<context::ContextSource>, D::Error>
@@ -351,7 +355,15 @@ impl Message {
             context: None,
             at: None,
             timing: None,
+            failed: None,
         }
+    }
+
+    /// Whether this tool message reports a failure: what the loop recorded, else (older threads) how the text starts.
+    /// A result that merely begins with the word "error:" is not one when the loop recorded that it succeeded.
+    #[must_use]
+    pub fn failed(&self) -> bool {
+        self.failed.unwrap_or_else(|| self.text.starts_with("error:"))
     }
 
     /// A user-role message the app adds (not the person), tagged with where it came from.
@@ -405,6 +417,13 @@ impl Message {
             ..Self::new(Role::Tool, text)
         }
     }
+
+    /// Records whether the tool failed, so nothing has to guess it from the text.
+    #[must_use]
+    pub fn failing(mut self, failed: bool) -> Self {
+        self.failed = Some(failed);
+        self
+    }
 }
 
 #[cfg(test)]
@@ -441,6 +460,16 @@ mod tests {
         let m = Message::tool_result("c1", "ok");
         assert_eq!(m.role, Role::Tool);
         assert_eq!(m.tool_call_id.as_deref(), Some("c1"));
+    }
+
+    #[test]
+    fn a_recorded_outcome_beats_how_the_text_starts() {
+        let read_of_a_log = Message::tool_result("c", "error: disk full (a line of the file)").failing(false);
+        assert!(!read_of_a_log.failed());
+        assert!(Message::tool_result("c", "error: no such file").failing(true).failed());
+        // Older threads carry no record: the text's start decides.
+        assert!(Message::tool_result("c", "error: no such file").failed());
+        assert!(!Message::tool_result("c", "fine").failed());
     }
 
     #[test]
