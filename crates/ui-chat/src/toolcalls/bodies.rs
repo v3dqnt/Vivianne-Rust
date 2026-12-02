@@ -7,7 +7,7 @@ use gpui_kit::{AnyElement, SharedString, div, px};
 
 use super::parse::{self, Problems};
 use super::{arg, detail_str};
-use crate::chat::items::ToolItem;
+use crate::items::ToolItem;
 use crate::theme::{self, color};
 
 /// Tallest a body gets before it scrolls.

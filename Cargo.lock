@@ -10681,6 +10681,7 @@ dependencies = [
  "vivianne-tools",
  "vivianne-ui-base",
  "vivianne-ui-characters",
+ "vivianne-ui-chat",
  "vivianne-ui-explore",
  "vivianne-ui-git",
  "vivianne-ui-home",
@@ -10774,6 +10775,31 @@ dependencies = [
  "tokio",
  "vivianne-ai",
  "vivianne-ui-base",
+]
+
+[[package]]
+name = "vivianne-ui-chat"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "futures",
+ "gpui-kit",
+ "gpui-pre",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "vivianne-ai",
+ "vivianne-core",
+ "vivianne-memory",
+ "vivianne-multiplayer",
+ "vivianne-providers",
+ "vivianne-runtime",
+ "vivianne-telemetry",
+ "vivianne-tools",
+ "vivianne-ui-base",
+ "vivianne-ui-settings",
+ "vivianne-ui-signin",
 ]
 
 [[package]]

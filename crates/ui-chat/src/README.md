@@ -1,4 +1,4 @@
-﻿# shell/src/chat
+# ui-chat/src
 
 The chat screen, built on GPUI Kit components. Logic that needs no GPUI is in separate files so it is
 unit tested.

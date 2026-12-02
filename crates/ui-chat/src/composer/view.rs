@@ -14,8 +14,8 @@ use gpui_kit::{Anchor, Context, ExternalPaths, Focusable as _, Window, div, px};
 
 use super::attachments::size_label;
 use super::{Mode, Thinking, thinking_label};
-use crate::chat::controls;
-use crate::chat::{ChatEvent, ChatView, shorten};
+use crate::controls;
+use crate::{ChatEvent, ChatView, shorten};
 use crate::settings;
 use crate::theme::{self, color};
 use vivianne_tools::confinement;
@@ -324,7 +324,7 @@ fn thinking_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElemen
 /// agent has been used once.
 fn agent_model_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> Option<impl IntoElement> {
     use vivianne_providers::acp;
-    if chat.selection.provider != crate::chat::models::AGENT_PROVIDER {
+    if chat.selection.provider != crate::models::AGENT_PROVIDER {
         return None;
     }
     let harness = chat.selection.model.clone();

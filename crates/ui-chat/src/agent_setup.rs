@@ -12,7 +12,7 @@ use vivianne_runtime::{Agent, ContextSource, Target, coding_system_prompt};
 use vivianne_tools::Toolbox;
 use vivianne_tools::confinement::Confinement;
 
-use crate::chat::ChatSession;
+use crate::ChatSession;
 use crate::demo::Demo;
 
 /// A ready session and the provider and model it uses, or what is wrong with the setup.
@@ -151,10 +151,7 @@ fn build_agent(
     if let Some(warning) = vivianne_runtime::surface::prepare(&mut tools, workspace, &settings) {
         vivianne_core::debuglog::log("app", warning);
     }
-    // Only the window can reach its threads, so only its agents are offered these.
-    vivianne_runtime::orchestration::set_hub(std::sync::Arc::new(crate::app::hub::AppHub(
-        crate::app::hub::bridge().clone(),
-    )));
+    // Only the window can reach its threads, so only its agents are offered these (the app says how, once, at start).
     tools.add(vivianne_runtime::orchestration::MessageThread);
     tools.add(vivianne_runtime::orchestration::AskThread);
     tools.add(vivianne_runtime::orchestration::SpawnThread);

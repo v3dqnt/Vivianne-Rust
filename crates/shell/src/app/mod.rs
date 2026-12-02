@@ -88,6 +88,8 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        // How the agents reach this window's threads, said once, before any agent is built.
+        vivianne_runtime::orchestration::set_hub(Arc::new(hub::AppHub(hub::bridge().clone())));
         // The folder the app was started in is a project from now on.
         let _ = vivianne_runtime::projects::add_folder(&workspace);
         let views = Self::views(&workspace, window, cx);

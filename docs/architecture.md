@@ -25,6 +25,7 @@
 | `ui-characters` | The 3D mini characters. |
 | `ui-settings` | Settings: providers, models, agents, tasks, connections, memory, diagnostics and the rest of the app's preferences. |
 | `ui-explore` | Explore: shared projects, to find, join, publish and manage. |
+| `ui-chat` | The chat: the conversation, the message box, the tool calls and the agent set-up behind them. |
 | `shell` | GPUI app: window and the other screens. With `ui-base`, the only crates that touch GPUI. |
 
 Dependency direction: `shell` -> `ui-base` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
@@ -66,8 +67,9 @@ graph TD
   projects --> core
   hub --> projects
   hub-client --> projects & ai
-  shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore
+  shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore & ui-chat
   ui-git --> ui-base & ai & tools & providers
+  ui-chat --> ui-base & ai & core & memory & multiplayer & providers & runtime & telemetry & tools & ui-settings & ui-signin
   ui-explore --> ui-base & hub-client & projects
   ui-settings --> ui-base & ai & core & providers & remote & runtime & telemetry & tools & ui-panels & ui-signin & ui-characters
   ui-signin --> ui-base & providers & ui-panels

@@ -1,5 +1,11 @@
 //! The chat screen: transcript (or the empty state), composer, status line.
 
+// What every screen stands on is in `ui-base`; the names stay as they were, so `crate::theme` still reads.
+pub(crate) use vivianne_ui_settings as settings;
+pub(crate) use vivianne_ui_signin as signin;
+pub(crate) use vivianne_ui_base::{backend, demo, notify, theme, ui_state};
+
+pub mod agent_setup;
 mod composer;
 mod controls;
 mod items;
@@ -32,7 +38,7 @@ use gpui_kit::{
 use tokio::runtime::Runtime;
 use vivianne_providers::env::Selection;
 
-use crate::theme::{self, color};
+use crate::theme::color;
 use composer::{Composer, Mode, Thinking, compose_message, display_message};
 use items::{Change, Item, apply};
 use models::{ModelChoice, Picker, choices};

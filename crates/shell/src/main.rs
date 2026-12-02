@@ -3,13 +3,13 @@
 //! Set `VIV_MODEL` plus a provider key to chat for real (see
 //! `vivianne_providers::env`), or `VIV_DEMO=1` for an offline canned reply.
 
-mod agent_setup;
 mod app;
-mod chat;
 
 // What every screen stands on lives in its own crate; the names stay as they were, so `crate::theme` still reads.
 pub(crate) use vivianne_ui_base::{assets, backend, brand, confirm, demo, diff_view, notify, pair, perf, requests, theme, ui_state};
 pub(crate) use vivianne_ui_git as git;
+pub(crate) use vivianne_ui_chat as chat;
+pub(crate) use vivianne_ui_chat::agent_setup;
 pub(crate) use vivianne_ui_explore as explore;
 pub(crate) use vivianne_ui_settings as settings;
 pub(crate) use vivianne_ui_characters as characters;

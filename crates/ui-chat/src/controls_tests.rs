@@ -8,7 +8,7 @@ use vivianne_tools::Toolbox;
 use vivianne_tools::confinement::Confinement;
 
 use super::*;
-use crate::chat::session::Session;
+use crate::session::Session;
 use crate::demo::Demo;
 
 struct Count(u32);
