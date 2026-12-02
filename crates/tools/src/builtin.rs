@@ -394,7 +394,7 @@ impl Tool for GlobTool {
 
         match result {
             Ok((lines, total)) => {
-                if lines.is_empty() { return ok("No files found"); }
+                if lines.is_empty() { return ok(format!("No files found matching `{pattern}` in `{path}`.")); }
                 let mut out = lines.join("\n");
                 if total > lines.len() {
                     out.push_str(&format!("\n(Results truncated: showing {} of {}+ — use a more specific pattern.)", lines.len(), total));

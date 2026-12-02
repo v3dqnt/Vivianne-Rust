@@ -72,7 +72,7 @@ pub struct GlobView {
 
 #[must_use]
 pub fn glob(output: &str) -> Option<GlobView> {
-    if output.trim() == "No files found" {
+    if output.trim_start().starts_with("No files found") {
         return Some(GlobView {
             paths: Vec::new(),
             note: None,

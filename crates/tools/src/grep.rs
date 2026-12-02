@@ -59,6 +59,19 @@ impl Options {
     }
 }
 
+/// What an empty search says: where it looked, so that "nothing" is not read as "nothing anywhere".
+fn no_match(pattern: &str, path: &str, glob: &str, ignore_case: bool) -> String {
+    let mut said = format!("No match for `{pattern}` in `{path}`");
+    if !glob.trim().is_empty() {
+        said.push_str(&format!(" among files matching `{}`", glob.trim()));
+    }
+    said.push('.');
+    if !ignore_case {
+        said.push_str(" The search is case-sensitive; set ignore_case to fold case.");
+    }
+    said
+}
+
 /// What a search has found so far.
 #[derive(Default)]
 struct Found {
@@ -106,6 +119,7 @@ impl Tool for GrepTool {
         };
         let base = PathBuf::from(&self.cwd);
         let count_only = options.count_only;
+        let nothing = no_match(&pattern, &path, args["glob"].as_str().unwrap_or(""), options.ignore_case);
         let result = tokio::task::spawn_blocking(move || {
             let mut found = Found::default();
             let mut scan_capped = false;
@@ -139,6 +153,9 @@ impl Tool for GrepTool {
                         "\n[WARNING: scan stopped after {MAX_SEARCH_FILES_SCANNED} files — results are PARTIAL, \
                          not exhaustive. Narrow `path` and retry to search the rest of the tree.]"
                     ));
+                }
+                if lines.is_empty() {
+                    lines.push(nothing);
                 }
                 ToolResult {
                     content: lines.join("\n"),
@@ -207,6 +224,15 @@ mod tests {
         let out = GrepTool::new(dir.display().to_string()).execute(&args, "").await;
         assert!(!out.is_error, "{}", out.content);
         out.content
+    }
+
+    #[tokio::test]
+    async fn an_empty_search_says_where_it_looked() {
+        let dir = tree();
+        let none = grep(&dir, json!({"pattern": "absent", "glob": "*.rs", "path": "src"})).await;
+        assert!(none.contains("`absent` in `src`") && none.contains("`*.rs`") && none.contains("ignore_case"), "{none}");
+        let folded = grep(&dir, json!({"pattern": "absent", "ignore_case": true})).await;
+        assert!(!folded.contains("case-sensitive"), "{folded}");
     }
 
     #[tokio::test]
