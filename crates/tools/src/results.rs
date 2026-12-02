@@ -39,7 +39,7 @@ pub(crate) fn dir() -> PathBuf {
 }
 
 /// The largest index at most `at` that is the start of a character, so a slice never cuts one in half.
-fn floor_boundary(text: &str, at: usize) -> usize {
+pub(crate) fn floor_boundary(text: &str, at: usize) -> usize {
     let mut at = at.min(text.len());
     while !text.is_char_boundary(at) {
         at -= 1;

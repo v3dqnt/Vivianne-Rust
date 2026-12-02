@@ -111,7 +111,7 @@ impl Tool for GrepTool {
                 // Capped like `code_search`'s walk, so a sparse search of a huge repository does not touch every file.
                 scan_capped = walk_files(&search_path, MAX_SEARCH_FILES_SCANNED, |file_path| {
                     grep_one_file(file_path, &base, &regex, &options, &mut found);
-                    found.total < MAX_GREP_MATCHES && found.bytes < MAX_GREP_BYTES
+                    !found.full()
                 });
             }
             (found, scan_capped)
@@ -119,10 +119,14 @@ impl Tool for GrepTool {
         .await;
         match result {
             Ok((found, scan_capped)) => {
+                let full = found.full();
                 let mut lines = found.lines;
                 let truncated = found.total > found.shown;
                 if truncated && !count_only {
                     lines.push(format!("... {} more matches (limit {})", found.total - found.shown, MAX_GREP_MATCHES));
+                } else if full {
+                    // The walk stops when the output is full: say so, or the files after it look as if they had no match.
+                    lines.push(format!("... stopped at the limit ({MAX_GREP_MATCHES} lines or {} KB); narrow `path` or `glob` to see the rest", MAX_GREP_BYTES / 1000));
                 }
                 if scan_capped {
                     // Never let a partial scan look exhaustive: a model that stopped at file #4000 of a much larger tree
@@ -151,8 +155,9 @@ fn grep_one_file(path: &Path, base: &Path, regex: &regex::Regex, options: &Optio
     if !options.wants(&shown_path) {
         return;
     }
-    let Ok(content) = std::fs::read_to_string(path) else { return }; // skip binary/non-UTF8
-    let lines: Vec<&str> = content.lines().collect();
+    // A binary file (a zero byte near the start, or bytes that are not UTF-8) is skipped.
+    let Ok(crate::read_text::Scan::Text { lines: owned, .. }) = crate::read_text::scan(path, 0, None, usize::MAX) else { return };
+    let lines: Vec<&str> = owned.iter().map(String::as_str).collect();
     let hits: Vec<bool> = lines.iter().map(|line| regex.is_match(line)).collect();
     let (mut counted, mut next_unshown) = (0usize, 0usize);
     for idx in (0..lines.len()).filter(|i| hits[*i]) {
@@ -168,11 +173,7 @@ fn grep_one_file(path: &Path, base: &Path, regex: &regex::Regex, options: &Optio
             let sep = if hits[at] { ':' } else { '-' };
             let mut text = lines[at].to_string();
             if text.len() > MAX_GREP_LINE_CHARS {
-                let mut cut = MAX_GREP_LINE_CHARS;
-                while !text.is_char_boundary(cut) {
-                    cut -= 1;
-                }
-                text.truncate(cut);
+                text.truncate(crate::results::floor_boundary(&text, MAX_GREP_LINE_CHARS));
                 text.push_str("...");
             }
             found.push(format!("{shown_path}{sep}{}{sep}{text}", at + 1));
@@ -218,6 +219,20 @@ mod tests {
         assert_eq!(around, ["src/a.rs-4-four", "src/a.rs:5:needle five", "src/a.rs-6-six"]);
         let counts = grep(&dir, json!({"pattern": "needle", "ignore_case": true, "count_only": true})).await;
         assert!(counts.contains("src/a.rs:2") && counts.contains("notes.txt:1"), "{counts}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_count_over_more_files_than_the_limit_says_it_stopped() {
+        let dir = std::env::temp_dir().join(format!("viv-grepcap-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in 0..130 {
+            std::fs::write(dir.join(format!("f{n}.txt")), "needle
+").unwrap();
+        }
+        let out = grep(&dir, json!({"pattern": "needle", "count_only": true})).await;
+        assert!(out.contains("stopped at the limit"), "{out}");
+        assert!(out.lines().count() <= MAX_GREP_MATCHES + 1, "{}", out.lines().count());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
