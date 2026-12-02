@@ -23,6 +23,7 @@
 | `ui-panels` | The panels beside and under the chat: files, changes, history, the terminal, the browser, the debugger and the trace. |
 | `ui-signin` | The sign-in window for a coding agent: it runs the agent's own login in a terminal. |
 | `ui-characters` | The 3D mini characters. |
+| `ui-settings` | Settings: providers, models, agents, tasks, connections, memory, diagnostics and the rest of the app's preferences. |
 | `shell` | GPUI app: window and the other screens. With `ui-base`, the only crates that touch GPUI. |
 
 Dependency direction: `shell` -> `ui-base` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
@@ -64,8 +65,9 @@ graph TD
   projects --> core
   hub --> projects
   hub-client --> projects & ai
-  shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters
+  shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings
   ui-git --> ui-base & ai & tools & providers
+  ui-settings --> ui-base & ai & core & providers & remote & runtime & telemetry & tools & ui-panels & ui-signin & ui-characters
   ui-signin --> ui-base & providers & ui-panels
   ui-characters --> ui-base & ai
   ui-panels --> ui-base & tools & runtime & core

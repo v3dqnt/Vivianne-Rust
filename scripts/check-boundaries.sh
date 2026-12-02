@@ -29,7 +29,8 @@ declare -A ALLOWED=(
   [ui-panels]="ui-base tools runtime core"
   [ui-signin]="ui-base providers ui-panels"
   [ui-characters]="ui-base ai"
-  [shell]="ui-base ui-characters ui-signin ui-panels ui-home ui-git hub-client projects memory multiplayer remote core ai telemetry providers runtime tools attachments"
+  [ui-settings]="ui-base ai core providers remote runtime telemetry tools ui-panels ui-signin ui-characters"
+  [shell]="ui-base ui-settings ui-characters ui-signin ui-panels ui-home ui-git hub-client projects memory multiplayer remote core ai telemetry providers runtime tools attachments"
 )
 
 fail=0
