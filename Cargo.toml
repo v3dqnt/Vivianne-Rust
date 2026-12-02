@@ -18,6 +18,7 @@ members = [
     "crates/remote",
     "crates/shell",
     "crates/ui-base",
+    "crates/ui-git",
     "crates/projects",
     "crates/hub",
     "crates/sandbox",
@@ -55,6 +56,7 @@ vivianne-projects = { path = "crates/projects" }
 vivianne-hub-client = { path = "crates/hub-client" }
 vivianne-sandbox = { path = "crates/sandbox" }
 vivianne-ui-base = { path = "crates/ui-base" }
+vivianne-ui-git = { path = "crates/ui-git" }
 
 # gpui-component's Settings dialog is restyled (a flat sidebar, a real page header, headings that read as headings).
 # Vendored from 0.9.1 with those changes only; see vendor/gpui-component/README.md.

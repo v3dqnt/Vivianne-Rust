@@ -5,6 +5,7 @@
 pub mod assets;
 pub mod backend;
 pub mod demo;
+pub mod diff_view;
 pub mod icons;
 pub mod notify;
 pub mod pair;

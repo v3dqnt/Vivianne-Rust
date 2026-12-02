@@ -10680,6 +10680,7 @@ dependencies = [
  "vivianne-telemetry",
  "vivianne-tools",
  "vivianne-ui-base",
+ "vivianne-ui-git",
  "windows 0.61.3",
 ]
 
@@ -10754,6 +10755,19 @@ dependencies = [
  "vivianne-telemetry",
  "vivianne-tools",
  "windows 0.61.3",
+]
+
+[[package]]
+name = "vivianne-ui-git"
+version = "0.0.1"
+dependencies = [
+ "futures",
+ "gpui-kit",
+ "serde_json",
+ "vivianne-ai",
+ "vivianne-providers",
+ "vivianne-tools",
+ "vivianne-ui-base",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-# shell/src/git
+# ui-git/src
 
 The Git tab: the project's repository on one page (the old app's Git view). Reads and actions are in
 `vivianne_tools::git`; this folder draws them.

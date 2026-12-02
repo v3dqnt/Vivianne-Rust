@@ -2,6 +2,9 @@
 //! review, pull requests with their checks, Actions runs with their jobs and logs, issues, releases, and the
 //! history. GitHub comes through the same token the agent uses.
 
+// What every screen stands on is in `ui-base`; the names stay as they were, so `crate::theme` still reads.
+pub(crate) use vivianne_ui_base::{backend, diff_view, theme};
+
 mod changes;
 mod compose;
 mod hub;
@@ -27,7 +30,7 @@ use self::hub::{Actions, Releases};
 pub use self::hub::{HubEvent, Issues, Prs};
 use self::status::{BranchPr, Checks, Github, PrState};
 use self::ui::{faint, mono, muted};
-use crate::theme::{self, color};
+use crate::theme::color;
 
 /// How often the local state is read, and how many of those reads between reads of GitHub.
 const POLL: Duration = Duration::from_secs(5);

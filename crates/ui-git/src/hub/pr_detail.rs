@@ -6,7 +6,7 @@ use gpui_kit::component::{Icon, IconName, Selectable as _};
 
 use super::prs::{PrDetail, Prs, Tab};
 use super::*;
-use crate::git::page;
+use crate::page;
 
 /// A diff taller than this scrolls inside its own card.
 const DIFF_MAX: f32 = 440.0;

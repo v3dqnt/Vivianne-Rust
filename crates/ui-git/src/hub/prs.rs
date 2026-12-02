@@ -6,7 +6,7 @@ use gpui_kit::component::diff::DiffState;
 use super::pr_detail::{state_of, whole_patch};
 use super::*;
 use crate::diff_view::diff_view;
-use crate::git::page;
+use crate::page;
 
 /// The parts of an open pull request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

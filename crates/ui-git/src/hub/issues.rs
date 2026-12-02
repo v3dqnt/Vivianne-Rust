@@ -3,7 +3,7 @@
 use gpui_kit::component::Icon;
 
 use super::*;
-use crate::git::page;
+use crate::page;
 
 struct IssueDetail {
     number: i64,
