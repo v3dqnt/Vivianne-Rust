@@ -390,14 +390,13 @@ fn failed(e: impl std::fmt::Display) -> ToolError {
     ToolError::Failed(e.to_string())
 }
 
-/// Write via a temp file and rename so a crash never leaves half a file.
+/// The shared writer: a temp file of its own name beside the file, flushed, given the old file's permissions, then one
+/// rename, and taken away again on any failure.
 async fn write_atomic(path: &Path, content: &str) -> Result<(), ToolError> {
     if let Some(dir) = path.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(failed)?;
     }
-    let tmp = path.with_extension("viv-tmp");
-    tokio::fs::write(&tmp, content).await.map_err(failed)?;
-    tokio::fs::rename(&tmp, path).await.map_err(failed)
+    crate::files::guard::write_atomic(path, content.as_bytes()).await.map_err(failed)
 }
 
 #[derive(Debug)]

@@ -102,3 +102,14 @@ async fn writing_outside_the_workspace_is_refused() {
         .await;
     assert!(out.is_error);
 }
+
+#[tokio::test]
+async fn a_write_does_not_depend_on_a_fixed_temp_name_beside_the_file() {
+    // The old writer used `x.viv-tmp` beside `x.txt`. Anything of that name there made every write to it fail.
+    let ws = scratch("tempname");
+    std::fs::create_dir(ws.root().join("x.viv-tmp")).unwrap();
+    let out = WriteFile::new(ws.clone()).execute(&json!({"path": "x.txt", "content": "fine"}), "").await;
+    assert!(!out.is_error, "{}", out.content);
+    assert_eq!(std::fs::read_to_string(ws.root().join("x.txt")).unwrap(), "fine");
+    let _ = std::fs::remove_dir_all(ws.root());
+}
