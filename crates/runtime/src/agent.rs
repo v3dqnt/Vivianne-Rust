@@ -1031,12 +1031,16 @@ impl Agent {
         events: &UnboundedSender<AgentEvent>,
         force: bool,
     ) -> bool {
-        let window = self.window.load(Ordering::Relaxed);
-        let total = compact::tokens_of(history);
-        if !force && (window == 0 || (total as f32) < window as f32 * compact::THRESHOLD) {
+        let reported = self.window.load(Ordering::Relaxed);
+        let window = compact::effective_window(reported);
+        // What a request carries: the conversation, and the instructions and tool definitions that ride along with it.
+        let total = self.breakdown(history).total();
+        if !force && (total as f32) < window as f32 * compact::THRESHOLD {
             return false;
         }
-        let basis = if window == 0 { total } else { window };
+        // A provider that said the request did not fit, with no window reported, shows the real one is under the
+        // default: keep a share of what is there, not of a window it does not have.
+        let basis = if reported == 0 && force { total.min(window) } else { window };
         let cut = history::pick_cut(
             history,
             (basis as f32 * compact::KEEP) as u32,
@@ -1056,7 +1060,7 @@ impl Agent {
             events,
             AgentEvent::Compacted {
                 before: total,
-                after: compact::tokens_of(history),
+                after: self.breakdown(history).total(),
             },
         );
         true
@@ -1729,6 +1733,20 @@ mod tests {
 
     fn said(text: &str) -> Vec<ChatEvent> {
         vec![ChatEvent::Text(text.to_owned()), ChatEvent::Done]
+    }
+
+    #[tokio::test]
+    async fn a_model_whose_window_is_unknown_is_condensed_at_a_safe_default_and_a_big_window_is_left_alone() {
+        // About 120,000 tokens of conversation: over 80% of the default, a small share of a million.
+        for (window, calls) in [(None, 2), (Some(1_000_000), 1)] {
+            let provider = Scripted::new(vec![said("SUMMARY"), said("answer")]);
+            let agent = Agent::new(provider.clone(), "m", None, toolbox());
+            agent.set_context_window(window);
+            let (tx, _rx) = unbounded_channel();
+            let mut history = long_history(1_200);
+            agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
+            assert_eq!(provider.seen.lock().unwrap().len(), calls, "window {window:?}");
+        }
     }
 
     #[tokio::test]
