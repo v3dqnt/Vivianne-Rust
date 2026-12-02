@@ -371,6 +371,13 @@ fn writable(confinement: &Confinement) -> Result<(), ToolError> {
     Ok(())
 }
 
+/// `text`, and under it what the language server says is new and wrong in the file just written, when it says
+/// anything within half a second or says it has not answered yet (so silence never reads as clean).
+async fn checked(text: String, path: &Path, root: &Path) -> String {
+    let found = crate::lsp::manager::post_edit_block(&path.display().to_string(), &root.display().to_string()).await;
+    patching::joined(text, found)
+}
+
 /// Text the model was shown with a secret hidden must not be written back with the marker where the key was.
 fn no_marker(text: &str) -> Result<(), ToolError> {
     if text.contains(crate::secrets::MARKER) {
@@ -428,10 +435,12 @@ impl SimpleTool for WriteFile {
         }
         let (content, kept) = old.map_or((content.to_owned(), false), |old| patching::in_the_files_style(&old, content));
         write_atomic(&path, &content).await?;
-        crate::files::guard::observe(&path);
         let note = if kept { " (kept the file's line endings)" } else { "" };
+        // The server may reformat what was written, so the file is noted as read after that.
+        let text = checked(format!("wrote {} bytes{note}", content.len()), &path, self.0.root()).await;
+        crate::files::guard::observe(&path);
         Ok(SimpleOutput {
-            text: format!("wrote {} bytes{note}", content.len()),
+            text,
             details: Some(json!({"path": self.0.display(&path), "bytes": content.len()})),
         })
     }
@@ -472,6 +481,7 @@ impl SimpleTool for EditFile {
         let text = tokio::fs::read_to_string(&path).await.map_err(failed)?;
         let (edited, made, account) = patching::apply(&text, &pairs, args["replace_all"].as_bool().unwrap_or(false))?;
         write_atomic(&path, &edited).await?;
+        let text = checked(format!("edited {}: {made} replacement(s)\n{account}", self.0.display(&path)), &path, self.0.root()).await;
         crate::files::guard::observe(&path);
         let mut details = json!({"path": self.0.display(&path), "replacements": made});
         if let [(old, new)] = pairs.as_slice() {
@@ -479,7 +489,7 @@ impl SimpleTool for EditFile {
             details["new"] = json!(new);
         }
         Ok(SimpleOutput {
-            text: format!("edited {}: {made} replacement(s)\n{account}", self.0.display(&path)),
+            text,
             details: Some(details),
         })
     }

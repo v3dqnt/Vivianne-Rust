@@ -70,6 +70,14 @@ fn show(old: &str, new: &str) -> String {
     format!("{}{}", side('-', old), side('+', new))
 }
 
+/// `text` with `found` (what a check had to say) under it, if it said anything.
+pub(super) fn joined(text: String, found: Option<String>) -> String {
+    match found {
+        Some(block) if !block.trim().is_empty() => format!("{text}\n{block}"),
+        _ => text,
+    }
+}
+
 /// `new` written over a file that held `old`, in the file's own style: a file with CRLF line endings stays one,
 /// and a byte-order mark stays.
 pub(super) fn in_the_files_style(old: &str, new: &str) -> (String, bool) {
@@ -116,6 +124,13 @@ mod tests {
         assert_eq!(apply("a a", &[pair("a", "b")], true).unwrap().1, 2);
         assert!(apply("a a", &[pair("a", "b")], false).unwrap_err().to_string().contains("replace_all"));
         assert!(apply("a", &[pair("", "b")], false).is_err());
+    }
+
+    #[test]
+    fn what_a_check_found_goes_under_the_result_and_silence_adds_nothing() {
+        assert_eq!(joined("edited".to_owned(), None), "edited");
+        assert_eq!(joined("edited".to_owned(), Some("  ".to_owned())), "edited");
+        assert_eq!(joined("edited".to_owned(), Some("1 error: x".to_owned())), "edited\n1 error: x");
     }
 
     #[test]
