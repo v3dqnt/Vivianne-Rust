@@ -7,11 +7,13 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
 use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, AnyElement, App, Entity, FontWeight, SharedString, Window, div, px};
-use vivianne_runtime::source_control::detect::{self, Found};
 use vivianne_runtime::source_control::settings::{self, Effective, Layer, Pick, ReviewThread, Writing};
 use vivianne_ui_base::diff_prefs;
 
 use crate::widgets::{error_text, muted, strong};
+
+mod hosts;
+mod trackers;
 
 /// What the page keeps while it is open.
 #[derive(Default)]
@@ -22,12 +24,7 @@ struct State {
 }
 
 #[derive(Default)]
-struct Detected {
-    found: Option<(Vec<Found>, Vec<Found>)>,
-}
-
-#[derive(Default)]
-struct Models(Vec<Pick>);
+struct Models(Vec<(Pick, bool)>);
 
 fn state(window: &mut Window, cx: &mut App) -> Entity<State> {
     window.use_keyed_state("source-control", cx, |_, _| State::default())
@@ -134,23 +131,13 @@ fn writing_group() -> SettingGroup {
         }))
         .item(SettingItem::render(|_, window, cx| {
             let state = state(window, cx);
-            let models = window.use_keyed_state("sc-models", cx, |_, cx| {
-                let me = cx.entity().downgrade();
-                crate::backend::run(cx, vivianne_ai::host::discover_models(false), move |found, cx| {
-                    let _ = me.update(cx, |models: &mut Models, cx| {
-                        models.0 = found.into_iter().filter(|m| !m.is_image_model && !m.is_audio_model).map(|m| Pick { provider: m.provider, model: m.id }).collect();
-                        cx.notify();
-                    });
-                });
-                Models::default()
-            });
-            let all = models.read(cx).0.clone();
+            let all = models(window, cx);
             let current = shown(&state, cx).writer;
             let label = current.map_or_else(|| "The app's default model".to_owned(), |p| format!("{} ({})", p.model, p.provider));
             let picker = Button::new("sc-writer").outline().small().label(label).dropdown_caret(true).dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
                 let me = state.clone();
                 let menu = menu.scrollable(true).item(PopupMenuItem::new("The app's default model").on_click(move |_, _, cx| change(&me, cx, |l| l.writer = Some(None))));
-                all.iter().fold(menu, |menu, pick| {
+                all.iter().fold(menu, |menu, (pick, _)| {
                     let (me, pick) = (state.clone(), pick.clone());
                     menu.item(PopupMenuItem::new(format!("{} ({})", pick.model, pick.provider)).on_click(move |_, _, cx| {
                         let pick = pick.clone();
@@ -158,7 +145,16 @@ fn writing_group() -> SettingGroup {
                     }))
                 })
             });
-            row("Source control writer model", "The model that writes commit messages and pull request text.", picker.into_any_element())
+            row("Source control writer model", "The model that writes commit messages, pull request text and review guides.", picker.into_any_element())
+        }))
+        .item(SettingItem::render(|_, window, cx| {
+            let state = state(window, cx);
+            let chosen = usize::from(!shown(&state, cx).review_guides);
+            row(
+                "Review guides (beta)",
+                "Adds an Explain this change button to a pull request: the writer model says what changed, what to read first and which decisions to check.",
+                choices("sc-guides", &["On", "Off"], chosen, move |at, cx| change(&state, cx, |l| l.review_guides = Some(at == 0))),
+            )
         }))
         .item(SettingItem::render(|_, window, cx| {
             let state = state(window, cx);
@@ -171,17 +167,16 @@ fn writing_group() -> SettingGroup {
         }))
 }
 
-/// Every model that could do a job, looked up once while the page is open. A reviewer must be able to call tools to
-/// read the surrounding code.
-fn models(window: &mut Window, cx: &mut App) -> Vec<Pick> {
+/// Every model that could write or review, looked up once while the page is open, and whether it can call tools.
+fn models(window: &mut Window, cx: &mut App) -> Vec<(Pick, bool)> {
     let models = window.use_keyed_state("sc-models", cx, |_, cx| {
         let me = cx.entity().downgrade();
         crate::backend::run(cx, vivianne_ai::host::discover_models(false), move |found, cx| {
             let _ = me.update(cx, |models: &mut Models, cx| {
                 models.0 = found
                     .into_iter()
-                    .filter(|m| !m.is_image_model && !m.is_audio_model && m.supports_tools != Some(false))
-                    .map(|m| Pick { provider: m.provider, model: m.id })
+                    .filter(|m| !m.is_image_model && !m.is_audio_model)
+                    .map(|m| (Pick { provider: m.provider, model: m.id }, m.supports_tools != Some(false)))
                     .collect();
                 cx.notify();
             });
@@ -201,7 +196,8 @@ fn review_group() -> SettingGroup {
             let current = shown(&state, cx).reviewer;
             let label = current.as_ref().map_or_else(|| "Choose a model".to_owned(), |p| format!("{} ({})", p.model, p.provider));
             let picker = Button::new("sc-reviewer").outline().small().label(label).dropdown_caret(true).dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
-                all.iter().fold(menu.scrollable(true), |menu, pick| {
+                // A reviewer must be able to call tools to read the surrounding code.
+                all.iter().filter(|(_, tools)| *tools).fold(menu.scrollable(true), |menu, (pick, _)| {
                     let (me, pick) = (state.clone(), pick.clone());
                     let checked = current.as_ref() == Some(&pick);
                     menu.item(PopupMenuItem::new(format!("{} ({})", pick.model, pick.provider)).checked(checked).on_click(move |_, _, cx| {
@@ -232,40 +228,6 @@ fn review_group() -> SettingGroup {
                 }),
             )
         }))
-}
-
-fn found(found: &Found) -> AnyElement {
-    let probe = found.probe;
-    let (state, detail) = match (&found.version, probe.used) {
-        (Some(version), true) => ("Available", found.account.clone().unwrap_or_else(|| version.clone())),
-        (Some(version), false) => ("Found, not used by Vivianne yet", version.clone()),
-        (None, _) => ("Not found", probe.hint.to_owned()),
-    };
-    div()
-        .flex()
-        .flex_col()
-        .child(strong(format!("{}  ·  {state}", probe.name)))
-        .child(muted(detail))
-        .into_any_element()
-}
-
-fn detected_group(title: &'static str, hosts: bool) -> SettingGroup {
-    SettingGroup::new().title(title).item(SettingItem::render(move |_, window, cx| {
-        let seen = window.use_keyed_state("sc-detected", cx, |_, cx| {
-            let me = cx.entity().downgrade();
-            crate::backend::run(cx, detect::all(), move |all, cx| {
-                let _ = me.update(cx, |seen: &mut Detected, cx| {
-                    seen.found = Some(all);
-                    cx.notify();
-                });
-            });
-            Detected::default()
-        });
-        match &seen.read(cx).found {
-            None => div().child(muted("Looking…")),
-            Some((vcs, providers)) => div().flex().flex_col().gap(px(10.0)).children(if hosts { providers } else { vcs }.iter().map(found)),
-        }
-    }))
 }
 
 fn change_diffs(change: impl FnOnce(&mut diff_prefs::DiffPrefs), cx: &mut App) {
@@ -303,9 +265,10 @@ pub fn page() -> SettingPage {
     SettingPage::new("Source control")
         .description("Version control, code hosts, and how commits and pull requests are made.")
         .group(scope_group())
+        .group(hosts::version_control())
+        .group(hosts::providers())
+        .group(trackers::group())
         .group(writing_group())
         .group(review_group())
         .group(diff_group())
-        .group(detected_group("Version control", false))
-        .group(detected_group("Source control providers", true))
 }

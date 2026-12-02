@@ -164,6 +164,31 @@ fn text(value: &serde_json::Value, pointer: &str) -> String {
     value.pointer(pointer).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned()
 }
 
+/// The pull request and its diff as a model gets them.
+///
+/// # Errors
+/// GitHub is off for the project or cannot be reached, or there is no text change.
+pub(super) async fn change(folder: &std::path::Path, wanted: &PullRef) -> Result<(Pull, prompt::Cut), String> {
+    crate::source_control::settings::github_allowed(folder)?;
+    let cwd = folder.display().to_string();
+    let token = vivianne_ai::host::stored_api_key("github");
+    let path = format!("/repos/{}/pulls/{}", wanted.repo, wanted.number);
+    let found = github::request(token.clone(), &cwd, &path, "GET", None, false).await?;
+    let diff = github::pull_diff(token, &cwd, &path).await?;
+    let cut = prompt::cut(&diff);
+    if cut.diff.is_empty() {
+        return Err("There is no text change to read.".to_owned());
+    }
+    let pull = Pull {
+        number: wanted.number,
+        title: text(&found, "/title"),
+        body: text(&found, "/body"),
+        head: text(&found, "/head/sha"),
+        local_head: git(&cwd, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_owned()),
+    };
+    Ok((pull, cut))
+}
+
 /// Starts the review and returns once the reviewer is at work; what it finds is saved when it is done.
 ///
 /// # Errors
@@ -179,23 +204,8 @@ pub async fn start(request: Request) -> Result<(), String> {
     }
     let existing = place(settings.thread, opened_in)?;
     let claim = Claim::take(&request.pull)?;
-    let cwd = request.folder.display().to_string();
-    let token = vivianne_ai::host::stored_api_key("github");
-    let path = format!("/repos/{}/pulls/{}", request.pull.repo, request.pull.number);
-    let found = github::request(token.clone(), &cwd, &path, "GET", None, false).await?;
-    let diff = github::pull_diff(token, &cwd, &path).await?;
-    let cut = prompt::cut(&diff);
-    if cut.diff.is_empty() {
-        return Err("There is no text change to review.".to_owned());
-    }
-    let head = text(&found, "/head/sha");
-    let pull = Pull {
-        number: request.pull.number,
-        title: text(&found, "/title"),
-        body: text(&found, "/body"),
-        head: head.clone(),
-        local_head: git(&cwd, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_owned()),
-    };
+    let (pull, cut) = change(&request.folder, &request.pull).await?;
+    let head = pull.head.clone();
     // Made only now, so a review that cannot start leaves no empty thread behind.
     let thread = match existing {
         Some(thread) => thread,
@@ -269,7 +279,7 @@ pub fn opened_by_tool(thread: &str, folder: PathBuf, author: (String, String), c
         vivianne_core::debuglog::log("review", why);
     }
     let settings = store::settings(&folder);
-    if !settings.automatic || settings.reviewer.is_none() || store::review(&pull).is_some() {
+    if !settings.automatic || settings.reviewer.is_none() || crate::source_control::settings::github_allowed(&folder).is_err() || store::review(&pull).is_some() {
         return;
     }
     let request = Request { folder, pull, opened_in: Some(thread.to_owned()), author: Some(author) };

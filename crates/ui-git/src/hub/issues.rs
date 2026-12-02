@@ -26,6 +26,7 @@ pub struct Issues {
     capped: bool,
     picked: Option<IssueDetail>,
     act: Act,
+    pub(super) linear: super::linear::Pane,
     title: Entity<InputState>,
     comment: Entity<TextareaState>,
 }
@@ -45,10 +46,12 @@ impl Issues {
             capped: false,
             picked: None,
             act: Act::default(),
+            linear: super::linear::Pane::default(),
             title,
             comment,
         };
         this.reload(cx);
+        this.find_linear(cx);
         let dir = this.root.clone();
         let view = cx.entity().downgrade();
         crate::backend::run(
@@ -305,6 +308,17 @@ impl Issues {
 
 impl Render for Issues {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.linear.connected {
+            return self.github_view(cx);
+        }
+        let choice = self.source_choice(cx);
+        let view = if self.linear.shown { self.linear_view(cx) } else { self.github_view(cx) };
+        div().flex_1().size_full().min_h_0().flex().flex_col().child(choice).child(view)
+    }
+}
+
+impl Issues {
+    fn github_view(&mut self, cx: &mut Context<Self>) -> gpui_kit::Div {
         let now = time::now();
         let view = cx.entity();
         let head = page::list_head(

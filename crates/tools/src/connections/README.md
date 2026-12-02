@@ -8,3 +8,4 @@ The apps the agent can connect to in one click (Settings → Connections).
 - `mod.rs`: connect, disconnect, list, and the auth header every request to a connected app carries (refreshed when it is about to expire).
 
 Each connection is an MCP server named by the app's id, so its tools reach the agent as `mcp__<id>__<tool>` under the usual approvals.
+- `linear.rs`: Linear with a personal API key: the open issues assigned to the person.

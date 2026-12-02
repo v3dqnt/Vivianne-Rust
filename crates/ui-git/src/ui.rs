@@ -321,12 +321,14 @@ pub async fn github(
     body: Option<Value>,
     raw: bool,
 ) -> Result<Value, String> {
+    vivianne_runtime::source_control::settings::github_allowed(std::path::Path::new(&root))?;
     let saved = vivianne_ai::host::stored_api_key("github");
     vivianne_tools::git::github::request(saved, &root, &path, method, body.as_ref(), raw).await
 }
 
 /// How many items a GitHub list has, without reading them.
 pub async fn count(root: String, path: String) -> Result<u32, String> {
+    vivianne_runtime::source_control::settings::github_allowed(std::path::Path::new(&root))?;
     let saved = vivianne_ai::host::stored_api_key("github");
     vivianne_tools::git::github::count(saved, &root, &path).await
 }

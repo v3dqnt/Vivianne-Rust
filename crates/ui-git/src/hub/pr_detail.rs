@@ -85,6 +85,7 @@ impl Prs {
                 s(p, "html_url"),
             ))
             .children(self.merge_panel(number, cx))
+            .children(self.guide_block(d.number, cx))
             .children(self.review_block(d.number, at(p, &["head", "sha"]), cx))
             .child(Self::tabs(d, cx))
             .children(body)

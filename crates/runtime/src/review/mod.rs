@@ -3,6 +3,7 @@
 
 pub mod author;
 pub mod findings;
+pub mod guide;
 pub mod prompt;
 mod run;
 pub mod store;

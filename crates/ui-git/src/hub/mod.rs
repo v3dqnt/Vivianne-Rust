@@ -27,7 +27,9 @@ use super::ui::{
 use crate::theme::{self, color};
 
 mod actions;
+mod guide;
 mod issues;
+mod linear;
 mod logs;
 mod merge;
 mod pr_detail;

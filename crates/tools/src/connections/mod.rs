@@ -13,6 +13,7 @@
 pub mod catalog;
 pub mod native;
 pub mod oauth;
+pub mod linear;
 pub mod secrets;
 
 use std::collections::HashMap;

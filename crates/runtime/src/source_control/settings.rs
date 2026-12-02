@@ -53,6 +53,11 @@ pub struct Layer {
     pub automatic_review: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_thread: Option<ReviewThread>,
+    /// Whether Vivianne asks GitHub anything for the project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_guides: Option<bool>,
 }
 
 /// The settings that hold for a project.
@@ -65,6 +70,8 @@ pub struct Effective {
     pub reviewer: Option<Pick>,
     pub automatic_review: bool,
     pub review_thread: ReviewThread,
+    pub github: bool,
+    pub review_guides: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -92,6 +99,8 @@ impl All {
             reviewer: pick!(reviewer),
             automatic_review: pick!(automatic_review).unwrap_or(false),
             review_thread: pick!(review_thread).unwrap_or_default(),
+            github: pick!(github).unwrap_or(true),
+            review_guides: pick!(review_guides).unwrap_or(false),
         }
     }
 
@@ -146,6 +155,12 @@ pub fn effective(folder: &Path) -> Effective {
     load().effective(&project_key(folder))
 }
 
+/// # Errors
+/// GitHub is turned off for the project in `folder`.
+pub fn github_allowed(folder: &Path) -> Result<(), String> {
+    if effective(folder).github { Ok(()) } else { Err("GitHub is turned off for this project in Settings > Source control.".to_owned()) }
+}
+
 /// Changes the settings of one project, or of all.
 ///
 /// # Errors
@@ -165,6 +180,7 @@ mod tests {
     fn a_project_overrides_only_what_it_sets_and_is_forgotten_when_it_sets_nothing() {
         let mut all = All::default();
         assert!(all.effective("a").follow_templates && !all.effective("a").remove_agent_credits);
+        assert!(all.effective("a").github && !all.effective("a").review_guides);
         all.change(None, |l| l.remove_agent_credits = Some(true));
         all.change(Some("a"), |l| l.writing = Some(Writing::Plain));
         let a = all.effective("a");

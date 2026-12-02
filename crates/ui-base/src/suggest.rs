@@ -2,7 +2,6 @@
 //! The one place that asks, so the commit box on the Changes page and the pull request box in Git say it the same way.
 
 use gpui_kit::App;
-use vivianne_ai::host::ModelRef;
 use vivianne_runtime::source_control;
 use vivianne_tools::git;
 
@@ -22,19 +21,7 @@ pub fn write(
         async move {
             let input = git::suggest_input(&root, pr, Some(&base)).await?;
             let settings = source_control::settings::effective(std::path::Path::new(&root));
-            let (provider, id) = match &settings.writer {
-                Some(pick) => (pick.provider.clone(), pick.model.clone()),
-                None => {
-                    let selection = vivianne_providers::env::selection()?;
-                    (selection.provider, selection.model)
-                }
-            };
-            let model = ModelRef {
-                id: id.clone(),
-                name: id,
-                provider,
-                ..ModelRef::default()
-            };
+            let model = source_control::writing::model(&settings)?;
             let system = format!("{}{}", input.system, source_control::writing::guidance(&root, &settings, pr).await);
             let events = events.ok_or("The background services did not start.")?;
             let reply = vivianne_ai::ai::completion::complete_background(

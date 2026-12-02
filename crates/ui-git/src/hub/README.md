@@ -8,5 +8,7 @@ names and titles are plain text. The shapes they are drawn with are in `../page.
 - `prs.rs`: pull requests: the list and what is read for the picked one.
 - `pr_detail.rs`: the picked pull request: conversation, changed files with their diffs, checks, and its actions.
 - `issues.rs`: issues: the list, a new one, labels, and the picked one with its comments.
+- `linear.rs`: Linear's issues on the Issues page, when a key is saved.
+- `review.rs`: the second model's review of a pull request. `guide.rs`: the explanation of it (beta).
 - `actions.rs`: workflow runs, their jobs and logs. `logs.rs`: its helpers without drawing.
 - `releases.rs`: releases.

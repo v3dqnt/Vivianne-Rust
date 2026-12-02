@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use vivianne_ai::host::ModelRef;
 use vivianne_tools::git::git;
 
 use super::settings::{Effective, Writing};
@@ -18,6 +19,21 @@ const TEMPLATES: [&str; 6] = [
     "docs/pull_request_template.md",
     "docs/PULL_REQUEST_TEMPLATE.md",
 ];
+
+/// The model that writes source control text: the one chosen for it, else the app's default.
+///
+/// # Errors
+/// There is no model to use.
+pub fn model(settings: &Effective) -> Result<ModelRef, String> {
+    let (provider, id) = match &settings.writer {
+        Some(pick) => (pick.provider.clone(), pick.model.clone()),
+        None => {
+            let selection = vivianne_providers::env::selection()?;
+            (selection.provider, selection.model)
+        }
+    };
+    Ok(ModelRef { id: id.clone(), name: id, provider, ..ModelRef::default() })
+}
 
 /// The repository's pull request template, if it has a single default one.
 #[must_use]

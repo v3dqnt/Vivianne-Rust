@@ -24,12 +24,13 @@ const LOOK: Duration = Duration::from_secs(2);
 struct Read {
     settings: store::Settings,
     result: Option<Review>,
+    guides: bool,
 }
 
 /// The review part of the pull request shown.
 #[derive(Default)]
 pub(super) struct Pane {
-    number: i64,
+    pub(super) number: i64,
     ready: bool,
     settings: store::Settings,
     result: Option<Review>,
@@ -38,10 +39,15 @@ pub(super) struct Pane {
     said: Option<String>,
     problem: Option<String>,
     watch: Option<Task<()>>,
+    /// Review guides are on for the project.
+    pub(super) guides: bool,
+    pub(super) explaining: bool,
+    pub(super) guide: Option<Result<String, String>>,
 }
 
 fn read(root: &str, pull: &PullRef) -> Read {
-    Read { settings: store::settings(Path::new(root)), result: store::review(pull) }
+    let guides = vivianne_runtime::source_control::settings::effective(Path::new(root)).review_guides;
+    Read { settings: store::settings(Path::new(root)), result: store::review(pull), guides }
 }
 
 /// One line saying where the review stands against the pull request's newest commit.
@@ -58,7 +64,7 @@ fn standing(result: &Review, head: &str) -> String {
 }
 
 impl Prs {
-    fn pull_ref(&self, number: i64) -> Option<PullRef> {
+    pub(super) fn pull_ref(&self, number: i64) -> Option<PullRef> {
         Some(PullRef { repo: self.repository_name()?.to_owned(), number: u64::try_from(number).ok()? })
     }
 
@@ -87,6 +93,7 @@ impl Prs {
                     let pane = &mut this.review;
                     pane.ready = true;
                     pane.settings = found.settings;
+                    pane.guides = found.guides;
                     pane.result = found.result;
                     pane.running = review::running(&pull);
                     if pane.running {

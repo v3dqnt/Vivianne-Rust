@@ -23,8 +23,10 @@ Asked 2026-12-02, with screenshots of a settings page: Version control, Source c
 4. **Linear**: a personal API key (stored as other keys are), and the Issues page can list its issues. 
 5. **Review guides (beta)**: a Guide tab on a pull request where the writer model explains the change and names decisions to check, reusing the reviewer's diff cut and safety.
 
-## State on 2026-12-02
+## State on 2026-12-03
 
-Built: the scope mechanism (all projects or one; the reviewer's settings moved onto it); removing agent credits on this app's squash merge and auto-merge, with the message shown and editable first; writing by repository conventions, pull request templates and a writer model; a Source control settings page with the detected tools.
+Built: the scope mechanism; removing agent credits on this app's squash merge and auto-merge; writing by repository conventions, pull request templates and a writer model; the Source control page with a row per detected tool, a refresh, and a GitHub switch (off: the app asks GitHub nothing for that project); Linear by a personal API key, listing the open issues assigned to the person on the Issues page; review guides (beta) as an Explain this change button on a pull request, not a tab; the reviewer, its trigger and its thread.
 
-Not built: Linear issues, review guides (the Guide tab), switching a detected host on (only GitHub is used by the app), Jujutsu, and Bitbucket (no command-line tool to detect). Not covered by design: merge queues, stacked pull requests, existing commits, merges made on github.com or by an agent's own command.
+Not built: working with GitLab, Forgejo, Gitea, Azure DevOps, GitCafe, Cursor Origin, Bitbucket or Jujutsu (their rows say so and have no switch). Not covered by design: merge queues, stacked pull requests, existing commits, merges made on github.com or by an agent's own command.
+
+Checked 2026-12-03: the Linear query passes Linear's own validation without a key (only authentication is refused); it has not been run with a real key.
