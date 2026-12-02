@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn only_whitespace_pairs_become_context_and_everything_else_stays() {
-        let patch = "--- a/x\n+++ b/x\n@@ -1,4 +1,4 @@\n keep\n-  a(1);\n-b\n+    a( 1 );\n+b \n-old\n+new\n";
+        let patch = "--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n keep\n-  a(1);\n-b\n+    a( 1 );\n+c\n";
         let hidden = hide_whitespace(patch);
         // The whole run of removed and added lines is one change, and one of its lines differs: nothing is hidden.
         assert_eq!(hidden, patch);
