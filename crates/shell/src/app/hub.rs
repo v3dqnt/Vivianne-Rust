@@ -18,15 +18,21 @@ use super::AppView;
 /// thread to deliver to it takes a few ticks more.
 const WINDOW_SECS: u64 = 15;
 /// How many ticks a message waits for the thread it is for to finish opening.
-const OPEN_TRIES: u8 = 20;
+const OPEN_TRIES: u16 = 20;
+/// How many ticks a message waits for a busy thread to finish (half an hour); after that it is dropped.
+const HOLD_TICKS: u16 = 3600;
 const TITLE_CHARS: usize = 48;
 
 pub enum Command {
     Deliver {
         to: String,
         text: String,
-        tries: u8,
-        reply: oneshot::Sender<Result<Delivered, String>>,
+        /// Ticks spent waiting, for the thread to open or to finish what it is doing.
+        tries: u16,
+        /// Answered once, as soon as it is known whether the thread was idle or busy.
+        reply: Option<oneshot::Sender<Result<Delivered, String>>>,
+        /// Told how many replies the thread had finished at the moment the message was actually given to it.
+        sent: Option<oneshot::Sender<u64>>,
     },
     Spawn {
         title: Option<String>,
@@ -52,7 +58,7 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Bridge {
-    fn send(&self, command: Command) {
+    pub(super) fn send(&self, command: Command) {
         locked(&self.commands).push(command);
     }
 
@@ -79,7 +85,7 @@ impl Bridge {
         }
     }
 
-    fn finished(&self, id: &str) -> u64 {
+    pub(super) fn finished(&self, id: &str) -> u64 {
         locked(&self.replies).get(id).map_or(0, |(count, _)| *count)
     }
 
@@ -121,7 +127,8 @@ impl ThreadHub for AppHub {
             to: to.to_owned(),
             text,
             tries: 0,
-            reply,
+            reply: Some(reply),
+            sent: None,
         })
         .await
     }
@@ -135,9 +142,21 @@ impl ThreadHub for AppHub {
         }
         *locked(&self.0.waiting) += 1;
         let _waiting = Waiting(&self.0);
-        let before = self.0.finished(to);
-        self.deliver(to, text).await?;
         let deadline = Instant::now() + wait;
+        let (sent, sent_at) = oneshot::channel();
+        self.through_window(|reply| Command::Deliver {
+            to: to.to_owned(),
+            text,
+            tries: 0,
+            reply: Some(reply),
+            sent: Some(sent),
+        })
+        .await?;
+        // A busy thread is given the question when it is idle: its current turn is not the answer.
+        let before = tokio::time::timeout_at(deadline.into(), sent_at)
+            .await
+            .map_err(|_| "it was still busy and has not been given the question yet.".to_owned())?
+            .map_err(|_| "the question was dropped before it was given.".to_owned())?;
         loop {
             if let Some(reply) = self.0.reply_after(to, before) {
                 return Ok(if reply.trim().is_empty() {
@@ -171,6 +190,29 @@ impl ThreadHub for AppHub {
     }
 }
 
+/// What to do with a message for a thread, given whether it is open and working, and how long it has waited.
+#[derive(Debug, PartialEq, Eq)]
+enum Step {
+    /// Not open yet.
+    Open,
+    GiveUp,
+    /// Open and working.
+    Hold,
+    /// Held for too long.
+    Drop,
+    Give,
+}
+
+fn plan(state: Option<bool>, tries: u16) -> Step {
+    match state {
+        None if tries >= OPEN_TRIES => Step::GiveUp,
+        None => Step::Open,
+        Some(true) if tries >= HOLD_TICKS => Step::Drop,
+        Some(true) => Step::Hold,
+        Some(false) => Step::Give,
+    }
+}
+
 fn short(text: &str) -> String {
     let line = text.lines().next().unwrap_or("").trim();
     line.chars().take(TITLE_CHARS).collect()
@@ -186,7 +228,8 @@ impl AppView {
                     text,
                     tries,
                     reply,
-                } => self.deliver_to(to, text, tries, reply, window, cx),
+                    sent,
+                } => self.deliver_to(to, text, tries, (reply, sent), window, cx),
                 Command::Spawn {
                     title,
                     prompt,
@@ -215,8 +258,11 @@ impl AppView {
         &mut self,
         to: String,
         text: String,
-        tries: u8,
-        reply: oneshot::Sender<Result<Delivered, String>>,
+        tries: u16,
+        (mut reply, sent): (
+            Option<oneshot::Sender<Result<Delivered, String>>>,
+            Option<oneshot::Sender<u64>>,
+        ),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -224,31 +270,47 @@ impl AppView {
             .threads
             .iter()
             .position(|t| t.chat.read(cx).thread_id() == Some(to.as_str()));
-        let Some(index) = open else {
-            if tries >= OPEN_TRIES {
-                let _ = reply.send(Err(format!("no conversation {to} could be opened.")));
-                return;
-            }
-            // A saved thread that is not open yet opens in the background; try again on the next tick.
-            if tries == 0 {
-                self.open_saved(&to, window, cx);
-            }
-            bridge().send(Command::Deliver {
-                to,
-                text,
-                tries: tries + 1,
-                reply,
-            });
-            return;
+        let state = open.map(|index| self.threads[index].chat.read(cx).is_running());
+        let again = |reply, sent, tries| Command::Deliver {
+            to: to.clone(),
+            text: text.clone(),
+            tries,
+            reply,
+            sent,
         };
-        let chat = self.threads[index].chat.clone();
-        let busy = chat.read(cx).is_running();
-        chat.update(cx, |chat, cx| chat.ask(&text, window, cx));
-        let _ = reply.send(Ok(if busy {
-            Delivered::Queued
-        } else {
-            Delivered::Woke
-        }));
+        match plan(state, tries) {
+            Step::Open => {
+                // A saved thread that is not open yet opens in the background; try again on the next tick.
+                if tries == 0 {
+                    self.open_saved(&to, window, cx);
+                }
+                bridge().send(again(reply, sent, tries + 1));
+            }
+            Step::GiveUp => {
+                if let Some(reply) = reply {
+                    let _ = reply.send(Err(format!("no conversation {to} could be opened.")));
+                }
+            }
+            Step::Hold => {
+                // Busy: it is given this when it is idle, never steered into what it is doing.
+                if let Some(reply) = reply.take() {
+                    let _ = reply.send(Ok(Delivered::Queued));
+                }
+                bridge().send(again(None, sent, tries + 1));
+            }
+            Step::Drop => {}
+            Step::Give => {
+                let Some(index) = open else { return };
+                let chat = self.threads[index].chat.clone();
+                if let Some(sent) = sent {
+                    let _ = sent.send(bridge().finished(&to));
+                }
+                chat.update(cx, |chat, cx| chat.ask(&text, window, cx));
+                if let Some(reply) = reply {
+                    let _ = reply.send(Ok(Delivered::Woke));
+                }
+            }
+        }
     }
 
     fn start_thread(
@@ -284,8 +346,9 @@ mod tests {
         let ui = tokio::spawn(async move {
             loop {
                 for command in window.take() {
-                    if let Command::Deliver { reply, .. } = command {
-                        let _ = reply.send(Ok(Delivered::Woke));
+                    if let Command::Deliver { reply, sent, .. } = command {
+                        let _ = reply.expect("asked").send(Ok(Delivered::Woke));
+                        let _ = sent.expect("ask wants it").send(window.finished("t"));
                         window.observe([("t".to_owned(), true, String::new())].into_iter());
                         tokio::time::sleep(Duration::from_millis(50)).await;
                         window.observe([("t".to_owned(), false, "done: 42".to_owned())].into_iter());
@@ -311,8 +374,9 @@ mod tests {
         let ui = tokio::spawn(async move {
             loop {
                 for command in window.take() {
-                    if let Command::Deliver { reply, .. } = command {
-                        let _ = reply.send(Ok(Delivered::Queued));
+                    if let Command::Deliver { reply, sent, .. } = command {
+                        let _ = reply.expect("asked").send(Ok(Delivered::Queued));
+                        let _ = sent.expect("ask wants it").send(0);
                         return;
                     }
                 }
@@ -325,6 +389,47 @@ mod tests {
         ui.await.expect("window ran");
         assert!(said.is_err_and(|why| why.contains("did not finish")));
         assert!(!bridge.busy());
+    }
+
+    #[tokio::test]
+    async fn a_question_to_a_busy_thread_is_answered_by_the_turn_it_starts_not_the_one_running() {
+        let bridge = Arc::new(Bridge::default());
+        let hub = AppHub(bridge.clone());
+        let window = bridge.clone();
+        // The thread is mid-turn. The window says so, holds the question, and gives it once the turn is over.
+        window.observe([("t".to_owned(), true, String::new())].into_iter());
+        let ui = tokio::spawn(async move {
+            let command = loop {
+                if let Some(command) = window.take().pop() {
+                    break command;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            };
+            let Command::Deliver { reply, sent, .. } = command else {
+                panic!("a question was expected");
+            };
+            let _ = reply.expect("asked").send(Ok(Delivered::Queued));
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            window.observe([("t".to_owned(), false, "old".to_owned())].into_iter());
+            let _ = sent.expect("ask wants it").send(window.finished("t"));
+            window.observe([("t".to_owned(), true, String::new())].into_iter());
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            window.observe([("t".to_owned(), false, "new".to_owned())].into_iter());
+        });
+        let said = hub
+            .ask("t", "question".to_owned(), Duration::from_secs(5))
+            .await;
+        ui.await.expect("window ran");
+        assert_eq!(said, Ok("new".to_owned()));
+    }
+
+    #[test]
+    fn a_busy_thread_is_waited_for_never_steered_and_an_unopened_one_is_given_time() {
+        assert_eq!(plan(Some(false), 0), Step::Give);
+        assert_eq!(plan(Some(true), 0), Step::Hold);
+        assert_eq!(plan(Some(true), HOLD_TICKS), Step::Drop);
+        assert_eq!(plan(None, 0), Step::Open);
+        assert_eq!(plan(None, OPEN_TRIES), Step::GiveUp);
     }
 
     #[tokio::test]

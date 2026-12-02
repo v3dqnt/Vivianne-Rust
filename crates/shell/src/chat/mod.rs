@@ -1145,12 +1145,17 @@ impl ChatView {
         self.running
     }
 
-    /// What the agent last wrote, for another thread that asked it something.
+    /// What the agent wrote in answer to the last message, for another thread that asked it something. A turn that
+    /// only ran tools wrote nothing, and is not given the one before's.
     pub fn last_reply(&self) -> Option<String> {
-        self.items.iter().rev().find_map(|item| match item {
-            Item::Assistant(text) => Some(text.clone()),
-            _ => None,
-        })
+        for item in self.items.iter().rev() {
+            match item {
+                Item::Assistant(text) => return Some(text.clone()),
+                Item::User(_) => return None,
+                _ => {}
+            }
+        }
+        None
     }
 
     /// Small status line under the composer.
