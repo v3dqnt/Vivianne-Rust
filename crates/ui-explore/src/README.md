@@ -1,4 +1,4 @@
-# shell/src/explore
+# ui-explore/src
 
 Shared projects: finding, joining, making and running them. The calls are `crates/hub-client`; who may do what is the
 service's to decide, and `projects::permission` only chooses which controls to show.

@@ -24,6 +24,7 @@
 | `ui-signin` | The sign-in window for a coding agent: it runs the agent's own login in a terminal. |
 | `ui-characters` | The 3D mini characters. |
 | `ui-settings` | Settings: providers, models, agents, tasks, connections, memory, diagnostics and the rest of the app's preferences. |
+| `ui-explore` | Explore: shared projects, to find, join, publish and manage. |
 | `shell` | GPUI app: window and the other screens. With `ui-base`, the only crates that touch GPUI. |
 
 Dependency direction: `shell` -> `ui-base` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
@@ -65,8 +66,9 @@ graph TD
   projects --> core
   hub --> projects
   hub-client --> projects & ai
-  shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings
+  shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore
   ui-git --> ui-base & ai & tools & providers
+  ui-explore --> ui-base & hub-client & projects
   ui-settings --> ui-base & ai & core & providers & remote & runtime & telemetry & tools & ui-panels & ui-signin & ui-characters
   ui-signin --> ui-base & providers & ui-panels
   ui-characters --> ui-base & ai

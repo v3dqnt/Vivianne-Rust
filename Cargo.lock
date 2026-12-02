@@ -10681,6 +10681,7 @@ dependencies = [
  "vivianne-tools",
  "vivianne-ui-base",
  "vivianne-ui-characters",
+ "vivianne-ui-explore",
  "vivianne-ui-git",
  "vivianne-ui-home",
  "vivianne-ui-panels",
@@ -10776,6 +10777,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "vivianne-ui-explore"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures",
+ "gpui-kit",
+ "gpui-pre",
+ "serde_json",
+ "uuid",
+ "vivianne-hub",
+ "vivianne-hub-client",
+ "vivianne-projects",
+ "vivianne-ui-base",
+]
+
+[[package]]
 name = "vivianne-ui-git"
 version = "0.0.1"
 dependencies = [
@@ -10823,7 +10841,6 @@ version = "0.0.1"
 dependencies = [
  "async-trait",
  "chrono",
- "futures",
  "gpui-kit",
  "gpui-pre",
  "image",

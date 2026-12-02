@@ -5,6 +5,9 @@
 //! "Project" here is a shared project on the service, not the folder the app works in. Its text is written by
 //! strangers: it is drawn as plain text, with no links or pictures, and is never put in front of a model.
 
+// What every screen stands on is in `ui-base`; the names stay as they were, so `crate::theme` still reads.
+pub(crate) use vivianne_ui_base::{backend, confirm, theme};
+
 mod connect;
 mod detail;
 mod form;

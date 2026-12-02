@@ -13,7 +13,7 @@ use vivianne_projects::repository;
 use super::detail::allowed;
 use super::people::MemberAction;
 use super::{ExploreView, Section, Service};
-use crate::chat::confirm;
+use crate::confirm::confirm;
 
 impl ExploreView {
     fn open_id(&self) -> Option<ProjectId> {
