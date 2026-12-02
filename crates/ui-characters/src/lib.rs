@@ -3,6 +3,9 @@
 //! `~/.viv/characters/` so a character is drawn once. `CharacterView` plays a loop; ask for one with
 //! [`CharacterView::new`] wherever an agent needs a face.
 
+// What every screen stands on is in `ui-base`; the names stay as they were, so `crate::theme` still reads.
+pub(crate) use vivianne_ui_base::{backend, theme};
+
 mod render;
 
 use std::path::PathBuf;
@@ -12,7 +15,7 @@ use gpui_kit::{Context, Window, div, img, px};
 
 /// Bump when the drawing changes, so old pictures are not reused.
 const VERSION: u32 = 1;
-const COLORMAP: &[u8] = include_bytes!("../../assets/characters/colormap.png");
+const COLORMAP: &[u8] = include_bytes!("../assets/characters/colormap.png");
 /// Pictures are this many pixels square.
 const SIZE: usize = 192;
 const FPS: f32 = 12.0;
@@ -23,7 +26,7 @@ macro_rules! characters {
         pub const NAMES: &[&str] = &[$($name),*];
         fn model_bytes(name: &str) -> Option<&'static [u8]> {
             match name {
-                $($name => Some(include_bytes!(concat!("../../assets/characters/character-", $name, ".glb")) as &[u8]),)*
+                $($name => Some(include_bytes!(concat!("../assets/characters/character-", $name, ".glb")) as &[u8]),)*
                 _ => None,
             }
         }

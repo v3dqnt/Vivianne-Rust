@@ -1,6 +1,10 @@
 //! A window that signs a coding agent in: the agent's own sign-in command in a terminal, and a check of its
 //! status that repeats until the agent is signed in.
 
+// What every screen stands on is in `ui-base`; the names stay as they were, so `crate::theme` still reads.
+pub(crate) use vivianne_ui_base::{backend, theme};
+pub(crate) use vivianne_ui_panels as panels;
+
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
@@ -11,9 +15,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Bounds, Context, Entity, Window, WindowOptions, div, px, size};
 use vivianne_providers::acp::{self, AuthState, Depth};
 
-use crate::backend;
 use crate::panels::terminal::TerminalView;
-use crate::theme::{self, color};
+use crate::theme::color;
 
 /// Where the terminal's size comes from: the window is made to fit it.
 const COLUMNS: u16 = 104;

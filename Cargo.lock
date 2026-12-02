@@ -10680,9 +10680,11 @@ dependencies = [
  "vivianne-telemetry",
  "vivianne-tools",
  "vivianne-ui-base",
+ "vivianne-ui-characters",
  "vivianne-ui-git",
  "vivianne-ui-home",
  "vivianne-ui-panels",
+ "vivianne-ui-signin",
  "windows 0.61.3",
 ]
 
@@ -10760,6 +10762,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "vivianne-ui-characters"
+version = "0.0.1"
+dependencies = [
+ "gltf",
+ "gpui-kit",
+ "image",
+ "serde_json",
+ "tokio",
+ "vivianne-ai",
+ "vivianne-ui-base",
+]
+
+[[package]]
 name = "vivianne-ui-git"
 version = "0.0.1"
 dependencies = [
@@ -10799,6 +10814,18 @@ dependencies = [
  "vivianne-runtime",
  "vivianne-tools",
  "vivianne-ui-base",
+]
+
+[[package]]
+name = "vivianne-ui-signin"
+version = "0.0.1"
+dependencies = [
+ "futures",
+ "gpui-kit",
+ "serde_json",
+ "vivianne-providers",
+ "vivianne-ui-base",
+ "vivianne-ui-panels",
 ]
 
 [[package]]
