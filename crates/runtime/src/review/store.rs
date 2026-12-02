@@ -11,18 +11,13 @@ use super::author::PullRef;
 use super::findings::Finding;
 
 /// The model that reviews.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Reviewer {
-    pub provider: String,
-    pub model: String,
-}
+pub use crate::source_control::settings::Pick as Reviewer;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The reviewer's settings as they hold in a project (all projects, or that project's own).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {
-    #[serde(default)]
     pub reviewer: Option<Reviewer>,
     /// Review a pull request as soon as one of the agent's threads opens it.
-    #[serde(default)]
     pub automatic: bool,
 }
 
@@ -74,15 +69,23 @@ fn key(pull: &PullRef) -> String {
 }
 
 #[must_use]
-pub fn settings() -> Settings {
-    folder().map(|dir| read(&dir, "settings.json")).unwrap_or_default()
+pub fn settings(project: &Path) -> Settings {
+    let held = crate::source_control::settings::effective(project);
+    Settings { reviewer: held.reviewer, automatic: held.automatic_review }
 }
 
+/// Saves them where they come from: the project's own settings if it has any, else those of all projects.
+///
 /// # Errors
 /// It cannot be written.
-pub fn set_settings(settings: &Settings) -> Result<(), String> {
-    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-    write(&folder().ok_or("There is no home folder to keep settings in.")?, "settings.json", settings)
+pub fn set_settings(project: &Path, settings: &Settings) -> Result<(), String> {
+    use crate::source_control::settings as held;
+    let key = held::project_key(project);
+    let own = held::load().projects.get(&key).is_some_and(|l| l.reviewer.is_some() || l.automatic_review.is_some());
+    held::update(own.then_some(key.as_str()), |layer| {
+        layer.reviewer.clone_from(&settings.reviewer);
+        layer.automatic_review = Some(settings.automatic);
+    })
 }
 
 fn put<T: Serialize + DeserializeOwned>(dir: &Path, file: &str, pull: &PullRef, value: T) -> Result<(), String> {

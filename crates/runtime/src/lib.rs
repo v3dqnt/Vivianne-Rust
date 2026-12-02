@@ -44,6 +44,7 @@ pub mod mentions;
 pub mod secrets;
 pub mod session;
 pub mod session_stats;
+pub mod source_control;
 pub mod store;
 pub mod surface;
 pub mod thread_refs;

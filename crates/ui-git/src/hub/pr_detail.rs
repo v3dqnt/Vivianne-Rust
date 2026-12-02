@@ -85,6 +85,7 @@ impl Prs {
                 self.actions(d, p, cx),
                 s(p, "html_url"),
             ))
+            .children(self.merge_panel(number, cx))
             .child(Self::tabs(d, cx))
             .children(body)
             .into_any_element()
@@ -111,22 +112,17 @@ impl Prs {
         ];
         let put = format!("/repos/{{repo}}/pulls/{number}");
         if open {
-            let path = format!("{put}/merge");
-            actions.push(self.act.button(
-                "pr-merge",
-                "Squash and merge",
-                false,
-                cx.listener(move |this, _e, _w, cx| {
-                    this.change(
-                        "Squash and merge",
-                        true,
-                        path.clone(),
-                        "PUT",
-                        json!({ "merge_method": "squash" }),
-                        cx,
-                    );
-                }),
-            ));
+            // The message is shown before anything is merged, so these open a panel rather than act.
+            for (id, label, auto) in [("pr-merge", "Squash and merge…", false), ("pr-auto", "Auto-merge…", true)] {
+                actions.push(
+                    Button::new(id)
+                        .outline()
+                        .xsmall()
+                        .label(label)
+                        .on_click(cx.listener(move |this, _e, _w, cx| this.open_merge(number, auto, cx)))
+                        .into_any_element(),
+                );
+            }
             let path = put;
             actions.push(self.act.button(
                 "pr-close",

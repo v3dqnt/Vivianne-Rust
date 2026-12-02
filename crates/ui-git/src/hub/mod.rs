@@ -29,6 +29,7 @@ use crate::theme::{self, color};
 mod actions;
 mod issues;
 mod logs;
+mod merge;
 mod pr_detail;
 mod prs;
 mod releases;

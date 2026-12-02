@@ -13,3 +13,5 @@ Written plans for work not yet (or only partly) built: shared projects (`project
 `changes-page.md` is what to build on the Changes page after its first version: undo a moment, what ran after the edits, uncommitted moments, risk flags, and asking about a diff.
 
 `pr-review.md` is how a second model reviews a pull request, and its edge cases.
+
+`source-control-settings.md` is the source control settings (all projects or one) and removing agent credits when merging: what was checked, built and left.

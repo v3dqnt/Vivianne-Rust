@@ -21,6 +21,7 @@ mod mods;
 mod providers;
 mod reliability;
 mod skills;
+mod source_control;
 mod tasks;
 mod updates;
 mod vault;
@@ -56,6 +57,7 @@ pub fn all(values: &Shared) -> Vec<SettingPage> {
                 computer::page(values),
                 web::page(values),
                 connections::page(values),
+                source_control::page(),
                 mods::page(values),
                 vault::page(values),
                 machines::page(values),

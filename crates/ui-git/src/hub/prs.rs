@@ -72,6 +72,9 @@ pub struct Prs {
     pub(super) act: Act,
     /// The Review tab of the pull request shown.
     pub(super) review: super::review::Pane,
+    /// A merge being looked at, and what the last one said (with its pull request).
+    pub(super) merging: Option<super::merge::Panel>,
+    pub(super) merged_said: Option<(i64, String)>,
     pub(super) comment: Entity<TextareaState>,
     /// The files opened, by name, each with its diff when it has one.
     pub(super) diffs: HashMap<String, Option<Entity<DiffState>>>,
@@ -93,6 +96,8 @@ impl Prs {
             missing: None,
             act: Act::default(),
             review: super::review::Pane::default(),
+            merging: None,
+            merged_said: None,
             comment,
             diffs: HashMap::new(),
         };
@@ -164,6 +169,12 @@ impl Prs {
             }
             cx.notify();
         }
+    }
+
+    /// Reads pull request `number` and the list again, after something changed it.
+    pub(super) fn refresh_picked(&mut self, number: i64, cx: &mut Context<Self>) {
+        self.open(number, cx);
+        self.reload(cx);
     }
 
     pub(super) fn picked_number(&self) -> Option<i64> {
@@ -331,7 +342,8 @@ impl Prs {
 }
 
 impl Render for Prs {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.fill_merge(window, cx);
         let now = time::now();
         let view = cx.entity();
         let head = page::list_head(

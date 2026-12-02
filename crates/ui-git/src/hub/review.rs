@@ -3,7 +3,7 @@
 //! The work is in `vivianne_runtime::review`.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -77,7 +77,7 @@ fn read(root: &str, pull: &PullRef) -> Read {
         Some(found.id.clone())
     });
     Read {
-        settings: store::settings(),
+        settings: store::settings(Path::new(root)),
         author: thread.as_deref().and_then(vivianne_runtime::store::load).map(|saved| saved.model),
         threads,
         thread,
@@ -177,7 +177,7 @@ impl Prs {
     }
 
     fn keep(&mut self, settings: Settings, cx: &mut Context<Self>) {
-        match store::set_settings(&settings) {
+        match store::set_settings(Path::new(self.root_folder()), &settings) {
             Ok(()) => self.review.settings = settings,
             Err(why) => self.review.problem = Some(why),
         }

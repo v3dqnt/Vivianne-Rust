@@ -126,7 +126,7 @@ fn text(value: &serde_json::Value, pointer: &str) -> String {
 /// # Errors
 /// No reviewer is chosen, it is the author's own model, one is under way, or GitHub or the model cannot be reached.
 pub async fn start(request: Request) -> Result<(), String> {
-    let reviewer: Reviewer = store::settings().reviewer.ok_or("Choose a reviewer model first.")?;
+    let reviewer: Reviewer = store::settings(&request.folder).reviewer.ok_or("Choose a reviewer model first.")?;
     let (_, author_model) = author_of(&request)?;
     if same_model(&author_model, &reviewer.model) {
         return Err(format!("{author_model} opened this pull request. Choose a different model to review it."));
@@ -216,7 +216,7 @@ pub fn opened_by_tool(thread: &str, folder: PathBuf, author: (String, String), c
     if let Err(why) = store::set_link(&pull, thread) {
         vivianne_core::debuglog::log("review", why);
     }
-    let settings = store::settings();
+    let settings = store::settings(&folder);
     if !settings.automatic || settings.reviewer.is_none() || store::review(&pull).is_some() {
         return;
     }
@@ -226,7 +226,7 @@ pub fn opened_by_tool(thread: &str, folder: PathBuf, author: (String, String), c
             let pull = request.pull.clone();
             let head = String::new();
             if let Err(why) = start(request.clone()).await
-                && let Some(reviewer) = store::settings().reviewer
+                && let Some(reviewer) = store::settings(&request.folder).reviewer
             {
                 // An automatic review that cannot start says why on the pull request.
                 let review = Review { head, reviewer, thread: request.thread, at: now(), left_out: Vec::new(), outcome: Outcome::Failed(why) };

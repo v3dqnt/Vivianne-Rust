@@ -3,6 +3,7 @@
 
 use gpui_kit::App;
 use vivianne_ai::host::ModelRef;
+use vivianne_runtime::source_control;
 use vivianne_tools::git;
 
 /// Asks the model for a title and a body: for the working tree's changes, or with `pr` for the branch's commits
@@ -20,18 +21,26 @@ pub fn write(
         cx,
         async move {
             let input = git::suggest_input(&root, pr, Some(&base)).await?;
-            let selection = vivianne_providers::env::selection()?;
+            let settings = source_control::settings::effective(std::path::Path::new(&root));
+            let (provider, id) = match &settings.writer {
+                Some(pick) => (pick.provider.clone(), pick.model.clone()),
+                None => {
+                    let selection = vivianne_providers::env::selection()?;
+                    (selection.provider, selection.model)
+                }
+            };
             let model = ModelRef {
-                id: selection.model.clone(),
-                name: selection.model,
-                provider: selection.provider,
+                id: id.clone(),
+                name: id,
+                provider,
                 ..ModelRef::default()
             };
+            let system = format!("{}{}", input.system, source_control::writing::guidance(&root, &settings, pr).await);
             let events = events.ok_or("The background services did not start.")?;
             let reply = vivianne_ai::ai::completion::complete_background(
                 &events,
                 &model,
-                input.system,
+                &system,
                 &input.user,
             )
             .await?;
