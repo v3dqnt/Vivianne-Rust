@@ -142,15 +142,18 @@ impl Workspace {
     }
 
     /// Resolve `path` for writing: it must stay inside the workspace.
-    // ponytail: lexical check only, a symlink inside the root can still point out of it.
+    /// The name is checked first, then where it really lands: a link inside the project that leads out is refused.
     pub fn resolve(&self, path: &str) -> Result<PathBuf, ToolError> {
         let resolved = normalize(&self.root.join(path));
-        if resolved.starts_with(&self.root) {
-            Ok(resolved)
-        } else {
-            Err(ToolError::Failed(format!(
-                "`{path}` is outside the workspace"
-            )))
+        let outside = || ToolError::Failed(format!("`{path}` is outside the workspace"));
+        if !resolved.starts_with(&self.root) {
+            return Err(outside());
+        }
+        let real_root = self.root.canonicalize().ok();
+        let real_near = resolved.ancestors().find_map(|p| p.canonicalize().ok());
+        match (real_root, real_near) {
+            (Some(root), Some(near)) if !near.starts_with(&root) => Err(outside()),
+            _ => Ok(resolved),
         }
     }
 
@@ -404,7 +407,10 @@ impl SimpleTool for WriteFile {
         writable(&self.1)?;
         let path = self.0.resolve(string_arg(args, "path")?)?;
         let content = string_arg(args, "content")?;
+        let _held = crate::files::guard::lock(&path).await;
+        crate::files::guard::check_fresh(&path, &self.0.display(&path)).map_err(ToolError::Failed)?;
         write_atomic(&path, content).await?;
+        crate::files::guard::observe(&path);
         Ok(SimpleOutput {
             text: format!("wrote {} bytes", content.len()),
             details: Some(json!({"path": self.0.display(&path), "bytes": content.len()})),
@@ -441,10 +447,13 @@ impl SimpleTool for EditFile {
             string_arg(args, "old_string")?,
             string_arg(args, "new_string")?,
         );
+        let _held = crate::files::guard::lock(&path).await;
+        crate::files::guard::check_fresh(&path, &self.0.display(&path)).map_err(ToolError::Failed)?;
         let text = tokio::fs::read_to_string(&path).await.map_err(failed)?;
         match text.matches(old).count() {
             1 => {
                 write_atomic(&path, &text.replacen(old, new, 1)).await?;
+                crate::files::guard::observe(&path);
                 Ok(SimpleOutput {
                     text: "edited".to_owned(),
                     details: Some(json!({"path": self.0.display(&path), "old": old, "new": new})),
@@ -496,6 +505,41 @@ mod file_tests {
         assert!(edit.execute(&ambiguous, "").await.is_error);
         assert!(edit.execute(&missing, "").await.is_error);
         let _ = std::fs::remove_dir_all(ws.root());
+    }
+
+    #[tokio::test]
+    async fn a_file_changed_since_it_was_read_is_not_overwritten_and_no_temp_is_left() {
+        let ws = scratch("fresh");
+        let file = ws.root().join("seen.txt");
+        std::fs::write(&file, "as read").unwrap();
+        crate::files::guard::observe(&file);
+        std::fs::write(&file, "changed by someone else, longer").unwrap();
+        let write = WriteFile::new(ws.clone());
+        let out = write.execute(&json!({"path": "seen.txt", "content": "mine"}), "").await;
+        assert!(out.is_error && out.content.contains("changed on disk"), "{}", out.content);
+        let edit = json!({"path": "seen.txt", "old_string": "longer", "new_string": "x"});
+        assert!(EditFile::new(ws.clone()).execute(&edit, "").await.is_error);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "changed by someone else, longer");
+        // Read again, and the change goes through.
+        crate::files::guard::observe(&file);
+        let out = write.execute(&json!({"path": "seen.txt", "content": "mine"}), "").await;
+        assert!(!out.is_error, "{}", out.content);
+        let names: Vec<_> = std::fs::read_dir(ws.root()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["seen.txt"], "no temp file is left beside it");
+        let _ = std::fs::remove_dir_all(ws.root());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_link_inside_the_project_cannot_lead_a_write_outside_it() {
+        let ws = scratch("link");
+        let outside = std::env::temp_dir().join(format!("viv-outside-{}", std::process::id()));
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, ws.root().join("out")).unwrap();
+        let out = WriteFile::new(ws.clone()).execute(&json!({"path": "out/x.txt", "content": "no"}), "").await;
+        assert!(out.is_error && !outside.join("x.txt").exists(), "{}", out.content);
+        let _ = std::fs::remove_dir_all(ws.root());
+        let _ = std::fs::remove_dir_all(&outside);
     }
 
     #[tokio::test]
