@@ -146,6 +146,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_path_is_judged_where_it_will_be_run_from() {
+        let project = std::env::temp_dir().join(format!("viv-judged-{}", std::process::id()));
+        std::fs::create_dir_all(project.join("a")).unwrap();
+        std::fs::create_dir_all(project.join("a2")).unwrap();
+        let wd = crate::workdir::WorkingDirectory::new(&project);
+        wd.enter("a").unwrap();
+        let c = Confinement::default();
+        c.set(Mode::ReadOnly);
+        let raw = json!({ "path": "../a2/f.txt" });
+        // Against the project's root alone this looks like a way out; from where the agent is it is inside.
+        assert_eq!(c.asked_in(&project, "read", &raw), Ok(Some(Mode::DangerFullAccess)));
+        assert_eq!(c.asked_in(&project, "read", &wd.localize("read", &raw)), Ok(None));
+        let _ = std::fs::remove_dir_all(&project);
+    }
+
+    #[test]
     fn a_confined_thread_asks_before_reading_outside_the_project() {
         let project = std::env::temp_dir().join(format!("viv-reads-{}", std::process::id()));
         std::fs::create_dir_all(&project).unwrap();

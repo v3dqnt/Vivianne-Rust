@@ -1135,6 +1135,12 @@ impl Agent {
             },
         );
         let mode = self.mode();
+        // Judged where the call will run from: a path is read against the folder the agent moved to, as it will be.
+        let asked = self.tools.confinement().asked_in(
+            self.tools.working_directory().root(),
+            &call.name,
+            &self.tools.working_directory().localize(&call.name, &call.args),
+        );
         // Not offering a tool is not enough: a model can still ask for one it remembers from earlier in the
         // conversation (or from before the mode changed), so the mode is enforced here too.
         let result = if let Some(invalid) = self.invalid_arguments(call) {
@@ -1150,15 +1156,15 @@ impl Agent {
                 is_error: true,
                 details: None,
             }
-        } else if let Err(why) = self.tools.confinement().asked_in(self.tools.working_directory().root(), &call.name, &call.args) {
+        } else if let Err(why) = &asked {
             ToolResult {
-                content: why,
+                content: why.clone(),
                 is_error: true,
                 details: None,
             }
         } else if (mode.needs_approval(&call.name) && !runs_without_asking(&call.name)
             // Leaving the standing sandbox mode is asked for whatever the approval mode is.
-            || matches!(self.tools.confinement().asked_in(self.tools.working_directory().root(), &call.name, &call.args), Ok(Some(_))))
+            || matches!(asked, Ok(Some(_))))
             && !self.approved(call, events).await
         {
             ToolResult {
