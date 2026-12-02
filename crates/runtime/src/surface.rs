@@ -54,7 +54,10 @@ pub fn prepare_child(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolve
 mod tests {
     use super::*;
 
-    /// The snake_case words in `text`: the way a tool or a parameter is named in prose.
+    use std::collections::HashSet;
+
+    /// The snake_case words in `text`: the way a tool or a parameter is named in prose. A name of one word (`read`,
+    /// `grep`) cannot be told from English, so it is not checked.
     fn snake_words(text: &str) -> Vec<String> {
         text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
             .filter(|w| {
@@ -68,9 +71,23 @@ mod tests {
             .collect()
     }
 
+    /// The snake_case words of `text` that are neither `known` nor `allowed`.
+    fn unknown_names(text: &str, known: &HashSet<String>, allowed: &[&str]) -> Vec<String> {
+        snake_words(text)
+            .into_iter()
+            .filter(|w| !known.contains(w) && !allowed.contains(&w.as_str()))
+            .collect()
+    }
+
     #[test]
-    fn no_description_or_the_prompt_names_a_tool_or_parameter_that_is_not_there() {
-        use std::collections::HashSet;
+    fn a_name_that_is_not_there_is_found() {
+        let known: HashSet<String> = ["ls", "read_thread"].iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(unknown_names("Use list_dirs or read_thread, then ls.", &known, &[]), ["list_dirs"]);
+        assert!(unknown_names("Use list_dirs.", &known, &["list_dirs"]).is_empty());
+    }
+
+    #[test]
+    fn no_text_the_model_is_given_names_a_tool_or_parameter_that_is_not_there() {
         let dir = std::env::temp_dir();
         let mut settings = crate::config::resolve_with(
             &dir,
@@ -83,7 +100,8 @@ mod tests {
         let mut toolbox = Toolbox::coding(&dir);
         let _ = prepare(&mut toolbox, &dir, &settings);
         let definitions = toolbox.definitions();
-        // What only the app adds (agent_setup): the memory, automation and thread-messaging tools.
+        // What only the app adds (agent_setup): the memory, automation and thread-messaging tools. This list is written by
+        // hand and can go stale without this test noticing: when agent_setup adds a tool, add it here.
         let app_only = [
             "remember", "recall", "reflect", "create_automation", "list_automations", "delete_automation",
             "set_automation_enabled", "message_thread", "ask_thread", "spawn_thread",
@@ -99,22 +117,24 @@ mod tests {
                 }
             }
         }
-        // Words that are English or a setting, not a tool or a parameter.
-        // updated_at is a field of what schedule_view returns, which schedule_edit's description tells the model to pass back.
+        // updated_at is a field of what schedule_view returns, which schedule_edit's description tells the model to pass
+        // back. This list cannot catch a parameter that is named wrongly but is a word that exists elsewhere.
         let allowed = ["read_only", "look_only", "workspace_write", "danger_full_access", "updated_at"];
-        let mut stale = Vec::new();
-        for d in &definitions {
-            for word in snake_words(&d.description) {
-                if !known.contains(&word) && !allowed.contains(&word.as_str()) {
-                    stale.push(format!("{}: {word}", d.name));
-                }
-            }
-        }
-        for word in snake_words(&crate::prompt::coding_system_prompt(&dir)) {
-            if !known.contains(&word) && !allowed.contains(&word.as_str()) {
-                stale.push(format!("the system prompt: {word}"));
-            }
-        }
+        // Every text the model is given about tools. The subagent profiles are left out: they can come from the person's own folder.
+        let mut texts: Vec<(String, String)> = definitions.iter().map(|d| (d.name.clone(), d.description.clone())).collect();
+        texts.push(("the system prompt".to_owned(), crate::prompt::coding_system_prompt(&dir)));
+        texts.push(("the Plan mode text".to_owned(), vivianne_core::Mode::Plan.prompt_section().unwrap_or_default().to_owned()));
+        texts.push(("the team board text".to_owned(), crate::orchestration::team::POLICY.to_owned()));
+        texts.push(("the background jobs text".to_owned(), vivianne_tools::jobs::GUIDANCE.to_owned()));
+        texts.push(("the file reference text".to_owned(), vivianne_context::file_ref::FILE_REFERENCE_PROMPT.to_owned()));
+        // A test that checked nothing would pass. These floors are far under today's counts and far over an empty result.
+        assert!(definitions.len() >= 40, "only {} tools were found", definitions.len());
+        assert!(texts.iter().all(|(label, text)| !label.is_empty() && !text.trim().is_empty()), "an empty text was scanned");
+        assert!(vivianne_core::Mode::Plan.prompt_section().is_some(), "Plan mode has no text to scan");
+        let stale: Vec<String> = texts
+            .iter()
+            .flat_map(|(label, text)| unknown_names(text, &known, &allowed).into_iter().map(move |w| format!("{label}: {w}")))
+            .collect();
         assert!(stale.is_empty(), "named but not there: {stale:#?}");
     }
 

@@ -100,7 +100,7 @@ pub fn definitions() -> Vec<serde_json::Value> {
         }),
         serde_json::json!({
             "name": "diagnostics",
-            "description": "Get the errors and warnings in a file: from its language server when one is running, otherwise from the language's own checker (a compiler or linter) when one is installed. It says so when neither is available. write and edit already report new errors in the file they change, so call this to check a file you did not just change.",
+            "description": "Get the errors and warnings in a file: from its language server when one is running, otherwise from the language's own checker (a compiler or linter) when one is installed. It says so when neither is available. write and edit report new errors from a running language server; call this when they said nothing about the file, or for a file you did not just change.",
             "parameters": {
                 "type": "object",
                 "properties": {

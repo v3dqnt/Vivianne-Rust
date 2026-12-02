@@ -96,7 +96,7 @@ pub fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": "write",
-            "description": "Write content to a file, creating it if it doesn't exist. This REPLACES the file's entire content: use it to create new files or rewrite one wholesale. A file that uses CRLF line endings stays that way. Its result also lists any new errors the language server finds in the file, so there is no need to call diagnostics afterwards. To change part of an existing file, use edit instead.",
+            "description": "Write content to a file, creating it if it doesn't exist. This REPLACES the file's entire content: use it to create new files or rewrite one wholesale. A file that uses CRLF line endings stays that way. Its result lists new errors a running language server finds in the file, and says when it checked and found none. If it says nothing about the file, nothing checked it: run the project's own build or test with shell, or call diagnostics. To change part of an existing file, use edit instead.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -109,7 +109,7 @@ pub fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": "edit",
-            "description": "Replace text in a file. Each old_string must match the file's content EXACTLY, including indentation, and must appear exactly once (include enough surrounding lines to make it unique), unless replace_all is set. To make several changes in one file at once, pass edits: they apply in order, and if any one cannot be made none is. The result shows what was taken out and put in, and lists any new errors the language server finds in the file, so there is no need to call diagnostics afterwards.",
+            "description": "Replace text in a file. Each old_string must match the file's content EXACTLY, including indentation, and must appear exactly once (include enough surrounding lines to make it unique), unless replace_all is set. To make several changes in one file at once, pass edits: they apply in order, and if any one cannot be made none is. The result shows what was taken out and put in, and lists new errors a running language server finds in the file, and says when it checked and found none. If it says nothing about the file, nothing checked it: run the project's own build or test with shell, or call diagnostics.",
             "parameters": {
                 "type": "object",
                 "properties": {
