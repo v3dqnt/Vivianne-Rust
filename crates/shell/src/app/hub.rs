@@ -302,7 +302,14 @@ impl AppView {
                 }
                 bridge().send(again(None, sent, tries + 1));
             }
-            Step::Drop => {}
+            Step::Drop => {
+                if let Some(index) = open {
+                    let chat = self.threads[index].chat.clone();
+                    chat.update(cx, |chat, cx| {
+                        chat.note("A message from another conversation was dropped: this thread stayed busy for half an hour.", cx);
+                    });
+                }
+            }
             Step::Give => {
                 let Some(index) = open else { return };
                 let chat = self.threads[index].chat.clone();

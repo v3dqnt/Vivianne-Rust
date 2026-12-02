@@ -1145,6 +1145,11 @@ impl ChatView {
         self.running
     }
 
+    /// Says something in the transcript that is neither the person's nor the agent's.
+    pub fn note(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.push_item(Item::Notice(text.to_owned()), cx);
+    }
+
     /// What the agent wrote in answer to the last message, for another thread that asked it something. A turn that
     /// only ran tools wrote nothing, and is not given the one before's.
     pub fn last_reply(&self) -> Option<String> {
