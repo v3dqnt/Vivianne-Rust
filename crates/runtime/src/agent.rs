@@ -2447,6 +2447,11 @@ mod tests {
             Some("DIRECTIVE".to_owned()),
             toolbox(),
         );
+        // The mode's own block is part of every prompt; what this test follows is everything else.
+        let mode = agent.mode().prompt_section().expect("every mode has a block");
+        let bare = |system: Option<String>| {
+            system.unwrap_or_default().replace(&format!("\n\n{mode}"), "").replace(&format!("{mode}\n\n"), "")
+        };
         agent.set_section("rules", crate::sections::order::DEFAULT, "RULES");
         agent.set_section("early", 50, "EARLY");
         agent.set_dynamic_section("clock", 700, || Some("NOW".to_owned()));
@@ -2455,10 +2460,7 @@ mod tests {
             .run(&mut user("go"), &tx, Thinking::default())
             .await
             .expect("runs");
-        let sent = provider.seen.lock().unwrap()[0]
-            .system
-            .clone()
-            .unwrap_or_default();
+        let sent = bare(provider.seen.lock().unwrap()[0].system.clone());
         assert_eq!(sent, "EARLY\n\nDIRECTIVE\n\nRULES\n\nNOW");
 
         agent.set_section("system", crate::sections::order::SYSTEM, "REPLACED");
@@ -2467,18 +2469,15 @@ mod tests {
             .run(&mut user("again"), &tx, Thinking::default())
             .await
             .expect("runs");
-        assert_eq!(
-            provider.seen.lock().unwrap()[1].system.as_deref(),
-            Some("REPLACED\n\nRULES")
-        );
+        assert_eq!(bare(provider.seen.lock().unwrap()[1].system.clone()), "REPLACED\n\nRULES");
         assert!(agent.remove_section("system"));
         agent
             .run(&mut user("third"), &tx, Thinking::default())
             .await
             .expect("runs");
         assert_eq!(
-            provider.seen.lock().unwrap()[2].system.as_deref(),
-            Some("DIRECTIVE\n\nRULES"),
+            bare(provider.seen.lock().unwrap()[2].system.clone()),
+            "DIRECTIVE\n\nRULES",
             "the built-in comes back"
         );
     }

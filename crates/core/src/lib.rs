@@ -258,7 +258,14 @@ impl Mode {
     #[must_use]
     pub fn prompt_section(self) -> Option<&'static str> {
         match self {
-            Self::Ask | Self::Auto => None,
+            Self::Ask => Some(
+                "# Mode: Ask
+The person approves each change before it runs. A call they deny is not retried: adapt or ask.",
+            ),
+            Self::Auto => Some(
+                "# Mode: Auto
+Changes run without asking the person. Before anything destructive or that can't be undone, ask them yourself and wait for the answer.",
+            ),
             Self::Plan => Some(
                 "# Mode: Plan
 You are in PLAN MODE. The user wants a plan they can review before anything is done. You cannot change anything: only tools that look (reading, searching, listing, inspecting) work, and anything that would change something is refused.
@@ -554,7 +561,9 @@ mod tests {
                 && !returns_desktop_content(click)
                 && !returns_desktop_content("read")
         );
-        assert!(Mode::Plan.prompt_section().is_some() && Mode::Ask.prompt_section().is_none());
+        // Every mode says what it means for the model; Auto, which asks nobody, says to ask the person itself.
+        assert!(Mode::Plan.prompt_section().is_some() && Mode::Ask.prompt_section().is_some());
+        assert!(Mode::Auto.prompt_section().is_some_and(|s| s.contains("ask them yourself")));
     }
 
     #[test]
