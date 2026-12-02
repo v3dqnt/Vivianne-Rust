@@ -23,4 +23,4 @@
 - A new crate edge: `scripts/check-boundaries.sh` and `docs/architecture.md` (R1.1).
 
 ## Checks
-`cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `bash scripts/check-boundaries.sh`. Build the app in release (`cargo build --release -p vivianne-shell`) before judging how smooth it is: a debug build is not representative.
+`cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `bash scripts/check-boundaries.sh`. Build the app in release (`cargo build --release -p vivianne-shell`) before judging how smooth it is: a debug build is not representative. While working on screens, `cargo build -p vivianne-shell --profile ui` rebuilds in under a minute after an edit (about 36 s measured, against about 20 min for a cold release build); it optimises the dependencies, so it is smooth enough to judge a layout, not final smoothness.

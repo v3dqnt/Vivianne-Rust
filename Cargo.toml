@@ -90,6 +90,16 @@ debug = false
 inherits = "dev"
 debug = true
 
+# For work on the app's screens: kept incremental like `dev`, with the dependencies (GPUI above all) optimised so the app
+# is smooth enough to judge a layout. `cargo build -p vivianne-shell --profile ui`. Judge final smoothness in release.
+[profile.ui]
+inherits = "dev"
+opt-level = 1
+
+[profile.ui.package."*"]
+opt-level = 2
+debug = false
+
 [profile.release]
 opt-level = 3
 lto = "thin"
