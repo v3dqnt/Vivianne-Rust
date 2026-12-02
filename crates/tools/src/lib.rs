@@ -82,6 +82,9 @@ pub struct Toolbox {
     confinement: confinement::Confinement,
     /// Background work started from this box; cancelled when the box goes.
     jobs: jobs::Jobs,
+    /// Whether the tools of the connected MCP servers are part of this box. The box a `run_code` program calls into is
+    /// without them: a program must not reach a tool the person would have been asked about.
+    mcp: bool,
 }
 
 impl std::fmt::Debug for Toolbox {
@@ -121,6 +124,7 @@ impl Toolbox {
             workdir: workdir::WorkingDirectory::new(cwd),
             confinement: confinement::Confinement::default(),
             jobs: jobs::Jobs::default(),
+            mcp: true,
         }
     }
 
@@ -129,6 +133,7 @@ impl Toolbox {
     pub fn with_directory(root: &Path, workdir: workdir::WorkingDirectory) -> Self {
         let mut toolbox = Self::new(root);
         toolbox.workdir = workdir;
+        toolbox.mcp = false;
         toolbox
     }
 
@@ -257,7 +262,7 @@ impl Toolbox {
 
     /// Run the named tool, or `None` if there is no such tool.
     pub async fn execute(&self, name: &str, args: &Value) -> Option<ToolResult> {
-        if name.starts_with("mcp__") && self.get(name).is_none() {
+        if self.mcp && name.starts_with("mcp__") && self.get(name).is_none() {
             // A tool of a connected MCP server: its text is the result, its failure an error result.
             if !mcp::definitions()
                 .iter()
@@ -290,7 +295,7 @@ impl Toolbox {
     pub fn definitions(&self) -> Vec<ToolDef> {
         let originals = schemas::definitions();
         let own = simple::definitions();
-        let servers = mcp::definitions()
+        let servers = self.mcp.then(mcp::definitions).unwrap_or_default()
             .into_iter()
             .map(|(name, description, parameters)| ToolDef {
                 name,
