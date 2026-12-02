@@ -25,7 +25,8 @@ declare -A ALLOWED=(
   [cli]="core providers runtime tools remote ai attachments"
   [ui-base]="memory multiplayer remote core ai telemetry providers runtime tools"
   [ui-git]="ui-base ai tools providers"
-  [shell]="ui-base ui-git hub-client projects memory multiplayer remote core ai telemetry providers runtime tools attachments"
+  [ui-home]="ui-base core providers remote runtime"
+  [shell]="ui-base ui-home ui-git hub-client projects memory multiplayer remote core ai telemetry providers runtime tools attachments"
 )
 
 fail=0

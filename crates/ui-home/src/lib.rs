@@ -10,9 +10,12 @@ use gpui_kit::component::{Icon, IconName};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, EventEmitter, Window, div, px};
 
+// What every screen stands on is in `ui-base`; the names stay as they were, so `crate::theme` still reads.
+pub(crate) use vivianne_ui_base::{theme};
+
 mod machines;
 
-use crate::theme::{self, color};
+use crate::theme::color;
 
 /// What Home asks the app to do.
 #[derive(Debug, Clone)]

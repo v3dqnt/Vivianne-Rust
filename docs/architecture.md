@@ -19,6 +19,7 @@
 | `app-api` | Local versioned API for micro-app processes. |
 | `ui-base` | What every screen stands on: the theme, the compiled-in icons, logos and fonts, the shared background runtime, saved interface state and notifications. No screen of its own. |
 | `ui-git` | The Git tab. |
+| `ui-home` | The Home page: projects with their threads, and 24/7 agents. |
 | `shell` | GPUI app: window and the other screens. With `ui-base`, the only crates that touch GPUI. |
 
 Dependency direction: `shell` -> `ui-base` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
@@ -60,8 +61,9 @@ graph TD
   projects --> core
   hub --> projects
   hub-client --> projects & ai
-  shell --> hub-client & projects & ui-base & ui-git
+  shell --> hub-client & projects & ui-base & ui-git & ui-home
   ui-git --> ui-base & ai & tools & providers
+  ui-home --> ui-base & core & providers & remote & runtime
   ui-base --> memory & multiplayer & remote & runtime & providers & tools & telemetry & core & ai
   tools --> sandbox
   context --> core

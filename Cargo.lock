@@ -10681,6 +10681,7 @@ dependencies = [
  "vivianne-tools",
  "vivianne-ui-base",
  "vivianne-ui-git",
+ "vivianne-ui-home",
  "windows 0.61.3",
 ]
 
@@ -10767,6 +10768,18 @@ dependencies = [
  "vivianne-ai",
  "vivianne-providers",
  "vivianne-tools",
+ "vivianne-ui-base",
+]
+
+[[package]]
+name = "vivianne-ui-home"
+version = "0.0.1"
+dependencies = [
+ "gpui-kit",
+ "vivianne-core",
+ "vivianne-providers",
+ "vivianne-remote",
+ "vivianne-runtime",
  "vivianne-ui-base",
 ]
 
