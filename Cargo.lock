@@ -10679,6 +10679,7 @@ dependencies = [
  "vivianne-runtime",
  "vivianne-telemetry",
  "vivianne-tools",
+ "vivianne-ui-base",
  "windows 0.61.3",
 ]
 
@@ -10728,6 +10729,31 @@ dependencies = [
  "vivianne-sandbox",
  "which 7.0.3",
  "zip 4.6.1",
+]
+
+[[package]]
+name = "vivianne-ui-base"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures",
+ "gpui-kit",
+ "gpui-pre",
+ "serde",
+ "serde_json",
+ "tokio",
+ "vivianne-ai",
+ "vivianne-core",
+ "vivianne-hub",
+ "vivianne-memory",
+ "vivianne-multiplayer",
+ "vivianne-providers",
+ "vivianne-remote",
+ "vivianne-runtime",
+ "vivianne-telemetry",
+ "vivianne-tools",
+ "windows 0.61.3",
 ]
 
 [[package]]

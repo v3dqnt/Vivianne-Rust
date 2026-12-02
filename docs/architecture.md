@@ -17,9 +17,10 @@
 | `sandbox` | Starting, owning and confining other programs. The only crate besides the shell's window glue that uses `unsafe`. |
 | `remote` | The machine-to-machine server and client, and `viv acp`, the Agent Client Protocol server. |
 | `app-api` | Local versioned API for micro-app processes. |
-| `shell` | GPUI app: window, panels, theme. The only crate that touches GPUI. |
+| `ui-base` | What every screen stands on: the theme, the compiled-in icons, logos and fonts, the shared background runtime, saved interface state and notifications. No screen of its own. |
+| `shell` | GPUI app: window and the screens. With `ui-base`, the only crates that touch GPUI. |
 
-Dependency direction: `shell` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
+Dependency direction: `shell` -> `ui-base` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
 
 ## Conversation storage and views
 
@@ -58,7 +59,8 @@ graph TD
   projects --> core
   hub --> projects
   hub-client --> projects & ai
-  shell --> hub-client & projects
+  shell --> hub-client & projects & ui-base
+  ui-base --> memory & multiplayer & remote & runtime & providers & tools & telemetry & core & ai
   tools --> sandbox
   context --> core
   providers --> core & ai

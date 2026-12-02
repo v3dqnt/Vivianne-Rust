@@ -1,0 +1,38 @@
+[package]
+name = "vivianne-ui-base"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+vivianne-core.workspace = true
+vivianne-ai.workspace = true
+vivianne-providers.workspace = true
+vivianne-runtime.workspace = true
+vivianne-tools.workspace = true
+vivianne-multiplayer.workspace = true
+vivianne-memory.workspace = true
+vivianne-remote.workspace = true
+vivianne-telemetry.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow = "1"
+# The same exact version as the app's: the kit brings its own GPUI snapshot (ADR 0016).
+gpui-kit = { version = "=0.9.1", features = ["syntect"] }
+
+[target.'cfg(windows)'.dependencies]
+# Native notifications.
+windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "UI_Notifications", "Data_Xml_Dom", "Foundation", "Foundation_Collections"] }
+
+[dev-dependencies]
+async-trait.workspace = true
+vivianne-hub = { path = "../hub" }
+gpui = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }
+
+[lints]
+workspace = true

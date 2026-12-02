@@ -5,25 +5,19 @@
 
 mod agent_setup;
 mod app;
-mod assets;
-mod backend;
 mod brand;
 mod characters;
 mod chat;
-mod demo;
 mod diff_view;
 mod explore;
 mod git;
 mod home;
-mod icons;
-mod notify;
-mod pair;
 mod panels;
-mod perf;
 mod settings;
 mod signin;
-mod theme;
-mod ui_state;
+
+// What every screen stands on lives in its own crate; the names stay as they were, so `crate::theme` still reads.
+pub(crate) use vivianne_ui_base::{assets, backend, demo, notify, pair, perf, theme, ui_state};
 
 use std::sync::Arc;
 
