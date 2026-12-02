@@ -36,6 +36,7 @@ pub mod query;
 pub mod quotes;
 mod repeats;
 pub mod resilience;
+pub mod review;
 pub mod schedule;
 pub mod sections;
 mod controls;

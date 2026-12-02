@@ -10826,8 +10826,10 @@ dependencies = [
  "futures",
  "gpui-kit",
  "serde_json",
+ "tokio",
  "vivianne-ai",
  "vivianne-providers",
+ "vivianne-runtime",
  "vivianne-tools",
  "vivianne-ui-base",
 ]

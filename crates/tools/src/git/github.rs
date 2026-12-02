@@ -100,9 +100,21 @@ pub async fn request(
     body: Option<&Value>,
     raw: bool,
 ) -> Result<Value, String> {
-    request_with_link(saved_token, cwd, path, method, body, raw)
+    request_with_link(saved_token, cwd, path, method, body, raw, JSON)
         .await
         .map(|(value, _)| value)
+}
+
+/// What an ordinary answer is asked for as.
+const JSON: &str = "application/vnd.github+json";
+
+/// The whole diff of the pull request at `path` (`/repos/{owner}/{name}/pulls/{number}`).
+///
+/// # Errors
+/// As [`request`].
+pub async fn pull_diff(saved_token: Option<String>, cwd: &str, path: &str) -> Result<String, String> {
+    let (diff, _) = request_with_link(saved_token, cwd, path, "GET", None, true, "application/vnd.github.diff").await?;
+    Ok(diff.as_str().unwrap_or_default().to_owned())
 }
 
 /// How many items a list has without reading them: ask for one per page and read the last page's number from the
@@ -111,7 +123,7 @@ pub async fn request(
 /// # Errors
 /// As [`request`].
 pub async fn count(saved_token: Option<String>, cwd: &str, path: &str) -> Result<u32, String> {
-    let (body, link) = request_with_link(saved_token, cwd, path, "GET", None, false).await?;
+    let (body, link) = request_with_link(saved_token, cwd, path, "GET", None, false, JSON).await?;
     Ok(link.as_deref().and_then(last_page).unwrap_or_else(|| {
         body.as_array()
             .map_or(0, |items| u32::try_from(items.len()).unwrap_or(u32::MAX))
@@ -136,6 +148,7 @@ async fn request_with_link(
     method: &str,
     body: Option<&Value>,
     raw: bool,
+    accept: &str,
 ) -> Result<(Value, Option<String>), String> {
     let token = token(saved_token)
         .await
@@ -155,7 +168,7 @@ async fn request_with_link(
     let mut req = client()
         .request(method, &url)
         .bearer_auth(&token)
-        .header("Accept", "application/vnd.github+json")
+        .header("Accept", accept)
         .header("X-GitHub-Api-Version", "2022-11-28");
     if let Some(b) = body {
         req = req.json(b);

@@ -29,6 +29,7 @@ use vivianne_providers::Provider;
 use crate::Agent;
 
 pub use coding::{CodingAgents, CodingJob, Installed};
+pub(crate) use profiles::REVIEWER;
 pub use profiles::{Profile, profiles};
 pub use spawner::Standard as StandardSpawner;
 pub(crate) use subagents::stop_all;

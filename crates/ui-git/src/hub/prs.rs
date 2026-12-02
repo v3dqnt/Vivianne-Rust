@@ -17,6 +17,8 @@ pub(super) enum Tab {
     Conversation,
     Files,
     Checks,
+    /// A second model's review of it.
+    Review,
 }
 
 pub(super) struct PrDetail {
@@ -68,6 +70,8 @@ pub struct Prs {
     /// A pull request that was asked for and is in neither tab, said in words.
     missing: Option<i64>,
     pub(super) act: Act,
+    /// The Review tab of the pull request shown.
+    pub(super) review: super::review::Pane,
     pub(super) comment: Entity<TextareaState>,
     /// The files opened, by name, each with its diff when it has one.
     pub(super) diffs: HashMap<String, Option<Entity<DiffState>>>,
@@ -88,6 +92,7 @@ impl Prs {
             wish: None,
             missing: None,
             act: Act::default(),
+            review: super::review::Pane::default(),
             comment,
             diffs: HashMap::new(),
         };
@@ -154,8 +159,23 @@ impl Prs {
     pub(super) fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         if let Some(picked) = self.picked.as_mut() {
             picked.tab = tab;
+            if tab == Tab::Review {
+                self.load_review(cx);
+            }
             cx.notify();
         }
+    }
+
+    pub(super) fn picked_number(&self) -> Option<i64> {
+        self.picked.as_ref().map(|d| d.number)
+    }
+
+    pub(super) fn repository_name(&self) -> Option<&str> {
+        self.repository.as_deref()
+    }
+
+    pub(super) fn root_folder(&self) -> &str {
+        &self.root
     }
 
     /// Opens a file's diff, or closes it.
@@ -203,6 +223,9 @@ impl Prs {
         });
         self.diffs.clear();
         self.act = Act::default();
+        if tab == Tab::Review {
+            self.load_review(cx);
+        }
         let root = self.root.clone();
         ui::call(
             cx,

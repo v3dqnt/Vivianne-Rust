@@ -56,6 +56,11 @@ impl AppView {
     fn do_asked(&mut self, what: Ask, window: &mut Window, cx: &mut Context<Self>) {
         match what {
             Ask::OpenThread(id) => self.open_saved(&id, window, cx),
+            Ask::Deliver { thread, text } => {
+                self.open_saved(&thread, window, cx);
+                // Through the thread hub, which waits while the thread is busy.
+                super::hub::bridge().send(super::hub::Command::Deliver { to: thread, text, tries: 0, reply: None, sent: None });
+            }
             Ask::CreateTaskInChat => {
                 self.new_thread(window, cx);
                 if let Page::Thread(index) = self.page

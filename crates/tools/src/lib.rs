@@ -153,6 +153,22 @@ impl Toolbox {
         &self.jobs
     }
 
+    /// The tools of a reviewer of someone else's change: it reads and searches the project and nothing else. No shell,
+    /// no edits, no network, no connected servers, since what it reads in the change may try to make it use them.
+    #[must_use]
+    pub fn reviewing(root: &Path) -> Self {
+        let mut toolbox = Self::new(root);
+        toolbox.mcp = false;
+        toolbox.confinement.set(confinement::SandboxMode::ReadOnly);
+        let cwd = toolbox.cwd.clone();
+        toolbox.add(builtin::ReadTool::new(cwd.clone()));
+        toolbox.add(builtin::LsTool::new(cwd.clone()));
+        toolbox.add(builtin::GrepTool::new(cwd.clone()));
+        toolbox.add(builtin::GlobTool::new(cwd));
+        toolbox.add(results::ReadToolResult);
+        toolbox
+    }
+
     /// The coding tools, working in `root`.
     #[must_use]
     pub fn coding(root: &Path) -> Self {

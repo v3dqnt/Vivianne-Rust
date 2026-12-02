@@ -32,6 +32,7 @@ mod logs;
 mod pr_detail;
 mod prs;
 mod releases;
+mod review;
 
 pub use self::actions::Actions;
 pub use self::issues::Issues;

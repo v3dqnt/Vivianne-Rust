@@ -7,6 +7,8 @@ use std::sync::{Mutex, PoisonError};
 pub enum Ask {
     OpenThread(String),
     CreateTaskInChat,
+    /// Show a thread and give it a message; a busy thread gets it when it stops.
+    Deliver { thread: String, text: String },
 }
 
 static ASKED: Mutex<Vec<Ask>> = Mutex::new(Vec::new());

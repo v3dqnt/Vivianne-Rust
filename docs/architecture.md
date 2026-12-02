@@ -68,7 +68,7 @@ graph TD
   hub --> projects
   hub-client --> projects & ai
   shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore & ui-chat
-  ui-git --> ui-base & ai & tools & providers
+  ui-git --> ui-base & ai & tools & providers & runtime
   ui-chat --> ui-base & ai & core & memory & multiplayer & providers & runtime & telemetry & tools & ui-settings & ui-signin
   ui-explore --> ui-base & hub-client & projects
   ui-settings --> ui-base & ai & core & providers & remote & runtime & telemetry & tools & ui-panels & ui-signin & ui-characters

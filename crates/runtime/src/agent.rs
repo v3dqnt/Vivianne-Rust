@@ -1281,6 +1281,13 @@ impl Agent {
                 None => result,
             }
         };
+        if !result.is_error {
+            let thread = self.thread.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            if let Some(thread) = thread {
+                // A pull request this call opened is linked to the thread, and reviewed if the developer asked.
+                crate::review::opened_by_tool(&thread, self.tools.working_directory().root().to_path_buf(), self.primary(), call, &result.content);
+            }
+        }
         let output = if result.is_error {
             format!("error: {}", result.content)
         } else {
