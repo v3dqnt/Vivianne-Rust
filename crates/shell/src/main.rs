@@ -5,7 +5,6 @@
 
 mod agent_setup;
 mod app;
-mod brand;
 mod characters;
 mod chat;
 mod explore;
@@ -14,7 +13,7 @@ mod settings;
 mod signin;
 
 // What every screen stands on lives in its own crate; the names stay as they were, so `crate::theme` still reads.
-pub(crate) use vivianne_ui_base::{assets, backend, demo, diff_view, notify, pair, perf, theme, ui_state};
+pub(crate) use vivianne_ui_base::{assets, backend, brand, demo, diff_view, notify, pair, perf, requests, theme, ui_state};
 pub(crate) use vivianne_ui_git as git;
 pub(crate) use vivianne_ui_home as home;
 

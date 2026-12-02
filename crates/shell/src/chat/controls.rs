@@ -10,9 +10,11 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::{IconName, Sizable as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, PromptLevel, WeakEntity, Window};
+use gpui_kit::{AnyElement, Context, WeakEntity, Window};
 use vivianne_core::Mode;
 use vivianne_tools::confinement::{self, SandboxMode};
+
+pub use vivianne_ui_base::confirm::{confirm, needs_risk_ok};
 
 use super::{ChatView, Item, PLACEHOLDER};
 use crate::ui_state::ThreadControls;
@@ -53,36 +55,6 @@ impl Default for Controls {
             plan_hint: Cell::new(false),
         }
     }
-}
-
-/// Full access is the one choice that takes limits away, so it is confirmed.
-#[must_use]
-pub fn needs_risk_ok(from: SandboxMode, to: SandboxMode) -> bool {
-    to == SandboxMode::DangerFullAccess && from != to
-}
-
-/// Asks, and runs `then` only if the person picks `yes`.
-pub fn confirm<T: 'static>(
-    window: &mut Window,
-    cx: &mut Context<T>,
-    title: &str,
-    detail: &str,
-    yes: &str,
-    then: impl FnOnce(&mut T, &mut Context<T>) + 'static,
-) {
-    let answer = window.prompt(
-        PromptLevel::Warning,
-        title,
-        Some(detail),
-        &[yes, "Cancel"],
-        cx,
-    );
-    cx.spawn(async move |this, cx| {
-        if answer.await == Ok(0) {
-            this.update(cx, then).ok();
-        }
-    })
-    .detach();
 }
 
 impl ChatView {

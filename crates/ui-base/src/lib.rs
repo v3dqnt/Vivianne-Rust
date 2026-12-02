@@ -4,11 +4,15 @@
 
 pub mod assets;
 pub mod backend;
+pub mod brand;
+pub mod confirm;
 pub mod demo;
 pub mod diff_view;
 pub mod icons;
+pub mod logos;
 pub mod notify;
 pub mod pair;
 pub mod perf;
+pub mod requests;
 pub mod theme;
 pub mod ui_state;

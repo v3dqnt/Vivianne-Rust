@@ -3,7 +3,7 @@
 
 mod crop;
 mod defaults;
-pub mod logos;
+pub use vivianne_ui_base::logos;
 mod pages;
 mod profile;
 mod provider_state;

@@ -18,7 +18,7 @@ use vivianne_runtime::schedule::board::{self, State};
 use vivianne_runtime::schedule::store::{Entry, MAX_PAGE, Patch, Store, StoreError};
 
 use self::editor::Editor;
-use crate::app::requests::{self, Ask};
+use crate::requests::{self, Ask};
 use crate::settings::widgets::{muted, strong};
 use crate::theme::{self, color};
 

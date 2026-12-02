@@ -180,6 +180,6 @@ pub fn tile_with(id: &str, domain: &str, name: &str, size: f32) -> AnyElement {
             .overflow_hidden()
             .child(img(path).size_full().object_fit(ObjectFit::Contain))
             .into_any_element(),
-        None => crate::settings::logos::tile(id, name, size).into_any_element(),
+        None => crate::logos::tile(id, name, size).into_any_element(),
     }
 }
