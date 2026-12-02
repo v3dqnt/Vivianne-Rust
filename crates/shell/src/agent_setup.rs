@@ -151,6 +151,13 @@ fn build_agent(
     if let Some(warning) = vivianne_runtime::surface::prepare(&mut tools, workspace, &settings) {
         vivianne_core::debuglog::log("app", warning);
     }
+    // Only the window can reach its threads, so only its agents are offered these.
+    vivianne_runtime::orchestration::set_hub(std::sync::Arc::new(crate::app::hub::AppHub(
+        crate::app::hub::bridge().clone(),
+    )));
+    tools.add(vivianne_runtime::orchestration::MessageThread);
+    tools.add(vivianne_runtime::orchestration::AskThread);
+    tools.add(vivianne_runtime::orchestration::SpawnThread);
     for warning in &settings.warnings {
         vivianne_core::debuglog::log("app", warning.clone());
     }

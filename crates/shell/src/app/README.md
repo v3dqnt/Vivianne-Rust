@@ -17,4 +17,5 @@ bar: the sidebar runs the full height, and the page column begins with a strip t
 - `titlebar.rs`: the strip over the page: its name, the dev server, the terminal, the conversation's menu and the window controls (Kit
   `TitleBar`). It and the top of the sidebar drag the window, so clickable parts there keep their own clicks.
 - `requests.rs`: what other parts of the process ask the window to do.
+- `hub.rs`: how one thread reaches another: the queue the thread tools put commands in, and the window carrying them out.
 - `session_actions.rs`: exporting and scheduled runs.

@@ -39,7 +39,7 @@ impl AppView {
             loop {
                 cx.background_executor().timer(TICK).await;
                 let (asked, queued) = (take(), board::queued());
-                if asked.is_empty() && queued.is_empty() {
+                if asked.is_empty() && queued.is_empty() && !super::hub::bridge().busy() {
                     continue;
                 }
                 // The tasks are read off the UI thread.
@@ -55,6 +55,7 @@ impl AppView {
                     for what in asked {
                         app.do_asked(what, window, cx);
                     }
+                    app.run_hub(window, cx);
                     for (entry, id) in queued {
                         match entry {
                             Ok(entry) => app.run_queued(entry, &id, window, cx),

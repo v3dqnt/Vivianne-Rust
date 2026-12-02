@@ -1145,6 +1145,14 @@ impl ChatView {
         self.running
     }
 
+    /// What the agent last wrote, for another thread that asked it something.
+    pub fn last_reply(&self) -> Option<String> {
+        self.items.iter().rev().find_map(|item| match item {
+            Item::Assistant(text) => Some(text.clone()),
+            _ => None,
+        })
+    }
+
     /// Small status line under the composer.
     /// What the thread has used, quietly under the composer. The model is on the composer already, and the send
     /// button says when the agent is working, so this is the one thing left to say.

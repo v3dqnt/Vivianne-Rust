@@ -4,6 +4,7 @@ mod banner;
 mod below;
 mod page;
 mod pages;
+pub mod hub;
 pub mod requests;
 mod session_actions;
 mod sidebar;
