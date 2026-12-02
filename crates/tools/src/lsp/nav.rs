@@ -373,6 +373,16 @@ impl Tool for LspEditTool {
             return fail("'path' is required".into());
         }
         let full = crate::builtin::resolve_path(&self.cwd, path).display().to_string();
+        // What changes files stays in the project, in every mode, as write and edit do; and a name that stands for a
+        // hidden secret is never written into code.
+        if changes_files(args) {
+            if !crate::lsp::edits::inside_root(std::path::Path::new(&full), &self.cwd) {
+                return fail(format!("{path} is outside the project"));
+            }
+            if ["new_name", "new_path"].iter().any(|k| args[*k].as_str().is_some_and(|v| v.contains(crate::secrets::MARKER))) {
+                return fail(format!("the new name holds {}, which stands for a key that was hidden from you; use a real name", crate::secrets::MARKER));
+            }
+        }
         let shown = |lines: Vec<String>| ok(lines.join("\n"));
         match action {
             "rename" => {
@@ -433,6 +443,31 @@ mod tests {
         std::fs::remove_dir_all(&d).ok();
     }
     use serde_json::json;
+
+    #[tokio::test]
+    async fn a_change_never_reaches_a_file_outside_the_project_or_writes_a_hidden_secret_marker() {
+        let root = std::env::temp_dir().join(format!("viv-lspin-{}", uuid::Uuid::new_v4().simple()));
+        let elsewhere = std::env::temp_dir().join(format!("viv-lspout-{}", uuid::Uuid::new_v4().simple()));
+        for dir in [&root, &elsewhere] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let outside = elsewhere.join("b.rs");
+        std::fs::write(&outside, "fn  b( ) { }
+").unwrap();
+        let tool = LspEditTool::new(root.to_string_lossy().into_owned());
+        let said = tool.execute(&json!({ "action": "format", "path": outside.to_string_lossy() }), "").await;
+        assert!(said.is_error && said.content.contains("outside the project"), "{}", said.content);
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "fn  b( ) { }
+", "the file was not touched");
+        let marker = crate::secrets::MARKER;
+        let renamed = tool.execute(&json!({ "action": "rename", "path": "a.rs", "line": 1, "symbol": "x", "new_name": marker }), "").await;
+        assert!(renamed.is_error && renamed.content.contains("hidden"), "{}", renamed.content);
+        let moved = tool.execute(&json!({ "action": "rename_file", "path": "a.rs", "new_path": format!("{marker}.rs") }), "").await;
+        assert!(moved.is_error && moved.content.contains("hidden"), "{}", moved.content);
+        for dir in [&root, &elsewhere] {
+            std::fs::remove_dir_all(dir).ok();
+        }
+    }
 
     #[tokio::test]
     async fn under_read_only_nothing_is_changed_and_a_raw_request_is_not_offered() {
