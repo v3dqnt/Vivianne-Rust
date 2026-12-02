@@ -19,6 +19,8 @@ pub struct ModelChoice {
     pub name: String,
     /// Tokens the model can hold at once, when its provider says (many don't).
     pub context_window: Option<u32>,
+    /// Whether it can call tools, when its provider's listing says.
+    pub tools: Option<bool>,
     /// `provider/id`, what the picker hands back.
     value: String,
 }
@@ -31,6 +33,7 @@ impl ModelChoice {
             id: id.to_owned(),
             name: name.to_owned(),
             context_window: None,
+            tools: None,
             value: Self::value_of(provider, id),
         }
     }
@@ -114,6 +117,7 @@ pub fn choices(models: &[DiscoveredModel], agents: &[(String, String)]) -> Vec<M
         .filter(|m| !m.is_image_model && !m.is_audio_model)
         .map(|m| ModelChoice {
             context_window: m.context_window,
+            tools: m.supports_tools,
             ..ModelChoice::new(&m.provider, &m.id, &m.name)
         })
         .collect();
@@ -137,6 +141,14 @@ mod tests {
             is_image_model: image,
             ..DiscoveredModel::default()
         }
+    }
+
+    #[test]
+    fn a_choice_carries_whether_its_model_can_call_tools() {
+        let mut model = discovered("openrouter", "some/model", false);
+        model.supports_tools = Some(false);
+        assert_eq!(choices(&[model], &[])[0].tools, Some(false));
+        assert_eq!(choices(&[discovered("openai", "gpt-5", false)], &[])[0].tools, None);
     }
 
     #[test]

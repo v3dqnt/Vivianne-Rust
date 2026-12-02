@@ -514,6 +514,12 @@ impl ChatView {
             "model.switch",
             serde_json::json!({ "provider": choice.provider, "model": choice.id }),
         );
+        if choice.tools == Some(false) {
+            self.push_item(
+                Item::Notice(format!("{} does not list tool calling, so it may not be able to read or change anything here. Pick another model for work in the project.", choice.name)),
+                cx,
+            );
+        }
         if let Err(problem) = vivianne_ai::host::remember_last_model(&choice.provider, &choice.id) {
             self.push_item(
                 Item::Notice(format!(
