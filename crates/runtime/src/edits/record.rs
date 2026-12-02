@@ -16,6 +16,8 @@ use super::runs::{self, Marker};
 use super::store::{Error, Origin};
 use crate::Agent;
 
+/// Tools whose changes are wider than the paths they name.
+const CHANGES_MORE: [&str; 1] = ["lsp_edit"];
 /// The longest first line of a message kept with its changes.
 const PROMPT_MOST: usize = 120;
 
@@ -97,8 +99,9 @@ impl Turn {
         let done = CURRENT.scope(child, work).await;
         if !edited.is_empty() {
             self.recording.after(&edited, &self.within.origin).await;
-        } else if Mode::Ask.needs_approval(tool) {
-            // A command or another tool that changes things without naming what.
+        }
+        // A command, or a tool that changes more than it names (a rename in every file that uses a symbol).
+        if (edited.is_empty() && Mode::Ask.needs_approval(tool)) || CHANGES_MORE.contains(&tool) {
             self.recording.sweep(&self.within.origin).await;
         }
         done

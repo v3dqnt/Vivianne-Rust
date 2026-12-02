@@ -122,6 +122,27 @@ pub fn definitions() -> Vec<serde_json::Value> {
             }
         }),
         serde_json::json!({
+            "name": "lsp_edit",
+            "description": "Edits made through the file's language server, which knows the language: rename (a symbol everywhere, with apply=false to preview), rename_file (a file, updating what imports it), code_actions (list the quick fixes and refactors at a position, then apply one with apply_action=<number>), format (the file as its formatter would), check (run the project's checks) and reload (restart this workspace's servers). Every file it changes must be inside the project, and nothing is changed unless all of them can be. Choose it over edit when the change is a rename or a refactor that touches several files. line and column are 1-based, as shown by read; put the column on the symbol, or give symbol instead. Needs a language server for the file type on PATH.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["rename", "rename_file", "code_actions", "format", "check", "reload"] },
+                    "path": { "type": "string", "description": "The file, absolute or relative to the workspace (not needed for check or reload)" },
+                    "line": { "type": "number", "description": "1-based line (rename, code_actions)" },
+                    "column": { "type": "number", "description": "1-based column (characters); or give symbol instead" },
+                    "symbol": { "type": "string", "description": "The name on that line, instead of a column; name#2 for its second occurrence" },
+                    "new_name": { "type": "string", "description": "rename: the new name" },
+                    "apply": { "type": "boolean", "description": "rename: false lists what would change and changes nothing (default true)" },
+                    "new_path": { "type": "string", "description": "rename_file: where the file goes" },
+                    "end_line": { "type": "number", "description": "code_actions: end of a selection" },
+                    "end_column": { "type": "number", "description": "code_actions: end of a selection" },
+                    "apply_action": { "type": "number", "description": "code_actions: the number of the action to apply, from the list" }
+                },
+                "required": ["action"]
+            }
+        }),
+        serde_json::json!({
             "name": "job_output",
             "description": "Read a background job: output since the previous read for stream jobs, or the result of a finished final-output job.",
             "parameters": {

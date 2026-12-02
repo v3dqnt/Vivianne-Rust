@@ -267,11 +267,29 @@ impl Tool for LspTool {
 /// `lsp_edit`: changes made through the language server — rename, move a file, apply a code action, format, restart — and a raw request.
 pub struct LspEditTool {
     cwd: String,
+    confinement: crate::confinement::Confinement,
 }
 
 impl LspEditTool {
     pub fn new(cwd: String) -> Self {
-        Self { cwd }
+        Self { cwd, confinement: crate::confinement::Confinement::default() }
+    }
+
+    /// Held to the standing sandbox mode: under read-only nothing is changed.
+    #[must_use]
+    pub fn confined(mut self, confinement: crate::confinement::Confinement) -> Self {
+        self.confinement = confinement;
+        self
+    }
+}
+
+/// Whether this call would change files (a code-action listing, a preview rename, a check and a reload would not).
+fn changes_files(args: &Value) -> bool {
+    match args["action"].as_str().unwrap_or("") {
+        "rename" => args["apply"].as_bool().unwrap_or(true),
+        "rename_file" | "format" => true,
+        "code_actions" => args["apply_action"].is_u64(),
+        _ => false,
     }
 }
 
@@ -341,6 +359,9 @@ impl Tool for LspEditTool {
         let ok = |m: String| ToolResult { content: m, is_error: false, details: None };
         let action = args["action"].as_str().unwrap_or("");
         let path = args["path"].as_str().unwrap_or("");
+        if changes_files(args) && self.confinement.get() == vivianne_sandbox::policy::Mode::ReadOnly {
+            return fail(format!("{} The user can change the sandbox setting.", vivianne_sandbox::policy::denial_marker(vivianne_sandbox::policy::Mode::ReadOnly)));
+        }
         if action == "check" {
             return crate::lsp::check::run_project_checks(&self.cwd).await.map(ok).unwrap_or_else(fail);
         }
@@ -385,23 +406,8 @@ impl Tool for LspEditTool {
                 Ok(false) => ok(format!("{path} is already formatted.")),
                 Err(e) => fail(e),
             },
-            "request" => {
-                let Some(method) = args["method"].as_str().filter(|m| !m.is_empty()) else { return fail("'method' is required".into()) };
-                let params = args.get("params").cloned().unwrap_or(Value::Null);
-                match crate::lsp::manager::raw_request(&full, &self.cwd, method, params).await {
-                    Ok(r) => {
-                        let text = serde_json::to_string_pretty(&r).unwrap_or_default();
-                        if text.len() > MAX_CHARS {
-                            let cut = (0..=MAX_CHARS).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
-                            ok(format!("{}\n[reply cut at {MAX_CHARS} characters]", &text[..cut]))
-                        } else {
-                            ok(text)
-                        }
-                    }
-                    Err(e) => fail(e),
-                }
-            }
-            other => fail(format!("unknown action '{other}' (rename, rename_file, code_actions, format, check, reload, request)")),
+            // A raw request can run any command the server offers, so it is not offered: the actions above cover the edits.
+            other => fail(format!("unknown action '{other}' (rename, rename_file, code_actions, format, check, reload)")),
         }
     }
 }
@@ -427,6 +433,33 @@ mod tests {
         std::fs::remove_dir_all(&d).ok();
     }
     use serde_json::json;
+
+    #[tokio::test]
+    async fn under_read_only_nothing_is_changed_and_a_raw_request_is_not_offered() {
+        use crate::confinement::Confinement;
+        use vivianne_sandbox::policy::Mode;
+        let dir = std::env::temp_dir().join(format!("viv-lspedit-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.rs"), "fn old() {}\n").unwrap();
+        let standing = Confinement::default();
+        standing.set(Mode::ReadOnly);
+        let tool = LspEditTool::new(dir.to_string_lossy().into_owned()).confined(standing.clone());
+        for args in [
+            json!({ "action": "rename", "path": "a.rs", "line": 1, "symbol": "old", "new_name": "new" }),
+            json!({ "action": "rename_file", "path": "a.rs", "new_path": "b.rs" }),
+            json!({ "action": "format", "path": "a.rs" }),
+            json!({ "action": "code_actions", "path": "a.rs", "line": 1, "column": 1, "apply_action": 0 }),
+        ] {
+            let said = tool.execute(&args, "").await;
+            assert!(said.is_error && said.content.contains("read-only"), "{args}: {}", said.content);
+        }
+        assert_eq!(std::fs::read_to_string(dir.join("a.rs")).unwrap(), "fn old() {}\n");
+        // Looking is still allowed, and a raw request is refused in any mode.
+        standing.set(Mode::WorkspaceWrite);
+        let raw = tool.execute(&json!({ "action": "request", "path": "a.rs", "method": "workspace/executeCommand" }), "").await;
+        assert!(raw.is_error && raw.content.contains("unknown action"), "{}", raw.content);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn locations_accept_every_shape_and_become_one_based() {

@@ -19,7 +19,7 @@ use crate::{Tool, ToolResult};
 pub const NAME: &str = "working_directory";
 
 /// Arguments that name a path, in the tools that take one.
-const PATH_ARGUMENTS: [&str; 5] = ["path", "file_path", "filePath", "output", "directory"];
+const PATH_ARGUMENTS: [&str; 6] = ["path", "file_path", "filePath", "output", "directory", "new_path"];
 
 /// Tools whose `path` falls back to the working directory when left out, so a moved directory changes what they search.
 const DEFAULT_TO_DIRECTORY: [&str; 4] = ["ls", "grep", "code_search", "glob"];

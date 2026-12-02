@@ -159,7 +159,8 @@ impl Toolbox {
         toolbox.add(builtin::DiagnosticsTool::new(cwd.clone()));
         toolbox.add(dap::DebugTool::new(cwd.clone(), false));
         toolbox.add(dap::DebugTool::new(cwd.clone(), true));
-        toolbox.add(lsp::nav::LspTool::new(cwd));
+        toolbox.add(lsp::nav::LspTool::new(cwd.clone()));
+        toolbox.add(lsp::nav::LspEditTool::new(cwd).confined(toolbox.confinement.clone()));
         toolbox.add(
             simple::Shell::new(workspace.clone())
                 .confined(toolbox.confinement.clone())
