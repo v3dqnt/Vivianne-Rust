@@ -35,12 +35,16 @@ pub fn definitions() -> Vec<serde_json::Value> {
         }),
         serde_json::json!({
             "name": "grep",
-            "description": "Search files for a regex pattern (Rust syntax, e.g. '\\bfn\\s+\\w+'), recursively and gitignore-aware. Returns at most 100 matching lines and stops scanning after 4000 files — results say when they were cut off, and a capped scan is PARTIAL, not proof something is absent: narrow with `path` or a more specific pattern and search the rest separately.",
+            "description": "Search files for a regex pattern (Rust syntax, e.g. '\\bfn\\s+\\w+'), recursively and gitignore-aware. Returns at most 100 matching lines (`file:line:text`; lines around a match, when asked for, use `-` in place of `:`) and stops scanning after 4000 files — results say when they were cut off, and a capped scan is PARTIAL, not proof something is absent: narrow with `path`, `glob` or a more specific pattern and search the rest separately.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "pattern": { "type": "string", "description": "Regex pattern to search for" },
-                    "path": { "type": "string", "description": "Directory or file to search in" }
+                    "path": { "type": "string", "description": "Directory or file to search in" },
+                    "glob": { "type": "string", "description": "Only search files whose name matches, e.g. '*.rs', or whose path matches, e.g. 'src/**/*.ts'" },
+                    "ignore_case": { "type": "boolean", "description": "Match upper and lower case alike" },
+                    "context": { "type": "integer", "description": "Lines to show before and after each match (0 to 5)" },
+                    "count_only": { "type": "boolean", "description": "Give only how many lines match in each file" }
                 },
                 "required": ["pattern"]
             }

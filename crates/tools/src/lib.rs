@@ -14,6 +14,7 @@ pub mod browser;
 pub mod computer;
 pub mod git;
 pub mod jobs;
+mod grep;
 pub mod present;
 pub mod secrets;
 pub mod ptc;

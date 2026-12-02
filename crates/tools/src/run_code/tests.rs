@@ -204,7 +204,9 @@ fn the_description_tells_how_to_write_a_program_and_lists_the_tools_with_their_a
     assert!(
         text.contains("await tools.read({ path,")
             && text.contains("limit?")
-            && text.contains("await tools.grep({ pattern, path?")
+            && text.contains("await tools.grep({ pattern,")
+            && text.contains("count_only?")
+            && text.contains("ignore_case?")
             && text.contains("await tools.glob("),
         "{text}"
     );

@@ -8,6 +8,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub use crate::grep::GrepTool;
+
 
 /// Result of executing a tool.
 #[derive(Debug, Clone)]
@@ -72,9 +74,9 @@ pub trait Tool: Send + Sync {
 /// startup — which is what makes playbooks (below) hot-reload for free: a
 // ── Shared limits & helpers ─────────────────────────────────────────────
 
-const MAX_GREP_MATCHES: usize = 100;
-const MAX_GREP_BYTES: usize = 256_000;
-const MAX_GREP_LINE_CHARS: usize = 1000;
+pub(crate) const MAX_GREP_MATCHES: usize = 100;
+pub(crate) const MAX_GREP_BYTES: usize = 256_000;
+pub(crate) const MAX_GREP_LINE_CHARS: usize = 1000;
 
 /// Directories that are always skipped during recursive walks — shared by
 /// every walker in this module (`walk_files` here, `IgnoreSet::always_skip`
@@ -238,125 +240,6 @@ pub(crate) fn walk_files(root: &Path, limit: usize, mut visit: impl FnMut(&Path)
     false
 }
 
-// ── Grep ─────────────────────────────────────────────────────────────────
-
-pub struct GrepTool {
-    cwd: String,
-}
-
-impl GrepTool {
-    pub fn new(cwd: String) -> Self {
-        Self { cwd }
-    }
-}
-
-#[async_trait]
-impl Tool for GrepTool {
-    fn name(&self) -> &str {
-        "grep"
-    }
-
-    async fn execute(&self, args: &serde_json::Value, _cwd: &str) -> ToolResult {
-        let pattern = args["pattern"].as_str().unwrap_or("").to_string();
-        let path = args["path"].as_str().unwrap_or(".").to_string();
-        let search_path = resolve_path(&self.cwd, &path);
-
-        let regex = match regex::Regex::new(&pattern) {
-            Ok(r) => r,
-            Err(e) => {
-                return ToolResult {
-                    content: format!("Invalid regex pattern: {}", e),
-                    is_error: true,
-                    details: None,
-                };
-            }
-        };
-
-        let base = PathBuf::from(&self.cwd);
-        let result = tokio::task::spawn_blocking(move || -> (Vec<String>, usize, bool) {
-            let mut matches = Vec::new();
-            let mut total_matches = 0usize;
-            let mut output_bytes = 0usize;
-            let mut scan_capped = false;
-
-            if search_path.is_file() {
-                grep_one_file(&search_path, &base, &regex, &mut matches, &mut total_matches, &mut output_bytes);
-            } else {
-                // Capped like `code_search`'s walk — a sparse-match search on
-                // a huge repo previously still touched every file under root
-                // (only the match/byte counters broke out early, not the walk
-                // itself).
-                scan_capped = walk_files(&search_path, MAX_SEARCH_FILES_SCANNED, |file_path| {
-                    grep_one_file(file_path, &base, &regex, &mut matches, &mut total_matches, &mut output_bytes);
-                    total_matches < MAX_GREP_MATCHES && output_bytes < MAX_GREP_BYTES
-                });
-            }
-            (matches, total_matches, scan_capped)
-        })
-        .await;
-
-        match result {
-            Ok((mut lines, total, scan_capped)) => {
-                let truncated = total > lines.len();
-                if truncated {
-                    lines.push(format!("... {} more matches (limit {})", total - lines.len(), MAX_GREP_MATCHES));
-                }
-                if scan_capped {
-                    // Never let a partial scan look exhaustive: this is what
-                    // used to make the model confidently report "X isn't used
-                    // anywhere" after silently stopping at file #4000 of a
-                    // much larger tree.
-                    lines.push(format!(
-                        "\n[WARNING: scan stopped after {MAX_SEARCH_FILES_SCANNED} files — results are PARTIAL, \
-                         not exhaustive. Narrow `path` and retry to search the rest of the tree.]"
-                    ));
-                }
-                ToolResult {
-                    content: lines.join("\n"),
-                    is_error: false,
-                    details: Some(json!({ "pattern": pattern, "path": path, "matches": total, "truncated": truncated, "scan_capped": scan_capped })),
-                }
-            }
-            Err(e) => ToolResult {
-                content: format!("Internal error running grep: {}", e),
-                is_error: true,
-                details: None,
-            },
-        }
-    }
-}
-
-fn grep_one_file(
-    path: &Path,
-    base: &Path,
-    regex: &regex::Regex,
-    matches: &mut Vec<String>,
-    total_matches: &mut usize,
-    output_bytes: &mut usize,
-) {
-    if matches.len() >= MAX_GREP_MATCHES || *output_bytes >= MAX_GREP_BYTES {
-        return;
-    }
-    let Ok(content) = std::fs::read_to_string(path) else { return }; // skip binary/non-UTF8
-    for (idx, line) in content.lines().enumerate() {
-        if !regex.is_match(line) {
-            continue;
-        }
-        *total_matches += 1;
-        if matches.len() >= MAX_GREP_MATCHES || *output_bytes >= MAX_GREP_BYTES {
-            continue;
-        }
-        let mut display_line = line.to_string();
-        if display_line.len() > MAX_GREP_LINE_CHARS {
-            display_line.truncate(MAX_GREP_LINE_CHARS);
-            display_line.push_str("...");
-        }
-        let entry = format!("{}:{}:{}", display_path(path, base), idx + 1, display_line);
-        *output_bytes += entry.len();
-        matches.push(entry);
-    }
-}
-
 /// A path as the model should see it: relative to the workspace when it's
 /// inside it (with forward slashes), absolute otherwise. An absolute Windows
 /// path on every result line cost the model tens of characters per match and
@@ -369,7 +252,7 @@ pub(crate) fn display_path(path: &Path, base: &Path) -> String {
 }
 
 /// How many files grep scans before stopping and saying its result is partial.
-const MAX_SEARCH_FILES_SCANNED: usize = 4000;
+pub(crate) const MAX_SEARCH_FILES_SCANNED: usize = 4000;
 
 // ── Code search ──────────────────────────────────────────────────────────
 // Semantic + BM25 hybrid search over a per-project embedding index — see
