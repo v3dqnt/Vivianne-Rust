@@ -1,7 +1,7 @@
 //! The turn loop.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::StreamExt;
@@ -26,6 +26,9 @@ use crate::workspace_context::{WorkspaceContext, touched_paths};
 
 /// Same ceiling the old app used for chats.
 const DEFAULT_MAX_STEPS: usize = 100;
+
+/// How many messages the conversation grows by before a condensing that failed is tried again.
+const RETRY_SUMMARY_AFTER: usize = 20;
 
 /// How many steps before the limit the model is told it is coming, so it can finish or say what is left.
 const STEP_WARNING: usize = 5;
@@ -117,6 +120,9 @@ pub struct Agent {
     asking: Mutex<HashMap<String, oneshot::Sender<bool>>>,
     /// How many tokens the chosen model can hold, 0 when its provider does not say.
     window: AtomicU32,
+    /// How long the conversation was when condensing it last failed; 0 when it has not. Asking again at once would
+    /// wait out the same timeouts at every step.
+    summary_failed_at: AtomicUsize,
     /// What is added to the conversation before each model call: instruction files, the clock, the terminal's place.
     workspace: Option<WorkspaceContext>,
     /// What each run changed, per file, when asked for.
@@ -240,6 +246,7 @@ impl Agent {
             mode: Mutex::new(Mode::Auto),
             asking: Mutex::default(),
             window: AtomicU32::new(0),
+            summary_failed_at: AtomicUsize::new(0),
             workspace: None,
             changes: None,
             edits: None,
@@ -1061,12 +1068,16 @@ impl Agent {
         if cut == 0 {
             return false;
         }
-        let Some(summary) = self.summarise(&history[..cut], events).await else {
-            return false;
-        };
-        if !compact::shrinks(&summary, compact::tokens_of(&history[..cut])) {
+        let failed_at = self.summary_failed_at.load(Ordering::Relaxed);
+        if !force && failed_at > 0 && history.len() < failed_at + RETRY_SUMMARY_AFTER {
             return false;
         }
+        let summary = self.summarise(&history[..cut], events).await;
+        let Some(summary) = summary.filter(|s| compact::shrinks(s, compact::tokens_of(&history[..cut]))) else {
+            self.summary_failed_at.store(history.len().max(1), Ordering::Relaxed);
+            return false;
+        };
+        self.summary_failed_at.store(0, Ordering::Relaxed);
         compact::replace_head(history, cut, &summary);
         send(
             events,
@@ -1779,6 +1790,21 @@ mod tests {
             agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
             assert_eq!(provider.seen.lock().unwrap().len(), calls, "window {window:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_condensing_that_failed_is_not_asked_for_again_at_every_step() {
+        // Two empty answers: both tries of the first attempt. Then the model's own answers.
+        let provider = Scripted::new(vec![said(""), said(""), said("one"), said("two")]);
+        let agent = Agent::new(provider.clone(), "m", None, toolbox());
+        agent.set_context_window(Some(1_000));
+        let (tx, _rx) = unbounded_channel();
+        let mut history = long_history(9);
+        agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
+        assert_eq!(provider.calls(), 3, "two tries to condense, one answer");
+        history.push(Message::new(Role::User, "again"));
+        agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
+        assert_eq!(provider.calls(), 4, "this time it went straight to the answer");
     }
 
     #[tokio::test]
