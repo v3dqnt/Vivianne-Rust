@@ -27,6 +27,9 @@ use crate::workspace_context::{WorkspaceContext, touched_paths};
 /// Same ceiling the old app used for chats.
 const DEFAULT_MAX_STEPS: usize = 100;
 
+/// How many steps before the limit the model is told it is coming, so it can finish or say what is left.
+const STEP_WARNING: usize = 5;
+
 /// Longest the call that writes a checkpoint may take.
 const SUMMARY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
 
@@ -774,6 +777,15 @@ impl Agent {
                 repeats.reset();
             }
             self.take_steering(history);
+            if step + STEP_WARNING == self.max_steps && self.max_steps > 2 * STEP_WARNING {
+                history.push(
+                    Message::new(
+                        Role::User,
+                        format!("[Only {STEP_WARNING} steps remain in this run. Finish the task now, or say plainly what is done and what is left.]"),
+                    )
+                    .at(crate::workspace_context::now_ms()),
+                );
+            }
             let (provider, model) = self.primary();
             self.tools
                 .set_step(vivianne_tools::StepInfo { provider, model });
@@ -1221,7 +1233,10 @@ impl Agent {
                 None => timed.await,
             };
             let result = ran.unwrap_or_else(|| ToolResult {
-                content: format!("unknown tool `{}`", call.name),
+                content: unknown_tool(
+                    &call.name,
+                    self.tool_specs(self.mode()).iter().map(|t| t.name.as_str()),
+                ),
                 is_error: true,
                 details: None,
             });
@@ -1265,6 +1280,23 @@ impl Agent {
             thinking,
             images,
         }
+    }
+}
+
+/// What the model is told when it calls a tool that is not in this step's list: the names that look like what it meant.
+fn unknown_tool<'a>(asked: &str, names: impl Iterator<Item = &'a str>) -> String {
+    let asked_lower = asked.to_lowercase();
+    let near: Vec<&str> = names
+        .filter(|n| {
+            let n = n.to_lowercase();
+            n.contains(&asked_lower) || asked_lower.contains(&n) || n.get(..3) == asked_lower.get(..3)
+        })
+        .take(4)
+        .collect();
+    if near.is_empty() {
+        format!("unknown tool `{asked}`: it is not in this step's tool list. Use only the tools you were given.")
+    } else {
+        format!("unknown tool `{asked}`: it is not in this step's tool list. Did you mean {}?", near.join(", "))
     }
 }
 
@@ -1916,6 +1948,44 @@ mod tests {
         assert!(history[2].text.starts_with("error: unknown tool"));
     }
 
+    #[test]
+    fn an_unknown_tool_names_the_ones_it_may_have_meant() {
+        let names = ["read", "read_tool_result", "write"];
+        assert!(unknown_tool("reed_file", names.into_iter()).contains("Use only the tools"));
+        let said = unknown_tool("read_file", names.into_iter());
+        assert!(said.starts_with("unknown tool `read_file`") && said.contains("read, read_tool_result"), "{said}");
+    }
+
+    #[tokio::test]
+    async fn the_model_is_told_when_the_step_limit_is_close() {
+        let looping = (0..20).map(|_| vec![call("c", "echo")]).collect();
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("x");
+        agent(Scripted::new(looping))
+            .with_max_steps(12)
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        let warnings = history.iter().filter(|m| m.text.contains("steps remain in this run")).count();
+        assert_eq!(warnings, 1);
+        let at = history.iter().position(|m| m.text.contains("steps remain")).unwrap();
+        // Seven steps ran before it: each is an assistant message and a tool result, after the person's own.
+        assert_eq!(at, 1 + 2 * 6);
+    }
+
+    #[tokio::test]
+    async fn a_short_run_is_not_warned() {
+        let looping = (0..5).map(|_| vec![call("c", "echo")]).collect();
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("x");
+        agent(Scripted::new(looping))
+            .with_max_steps(8)
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        assert!(!history.iter().any(|m| m.text.contains("steps remain")));
+    }
+
     #[tokio::test]
     async fn step_ceiling_stops_a_model_that_never_finishes() {
         let looping = (0..5).map(|_| vec![call("c", "echo")]).collect();
@@ -2270,9 +2340,8 @@ mod tests {
                 .any(|t| t.name == "big_only"),
             "not offered"
         );
-        assert_eq!(
-            tool_answers(&history),
-            ["error: unknown tool `big_only`"],
+        assert!(
+            tool_answers(&history)[0].starts_with("error: unknown tool `big_only`"),
             "and not callable either"
         );
     }
