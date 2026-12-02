@@ -14,11 +14,13 @@ use crate::builtin::{
 /// The most lines shown around a match.
 const MAX_CONTEXT: usize = 5;
 
+#[derive(Debug)]
 pub struct GrepTool {
     cwd: String,
 }
 
 impl GrepTool {
+    #[must_use]
     pub fn new(cwd: String) -> Self {
         Self { cwd }
     }
@@ -81,7 +83,7 @@ impl Found {
 
 #[async_trait]
 impl Tool for GrepTool {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "grep"
     }
 

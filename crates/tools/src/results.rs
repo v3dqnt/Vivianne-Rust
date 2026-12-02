@@ -87,6 +87,7 @@ fn prune(dir: &Path) {
 
 /// The lines of a stored result that match `pattern`, each with its line number, up to `max` bytes of them.
 fn search_in(dir: &Path, id: &str, pattern: &str, max: usize) -> Result<String, String> {
+    use std::fmt::Write as _;
     if !valid_id(id) {
         return Err("That is not a tool result id.".to_owned());
     }
@@ -101,15 +102,15 @@ fn search_in(dir: &Path, id: &str, pattern: &str, max: usize) -> Result<String, 
             continue;
         }
         let shown = &line[..floor_boundary(line, 1000)];
-        out.push_str(&format!("{}:{shown}\n", n + 1));
+        let _ = writeln!(out, "{}:{shown}", n + 1);
     }
     if found == 0 {
         return Ok("[No line of the stored result matches.]".to_owned());
     }
     if cut {
-        out.push_str(&format!("[{found} lines match; the first ones are shown. Search again with a narrower pattern.]"));
+        let _ = write!(out, "[{found} lines match; the first ones are shown. Search again with a narrower pattern.]");
     } else {
-        out.push_str(&format!("[{found} matching lines.]"));
+        let _ = write!(out, "[{found} matching lines.]");
     }
     Ok(out)
 }

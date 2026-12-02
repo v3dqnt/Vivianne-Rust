@@ -646,52 +646,69 @@ impl Tool for ReadTool {
         }
 
         // ── Text ──
-        let content = match tokio::fs::read_to_string(&full).await {
-            Ok(c) => c,
-            Err(_) => {
-                // Not valid UTF-8: return the size + a hexdump of the first 128 bytes.
-                let bytes = match tokio::fs::read(&full).await {
-                    Ok(b) => b,
-                    Err(e) => return ToolResult { content: format!("Error reading file: {e}"), is_error: true, details: None },
-                };
-                let head = bytes.iter().take(128).map(|b| format!("{:02x}", b)).collect::<Vec<_>>().join(" ");
-                return ToolResult {
-                    content: format!("Binary file: {} ({} bytes)\nHead (128 bytes hex):\n{head}", path, bytes.len()),
-                    is_error: false,
-                    details: Some(json!({ "path": path, "binary": true, "size": bytes.len() })),
-                };
-            }
-        };
-
         let offset = args["offset"].as_u64().unwrap_or(0) as usize;
         let limit = args["limit"].as_u64().unwrap_or(0) as usize;
-
-        let lines: Vec<&str> = content.lines().collect();
-        let start = offset.saturating_sub(1).min(lines.len());
-        let end = if limit > 0 { (start + limit).min(lines.len()) } else { lines.len() };
-        let mut numbered = String::with_capacity(content.len().min(MAX_READ_BYTES));
-        for (i, line) in lines[start..end].iter().enumerate() {
-            numbered.push_str(&format!("{:>6}\t{}\n", start + i + 1, line));
+        let start = offset.saturating_sub(1);
+        // A file too big to hold is read as a window (the first screenful, or what `offset` and `limit` ask for); every
+        // line is still counted, so the total is true.
+        let big = meta.len() > BIG_FILE_BYTES;
+        let keep = if big { MAX_READ_LINES } else { usize::MAX };
+        let end = (limit > 0).then(|| start.saturating_add(limit));
+        let scanned = {
+            let full = full.clone();
+            tokio::task::spawn_blocking(move || crate::read_text::scan(&full, start, end, keep)).await
+        };
+        let (lines, total) = match scanned {
+            Ok(Ok(crate::read_text::Scan::Text { lines, total })) => (lines, total),
+            Ok(Ok(crate::read_text::Scan::Binary)) => return binary_summary(&path, &full, meta.len()).await,
+            Ok(Err(e)) => return ToolResult { content: format!("Error reading file: {e}"), is_error: true, details: None },
+            Err(e) => return ToolResult { content: format!("Error reading file: {e}"), is_error: true, details: None },
+        };
+        let first = start.min(total);
+        let mut numbered = String::with_capacity(lines.len() * 40);
+        for (i, line) in lines.iter().enumerate() {
+            numbered.push_str(&format!("{:>6}\t{}\n", first + i + 1, line));
         }
         let (mut result, truncated) = truncate_text(&numbered, MAX_READ_LINES, MAX_READ_BYTES);
-        // `truncate_text` already appends a notice when it cuts something —
-        // but the far more common case is a small file shown in full, where
-        // there was previously no signal at all of the total line count.
-        // The model had no way to tell "this really is the whole file" from
-        // "this got silently cut somewhere I can't see" without this line.
-        if !truncated {
-            result.push_str(&format!("\n[{} lines total]", lines.len()));
+        let shown_to = first + lines.len();
+        let more = big && shown_to < total && end.is_none_or(|e| shown_to < e);
+        // `truncate_text` already appends a notice when it cuts something, but the far more common case is a small
+        // file shown in full, where there was previously no signal at all of the total line count: the model could not
+        // tell "this really is the whole file" from "this got silently cut".
+        if more {
+            result.push_str(&format!("\n[{total} lines in all; showing {} to {shown_to}. Read on with offset {}.]", first + 1, shown_to + 1));
+        } else if !truncated {
+            result.push_str(&format!("\n[{total} lines total]"));
         }
         ToolResult {
             content: result,
             is_error: false,
             details: Some(json!({
                 "path": path,
-                "lines": lines.len(),
-                "shown": end - start,
-                "truncated": truncated,
+                "lines": total,
+                "shown": lines.len(),
+                "truncated": truncated || more,
             })),
         }
+    }
+}
+
+/// Above this a text file is read as a window, not whole.
+const BIG_FILE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Not text: its size and the start of it in hex, without reading the rest.
+async fn binary_summary(path: &str, full: &Path, size: u64) -> ToolResult {
+    use tokio::io::AsyncReadExt;
+    let mut head = vec![0u8; 128];
+    let got = match tokio::fs::File::open(full).await {
+        Ok(mut file) => file.read(&mut head).await.unwrap_or(0),
+        Err(e) => return ToolResult { content: format!("Error reading file: {e}"), is_error: true, details: None },
+    };
+    let hex = head[..got].iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ");
+    ToolResult {
+        content: format!("Binary file: {path} ({size} bytes)\nHead (128 bytes hex):\n{hex}"),
+        is_error: false,
+        details: Some(json!({ "path": path, "binary": true, "size": size })),
     }
 }
 
