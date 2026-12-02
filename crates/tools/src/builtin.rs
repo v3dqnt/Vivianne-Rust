@@ -582,7 +582,7 @@ impl Tool for ReadTool {
         };
         if meta.is_dir() {
             return ToolResult {
-                content: format!("{} is a directory. Use list_dir or ls.", path),
+                content: format!("{} is a directory. Use ls.", path),
                 is_error: true,
                 details: None,
             };
@@ -935,8 +935,8 @@ fn read_notebook_summary(display_path: &str, nb: serde_json::Value) -> ToolResul
             _ => String::new(),
         };
         let head_line = text.lines().next().unwrap_or("").trim();
-        let short = if head_line.len() > 100 {
-            format!("{}...", &head_line[..100])
+        let short = if head_line.chars().count() > 100 {
+            format!("{}...", head_line.chars().take(100).collect::<String>())
         } else {
             head_line.to_string()
         };
@@ -1095,6 +1095,19 @@ mod glob_to_regex_tests {
         // under at least one directory.
         let re = glob_to_regex("**/*.ts").unwrap();
         assert!(re.is_match("foo.ts"));
+    }
+}
+
+#[cfg(test)]
+mod notebook_tests {
+    use super::*;
+
+    #[test]
+    fn a_notebook_cell_with_a_long_line_of_wide_characters_is_cut_without_panicking() {
+        let cell = json!({ "cell_type": "code", "source": ["é".repeat(150)] });
+        let out = read_notebook_summary("n.ipynb", json!({ "cells": [cell] }));
+        assert!(!out.is_error, "{}", out.content);
+        assert!(out.content.contains(&format!("{}...", "é".repeat(100))), "{}", out.content);
     }
 }
 

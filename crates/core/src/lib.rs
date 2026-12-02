@@ -261,7 +261,7 @@ impl Mode {
             Self::Ask | Self::Auto => None,
             Self::Plan => Some(
                 "# Mode: Plan
-You are in PLAN MODE. The user wants a plan they can review before anything is done. You cannot change anything: only tools that read and search the project work, and anything else is refused.
+You are in PLAN MODE. The user wants a plan they can review before anything is done. You cannot change anything: only tools that look (reading, searching, listing, inspecting) work, and anything that would change something is refused.
 
 1. Understand the request. If a decision only the user can make would change the whole plan, ask it; otherwise decide sensibly and say so in the plan.
 2. Explore the project: its structure, the code the work touches, and its dependency manifests, noting the versions in use.

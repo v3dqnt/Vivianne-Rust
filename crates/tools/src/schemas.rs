@@ -7,7 +7,7 @@ pub fn definitions() -> Vec<serde_json::Value> {
     vec![
         serde_json::json!({
             "name": "read",
-            "description": "Read the contents of a file. Text files are returned line-numbered (like `cat -n`), with the total line count stated so you know whether you saw the whole file or need offset/limit to continue. Handles PDFs (page count + extracted text via 'pages' param) and Jupyter notebooks (.ipynb, cell-by-cell) the same way. Images are shown to you directly (downscaled if oversized) alongside a text summary (format/dimensions) — set ocr=true to also extract any text in the image instead of just seeing it. If the current model can't take image input, an image is OCR'd automatically instead of shown, so you still get any text it contains.",
+            "description": "Read a file. Text files come back line-numbered (like `cat -n`) with the total line count, so you know whether you saw all of it; use offset and limit to read on, and a file over 8 MB comes back as a window with a note saying where to continue. A binary file returns its size and the start of it in hex. Images are shown to you directly (downscaled if large) with a short text summary (format, dimensions). Word, Excel and PowerPoint files are read as their text, part by part. A PDF is read by a best-effort text extraction: compressed or scanned pages can come back empty, and `pages` only approximates a page range. A Jupyter notebook (.ipynb) is summarised, one line per cell (its type and first line), not given in full.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -15,7 +15,7 @@ pub fn definitions() -> Vec<serde_json::Value> {
                     "offset": { "type": "number", "description": "Start reading at this line (1-indexed) — text files only" },
                     "limit": { "type": "number", "description": "Maximum lines to read — text files only" },
                     "pages": { "type": "string", "description": "PDF page range, e.g. \"1-5\" or \"3\" — PDF files only" },
-                    "ocr": { "type": "boolean", "description": "If true, also run OCR on image files to extract literal text (requires HUGGINGFACE_TOKEN, with a local RapidOCR fallback)." }
+                    "ocr": { "type": "boolean", "description": "Not available yet: asking for OCR only adds a note saying so. The image is still shown to you." }
                 },
                 "required": ["path"]
             }
@@ -51,7 +51,7 @@ pub fn definitions() -> Vec<serde_json::Value> {
         }),
         serde_json::json!({
             "name": "code_search",
-            "description": "Search the codebase by meaning/relevance rather than exact text — good for loose or conceptual queries (\"where do we handle authentication\", \"rate limiting logic\") where you don't know the exact string to grep for. Ranks files by relevance. For an exact known string or regex, use grep instead.",
+            "description": "Search the codebase by meaning/relevance rather than exact text — good for loose or conceptual queries (\"where do we handle authentication\", \"rate limiting logic\") where you don't know the exact string to grep for. Returns the best-matching chunks of code (file, line range and a preview), ranked by relevance. It matches by meaning only when an embedding key (OpenAI or NVIDIA) is set; otherwise it matches keywords, so a loose conceptual question may find nothing. For an exact known string or regex, use grep instead.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -100,7 +100,7 @@ pub fn definitions() -> Vec<serde_json::Value> {
         }),
         serde_json::json!({
             "name": "diagnostics",
-            "description": "Get language-server diagnostics (errors/warnings) for a file. Requires a language server for that file type to be installed and on PATH.",
+            "description": "Get the errors and warnings in a file: from its language server when one is running, otherwise from the language's own checker (a compiler or linter) when one is installed. It says so when neither is available. write and edit already report new errors in the file they change, so call this to check a file you did not just change.",
             "parameters": {
                 "type": "object",
                 "properties": {

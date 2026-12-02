@@ -54,6 +54,70 @@ pub fn prepare_child(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolve
 mod tests {
     use super::*;
 
+    /// The snake_case words in `text`: the way a tool or a parameter is named in prose.
+    fn snake_words(text: &str) -> Vec<String> {
+        text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| {
+                w.contains('_')
+                    && !w.starts_with('_')
+                    && !w.ends_with('_')
+                    && w.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+                    && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn no_description_or_the_prompt_names_a_tool_or_parameter_that_is_not_there() {
+        use std::collections::HashSet;
+        let dir = std::env::temp_dir();
+        let mut settings = crate::config::resolve_with(
+            &dir,
+            None,
+            &|_| None,
+            &serde_json::json!({}),
+            &crate::config::ProjectConfig::default(),
+        );
+        settings.team.value = true;
+        let mut toolbox = Toolbox::coding(&dir);
+        let _ = prepare(&mut toolbox, &dir, &settings);
+        let definitions = toolbox.definitions();
+        // What only the app adds (agent_setup): the memory, automation and thread-messaging tools.
+        let app_only = [
+            "remember", "recall", "reflect", "create_automation", "list_automations", "delete_automation",
+            "set_automation_enabled", "message_thread", "ask_thread", "spawn_thread",
+        ];
+        let mut known: HashSet<String> = definitions.iter().map(|d| d.name.clone()).collect();
+        known.extend(app_only.iter().map(|n| (*n).to_owned()));
+        for d in &definitions {
+            if let Some(properties) = d.parameters["properties"].as_object() {
+                known.extend(properties.keys().cloned());
+                // The values a parameter takes (an operation or an action) are named in prose too.
+                for property in properties.values() {
+                    known.extend(property["enum"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)));
+                }
+            }
+        }
+        // Words that are English or a setting, not a tool or a parameter.
+        // updated_at is a field of what schedule_view returns, which schedule_edit's description tells the model to pass back.
+        let allowed = ["read_only", "look_only", "workspace_write", "danger_full_access", "updated_at"];
+        let mut stale = Vec::new();
+        for d in &definitions {
+            for word in snake_words(&d.description) {
+                if !known.contains(&word) && !allowed.contains(&word.as_str()) {
+                    stale.push(format!("{}: {word}", d.name));
+                }
+            }
+        }
+        for word in snake_words(&crate::prompt::coding_system_prompt(&dir)) {
+            if !known.contains(&word) && !allowed.contains(&word.as_str()) {
+                stale.push(format!("the system prompt: {word}"));
+            }
+        }
+        assert!(stale.is_empty(), "named but not there: {stale:#?}");
+    }
+
     #[test]
     fn every_surface_gets_the_same_tools_and_the_configured_mode() {
         let dir = std::env::temp_dir();
