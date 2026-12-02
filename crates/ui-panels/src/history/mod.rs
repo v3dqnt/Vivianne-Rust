@@ -1,24 +1,31 @@
-//! The Changes page: a Timeline of the project's edit history (each message's changes, and changes made outside) with
-//! the picked file's diff, or the folder's Files.
+//! The Changes page: one Timeline, newest first, of what changed in the project, with the picked file's diff beside
+//! it, or the folder's Files. It holds the working tree (what is not committed yet, with stage, unstage, discard and
+//! commit), the agent's edit history (each message's changes, and changes made outside) and the repository's commits,
+//! the last two put among each other by time.
+
+mod commit_dialog;
+mod commits;
+mod detail;
+mod worktree;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::diff::{Diff, DiffState};
+use gpui_kit::component::diff::DiffState;
 use gpui_kit::component::{Icon, IconName, Selectable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Div, Entity, EventEmitter, FontWeight, SharedString, Task, Window, div, px,
 };
-use vivianne_runtime::edits::{Changed, Kind, Moment, NoDiff, Recording, Source};
+use vivianne_runtime::edits::{Changed, Kind, Moment, Recording, Source};
 use vivianne_runtime::ledger::now_ms;
 use vivianne_ui_base::focus::Reachable as _;
 
 use super::browser::FilesView;
 use super::muted;
-use crate::diff_view::diff_view;
+use self::commits::{Entry, GitState, interleave};
 use crate::theme::{self, color};
 
 const LIST_WIDTH: f32 = 340.0;
@@ -48,7 +55,28 @@ struct Picked {
     file: Changed,
 }
 
+/// The file whose diff is shown, and where on the Timeline it was picked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Selection {
+    Moment(Picked),
+    /// A file of a commit (a merge: against its first parent).
+    Commit { hash: String, path: String },
+    /// A file of the working tree.
+    Work { path: String },
+}
+
+impl Selection {
+    fn path(&self) -> &str {
+        match self {
+            Self::Moment(picked) => &picked.file.path,
+            Self::Commit { path, .. } | Self::Work { path } => path,
+        }
+    }
+}
+
 pub struct ChangesPage {
+    /// The project folder, as git is asked about it.
+    root: String,
     recording: Recording,
     files: Entity<FilesView>,
     mode: Mode,
@@ -58,10 +86,11 @@ pub struct ChangesPage {
     /// Why it cannot be read.
     unreadable: Option<String>,
     open: HashSet<u64>,
-    picked: Option<Picked>,
+    selected: Option<Selection>,
     diff: Option<Entity<DiffState>>,
     /// Said in place of a diff that cannot be drawn.
-    note: Option<&'static str>,
+    note: Option<String>,
+    git: GitState,
     /// Reads the history on a timer while the page is on screen; dropping it stops.
     poll: Option<Task<()>>,
 }
@@ -84,18 +113,11 @@ fn title(moment: &Moment) -> String {
     }
 }
 
-fn why(no: NoDiff) -> &'static str {
-    match no {
-        NoDiff::NotKept => "This file is binary or too large to keep.",
-        NoDiff::Gone => "This content is no longer kept.",
-        NoDiff::NoHistory => "The change could not be read.",
-    }
-}
-
 impl ChangesPage {
     pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
         let files = cx.new(|_| FilesView::new(root.clone()));
         Self {
+            root: root.display().to_string(),
             recording: Recording::for_folder(&root),
             files,
             mode: Mode::Timeline,
@@ -103,9 +125,10 @@ impl ChangesPage {
             upto: None,
             unreadable: None,
             open: HashSet::new(),
-            picked: None,
+            selected: None,
             diff: None,
             note: None,
+            git: GitState::default(),
             poll: None,
         }
     }
@@ -135,6 +158,7 @@ impl ChangesPage {
 
     /// Reads the history off the UI thread (R2.1), and redraws only when it changed.
     fn read(&mut self, cx: &mut Context<Self>) {
+        self.read_git(cx);
         let (recording, upto) = (self.recording.clone(), self.upto);
         let view = cx.entity().downgrade();
         crate::backend::run(
@@ -174,7 +198,7 @@ impl ChangesPage {
 
     /// The picked file's moment may have been added to: its diff is then read again.
     fn follow_picked(&mut self, cx: &mut Context<Self>) {
-        let Some(picked) = &self.picked else {
+        let Some(Selection::Moment(picked)) = &self.selected else {
             return;
         };
         let now = self
@@ -193,42 +217,6 @@ impl ChangesPage {
                 cx,
             );
         }
-    }
-
-    fn pick(&mut self, picked: Picked, cx: &mut Context<Self>) {
-        self.picked = Some(picked.clone());
-        self.diff = None;
-        self.note = None;
-        let (recording, file) = (self.recording.clone(), picked.file.clone());
-        let view = cx.entity().downgrade();
-        crate::backend::run(
-            cx,
-            async move {
-                tokio::task::spawn_blocking(move || recording.diff(&file).map_err(why))
-                    .await
-                    .unwrap_or_else(|_| Err(why(NoDiff::NoHistory)))
-            },
-            move |made: Result<String, &'static str>, cx| {
-                view.update(cx, |page, cx| {
-                    // Another file may have been picked meanwhile.
-                    if page.picked.as_ref() != Some(&picked) {
-                        return;
-                    }
-                    match made {
-                        Ok(patch) => {
-                            page.diff = diff_view(&patch, cx);
-                            if page.diff.is_none() {
-                                page.note = Some("Only line endings or an empty file changed.");
-                            }
-                        }
-                        Err(why) => page.note = Some(why),
-                    }
-                    cx.notify();
-                })
-                .ok();
-            },
-        );
-        cx.notify();
     }
 
     fn switch(&self, cx: &mut Context<Self>) -> Div {
@@ -255,10 +243,10 @@ impl ChangesPage {
             .child(tab("changes-files", "Files", Mode::Files, cx))
     }
 
-    fn list(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// One moment: its head, and its files when it is open.
+    fn moment_row(&self, index: usize, moment: &Moment, now: u64, cx: &mut Context<Self>) -> Div {
         let p = theme::palette();
-        let now = now_ms();
-        let rows = self.moments.iter().enumerate().map(|(index, moment)| {
+        {
             let this = moment.id;
             let thread = moment.origin.thread.clone();
             let open = self.open.contains(&this);
@@ -319,9 +307,11 @@ impl ChangesPage {
                 );
             let files = open.then(|| {
                 moment.files.iter().enumerate().map(|(at, file)| {
-                    let selected = self.picked.as_ref().is_some_and(|picked| {
-                        picked.moment == this && picked.file.path == file.path
-                    });
+                    let selected = matches!(
+                        &self.selected,
+                        Some(Selection::Moment(picked))
+                            if picked.moment == this && picked.file.path == file.path
+                    );
                     let mark = match file.kind() {
                         Kind::Added => ("A", p.success),
                         Kind::Deleted => ("D", p.danger),
@@ -369,7 +359,33 @@ impl ChangesPage {
                 .flex_col()
                 .child(head)
                 .children(files.into_iter().flatten())
-        });
+        }
+    }
+
+    /// The Timeline: the working tree, then the moments and the commits, newest first.
+    fn list(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = theme::palette();
+        let now = now_ms();
+        let moments: Vec<u64> = self.moments.iter().map(|m| m.at_ms).collect();
+        let commits: Vec<Option<i64>> = self
+            .git
+            .commits
+            .iter()
+            .map(|c| vivianne_tools::git::time::epoch(&c.date))
+            .collect();
+        let rows: Vec<AnyElement> = interleave(&moments, &commits)
+            .into_iter()
+            .map(|entry| match entry {
+                Entry::Moment(i) => self
+                    .moment_row(i, &self.moments[i], now, cx)
+                    .into_any_element(),
+                Entry::Commit(i) => self.commit_row(i, now, cx),
+            })
+            .collect();
+        let nothing_in_git = self.git.read
+            && self.git.commits.is_empty()
+            && self.git.work.is_empty()
+            && self.git.error.is_none();
         div()
             .id("timeline")
             .w(px(LIST_WIDTH))
@@ -379,71 +395,20 @@ impl ChangesPage {
             .p(px(6.0))
             .border_r_1()
             .border_color(color(p.hairline))
-            .children(rows)
-    }
-
-    fn detail(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::palette();
-        let quiet = |said: &str| {
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(muted(said.to_owned()))
-                .into_any_element()
-        };
-        if let Some(error) = &self.unreadable {
-            return quiet(error);
-        }
-        if self.upto.is_some() && self.moments.is_empty() {
-            return quiet("Nothing has changed since this history started.");
-        }
-        let Some(picked) = &self.picked else {
-            return quiet("Pick a file to see what changed.");
-        };
-        let thread = picked.thread.clone();
-        let head = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(8.0))
-            .px(px(14.0))
-            .py(px(7.0))
-            .border_b_1()
-            .border_color(color(p.hairline))
-            .child(
+            .children(self.work_group(cx))
+            .children((self.upto.is_some() && self.moments.is_empty()).then(|| {
                 div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(picked.file.path.clone()),
-            )
-            .children(thread.map(|thread| {
-                Button::new("changes-open-chat")
-                    .outline()
-                    .xsmall()
-                    .label("Open chat")
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(ChangesEvent::OpenChat(thread.clone()));
-                    }))
-            }));
-        let body = match (&self.diff, self.note) {
-            (Some(diff), _) => Diff::new(diff)
-                .header_visible(false)
-                .size_full()
-                .into_any_element(),
-            (None, Some(note)) => quiet(note),
-            (None, None) => quiet("Reading\u{2026}"),
-        };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(head)
-            .child(div().flex_1().min_h_0().child(body))
-            .into_any_element()
+                    .px(px(8.0))
+                    .py(px(6.0))
+                    .child(muted("Nothing has changed since this history started."))
+            }))
+            .children(rows)
+            .children(nothing_in_git.then(|| {
+                div()
+                    .px(px(8.0))
+                    .py(px(6.0))
+                    .child(muted("No commits, or not a git repository."))
+            }))
     }
 }
 

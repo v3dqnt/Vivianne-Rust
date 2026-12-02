@@ -147,7 +147,7 @@ fn lasting(error: &Error) -> bool {
 }
 
 /// What caused the changes of the turn that answers `history`.
-fn origin_of(thread: Option<String>, history: &[Message]) -> Origin {
+pub(super) fn origin_of(thread: Option<String>, history: &[Message]) -> Origin {
     let prompt = history
         .iter()
         .rev()

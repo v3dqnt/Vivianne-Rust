@@ -18,7 +18,7 @@
 | `remote` | The machine-to-machine server and client, and `viv acp`, the Agent Client Protocol server. |
 | `app-api` | Local versioned API for micro-app processes. |
 | `ui-base` | What every screen stands on: the theme, the compiled-in icons, logos and fonts, the shared background runtime, saved interface state and notifications. No screen of its own. |
-| `ui-git` | The Git tab. |
+| `ui-git` | The Git tab: pull requests, Actions, issues and releases on GitHub. (The working tree and the commits are on the Changes page, in `ui-panels`.) |
 | `ui-home` | The Home page: projects with their threads, and 24/7 agents. |
 | `ui-panels` | The panels beside and under the chat: files, changes, history, the terminal, the browser, the debugger and the trace. |
 | `ui-signin` | The sign-in window for a coding agent: it runs the agent's own login in a terminal. |

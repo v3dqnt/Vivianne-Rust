@@ -1,10 +1,12 @@
 //! Git for the Git tab: where a repository stands and the everyday moves (commit, sync, branches, diffs). Each
 //! one runs the `git` program in the project folder. GitHub is in `github`, diff reading in `diff`.
 
+pub mod commits;
 pub mod diff;
 pub mod file;
 pub mod github;
 pub mod time;
+pub mod worktree;
 
 use std::path::Path;
 
@@ -180,6 +182,8 @@ pub struct Commit {
     /// ISO 8601.
     pub date: String,
     pub message: String,
+    /// A second parent exists: the commit is a merge.
+    pub merge: bool,
 }
 
 /// The newest commits; empty when the folder is not a repository.
@@ -191,24 +195,14 @@ pub async fn log(dir: &str, limit: u32) -> Vec<Commit> {
             "log",
             &n,
             "--date=iso-strict",
-            "--pretty=format:%H%x1f%an%x1f%ad%x1f%s",
+            "--pretty=format:%H%x1f%an%x1f%ad%x1f%P%x1f%s",
         ],
     )
     .await
     else {
         return Vec::new();
     };
-    text.lines()
-        .filter_map(|line| {
-            let mut parts = line.splitn(4, '\u{1f}');
-            Some(Commit {
-                hash: parts.next()?.to_owned(),
-                author: parts.next()?.to_owned(),
-                date: parts.next()?.to_owned(),
-                message: parts.next().unwrap_or("").to_owned(),
-            })
-        })
-        .collect()
+    commits::parse_log(&text)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

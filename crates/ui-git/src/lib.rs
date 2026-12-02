@@ -1,11 +1,11 @@
-//! The Git tab: the project's repository on one page. Its branch and GitHub remote, what changed with the diff
-//! review, pull requests with their checks, Actions runs with their jobs and logs, issues, releases, and the
-//! history. GitHub comes through the same token the agent uses.
+//! The Git tab: the project's repository on one page. Its branch and GitHub remote, pull requests with their checks,
+//! Actions runs with their jobs and logs, issues and releases. GitHub comes through the same token the agent uses.
+//! What changed locally (the working tree, with stage, discard and commit, and the commits) is on the Changes page,
+//! `ui-panels/src/history`.
 
 // What every screen stands on is in `ui-base`; the names stay as they were, so `crate::theme` still reads.
 pub(crate) use vivianne_ui_base::{backend, diff_view, theme};
 
-mod changes;
 mod compose;
 mod hub;
 mod page;
@@ -22,11 +22,10 @@ use gpui_kit::{
     AnyElement, Context, Entity, EventEmitter, FocusHandle, FontWeight, KeyDownEvent, Subscription,
     Window, div, px,
 };
-use vivianne_tools::git::{self, Attention, Branch, Commit, Direction, Remote, Summary, time};
+use vivianne_tools::git::{self, Attention, Branch, Direction, Remote, Summary};
 use vivianne_ui_base::focus::{self, Reachable as _};
 
-use self::changes::ChangesView;
-use self::compose::{Compose, Kind};
+use self::compose::Compose;
 use self::hub::{Actions, Releases};
 pub use self::hub::{HubEvent, Issues, Prs};
 use self::status::{BranchPr, Checks, Github, PrState};
@@ -58,38 +57,31 @@ pub struct Badge {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
-    Changes,
     PullRequests,
     Actions,
     Issues,
     Releases,
-    History,
 }
 
-const TABS: [(Tab, &str); 6] = [
-    (Tab::Changes, "Changes"),
+const TABS: [(Tab, &str); 4] = [
     (Tab::PullRequests, "Pull requests"),
     (Tab::Actions, "Actions"),
     (Tab::Issues, "Issues"),
     (Tab::Releases, "Releases"),
-    (Tab::History, "History"),
 ];
 
 /// The open tab's content, created when it is first shown and dropped when another is.
 enum Panel {
-    Changes(Entity<ChangesView>),
     Prs(Entity<Prs>),
     Actions(Entity<Actions>),
     Issues(Entity<Issues>),
     Releases(Entity<Releases>),
-    History,
 }
 
 pub struct GitView {
     root: String,
     summary: Option<Summary>,
     remote: Option<Remote>,
-    commits: Vec<Commit>,
     branches: Vec<Branch>,
     github: Github,
     loading: bool,
@@ -112,11 +104,10 @@ impl GitView {
             root: root.display().to_string(),
             summary: None,
             remote: None,
-            commits: Vec::new(),
             branches: Vec::new(),
             github: Github::default(),
             loading: true,
-            tab: Tab::Changes,
+            tab: Tab::PullRequests,
             tab_focus: TABS.iter().map(|_| cx.focus_handle()).collect(),
             panel: None,
             _hub: None,
@@ -190,21 +181,18 @@ impl GitView {
                 (
                     git::summary(&root).await,
                     git::remote(&root).await,
-                    git::log(&root, 50).await,
                     git::branches(&root).await,
                 )
             },
-            move |(summary, remote, commits, branches), cx| {
+            move |(summary, remote, branches), cx| {
                 view.update(cx, |this, cx| {
                     let moved = this.summary.as_ref().map(|s| &s.branch)
                         != summary.as_ref().map(|s| &s.branch);
                     this.loading = false;
                     let changed = this.summary != summary
                         || this.remote != remote
-                        || this.commits != commits
                         || this.branches != branches;
-                    (this.summary, this.remote, this.commits, this.branches) =
-                        (summary, remote, commits, branches);
+                    (this.summary, this.remote, this.branches) = (summary, remote, branches);
                     if moved {
                         this.refresh_github(cx);
                     }
@@ -251,7 +239,6 @@ impl GitView {
     fn panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let root = self.root.clone();
         let panel = self.panel.get_or_insert_with(|| match self.tab {
-            Tab::Changes => Panel::Changes(cx.new(|cx| ChangesView::new(root, cx))),
             Tab::PullRequests => {
                 let prs = cx.new(|cx| Prs::new(root, window, cx));
                 self._hub = Some(cx.subscribe(&prs, Self::on_hub));
@@ -268,15 +255,12 @@ impl GitView {
                 Panel::Issues(issues)
             }
             Tab::Releases => Panel::Releases(cx.new(|cx| Releases::new(root, cx))),
-            Tab::History => Panel::History,
         });
         match panel {
-            Panel::Changes(v) => v.clone().into_any_element(),
             Panel::Prs(v) => v.clone().into_any_element(),
             Panel::Actions(v) => v.clone().into_any_element(),
             Panel::Issues(v) => v.clone().into_any_element(),
             Panel::Releases(v) => v.clone().into_any_element(),
-            Panel::History => self.history(),
         }
     }
 
@@ -343,14 +327,16 @@ impl GitView {
 
     fn open_dialog(
         &mut self,
-        kind: Kind,
+        branch: String,
+        needs_push: bool,
         base: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let view = cx.entity().downgrade();
         Compose::open(
-            kind,
+            branch,
+            needs_push,
             self.root.clone(),
             &base,
             window,
@@ -413,7 +399,6 @@ impl GitView {
     /// The everyday moves for this repository: what each would do is in its label.
     fn quick_actions(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(s) = &self.summary else { return div() };
-        let changed = s.changed();
         let on_default = s.default_branch.as_deref() == Some(s.branch.as_str());
         let open_pr = self
             .github
@@ -441,9 +426,6 @@ impl GitView {
                 let whole = gpui_kit::SharedString::from(text.clone());
                 div().id("git-note").max_w(px(360.0)).line_clamp(3).text_size(px(theme::TEXT_XS)).text_color(color(if bad { theme::palette().danger } else { theme::palette().ink_muted })).tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(whole.clone()).build(window, cx)).child(text)
             }))
-            .children((changed > 0).then(|| {
-                Button::new("git-commit").primary().xsmall().label(format!("Commit {changed}")).tooltip("Commit the changes, with a message written from the diff").on_click(cx.listener(|this, _e, window, cx| this.open_dialog(Kind::Commit, String::new(), window, cx)))
-            }))
             .children(sync.map(|(label, direction)| {
                 let text = format!("{label}{}{}", if s.ahead > 0 { format!(" ↑{}", s.ahead) } else { String::new() }, if s.behind > 0 { format!(" ↓{}", s.behind) } else { String::new() });
                 Button::new("git-sync")
@@ -460,7 +442,7 @@ impl GitView {
                     .xsmall()
                     .label("Create PR")
                     .tooltip(if s.upstream.is_some() { "Open a pull request for this branch" } else { "Pushes the branch, then opens a pull request" })
-                    .on_click(cx.listener(move |this, _e, window, cx| this.open_dialog(Kind::PullRequest { branch: branch.clone(), needs_push }, base.clone(), window, cx)))
+                    .on_click(cx.listener(move |this, _e, window, cx| this.open_dialog(branch.clone(), needs_push, base.clone(), window, cx)))
             }))
             .children(failing.map(|pr| {
                 let ask = format!(
@@ -551,11 +533,10 @@ impl GitView {
     /// What waits on each tab: changes to commit, open pull requests and issues, workflows that failed.
     fn count(&self, tab: Tab) -> u32 {
         match tab {
-            Tab::Changes => self.summary.as_ref().map_or(0, Summary::changed),
             Tab::PullRequests => self.github.open_prs.unwrap_or(0),
             Tab::Issues => self.github.open_issues.unwrap_or(0),
             Tab::Actions => self.github.failing_runs.unwrap_or(0),
-            Tab::Releases | Tab::History => 0,
+            Tab::Releases => 0,
         }
     }
 
@@ -650,88 +631,6 @@ impl GitView {
                             })
                     }))
             }))
-    }
-
-    fn history(&self) -> AnyElement {
-        if self.commits.is_empty() {
-            return div()
-                .p(px(16.0))
-                .child(muted(if self.loading {
-                    "Loading…"
-                } else {
-                    "No commits, or not a git repository."
-                }))
-                .into_any_element();
-        }
-        let now = time::now();
-        div()
-            .id("git-history")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .py(px(4.0))
-            .children(self.commits.iter().enumerate().map(|(i, c)| {
-                div()
-                    .h(px(28.0))
-                    .px(px(16.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(12.0))
-                    .hover(|style| style.bg(color(theme::palette().surface_2)))
-                    .child(ui::dot(if i == 0 {
-                        theme::palette().warning
-                    } else {
-                        theme::palette().ink_subtle
-                    }))
-                    .child(
-                        div()
-                            .w(px(56.0))
-                            .flex_none()
-                            .font_family(theme::MONO)
-                            .text_size(px(theme::TEXT_XS))
-                            .text_color(color(theme::palette().ink_muted))
-                            .child(c.hash.chars().take(7).collect::<String>()),
-                    )
-                    .children((i == 0).then(|| {
-                        div()
-                            .px(px(4.0))
-                            .rounded(px(4.0))
-                            .border_1()
-                            .border_color(color(theme::palette().warning))
-                            .text_size(px(theme::TEXT_XS))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(color(theme::palette().warning))
-                            .child("HEAD")
-                    }))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(13.0))
-                            .child(c.message.clone()),
-                    )
-                    .child(
-                        div()
-                            .max_w(px(160.0))
-                            .flex_none()
-                            .truncate()
-                            .text_size(px(theme::TEXT_XS))
-                            .text_color(color(theme::palette().ink_muted))
-                            .child(c.author.clone()),
-                    )
-                    .child(
-                        div()
-                            .w(px(64.0))
-                            .flex_none()
-                            .flex()
-                            .justify_end()
-                            .text_size(px(theme::TEXT_XS))
-                            .text_color(color(theme::palette().ink_muted))
-                            .child(time::when(&c.date, now)),
-                    )
-            }))
-            .into_any_element()
     }
 }
 

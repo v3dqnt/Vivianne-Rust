@@ -44,10 +44,7 @@ pub fn muted(text: impl Into<SharedString> + 'static) -> impl IntoElement {
 
 /// What went wrong, in words and in the danger colour: never dim text, which reads as a note.
 pub fn error_text(text: impl Into<SharedString> + 'static) -> impl IntoElement {
-    div()
-        .text_color(color(theme::palette().danger))
-        .text_sm()
-        .child(SharedString::from(format!("Error: {}", text.into())))
+    vivianne_ui_base::error::error_text(text)
 }
 
 /// Normal text color, small.

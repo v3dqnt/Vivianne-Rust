@@ -1,5 +1,6 @@
 //! The edit history: every change to a project's files, with what caused it. Design: `docs/plans/change-history.md`.
 
+mod after;
 mod attribution;
 mod git;
 mod guard;
@@ -9,13 +10,18 @@ mod record;
 mod runs;
 mod store;
 mod timeline;
+mod uncommitted;
+mod undo;
 mod watch;
 
+pub use after::{AfterEdits, RanAfter, after_edits_in, after_edits_of, after_last_edit};
 pub use read::{NoDiff, Timeline};
 pub use record::{Recording, attach};
 pub(crate) use record::{Turn, current};
 pub use store::{Origin, Source};
 pub use timeline::{Changed, Kind, Moment};
+pub use uncommitted::uncommitted;
+pub use undo::{Did, UndoRefused, Undone};
 pub use watch::{NOISY, Watching};
 
 // How the history is kept, which only this module and tests need to know.

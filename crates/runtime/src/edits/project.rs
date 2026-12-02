@@ -221,6 +221,28 @@ impl Project {
         self.store.newest()
     }
 
+    /// The working folder's top, canonical.
+    pub(super) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Keeps `bytes` in the history and says what they are, for comparing a file with what was recorded.
+    pub(super) fn keep(&self, bytes: &[u8]) -> Result<Content, Error> {
+        self.store.put(bytes)
+    }
+
+    /// Records that an undo made `name` hold `after`. Not a thread's: it is put down to no message.
+    pub(super) fn record_undo(&self, name: &str, after: Content) -> Result<Option<Entry>, Error> {
+        self.store.record(
+            name,
+            after,
+            &Content::Absent,
+            Source::Outside,
+            Origin::default(),
+            now_ms(),
+        )
+    }
+
     /// The bytes of a content, while they are still kept.
     #[must_use]
     pub fn read(&self, content: &Content) -> Option<Vec<u8>> {
