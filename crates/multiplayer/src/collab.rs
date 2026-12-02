@@ -673,6 +673,7 @@ mod tests {
                 context: None,
                 at: None,
                 timing: None,
+                failed: None,
             },
         ];
         let e = summarise_run("Ana", "fix the parser\nplease", &messages, "/w");
