@@ -542,6 +542,15 @@ mod file_tests {
         let _ = std::fs::remove_dir_all(&outside);
     }
 
+    #[test]
+    fn the_file_tools_have_a_default_time_limit_and_a_command_keeps_its_own() {
+        let toolbox = crate::Toolbox::coding(&std::env::temp_dir());
+        for name in ["read", "ls", "glob", "grep", "write", "edit"] {
+            assert_eq!(toolbox.timeout_of(name), Some(std::time::Duration::from_secs(60)), "{name}");
+        }
+        assert_ne!(toolbox.timeout_of("shell"), Some(std::time::Duration::from_secs(60)));
+    }
+
     #[tokio::test]
     async fn writing_outside_the_workspace_is_refused() {
         let ws = scratch("fence");

@@ -40,6 +40,9 @@ mod simple;
 
 use std::path::Path;
 
+/// The tools that read or change files and have no time limit of their own.
+const FILE_TOOLS: [&str; 6] = ["read", "ls", "glob", "grep", "write", "edit"];
+
 use serde_json::Value;
 
 pub use builtin::{Tool, ToolResult};
@@ -211,10 +214,16 @@ impl Toolbox {
         })
     }
 
-    /// How long a call to `name` may run, when the tool says.
+    /// How long a call to `name` may run: what the tool says, or for the file tools a minute, so a walk of a huge
+    /// tree stops with a message instead of running to its own caps.
     #[must_use]
     pub fn timeout_of(&self, name: &str) -> Option<std::time::Duration> {
-        self.get(name)?.timeout()
+        let tool = self.get(name)?;
+        tool.timeout().or_else(|| {
+            FILE_TOOLS
+                .contains(&name)
+                .then_some(std::time::Duration::from_secs(60))
+        })
     }
 
     #[must_use]
