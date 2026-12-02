@@ -167,6 +167,7 @@ fn toolbar(chat: &ChatView, can_send: bool, cx: &mut Context<ChatView>) -> impl 
                 )
                 .child(mode_menu(chat, cx))
                 .children(controls::plan_chip(chat, cx))
+                .children(controls::plan_approve(chat, cx))
                 .child(project_menu(chat, cx)),
         )
         .child(

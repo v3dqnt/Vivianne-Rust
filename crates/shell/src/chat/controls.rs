@@ -6,7 +6,7 @@
 use std::cell::Cell;
 use std::sync::OnceLock;
 
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::{IconName, Sizable as _};
 use gpui_kit::prelude::*;
@@ -16,6 +16,22 @@ use vivianne_tools::confinement::{self, SandboxMode};
 
 use super::{ChatView, Item, PLACEHOLDER};
 use crate::ui_state::ThreadControls;
+
+#[cfg(test)]
+mod approve_tests {
+    use super::*;
+
+    #[test]
+    fn approving_is_offered_only_for_a_finished_plan_and_goes_to_the_mode_before() {
+        assert!(approvable(Mode::Plan, false, Some("1. do it")));
+        assert!(!approvable(Mode::Plan, true, Some("1. do it")), "still working");
+        assert!(!approvable(Mode::Plan, false, None), "nothing was proposed");
+        assert!(!approvable(Mode::Plan, false, Some("  ")));
+        assert!(!approvable(Mode::Ask, false, Some("a reply")), "only planning has a plan");
+        assert_eq!(after_plan(Mode::Auto), Mode::Auto);
+        assert_eq!(after_plan(Mode::Plan), Mode::Ask);
+    }
+}
 
 const PLAN_PLACEHOLDER: &str = "Describe your task to generate a plan";
 
@@ -250,6 +266,36 @@ impl ChatView {
                 .update(cx, |input, cx| input.set_placeholder(text, window, cx));
         }
     }
+}
+
+/// What the Approve button sends once plan mode is off.
+const APPROVE_MESSAGE: &str = "Go ahead with the plan.";
+
+/// Whether there is a plan to approve: plan mode, nothing running, and a reply to the person's last message.
+fn approvable(mode: Mode, running: bool, reply: Option<&str>) -> bool {
+    mode == Mode::Plan && !running && reply.is_some_and(|text| !text.trim().is_empty())
+}
+
+/// The mode that approving goes to: the one before planning, never Plan itself.
+fn after_plan(before: Mode) -> Mode {
+    if before == Mode::Plan { Mode::Ask } else { before }
+}
+
+/// Shown under a finished plan; a click leaves plan mode and tells the agent to carry it out.
+pub fn plan_approve(chat: &ChatView, cx: &mut Context<ChatView>) -> Option<AnyElement> {
+    approvable(chat.composer.mode, chat.is_running(), chat.last_reply().as_deref()).then(|| {
+        Button::new("plan-approve")
+            .primary()
+            .xsmall()
+            .label("Approve plan")
+            .tooltip("Leave plan mode and carry out the plan")
+            .on_click(cx.listener(|chat, _e, window, cx| {
+                let back = after_plan(chat.controls.before_plan);
+                chat.set_mode(back, cx);
+                chat.ask(APPROVE_MESSAGE, window, cx);
+            }))
+            .into_any_element()
+    })
 }
 
 /// Shown while planning; a click leaves plan mode.
