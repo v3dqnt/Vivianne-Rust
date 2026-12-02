@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use gpui_kit::{Context, Window};
 use tokio::sync::oneshot;
-use vivianne_runtime::orchestration::{Delivered, NewThread, ThreadHub};
+use vivianne_runtime::orchestration::{Delivered, Held, NewThread, ThreadHub};
 
 use super::AppView;
 
@@ -37,6 +37,7 @@ pub enum Command {
     Spawn {
         title: Option<String>,
         prompt: String,
+        held: Held,
         reply: oneshot::Sender<Result<NewThread, String>>,
     },
 }
@@ -177,6 +178,7 @@ impl ThreadHub for AppHub {
         title: Option<String>,
         prompt: String,
         agent: Option<String>,
+        held: Held,
     ) -> Result<NewThread, String> {
         if agent.is_some() {
             return Err("starting a thread on a coding agent is not available yet: leave `agent` out to use Vivianne's own agent.".to_owned());
@@ -184,6 +186,7 @@ impl ThreadHub for AppHub {
         self.through_window(|reply| Command::Spawn {
             title,
             prompt,
+            held,
             reply,
         })
         .await
@@ -233,9 +236,10 @@ impl AppView {
                 Command::Spawn {
                     title,
                     prompt,
+                    held,
                     reply,
                 } => {
-                    let _ = reply.send(self.start_thread(title, &prompt, window, cx));
+                    let _ = reply.send(self.start_thread(title, &prompt, held, window, cx));
                 }
             }
         }
@@ -317,11 +321,16 @@ impl AppView {
         &mut self,
         title: Option<String>,
         prompt: &str,
+        held: Held,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<NewThread, String> {
         let index = self.add_thread(window, cx);
         let chat = self.threads[index].chat.clone();
+        // A thread a thread starts is held to the one that started it, before it is given anything to do.
+        chat.update(cx, |chat, cx| {
+            chat.hold_to(held.mode == vivianne_core::Mode::Plan, held.sandbox, cx);
+        });
         let title = title.unwrap_or_else(|| short(prompt));
         chat.update(cx, |chat, cx| {
             chat.run_scheduled(&title, prompt, true, window, cx);
@@ -435,8 +444,12 @@ mod tests {
     #[tokio::test]
     async fn a_coding_agent_thread_is_refused_instead_of_started_on_the_wrong_agent() {
         let hub = AppHub(Arc::default());
+        let held = Held {
+            mode: vivianne_core::Mode::Ask,
+            sandbox: vivianne_tools::confinement::SandboxMode::WorkspaceWrite,
+        };
         let said = hub
-            .spawn(None, "do it".to_owned(), Some("claude".to_owned()))
+            .spawn(None, "do it".to_owned(), Some("claude".to_owned()), held)
             .await;
         assert!(said.is_err_and(|why| why.contains("not available yet")));
     }

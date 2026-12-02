@@ -20,6 +20,15 @@ impl gpui::Render for Count {
 }
 
 #[test]
+fn a_thread_started_by_another_is_never_wider_than_it() {
+    use SandboxMode::{DangerFullAccess as Full, ReadOnly, WorkspaceWrite};
+    assert_eq!(narrower(WorkspaceWrite, ReadOnly), ReadOnly);
+    assert_eq!(narrower(Full, WorkspaceWrite), WorkspaceWrite);
+    assert_eq!(narrower(ReadOnly, Full), ReadOnly);
+    assert_eq!(narrower(WorkspaceWrite, Full), WorkspaceWrite);
+}
+
+#[test]
 fn only_widening_to_full_access_is_confirmed() {
     use SandboxMode::{DangerFullAccess as Full, ReadOnly, WorkspaceWrite};
     assert!(needs_risk_ok(ReadOnly, Full) && needs_risk_ok(WorkspaceWrite, Full));

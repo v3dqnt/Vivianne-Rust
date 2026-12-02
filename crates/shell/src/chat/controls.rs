@@ -129,6 +129,21 @@ impl ChatView {
         );
     }
 
+    /// Makes this thread no wider than the one that started it: Plan if that one is Plan, and the narrower of the
+    /// two file modes. Never widens what it started with.
+    pub fn hold_to(&mut self, plan: bool, sandbox: SandboxMode, cx: &mut Context<Self>) {
+        if plan {
+            self.set_mode(Mode::Plan, cx);
+        }
+        let now = self.session.as_ref().ok().map(|session| session.access().get());
+        if let Some(now) = now {
+            let narrower = narrower(now, sandbox);
+            if narrower != now {
+                self.apply_sandbox(narrower, cx);
+            }
+        }
+    }
+
     fn apply_sandbox(&mut self, mode: SandboxMode, cx: &mut Context<Self>) {
         if let Ok(session) = self.session.as_mut() {
             session.set_sandbox(mode);
@@ -290,6 +305,12 @@ pub fn file_access_items(
                 }),
         )
     })
+}
+
+/// The narrower of two file modes.
+fn narrower(a: SandboxMode, b: SandboxMode) -> SandboxMode {
+    let rank = |m: SandboxMode| SandboxMode::ALL.iter().position(|x| *x == m).unwrap_or(0);
+    if rank(b) < rank(a) { b } else { a }
 }
 
 #[cfg(test)]
