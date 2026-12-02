@@ -462,6 +462,23 @@ mod tests {
     }
 
     #[test]
+    fn the_toolbox_offers_lsp_edit_without_a_raw_request() {
+        let toolbox = crate::Toolbox::coding(&std::env::temp_dir());
+        let definition = toolbox
+            .definitions()
+            .into_iter()
+            .find(|d| d.name == "lsp_edit")
+            .expect("lsp_edit is offered");
+        let actions: Vec<_> = definition.parameters["properties"]["action"]["enum"]
+            .as_array()
+            .expect("actions are listed")
+            .iter()
+            .filter_map(|a| a.as_str())
+            .collect();
+        assert!(actions.contains(&"rename") && !actions.contains(&"request"), "{actions:?}");
+    }
+
+    #[test]
     fn locations_accept_every_shape_and_become_one_based() {
         let single = json!({ "uri": "file:///w/a%20b.rs", "range": { "start": { "line": 4, "character": 2 }, "end": { "line": 4, "character": 5 } } });
         assert_eq!(locations(&single), vec![("/w/a b.rs".to_string(), 5, 3)]);
