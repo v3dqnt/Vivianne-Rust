@@ -9,3 +9,5 @@ Written plans for work not yet (or only partly) built: shared projects (`project
 `change-history.md` is the design for the agent's edit history, kept on this computer.
 
 `ui-accessibility.md` is the plan for making every control answer at once, not rely on colour alone, and work from the keyboard: what an audit found, in the order to fix it.
+
+`changes-page.md` is what to build on the Changes page after its first version: undo a moment, what ran after the edits, uncommitted moments, risk flags, and asking about a diff.
