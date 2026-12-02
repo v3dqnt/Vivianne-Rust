@@ -3,6 +3,7 @@
 //! in the text colour, so they follow the theme. A name with no mark gets a monogram instead (see `logo`).
 
 use std::borrow::Cow;
+use std::sync::LazyLock;
 
 use gpui_kit::{AssetSource, SharedString};
 
@@ -44,23 +45,60 @@ const LOGOS: [(&str, &[u8]); 16] = [
     ("x", include_bytes!("../assets/logos/x.svg")),
 ];
 
-/// The app's typeface: Allo (Josh Puckett, SIL Open Font License 1.1; the licence is beside the files in
-/// `assets/fonts/`). Five weights, all of the one family name `Allo`.
+/// Quicksand (SIL Open Font License 1.1; the licence is beside the files in `assets/fonts/`), compiled in as the
+/// alternate typeface.
 const FONTS: [&[u8]; 5] = [
-    include_bytes!("../assets/fonts/Allo-Light.otf"),
-    include_bytes!("../assets/fonts/Allo-Regular.otf"),
-    include_bytes!("../assets/fonts/Allo-Medium.otf"),
-    include_bytes!("../assets/fonts/Allo-SemiBold.otf"),
-    include_bytes!("../assets/fonts/Allo-Bold.otf"),
+    include_bytes!("../assets/fonts/Quicksand-Light.otf"),
+    include_bytes!("../assets/fonts/Quicksand-Regular.otf"),
+    include_bytes!("../assets/fonts/Quicksand-Medium.otf"),
+    include_bytes!("../assets/fonts/Quicksand-SemiBold.otf"),
+    include_bytes!("../assets/fonts/Quicksand-Bold.otf"),
 ];
 
-/// The family name the fonts are registered under.
-pub const FONT_FAMILY: &str = "Allo";
+/// The family compiled in.
+pub const ALTERNATE_FAMILY: &str = "Quicksand";
+
+/// The app's first typeface. Its licence forbids passing the files on in a repository, so it is read from the person's
+/// own copy in `~/.viv/fonts/general-sans/`.
+pub const FIRST_FAMILY: &str = "General Sans";
+
+/// The person's copy of the first typeface; empty when there is none.
+static OWN: LazyLock<Vec<Vec<u8>>> = LazyLock::new(|| {
+    vivianne_ai::paths::viv_home()
+        .ok()
+        .map(|home| read_fonts(&home.join("fonts").join("general-sans")))
+        .unwrap_or_default()
+});
+
+/// Every `.otf` and `.ttf` file in `folder`.
+fn read_fonts(folder: &std::path::Path) -> Vec<Vec<u8>> {
+    let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("otf") || x.eq_ignore_ascii_case("ttf")))
+        .filter_map(|p| std::fs::read(p).ok())
+        .collect()
+}
+
+fn family_for(own: &[Vec<u8>]) -> &'static str {
+    if own.is_empty() { ALTERNATE_FAMILY } else { FIRST_FAMILY }
+}
+
+/// The family the app's text is set in.
+#[must_use]
+pub fn family() -> &'static str {
+    family_for(&OWN)
+}
 
 /// The font files, for the text system to register at start.
 #[must_use]
 pub fn fonts() -> Vec<Cow<'static, [u8]>> {
-    FONTS.iter().map(|b| Cow::Borrowed(*b)).collect()
+    FONTS
+        .iter()
+        .map(|b| Cow::Borrowed(*b))
+        .chain(OWN.iter().map(|b| Cow::Owned(b.clone())))
+        .collect()
 }
 
 /// The path a logo is loaded by, or `None` when there is no mark for that name.
@@ -121,17 +159,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_typeface_is_five_fonts_that_all_belong_to_one_family() {
-        assert_eq!(fonts().len(), 5);
+    fn the_compiled_typeface_is_five_fonts_of_one_family_and_the_persons_own_comes_first() {
         for bytes in FONTS {
             // An OpenType file starts with its tag, and names its family in the name table (as UTF-16).
             assert_eq!(&bytes[..4], b"OTTO");
-            let family: Vec<u8> = FONT_FAMILY
-                .encode_utf16()
-                .flat_map(u16::to_be_bytes)
-                .collect();
+            let family: Vec<u8> = ALTERNATE_FAMILY.encode_utf16().flat_map(u16::to_be_bytes).collect();
             assert!(bytes.windows(family.len()).any(|w| w == family.as_slice()));
         }
+        assert_eq!(family_for(&[]), "Quicksand");
+        assert_eq!(family_for(&[vec![0]]), "General Sans");
+        let folder = std::env::temp_dir().join(format!("viv-fonts-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("a.OTF"), b"x").unwrap();
+        std::fs::write(folder.join("licence.txt"), b"y").unwrap();
+        assert_eq!(read_fonts(&folder).len(), 1);
+        assert!(read_fonts(&folder.join("missing")).is_empty());
+        let _ = std::fs::remove_dir_all(folder);
     }
 
     #[test]

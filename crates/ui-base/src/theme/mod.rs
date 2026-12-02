@@ -55,7 +55,6 @@ pub const TEXT_TITLE: f32 = 28.0;
 
 pub const MONO: &str = if cfg!(windows) { "Consolas" } else { "Menlo" };
 /// The app's typeface (see `assets`); the platform's own font fills in for a character it does not have.
-const UI_FONT: &str = crate::assets::FONT_FAMILY;
 
 #[must_use]
 pub fn color(hex: u32) -> Rgba {
@@ -148,7 +147,7 @@ pub fn apply(cx: &mut App) {
         theme.shadow = false;
         theme.radius = px(RADIUS_CONTROL);
         theme.radius_lg = px(RADIUS_SURFACE);
-        theme.font_family = UI_FONT.into();
+        theme.font_family = crate::assets::family().into();
         theme.mono_font_family = MONO.into();
         if p.dark
             && let Some(code) = syntax::dark()
