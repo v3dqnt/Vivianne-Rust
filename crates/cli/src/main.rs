@@ -8,10 +8,10 @@ mod inspect;
 mod remote_cli;
 mod thread_query;
 
-use std::io::{BufRead, Write};
+use std::io::Write;
 
 use tokio::sync::mpsc::unbounded_channel;
-use vivianne_core::{Message, Role, Thinking};
+use vivianne_core::{Message, Mode, Role, Thinking};
 use vivianne_providers::env;
 use vivianne_runtime::{Agent, AgentEvent, coding_system_prompt};
 use vivianne_tools::Toolbox;
@@ -88,7 +88,28 @@ async fn serve_acp(rest: &[String]) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-async fn chat_here(args: Vec<String>) -> Result<(), String> {
+/// Whether an answer to a question of allow-or-not says yes.
+pub(crate) fn is_yes(answer: &str) -> bool {
+    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
+/// Takes `--plan`, `--ask` or `--auto` out of the arguments: what the agent may do. Without one it is Auto, as it
+/// always was here; Ask makes every change wait for a yes at the terminal.
+fn take_mode(args: &mut Vec<String>) -> Result<Mode, String> {
+    let named: Vec<(&str, Mode)> = [("--plan", Mode::Plan), ("--ask", Mode::Ask), ("--auto", Mode::Auto)]
+        .into_iter()
+        .filter(|(flag, _)| args.iter().any(|a| a == flag))
+        .collect();
+    args.retain(|a| !matches!(a.as_str(), "--plan" | "--ask" | "--auto"));
+    match named.as_slice() {
+        [] => Ok(Mode::Auto),
+        [(_, mode)] => Ok(*mode),
+        _ => Err("pass only one of --plan, --ask, --auto".to_owned()),
+    }
+}
+
+async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
+    let mode = take_mode(&mut args)?;
     let model = env::model()?;
     let workdir = std::env::current_dir().map_err(|e| e.to_string())?;
     let settings = vivianne_runtime::config::resolve(&workdir, None);
@@ -114,32 +135,56 @@ async fn chat_here(args: Vec<String>) -> Result<(), String> {
     }
     agent = vivianne_runtime::edits::attach(agent, &workdir);
     agent.set_thread(&vivianne_runtime::orchestration::new_thread_id());
+    agent.set_mode(mode);
     let mut history = Vec::new();
 
     let prompt = args.join(" ");
     if !prompt.is_empty() {
         return ask(&agent, &mut history, prompt).await;
     }
-    for line in std::io::stdin().lock().lines() {
+    // One line at a time, so a question to the person in the middle of a run can read its answer from the same input.
+    let (mut planning, before) = (mode == Mode::Plan, Mode::Ask);
+    for line in std::io::stdin().lines() {
         let line = line.map_err(|e| e.to_string())?;
-        if !line.trim().is_empty() {
-            ask(&agent, &mut history, line).await?;
+        let line = line.trim();
+        if line == "/approve" && planning {
+            // As the Approve button does: plan mode off, then the agent is told to carry the plan out.
+            planning = false;
+            agent.set_mode(before);
+            ask(&agent, &mut history, vivianne_core::APPROVE_PLAN_MESSAGE.to_owned()).await?;
+        } else if !line.is_empty() {
+            ask(&agent, &mut history, line.to_owned()).await?;
         }
     }
     Ok(())
 }
 
+/// Runs one message to its end, printing what happens. A change that needs a yes is asked about on the terminal.
 async fn ask(agent: &Agent, history: &mut Vec<Message>, prompt: String) -> Result<(), String> {
     history.push(Message::new(Role::User, prompt));
     let (tx, mut rx) = unbounded_channel();
-    let printer = tokio::spawn(async move {
+    let run = async {
+        let result = agent.run(history, &tx, Thinking::default()).await;
+        drop(tx);
+        result
+    };
+    let events = async {
         while let Some(event) = rx.recv().await {
             print_event(&event);
+            if let AgentEvent::Approval { id, .. } = &event {
+                eprint!("allow? [y/N] ");
+                let answer = tokio::task::spawn_blocking(|| {
+                    let mut answer = String::new();
+                    let _ = std::io::stdin().read_line(&mut answer);
+                    answer
+                })
+                .await
+                .unwrap_or_default();
+                agent.answer(id, is_yes(&answer));
+            }
         }
-    });
-    let result = agent.run(history, &tx, Thinking::default()).await;
-    drop(tx);
-    let _ = printer.await;
+    };
+    let (result, ()) = tokio::join!(run, events);
     println!();
     result.map_err(|e| e.to_string())
 }
@@ -175,5 +220,30 @@ fn print_event(event: &AgentEvent) {
         AgentEvent::Compacted { before, after } => {
             eprintln!("\n[condensed the conversation: {before} to {after} tokens]");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_mode_flag_is_taken_out_and_none_means_auto_and_two_is_refused() {
+        let mut a = args(&["--plan", "fix", "it"]);
+        assert_eq!(take_mode(&mut a), Ok(Mode::Plan));
+        assert_eq!(a, ["fix", "it"]);
+        assert_eq!(take_mode(&mut args(&["hello"])), Ok(Mode::Auto));
+        assert_eq!(take_mode(&mut args(&["--ask"])), Ok(Mode::Ask));
+        assert!(take_mode(&mut args(&["--plan", "--auto"])).is_err());
+    }
+
+    #[test]
+    fn only_a_yes_allows() {
+        assert!(is_yes("y\n") && is_yes(" YES "));
+        assert!(!is_yes("") && !is_yes("n") && !is_yes("yeah"));
     }
 }

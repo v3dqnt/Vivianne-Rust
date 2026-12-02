@@ -62,6 +62,9 @@ pub enum Mode {
     Plan,
 }
 
+/// What approving a plan sends once plan mode is off, in every surface.
+pub const APPROVE_PLAN_MESSAGE: &str = "Go ahead with the plan.";
+
 /// Tools that only look. Anything not named here (a new tool, an editing one such as `lsp_edit`) counts as one that
 /// changes things: a list of what is safe fails closed, a list of what is dangerous fails open.
 const LOOK_ONLY_TOOLS: [&str; 33] = [

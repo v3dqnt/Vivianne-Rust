@@ -268,9 +268,6 @@ impl ChatView {
     }
 }
 
-/// What the Approve button sends once plan mode is off.
-const APPROVE_MESSAGE: &str = "Go ahead with the plan.";
-
 /// Whether there is a plan to approve: plan mode, nothing running, and a reply to the person's last message.
 fn approvable(mode: Mode, running: bool, reply: Option<&str>) -> bool {
     mode == Mode::Plan && !running && reply.is_some_and(|text| !text.trim().is_empty())
@@ -292,7 +289,7 @@ pub fn plan_approve(chat: &ChatView, cx: &mut Context<ChatView>) -> Option<AnyEl
             .on_click(cx.listener(|chat, _e, window, cx| {
                 let back = after_plan(chat.controls.before_plan);
                 chat.set_mode(back, cx);
-                chat.ask(APPROVE_MESSAGE, window, cx);
+                chat.ask(vivianne_core::APPROVE_PLAN_MESSAGE, window, cx);
             }))
             .into_any_element()
     })

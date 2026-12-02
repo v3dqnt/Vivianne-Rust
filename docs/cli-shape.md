@@ -3,7 +3,7 @@
 Every command, flag, setting, environment variable, file and exit code `viv` exposes. A change to any of them is listed here in the same PR.
 
 ## Commands
-- `viv [prompt]`: chat here (reads lines from standard input when there is no prompt).
+- `viv [--plan|--ask|--auto] [prompt]`: chat here (reads lines from standard input when there is no prompt). `--auto` (the default) lets changes run; `--ask` asks `allow? [y/N]` at the terminal before each one; `--plan` only looks, and the line `/approve` then leaves plan mode and tells the agent to carry the plan out.
 - `viv status [--json]`: version, home, workspace, number of saved threads and machines.
 - `viv doctor [--json]`: checks (home writable, machines file, saved conversations readable, `.viv.json`, model and key, profiles, ssh). Exit 1 if one fails.
 - `viv config list [--show-origin] [--json]`: the settings with where each came from.
