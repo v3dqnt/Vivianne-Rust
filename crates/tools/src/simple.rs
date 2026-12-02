@@ -456,6 +456,7 @@ impl SimpleTool for EditFile {
             string_arg(args, "old_string")?,
             string_arg(args, "new_string")?,
         );
+        no_marker(old)?;
         no_marker(new)?;
         let _held = crate::files::guard::lock(&path).await;
         crate::files::guard::check_fresh(&path, &self.0.display(&path)).map_err(ToolError::Failed)?;
@@ -568,9 +569,10 @@ mod file_tests {
     #[test]
     fn the_file_tools_have_a_default_time_limit_and_a_command_keeps_its_own() {
         let toolbox = crate::Toolbox::coding(&std::env::temp_dir());
-        for name in ["read", "ls", "glob", "grep", "write", "edit"] {
+        for name in ["ls", "glob", "grep", "write", "edit"] {
             assert_eq!(toolbox.timeout_of(name), Some(std::time::Duration::from_secs(60)), "{name}");
         }
+        assert_eq!(toolbox.timeout_of("read"), Some(std::time::Duration::from_secs(180)), "OCR and documents take longer");
         assert_ne!(toolbox.timeout_of("shell"), Some(std::time::Duration::from_secs(60)));
     }
 

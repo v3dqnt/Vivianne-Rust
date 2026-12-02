@@ -188,7 +188,12 @@ fn read_keeping_a_bad_file(path: &std::path::Path) -> Vec<Automation> {
         Ok(items) => items,
         Err(_) => {
             let aside = path.with_extension(format!("json.bad-{}", now_ms()));
-            let _ = std::fs::rename(path, aside);
+            if std::fs::rename(path, &aside).is_ok() {
+                vivianne_core::debuglog::log(
+                    "automation",
+                    format!("{} could not be read and was moved to {}", path.display(), aside.display()),
+                );
+            }
             Vec::new()
         }
     }

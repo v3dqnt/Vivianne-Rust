@@ -1,5 +1,5 @@
 //! Keys that must not reach the model: a result that holds the shape of a private key or of a well-known service's
-//! token has it replaced before the model, the conversation and the saved copy see it. Only shapes that cannot be
+//! token has it replaced before the model, the conversation and the copy kept aside for a long result see it. Only shapes that cannot be
 //! anything else are hidden; a password in a config file has no shape and is not found by this.
 
 use std::sync::OnceLock;
