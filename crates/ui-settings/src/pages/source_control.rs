@@ -8,7 +8,7 @@ use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
 use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, AnyElement, App, Entity, FontWeight, SharedString, Window, div, px};
 use vivianne_runtime::source_control::detect::{self, Found};
-use vivianne_runtime::source_control::settings::{self, Effective, Layer, Pick, Writing};
+use vivianne_runtime::source_control::settings::{self, Effective, Layer, Pick, ReviewThread, Writing};
 use vivianne_ui_base::diff_prefs;
 
 use crate::widgets::{error_text, muted, strong};
@@ -169,13 +169,67 @@ fn writing_group() -> SettingGroup {
                 choices("sc-credits", &["On", "Off"], chosen, move |at, cx| change(&state, cx, |l| l.remove_agent_credits = Some(at == 0))),
             )
         }))
+}
+
+/// Every model that could do a job, looked up once while the page is open. A reviewer must be able to call tools to
+/// read the surrounding code.
+fn models(window: &mut Window, cx: &mut App) -> Vec<Pick> {
+    let models = window.use_keyed_state("sc-models", cx, |_, cx| {
+        let me = cx.entity().downgrade();
+        crate::backend::run(cx, vivianne_ai::host::discover_models(false), move |found, cx| {
+            let _ = me.update(cx, |models: &mut Models, cx| {
+                models.0 = found
+                    .into_iter()
+                    .filter(|m| !m.is_image_model && !m.is_audio_model && m.supports_tools != Some(false))
+                    .map(|m| Pick { provider: m.provider, model: m.id })
+                    .collect();
+                cx.notify();
+            });
+        });
+        Models::default()
+    });
+    models.read(cx).0.clone()
+}
+
+fn review_group() -> SettingGroup {
+    SettingGroup::new()
+        .title("Pull request review")
+        .description("A second model reviews a pull request. It reads the project and the change, and can change nothing.")
+        .item(SettingItem::render(|_, window, cx| {
+            let state = state(window, cx);
+            let all = models(window, cx);
+            let current = shown(&state, cx).reviewer;
+            let label = current.as_ref().map_or_else(|| "Choose a model".to_owned(), |p| format!("{} ({})", p.model, p.provider));
+            let picker = Button::new("sc-reviewer").outline().small().label(label).dropdown_caret(true).dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
+                all.iter().fold(menu.scrollable(true), |menu, pick| {
+                    let (me, pick) = (state.clone(), pick.clone());
+                    let checked = current.as_ref() == Some(&pick);
+                    menu.item(PopupMenuItem::new(format!("{} ({})", pick.model, pick.provider)).checked(checked).on_click(move |_, _, cx| {
+                        let pick = pick.clone();
+                        change(&me, cx, |l| l.reviewer = Some(pick));
+                    }))
+                })
+            });
+            row("Reviewer model", "Must differ from the model that wrote the pull request.", picker.into_any_element())
+        }))
         .item(SettingItem::render(|_, window, cx| {
             let state = state(window, cx);
             let chosen = usize::from(shown(&state, cx).automatic_review);
             row(
-                "Review pull requests as agents open them",
-                "A second model, chosen on a pull request's Review tab, reviews it when one of your agents opens it.",
-                choices("sc-auto-review", &["Off", "On"], chosen, move |at, cx| change(&state, cx, |l| l.automatic_review = Some(at == 1))),
+                "When it reviews",
+                "By hand: a Review with LLM button on the pull request. Automatically: as soon as one of your agents opens a pull request, with no button.",
+                choices("sc-trigger", &["By hand", "Automatically"], chosen, move |at, cx| change(&state, cx, |l| l.automatic_review = Some(at == 1))),
+            )
+        }))
+        .item(SettingItem::render(|_, window, cx| {
+            let state = state(window, cx);
+            let chosen = usize::from(shown(&state, cx).review_thread == ReviewThread::New);
+            row(
+                "Review thread",
+                "Where the review runs and its findings are sent.",
+                choices("sc-thread", &["The thread that opened the pull request", "A new thread in the project"], chosen, move |at, cx| {
+                    change(&state, cx, |l| l.review_thread = Some(if at == 0 { ReviewThread::Author } else { ReviewThread::New }));
+                }),
             )
         }))
 }
@@ -250,6 +304,7 @@ pub fn page() -> SettingPage {
         .description("Version control, code hosts, and how commits and pull requests are made.")
         .group(scope_group())
         .group(writing_group())
+        .group(review_group())
         .group(diff_group())
         .group(detected_group("Version control", false))
         .group(detected_group("Source control providers", true))

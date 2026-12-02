@@ -17,8 +17,6 @@ pub(super) enum Tab {
     Conversation,
     Files,
     Checks,
-    /// A second model's review of it.
-    Review,
 }
 
 pub(super) struct PrDetail {
@@ -70,7 +68,7 @@ pub struct Prs {
     /// A pull request that was asked for and is in neither tab, said in words.
     missing: Option<i64>,
     pub(super) act: Act,
-    /// The Review tab of the pull request shown.
+    /// The second model's review of the pull request shown.
     pub(super) review: super::review::Pane,
     /// A merge being looked at, and what the last one said (with its pull request).
     pub(super) merging: Option<super::merge::Panel>,
@@ -164,9 +162,6 @@ impl Prs {
     pub(super) fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         if let Some(picked) = self.picked.as_mut() {
             picked.tab = tab;
-            if tab == Tab::Review {
-                self.load_review(cx);
-            }
             cx.notify();
         }
     }
@@ -234,9 +229,8 @@ impl Prs {
         });
         self.diffs.clear();
         self.act = Act::default();
-        if tab == Tab::Review {
-            self.load_review(cx);
-        }
+        self.review = super::review::Pane::default();
+        self.load_review(cx);
         let root = self.root.clone();
         ui::call(
             cx,

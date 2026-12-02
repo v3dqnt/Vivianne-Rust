@@ -14,6 +14,17 @@ pub struct Pick {
     pub model: String,
 }
 
+/// Which conversation a review runs in, and so where its findings go back to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReviewThread {
+    /// The one that opened the pull request.
+    #[default]
+    Author,
+    /// A new thread in the project.
+    New,
+}
+
 /// How commit messages and pull request text are written.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -40,6 +51,8 @@ pub struct Layer {
     pub reviewer: Option<Pick>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automatic_review: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_thread: Option<ReviewThread>,
 }
 
 /// The settings that hold for a project.
@@ -51,6 +64,7 @@ pub struct Effective {
     pub writer: Option<Pick>,
     pub reviewer: Option<Pick>,
     pub automatic_review: bool,
+    pub review_thread: ReviewThread,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -77,6 +91,7 @@ impl All {
             writer: pick!(writer).flatten(),
             reviewer: pick!(reviewer),
             automatic_review: pick!(automatic_review).unwrap_or(false),
+            review_thread: pick!(review_thread).unwrap_or_default(),
         }
     }
 

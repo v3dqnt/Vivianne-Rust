@@ -9,5 +9,5 @@ pub mod store;
 
 pub use author::{PullRef, same_model};
 pub use findings::{Finding, Severity};
-pub use run::{Request, opened_by_tool, running, start, stop};
+pub use run::{Request, creator, opened_by_tool, running, start, stop};
 pub use store::{Outcome, Review, Reviewer, Settings};

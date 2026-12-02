@@ -181,7 +181,7 @@ fn open_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
             let group = SharedString::from(format!("sidebar-chat-{index}"));
             row(format!("sidebar-open-{index}"), selected)
                 .group(group.clone())
-                .child(one_line(title).flex_1())
+                .child(one_line(title).flex_1().font_family(crate::assets::ALTERNATE_FAMILY))
                 // Working: a spinner where the close button goes.
                 .child(if running {
                     vivianne_ui_base::motion::spinner(Size::XSmall, Some(color(theme::palette().accent_text).into()))
@@ -223,7 +223,7 @@ fn saved_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
         .map(|(index, (workspace, chat))| {
             let (folder, id) = (PathBuf::from(workspace), chat.id.clone());
             row(format!("sidebar-saved-{index}"), false)
-                .child(one_line(crate::chat::saved_title(&chat.title)).flex_1())
+                .child(one_line(crate::chat::saved_title(&chat.title)).flex_1().font_family(crate::assets::ALTERNATE_FAMILY))
                 .on_click(cx.listener(move |app, _, window, cx| {
                     app.open_recent(folder.clone(), &id, window, cx);
                 }))

@@ -19,6 +19,7 @@ pub struct Settings {
     pub reviewer: Option<Reviewer>,
     /// Review a pull request as soon as one of the agent's threads opens it.
     pub automatic: bool,
+    pub thread: crate::source_control::settings::ReviewThread,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,7 +72,7 @@ fn key(pull: &PullRef) -> String {
 #[must_use]
 pub fn settings(project: &Path) -> Settings {
     let held = crate::source_control::settings::effective(project);
-    Settings { reviewer: held.reviewer, automatic: held.automatic_review }
+    Settings { reviewer: held.reviewer, automatic: held.automatic_review, thread: held.review_thread }
 }
 
 /// Saves them where they come from: the project's own settings if it has any, else those of all projects.

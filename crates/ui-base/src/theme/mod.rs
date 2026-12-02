@@ -65,12 +65,12 @@ fn hsla(hex: u32) -> Hsla {
     Hsla::from(rgb(hex))
 }
 
-/// A section label: mono capitals, small and quiet. One to three words, never a sentence.
+/// A section label: capitals in the secondary face, small and quiet. One to three words, never a sentence.
 pub fn label(text: &str) -> Div {
     div()
-        .font_family(MONO)
+        .font_family(crate::assets::ALTERNATE_FAMILY)
         .text_size(px(11.0))
-        .font_weight(FontWeight::NORMAL)
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(color(palette().ink_subtle))
         .child(text.to_uppercase())
 }

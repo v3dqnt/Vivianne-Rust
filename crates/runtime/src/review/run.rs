@@ -20,6 +20,7 @@ use super::store::{self, Outcome, Review, Reviewer};
 use crate::Agent;
 use crate::orchestration::{AgentSpec, Caller, Handle, Spawner, Start, Status};
 use crate::sections::order;
+use crate::source_control::settings::ReviewThread;
 
 /// The longest a review may take.
 const LIMIT: Duration = Duration::from_secs(900);
@@ -31,15 +32,62 @@ You can only read and search the project's files. You cannot change anything or 
 /// The reviews under way; `None` while one is being set up.
 static RUNNING: LazyLock<Mutex<HashMap<(String, u64), Option<Arc<Handle>>>>> = LazyLock::new(Mutex::default);
 
-/// A review to make.
+/// A review to make. Which thread it runs in follows the project's settings.
 #[derive(Debug, Clone)]
 pub struct Request {
     pub folder: PathBuf,
-    /// The thread that opened the pull request.
-    pub thread: String,
     pub pull: PullRef,
+    /// The thread known to have opened the pull request, when the caller saw it do so.
+    pub opened_in: Option<String>,
     /// That thread's provider and model when the caller knows them; else they are read from the saved thread.
     pub author: Option<(String, String)>,
+}
+
+/// The saved threads searched for the one that opened a pull request, newest first.
+const SEARCHED: usize = 60;
+
+/// The thread that opened `pull`: the saved link, else the thread of `folder` whose own call opened it (a mention is
+/// not evidence). What is found is saved.
+#[must_use]
+pub fn creator(folder: &std::path::Path, pull: &PullRef) -> Option<String> {
+    if let Some(linked) = store::link(pull) {
+        return Some(linked);
+    }
+    let found = crate::store::list(&folder.display().to_string())
+        .into_iter()
+        .take(SEARCHED)
+        .find(|t| crate::store::load(&t.id).is_some_and(|saved| super::author::opened(&saved.history, pull)))?;
+    let _ = store::set_link(pull, &found.id);
+    Some(found.id)
+}
+
+/// The existing thread a review runs in, or `None` when a new one is to be made.
+fn place(mode: ReviewThread, opened_in: Option<String>) -> Result<Option<String>, String> {
+    match mode {
+        ReviewThread::New => Ok(None),
+        ReviewThread::Author => opened_in.map(Some).ok_or_else(|| {
+            "No thread of this project is known to have opened this pull request. In Settings > Source control, choose a new thread for reviews.".to_owned()
+        }),
+    }
+}
+
+/// Saves an empty thread in `folder` for a review of pull request `number`, answering with the app's default model.
+fn new_thread(folder: &std::path::Path, number: u64, reviewer: &Reviewer) -> Result<String, String> {
+    let (provider, model) = env::selection().map_or_else(|_| (reviewer.provider.clone(), reviewer.model.clone()), |s| (s.provider, s.model));
+    let saved = crate::store::SavedThread {
+        id: crate::orchestration::new_thread_id(),
+        workspace: folder.display().to_string(),
+        title: format!("Review of pull request #{number}"),
+        title_source: "user".to_owned(),
+        provider,
+        model,
+        mode: Mode::Ask,
+        updated_at: crate::store::now(),
+        history: Vec::new(),
+        parent: None,
+    };
+    crate::store::save(&saved)?;
+    Ok(saved.id)
 }
 
 fn key(pull: &PullRef) -> (String, u64) {
@@ -107,14 +155,9 @@ impl Spawner for Reviewing {
     }
 }
 
-/// The author's model, as far as it is known.
-fn author_of(request: &Request) -> Result<(String, String), String> {
-    if let Some(author) = &request.author {
-        return Ok(author.clone());
-    }
-    crate::store::load(&request.thread)
-        .map(|saved| (saved.provider, saved.model))
-        .ok_or_else(|| "The thread that opened this pull request is no longer saved. Choose another.".to_owned())
+/// The author's model, when a thread is known to have opened the pull request.
+fn author_model(author: Option<&(String, String)>, opened_in: Option<&str>) -> Option<String> {
+    author.map(|(_, model)| model.clone()).or_else(|| crate::store::load(opened_in?).map(|saved| saved.model))
 }
 
 fn text(value: &serde_json::Value, pointer: &str) -> String {
@@ -126,11 +169,15 @@ fn text(value: &serde_json::Value, pointer: &str) -> String {
 /// # Errors
 /// No reviewer is chosen, it is the author's own model, one is under way, or GitHub or the model cannot be reached.
 pub async fn start(request: Request) -> Result<(), String> {
-    let reviewer: Reviewer = store::settings(&request.folder).reviewer.ok_or("Choose a reviewer model first.")?;
-    let (_, author_model) = author_of(&request)?;
-    if same_model(&author_model, &reviewer.model) {
-        return Err(format!("{author_model} opened this pull request. Choose a different model to review it."));
+    let settings = store::settings(&request.folder);
+    let reviewer: Reviewer = settings.reviewer.ok_or("Choose a reviewer model in Settings > Source control.")?;
+    let opened_in = request.opened_in.clone().or_else(|| creator(&request.folder, &request.pull));
+    if let Some(model) = author_model(request.author.as_ref(), opened_in.as_deref())
+        && same_model(&model, &reviewer.model)
+    {
+        return Err(format!("{model} opened this pull request. Choose a different reviewer model in Settings > Source control."));
     }
+    let existing = place(settings.thread, opened_in)?;
     let claim = Claim::take(&request.pull)?;
     let cwd = request.folder.display().to_string();
     let token = vivianne_ai::host::stored_api_key("github");
@@ -149,11 +196,16 @@ pub async fn start(request: Request) -> Result<(), String> {
         head: head.clone(),
         local_head: git(&cwd, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_owned()),
     };
+    // Made only now, so a review that cannot start leaves no empty thread behind.
+    let thread = match existing {
+        Some(thread) => thread,
+        None => new_thread(&request.folder, request.pull.number, &reviewer)?,
+    };
     let sandbox = Confinement::default();
     sandbox.set(SandboxMode::ReadOnly);
     let model = Some((reviewer.provider.clone(), reviewer.model.clone()));
     let caller = Caller {
-        thread: request.thread.clone(),
+        thread: thread.clone(),
         mode: Mode::Plan,
         folder: request.folder.clone(),
         model: model.clone(),
@@ -193,7 +245,7 @@ pub async fn start(request: Request) -> Result<(), String> {
                 Outcome::Failed("The review took more than 15 minutes and was stopped.".to_owned())
             }
         };
-        let review = Review { head, reviewer, thread: request.thread.clone(), at: now(), left_out: cut.left_out, outcome };
+        let review = Review { head, reviewer, thread, at: now(), left_out: cut.left_out, outcome };
         if let Err(why) = store::set_review(&request.pull, review) {
             vivianne_core::debuglog::log("review", why);
         }
@@ -220,7 +272,8 @@ pub fn opened_by_tool(thread: &str, folder: PathBuf, author: (String, String), c
     if !settings.automatic || settings.reviewer.is_none() || store::review(&pull).is_some() {
         return;
     }
-    let request = Request { folder, thread: thread.to_owned(), pull, author: Some(author) };
+    let request = Request { folder, pull, opened_in: Some(thread.to_owned()), author: Some(author) };
+    let thread = thread.to_owned();
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         runtime.spawn(async move {
             let pull = request.pull.clone();
@@ -229,7 +282,7 @@ pub fn opened_by_tool(thread: &str, folder: PathBuf, author: (String, String), c
                 && let Some(reviewer) = store::settings(&request.folder).reviewer
             {
                 // An automatic review that cannot start says why on the pull request.
-                let review = Review { head, reviewer, thread: request.thread, at: now(), left_out: Vec::new(), outcome: Outcome::Failed(why) };
+                let review = Review { head, reviewer, thread, at: now(), left_out: Vec::new(), outcome: Outcome::Failed(why) };
                 let _ = store::set_review(&pull, review);
             }
         });
@@ -239,6 +292,14 @@ pub fn opened_by_tool(thread: &str, folder: PathBuf, author: (String, String), c
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_review_runs_where_the_setting_says() {
+        assert_eq!(place(ReviewThread::New, Some("t".into())), Ok(None));
+        assert_eq!(place(ReviewThread::New, None), Ok(None));
+        assert_eq!(place(ReviewThread::Author, Some("t".into())), Ok(Some("t".into())));
+        assert!(place(ReviewThread::Author, None).is_err_and(|why| why.contains("Settings")));
+    }
 
     #[test]
     fn a_reviewer_can_only_read_and_a_second_review_of_the_same_pull_request_waits() {

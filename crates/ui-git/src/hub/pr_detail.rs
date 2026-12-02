@@ -75,7 +75,6 @@ impl Prs {
             Tab::Conversation => self.conversation(d, p, cx),
             Tab::Files => self.files(d, cx),
             Tab::Checks => Self::checks(d),
-            Tab::Review => self.review_tab(d.number, at(p, &["head", "sha"]), cx),
         };
         page::column()
             .child(page::title(
@@ -86,6 +85,7 @@ impl Prs {
                 s(p, "html_url"),
             ))
             .children(self.merge_panel(number, cx))
+            .children(self.review_block(d.number, at(p, &["head", "sha"]), cx))
             .child(Self::tabs(d, cx))
             .children(body)
             .into_any_element()
@@ -176,7 +176,6 @@ impl Prs {
                 counted("Checks", d.checks.data().map(Vec::len)),
                 Tab::Checks,
             ),
-            ("pr-tab-review", "Review".to_owned(), Tab::Review),
         ];
         div()
             .flex()
