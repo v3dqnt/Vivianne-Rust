@@ -15,6 +15,7 @@ pub mod computer;
 pub mod git;
 pub mod jobs;
 pub mod present;
+pub mod secrets;
 pub mod ptc;
 pub mod run_code;
 pub mod validate;
@@ -93,7 +94,15 @@ impl std::fmt::Debug for Toolbox {
 /// the kept results is exempt, so it can page through one without making a new one.
 fn capped(name: &str, mut result: ToolResult) -> ToolResult {
     if name != results::TOOL_NAME {
-        result.content = results::cap(std::mem::take(&mut result.content));
+        // Secrets go first, so that neither the model nor the copy kept aside for a long result holds one.
+        let (text, hidden) = secrets::mask(&std::mem::take(&mut result.content));
+        let note = if hidden == 0 {
+            String::new()
+        } else {
+            format!("
+[{hidden} secret(s) were hidden from this result and are shown as {}.]", secrets::MARKER)
+        };
+        result.content = results::cap(text + &note);
     }
     result
 }

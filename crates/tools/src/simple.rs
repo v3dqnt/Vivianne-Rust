@@ -367,6 +367,14 @@ fn writable(confinement: &Confinement) -> Result<(), ToolError> {
     Ok(())
 }
 
+/// Text the model was shown with a secret hidden must not be written back with the marker where the key was.
+fn no_marker(text: &str) -> Result<(), ToolError> {
+    if text.contains(crate::secrets::MARKER) {
+        return Err(ToolError::Failed(format!("the text holds {}, which stands for a key that was hidden from you; the real value is still in the file, so leave that part out and change the rest with edit", crate::secrets::MARKER)));
+    }
+    Ok(())
+}
+
 fn failed(e: impl std::fmt::Display) -> ToolError {
     ToolError::Failed(e.to_string())
 }
@@ -407,6 +415,7 @@ impl SimpleTool for WriteFile {
         writable(&self.1)?;
         let path = self.0.resolve(string_arg(args, "path")?)?;
         let content = string_arg(args, "content")?;
+        no_marker(content)?;
         let _held = crate::files::guard::lock(&path).await;
         crate::files::guard::check_fresh(&path, &self.0.display(&path)).map_err(ToolError::Failed)?;
         write_atomic(&path, content).await?;
@@ -447,6 +456,7 @@ impl SimpleTool for EditFile {
             string_arg(args, "old_string")?,
             string_arg(args, "new_string")?,
         );
+        no_marker(new)?;
         let _held = crate::files::guard::lock(&path).await;
         crate::files::guard::check_fresh(&path, &self.0.display(&path)).map_err(ToolError::Failed)?;
         let text = tokio::fs::read_to_string(&path).await.map_err(failed)?;
@@ -540,6 +550,19 @@ mod file_tests {
         assert!(out.is_error && !outside.join("x.txt").exists(), "{}", out.content);
         let _ = std::fs::remove_dir_all(ws.root());
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[tokio::test]
+    async fn text_with_a_hidden_secret_marker_is_not_written_back() {
+        let ws = scratch("marker");
+        let marker = crate::secrets::MARKER;
+        let write = WriteFile::new(ws.clone()).execute(&json!({"path": "k", "content": format!("key = {marker}")}), "").await;
+        assert!(write.is_error && write.content.contains("hidden"), "{}", write.content);
+        std::fs::write(ws.root().join("k"), "key = real").unwrap();
+        let edit = EditFile::new(ws.clone()).execute(&json!({"path": "k", "old_string": "real", "new_string": marker}), "").await;
+        assert!(edit.is_error);
+        assert_eq!(std::fs::read_to_string(ws.root().join("k")).unwrap(), "key = real");
+        let _ = std::fs::remove_dir_all(ws.root());
     }
 
     #[test]
