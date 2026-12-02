@@ -16,6 +16,8 @@ pub const MAX_DIFF_BYTES: usize = 10 * 1024 * 1024;
 /// Command lines stop near 32k characters on Windows; pathspecs are batched under this.
 pub const MAX_PATHSPEC_CHARS: usize = 24_000;
 
+pub mod undo;
+
 const NS: &str = "refs/viv/checkpoints";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -294,21 +296,12 @@ pub async fn rollback(dir: &Path, scope: &str, ordinal: u32) -> Result<RollbackR
 /// How many checkpoints a thread keeps.
 const KEEP: usize = 200;
 
-/// Before a turn: make sure there is a baseline to diff the turn against.
+/// Before a turn: snapshot the folder as the run finds it, so the run's changes are only its own. Without this,
+/// what the person did since the last run would count as part of the next, and undoing it would revert their work.
 /// Never fails the turn: a folder that isn't a repository, or git being slow, is just skipped.
 pub async fn before_turn(dir: &str, scope: &str) {
     let dir = Path::new(dir);
-    let work = async {
-        if list(dir, scope)
-            .await
-            .map(|l| l.is_empty())
-            .unwrap_or(false)
-        {
-            capture(dir, scope).await.map(|_| ())
-        } else {
-            Ok(())
-        }
-    };
+    let work = async { capture(dir, scope).await.map(|_| ()) };
     // A folder that is not a repository, or git being slow, just means no baseline.
     let _ = tokio::time::timeout(std::time::Duration::from_secs(20), work).await;
 }

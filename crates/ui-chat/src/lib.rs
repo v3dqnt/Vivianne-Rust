@@ -99,6 +99,8 @@ pub struct ChatView {
     /// What the app draws just above the message box.
     above_composer: Option<gpui_kit::AnyView>,
     running: bool,
+    /// An undo of the last run is under way.
+    undoing: bool,
     /// Tool calls and hidden things the person has opened, by id.
     folded_tools: HashSet<String>,
     /// Tool calls opening or closing right now, and which way: `true` is opening.
@@ -208,6 +210,7 @@ impl ChatView {
             branch: None,
             above_composer: None,
             running: false,
+            undoing: false,
             folded_tools: HashSet::new(),
             moving: std::collections::HashMap::new(),
             cards: std::collections::HashMap::new(),
@@ -800,9 +803,12 @@ impl ChatView {
         );
     }
 
-    /// Puts the project back the way it was before the newest run. The files the run changed are restored and the
-    /// ones it created are removed; a safety checkpoint is taken first, so this can itself be undone.
+    /// Undoes the newest run: the files it changed are restored and the ones it created are removed. A file that
+    /// changed again since is left alone, and nothing else in the project is touched.
     pub fn undo_last_run(&mut self, cx: &mut Context<Self>) {
+        if self.undoing {
+            return;
+        }
         let (Ok(session), Some(run)) = (&self.session, &self.changes) else {
             return;
         };
@@ -820,18 +826,17 @@ impl ChatView {
             session.thread_id().to_owned(),
             run.before,
         );
+        self.undoing = true;
         let chat = cx.entity().downgrade();
         crate::backend::run(
             cx,
-            async move { vivianne_runtime::checkpoints::rollback(&folder, &thread, before).await },
+            async move { vivianne_runtime::checkpoints::undo::undo_run(&folder, &thread, before).await },
             move |result, cx| {
                 chat.update(cx, |chat, cx| {
+                    chat.undoing = false;
                     let notice = match result {
-                        Ok(report) => Item::Notice(format!(
-                            "Undid the last run: restored {} files, removed {}.",
-                            report.restored.len(),
-                            report.removed.len()
-                        )),
+                        Ok(done) if done.failed.is_empty() => Item::Notice(done.said()),
+                        Ok(done) => Item::Alert(NoticeKind::Warning, done.said()),
                         Err(problem) => Item::Alert(
                             NoticeKind::Error,
                             format!("Couldn't undo the last run: {problem}"),

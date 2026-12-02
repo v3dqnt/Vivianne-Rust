@@ -126,6 +126,11 @@ fn approval(id: &str, title: &str, answer: Option<bool>, cx: &mut Context<ChatVi
     }
 }
 
+/// Whether a notice is short and calm enough to be a one-line marker between rules.
+fn marker(kind: NoticeKind, said: &str) -> bool {
+    kind == NoticeKind::Info && said.chars().count() <= 60 && !said.contains('\n')
+}
+
 /// Something the app says that is not part of the conversation: a small centred line between hairlines, so it
 /// reads as a marker in the thread and is never mistaken for what the assistant wrote. A problem or a warning also
 /// has an icon and a leading word, so its severity is not told by colour alone.
@@ -140,32 +145,42 @@ fn notice(kind: NoticeKind, text: &str) -> AnyElement {
         NoticeKind::Warning => Some(IconName::TriangleAlert),
         NoticeKind::Info => None,
     };
-    let rule = || {
-        div()
-            .flex_1()
-            .h(px(1.0))
-            .bg(color(theme::palette().hairline))
+    let said = match kind.label() {
+        Some(word) => format!("{word}: {text}"),
+        None => text.to_owned(),
     };
-    div()
-        .flex()
-        .items_center()
-        .gap(px(12.0))
-        .child(rule())
-        .child(
-            div()
-                .max_w(relative(0.8))
-                .flex()
-                .items_start()
-                .gap(px(6.0))
-                .text_size(px(theme::TEXT_SM))
-                .text_color(color(hue))
-                .children(icon.map(|name| Icon::new(name).size(px(14.0)).flex_none()))
-                .child(match kind.label() {
-                    Some(word) => format!("{word}: {text}"),
-                    None => text.to_owned(),
-                }),
-        )
-        .child(rule())
+    let words = || {
+        div()
+            .flex()
+            .items_start()
+            .gap(px(8.0))
+            .text_size(px(theme::TEXT_SM))
+            .line_height(relative(1.55))
+            .text_color(color(hue))
+            .children(icon.clone().map(|name| Icon::new(name).size(px(14.0)).flex_none().mt(px(3.0))))
+    };
+    if marker(kind, &said) {
+        let rule = || div().flex_1().min_w(px(16.0)).h(px(1.0)).bg(color(theme::palette().hairline));
+        return div()
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .child(rule())
+            .child(words().flex_none().child(said))
+            .child(rule())
+            .into_any_element();
+    }
+    words()
+        .w_full()
+        .min_w_0()
+        .px(px(14.0))
+        .py(px(10.0))
+        .rounded(px(theme::RADIUS_SURFACE))
+        .border_1()
+        .border_color(color(theme::palette().hairline))
+        .bg(color(theme::palette().surface_1))
+        .child(div().flex_1().min_w_0().whitespace_normal().child(said))
         .into_any_element()
 }
 
@@ -227,6 +242,13 @@ mod layout_tests {
                 ),
             )
         }
+    }
+
+    #[test]
+    fn only_a_short_plain_note_is_a_marker_between_rules() {
+        assert!(marker(NoticeKind::Info, "Conversation condensed."));
+        assert!(!marker(NoticeKind::Info, &"x".repeat(61)));
+        assert!(!marker(NoticeKind::Error, "Error: no."));
     }
 
     #[gpui::test]
