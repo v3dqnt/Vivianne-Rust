@@ -9,6 +9,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, AnyElement, App, Entity, FontWeight, SharedString, Window, div, px};
 use vivianne_runtime::source_control::detect::{self, Found};
 use vivianne_runtime::source_control::settings::{self, Effective, Layer, Pick, Writing};
+use vivianne_ui_base::diff_prefs;
 
 use crate::widgets::{error_text, muted, strong};
 
@@ -213,11 +214,43 @@ fn detected_group(title: &'static str, hosts: bool) -> SettingGroup {
     }))
 }
 
+fn change_diffs(change: impl FnOnce(&mut diff_prefs::DiffPrefs), cx: &mut App) {
+    let mut prefs = diff_prefs::get();
+    change(&mut prefs);
+    diff_prefs::set(prefs);
+    vivianne_ui_base::theme::apply(cx);
+    cx.refresh_windows();
+}
+
+fn diff_row(title: &'static str, about: &'static str, id: &'static str, said: [&'static str; 2], second: fn(diff_prefs::DiffPrefs) -> bool, set: fn(&mut diff_prefs::DiffPrefs, bool)) -> SettingItem {
+    SettingItem::render(move |_, _, _| {
+        row(title, about, choices(id, &said, usize::from(second(diff_prefs::get())), move |at, cx| change_diffs(|p| set(p, at == 1), cx)))
+    })
+}
+
+fn diff_group() -> SettingGroup {
+    SettingGroup::new()
+        .title("Diffs")
+        .description("How every diff is shown. These are for this computer, not per project; an open diff takes them the next time it is opened.")
+        .item(diff_row("Diff layout", "Show diffs stacked or side by side.", "diff-layout", ["Stacked", "Side by side"], |p| p.side_by_side, |p, v| p.side_by_side = v))
+        .item(diff_row("Hide whitespace changes", "Edits that change only spacing are shown as unchanged lines.", "diff-space", ["Off", "On"], |p| p.hide_whitespace, |p, v| p.hide_whitespace = v))
+        .item(diff_row("Default diff file state", "Start with files expanded or collapsed when a diff opens.", "diff-fold", ["Expanded", "Collapsed"], |p| p.folded, |p, v| p.folded = v))
+        .item(diff_row(
+            "Diff colors",
+            "Colours for additions and deletions, change counts included. Blue and orange also replaces green and red elsewhere in the app.",
+            "diff-colors",
+            ["Red and green", "Blue and orange"],
+            |p| p.colors == diff_prefs::Colors::BlueOrange,
+            |p, v| p.colors = if v { diff_prefs::Colors::BlueOrange } else { diff_prefs::Colors::RedGreen },
+        ))
+}
+
 pub fn page() -> SettingPage {
     SettingPage::new("Source control")
         .description("Version control, code hosts, and how commits and pull requests are made.")
         .group(scope_group())
         .group(writing_group())
+        .group(diff_group())
         .group(detected_group("Version control", false))
         .group(detected_group("Source control providers", true))
 }

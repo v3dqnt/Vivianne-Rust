@@ -24,18 +24,19 @@ pub fn removed_text(removed: u64) -> String {
 /// `+3 −1` as two coloured words side by side. The caller sets the font and size, which the words inherit.
 pub fn added_removed(added: impl Into<u64>, removed: impl Into<u64>) -> Div {
     let p = theme::palette();
+    let (plus, minus) = crate::diff_prefs::get().replaced().unwrap_or((p.success, p.danger));
     div()
         .flex_none()
         .flex()
         .gap(px(6.0))
         .child(
             div()
-                .text_color(color(p.success))
+                .text_color(color(plus))
                 .child(added_text(added.into())),
         )
         .child(
             div()
-                .text_color(color(p.danger))
+                .text_color(color(minus))
                 .child(removed_text(removed.into())),
         )
 }

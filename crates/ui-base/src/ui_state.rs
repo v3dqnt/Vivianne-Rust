@@ -33,6 +33,9 @@ pub struct State {
     /// The picture at the top of the sidebar, by workspace folder.
     #[serde(default)]
     pub banners: BTreeMap<String, String>,
+    /// How diffs are shown.
+    #[serde(default)]
+    pub diff: crate::diff_prefs::DiffPrefs,
 }
 
 fn file() -> std::path::PathBuf {
@@ -76,6 +79,10 @@ pub fn save_model(provider: &str, model: &str) {
     update_at(&file(), |s| {
         s.model = Some((provider.to_owned(), model.to_owned()))
     });
+}
+
+pub fn save_diff(prefs: crate::diff_prefs::DiffPrefs) {
+    update_at(&file(), |s| s.diff = prefs);
 }
 
 fn set_banner_at(path: &std::path::Path, workspace: &str, picture: Option<&str>) {
@@ -148,6 +155,7 @@ mod tests {
                 rail_collapsed: Vec::new(),
                 threads: BTreeMap::new(),
                 banners: BTreeMap::new(),
+                diff: crate::diff_prefs::DiffPrefs::default(),
             }
         );
         std::fs::write(&path, "not json").expect("writes");

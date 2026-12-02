@@ -8,6 +8,7 @@ pub mod brand;
 pub mod confirm;
 pub mod counts;
 pub mod demo;
+pub mod diff_prefs;
 pub mod diff_view;
 pub mod error;
 pub mod focus;

@@ -140,8 +140,10 @@ pub fn apply(cx: &mut App) {
         colors.button_danger_hover = hsla(p.surface_3);
         colors.button_danger_active = hsla(p.surface_3);
         colors.button_danger_foreground = hsla(p.danger);
-        colors.danger = hsla(p.danger);
-        colors.success = hsla(p.success);
+        // The diff lines take the theme's two, so a chosen pair replaces them here.
+        let (added, removed) = crate::diff_prefs::get().replaced().unwrap_or((p.success, p.danger));
+        colors.danger = hsla(removed);
+        colors.success = hsla(added);
         colors.overlay = soft(SCRIM, 0.55);
         colors.selection = soft(p.accent, 0.35);
         theme.shadow = false;
