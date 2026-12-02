@@ -20,7 +20,7 @@ use crate::{Agent, AgentEvent};
 pub const MAX_ACTIVE: usize = 6;
 /// Longest an answer is that goes back into a parent's context.
 const MAX_OUTPUT_CHARS: usize = 30_000;
-/// How many finished subagents the registry keeps, newest first: each holds its answer, which can be 30,000
+/// How many finished subagents the registry keeps (the most recent): each holds its answer, which can be 30,000
 /// characters, so without a limit a long session grows with every subagent it ever started.
 const KEEP_FINISHED: usize = 50;
 
@@ -57,6 +57,12 @@ pub struct Handle {
 }
 
 impl Handle {
+    /// Whether it has stopped, without copying its answer.
+    #[must_use]
+    pub fn is_done(&self) -> bool {
+        self.status.lock().unwrap_or_else(PoisonError::into_inner).is_done()
+    }
+
     #[must_use]
     pub fn status(&self) -> Status {
         self.status
@@ -85,14 +91,14 @@ impl Handle {
 
     /// Settles it, unless a kill already did and said why.
     pub(super) fn settle(&self, status: Status) {
-        if !self.status().is_done() {
+        if !self.is_done() {
             self.finish(status);
         }
     }
 
     /// Stops it, if it is still working. True when it was.
     pub fn kill(&self, reason: Option<String>) -> bool {
-        if self.status().is_done() {
+        if self.is_done() {
             return false;
         }
         self.cancel.cancel();
@@ -187,7 +193,7 @@ impl Registry {
 
     #[must_use]
     pub fn active(&self) -> usize {
-        self.all().iter().filter(|h| !h.status().is_done()).count()
+        self.all().iter().filter(|h| !h.is_done()).count()
     }
 
     /// The next free `agent-N` for `thread`.
@@ -229,10 +235,10 @@ pub struct Start {
 
 /// Forgets the oldest finished entries beyond `keep`. A forgotten one is no longer found by `task_output`.
 fn prune(all: &mut Vec<Arc<Handle>>, keep: usize) {
-    let finished = all.iter().filter(|h| h.status().is_done()).count();
+    let finished = all.iter().filter(|h| h.is_done()).count();
     let mut drop_oldest = finished.saturating_sub(keep);
     all.retain(|h| {
-        if drop_oldest > 0 && h.status().is_done() {
+        if drop_oldest > 0 && h.is_done() {
             drop_oldest -= 1;
             return false;
         }
@@ -250,7 +256,7 @@ fn register(
     let registry = Registry::global();
     let mut all = registry.all.lock().unwrap_or_else(PoisonError::into_inner);
     prune(&mut all, KEEP_FINISHED);
-    if all.iter().filter(|h| !h.status().is_done()).count() >= MAX_ACTIVE {
+    if all.iter().filter(|h| !h.is_done()).count() >= MAX_ACTIVE {
         return Err(format!(
             "{MAX_ACTIVE} subagents are already working. Wait for some to finish (task_output, wait_tasks) or stop one (kill_task) first."
         ));

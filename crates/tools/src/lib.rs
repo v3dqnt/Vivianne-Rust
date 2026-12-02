@@ -98,14 +98,14 @@ impl std::fmt::Debug for Toolbox {
 fn capped(name: &str, mut result: ToolResult) -> ToolResult {
     if name != results::TOOL_NAME {
         // Secrets go first, so that neither the model nor the copy kept aside for a long result holds one.
-        let (text, hidden) = secrets::mask(&std::mem::take(&mut result.content));
-        let note = if hidden == 0 {
-            String::new()
+        let content = std::mem::take(&mut result.content);
+        let (hidden_text, hidden) = secrets::mask(&content);
+        result.content = if hidden == 0 {
+            results::cap(content)
         } else {
-            format!("
-[{hidden} secret(s) were hidden from this result and are shown as {}.]", secrets::MARKER)
+            let note = format!("\n[{hidden} secret(s) were hidden from this result and are shown as {}.]", secrets::MARKER);
+            results::cap(hidden_text.into_owned() + &note)
         };
-        result.content = results::cap(text + &note);
     }
     result
 }
