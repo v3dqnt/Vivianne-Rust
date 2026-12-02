@@ -381,9 +381,12 @@ fn writable(confinement: &Confinement) -> Result<(), ToolError> {
 
 /// `text`, and under it what the language server says is new and wrong in the file just written, when it says
 /// anything within half a second or says it has not answered yet (so silence never reads as clean).
-async fn checked(text: String, path: &Path, root: &Path) -> String {
+async fn commit(path: &Path, content: &str, summary: String, root: &Path) -> Result<String, ToolError> {
+    write_atomic(path, content).await?;
     let found = crate::lsp::manager::post_edit_block(&path.display().to_string(), &root.display().to_string()).await;
-    patching::joined(text, found)
+    // The server may reformat what was written, so the file is noted as read after that.
+    crate::files::guard::observe(path);
+    Ok(patching::joined(summary, found))
 }
 
 /// Text the model was shown with a secret hidden must not be written back with the marker where the key was.
@@ -445,11 +448,8 @@ impl SimpleTool for WriteFile {
             return Err(ToolError::Failed(format!("{} already exists; create_only was set", self.0.display(&path))));
         }
         let (content, kept) = old.map_or((content.to_owned(), false), |old| patching::in_the_files_style(&old, content));
-        write_atomic(&path, &content).await?;
         let note = if kept { " (kept the file's line endings)" } else { "" };
-        // The server may reformat what was written, so the file is noted as read after that.
-        let text = checked(format!("wrote {} bytes{note}", content.len()), &path, self.0.root()).await;
-        crate::files::guard::observe(&path);
+        let text = commit(&path, &content, format!("wrote {} bytes{note}", content.len()), self.0.root()).await?;
         Ok(SimpleOutput {
             text,
             details: Some(json!({"path": self.0.display(&path), "bytes": content.len()})),
@@ -495,9 +495,8 @@ impl SimpleTool for EditFile {
         crate::files::guard::check_fresh(&path, &self.0.display(&path)).map_err(ToolError::Failed)?;
         let text = tokio::fs::read_to_string(&path).await.map_err(failed)?;
         let (edited, made, account) = patching::apply(&text, &pairs, args["replace_all"].as_bool().unwrap_or(false))?;
-        write_atomic(&path, &edited).await?;
-        let text = checked(format!("edited {}: {made} replacement(s)\n{account}", self.0.display(&path)), &path, self.0.root()).await;
-        crate::files::guard::observe(&path);
+        let summary = format!("edited {}: {made} replacement(s)\n{account}", self.0.display(&path));
+        let text = commit(&path, &edited, summary, self.0.root()).await?;
         let mut details = json!({"path": self.0.display(&path), "replacements": made});
         if let [(old, new)] = pairs.as_slice() {
             details["old"] = json!(old);
