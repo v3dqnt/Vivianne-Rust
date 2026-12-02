@@ -87,6 +87,10 @@ impl Tool for GrepTool {
         "grep"
     }
 
+    fn timeout(&self) -> Option<std::time::Duration> {
+        Some(crate::builtin::FILE_TOOL_LIMIT)
+    }
+
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
         let fail = |content: String| ToolResult { content, is_error: true, details: None };
         let pattern = args["pattern"].as_str().unwrap_or("").to_string();

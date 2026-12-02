@@ -43,6 +43,10 @@ impl SimpleOutput {
 #[async_trait]
 pub trait SimpleTool: Send + Sync {
     fn name(&self) -> &str;
+    /// How long a call may run before the agent stops it; `None` leaves it to the tool.
+    fn timeout(&self) -> Option<Duration> {
+        None
+    }
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError>;
 }
 
@@ -50,6 +54,10 @@ pub trait SimpleTool: Send + Sync {
 impl<T: SimpleTool> Tool for T {
     fn name(&self) -> &str {
         SimpleTool::name(self)
+    }
+
+    fn timeout(&self) -> Option<Duration> {
+        SimpleTool::timeout(self)
     }
 
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
@@ -421,6 +429,10 @@ impl SimpleTool for WriteFile {
         "write"
     }
 
+    fn timeout(&self) -> Option<Duration> {
+        Some(crate::builtin::FILE_TOOL_LIMIT)
+    }
+
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError> {
         writable(&self.1)?;
         let path = self.0.resolve(string_arg(args, "path")?)?;
@@ -465,6 +477,10 @@ impl EditFile {
 impl SimpleTool for EditFile {
     fn name(&self) -> &str {
         "edit"
+    }
+
+    fn timeout(&self) -> Option<Duration> {
+        Some(crate::builtin::FILE_TOOL_LIMIT)
     }
 
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError> {

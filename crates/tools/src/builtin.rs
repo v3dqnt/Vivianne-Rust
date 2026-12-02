@@ -10,6 +10,11 @@ use std::time::Duration;
 
 pub use crate::grep::GrepTool;
 
+/// How long a file tool may run before the agent stops it with a message: a walk of a huge tree ends there instead of
+/// running to its own caps.
+pub(crate) const FILE_TOOL_LIMIT: Duration = Duration::from_secs(60);
+const READ_LIMIT: Duration = Duration::from_secs(180);
+
 
 /// Result of executing a tool.
 #[derive(Debug, Clone)]
@@ -351,6 +356,9 @@ impl GlobTool { pub fn new(cwd: String) -> Self { Self { cwd } } }
 #[async_trait]
 impl Tool for GlobTool {
     fn name(&self) -> &str { "glob" }
+    fn timeout(&self) -> Option<Duration> {
+        Some(FILE_TOOL_LIMIT)
+    }
     async fn execute(&self, args: &serde_json::Value, _cwd: &str) -> ToolResult {
         let pattern = args["pattern"].as_str().unwrap_or("").to_string();
         if pattern.is_empty() { return err("'pattern' is required"); }
@@ -567,6 +575,10 @@ const MAX_READ_BYTES: usize = 50_000;
 #[async_trait]
 impl Tool for ReadTool {
     fn name(&self) -> &str { "read" }
+    /// Longer than the other file tools: OCR goes over the network, and PDF and Office text take time on a large file.
+    fn timeout(&self) -> Option<Duration> {
+        Some(READ_LIMIT)
+    }
 
     async fn execute(&self, args: &serde_json::Value, _cwd: &str) -> ToolResult {
         let path = args["path"].as_str().unwrap_or("").to_string();
@@ -967,6 +979,9 @@ const MAX_TREE_DEPTH: usize = 6;
 #[async_trait]
 impl Tool for LsTool {
     fn name(&self) -> &str { "ls" }
+    fn timeout(&self) -> Option<Duration> {
+        Some(FILE_TOOL_LIMIT)
+    }
 
     async fn execute(&self, args: &serde_json::Value, _cwd: &str) -> ToolResult {
         let path = args["path"].as_str().unwrap_or(".").to_string();

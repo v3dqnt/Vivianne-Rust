@@ -43,8 +43,6 @@ mod simple;
 
 use std::path::Path;
 
-/// The file tools that have no time limit of their own and get a minute (`read` gets longer).
-const FILE_TOOLS: [&str; 5] = ["ls", "glob", "grep", "write", "edit"];
 
 use serde_json::Value;
 
@@ -230,21 +228,10 @@ impl Toolbox {
         })
     }
 
-    /// How long a call to `name` may run: what the tool says, or for the file tools a minute, so a walk of a huge
-    /// tree stops with a message instead of running to its own caps.
+    /// How long a call to `name` may run, when the tool says.
     #[must_use]
     pub fn timeout_of(&self, name: &str) -> Option<std::time::Duration> {
-        let tool = self.get(name)?;
-        tool.timeout().or_else(|| {
-            if name == "read" {
-                // OCR goes over the network, and PDF and Office text take time on a large file.
-                Some(std::time::Duration::from_secs(180))
-            } else {
-                FILE_TOOLS
-                    .contains(&name)
-                    .then_some(std::time::Duration::from_secs(60))
-            }
-        })
+        self.get(name)?.timeout()
     }
 
     #[must_use]
