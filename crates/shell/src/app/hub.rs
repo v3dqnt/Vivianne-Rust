@@ -4,6 +4,7 @@
 //! thread that was running stops.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -51,7 +52,7 @@ pub struct Bridge {
     /// For each thread: how many replies it has finished, and the last.
     replies: Mutex<HashMap<String, (u64, String)>>,
     /// How many `ask_thread` calls are waiting, so the window knows to keep watching.
-    waiting: Mutex<usize>,
+    waiting: AtomicUsize,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -69,7 +70,7 @@ impl Bridge {
 
     /// Whether the window has anything to do for the threads.
     pub fn busy(&self) -> bool {
-        !locked(&self.commands).is_empty() || *locked(&self.waiting) > 0
+        !locked(&self.commands).is_empty() || self.waiting.load(Ordering::Relaxed) > 0
     }
 
     /// Called by the window each tick with the threads it has open and whether each is working.
@@ -78,12 +79,17 @@ impl Bridge {
         for (id, working, last) in threads {
             if working {
                 running.insert(id);
-            } else if running.remove(&id) {
+            } else if running.remove(&id) && self.waiting.load(Ordering::Relaxed) > 0 {
                 let slot = replies.entry(id).or_default();
                 slot.0 += 1;
                 slot.1 = last;
             }
         }
+    }
+
+    /// Whether `id` was working at the last look: the one moment its reply is worth reading.
+    fn was_running(&self, id: &str) -> bool {
+        locked(&self.running).contains(id)
     }
 
     pub(super) fn finished(&self, id: &str) -> u64 {
@@ -138,10 +144,10 @@ impl ThreadHub for AppHub {
         struct Waiting<'a>(&'a Bridge);
         impl Drop for Waiting<'_> {
             fn drop(&mut self) {
-                *locked(&self.0.waiting) -= 1;
+                self.0.waiting.fetch_sub(1, Ordering::Relaxed);
             }
         }
-        *locked(&self.0.waiting) += 1;
+        self.0.waiting.fetch_add(1, Ordering::Relaxed);
         let _waiting = Waiting(&self.0);
         let deadline = Instant::now() + wait;
         let (sent, sent_at) = oneshot::channel();
@@ -201,24 +207,21 @@ enum Step {
     GiveUp,
     /// Open and working.
     Hold,
-    /// Held for too long.
-    Drop,
-    Give,
+    /// Held for too long: the thread at this index is told.
+    Drop(usize),
+    /// Idle: give it the message. The index of the thread.
+    Give(usize),
 }
 
-fn plan(state: Option<bool>, tries: u16) -> Step {
+/// `state` is the open thread's index and whether it is working, or `None` when it is not open.
+fn plan(state: Option<(usize, bool)>, tries: u16) -> Step {
     match state {
         None if tries >= OPEN_TRIES => Step::GiveUp,
         None => Step::Open,
-        Some(true) if tries >= HOLD_TICKS => Step::Drop,
-        Some(true) => Step::Hold,
-        Some(false) => Step::Give,
+        Some((index, true)) if tries >= HOLD_TICKS => Step::Drop(index),
+        Some((_, true)) => Step::Hold,
+        Some((index, false)) => Step::Give(index),
     }
-}
-
-fn short(text: &str) -> String {
-    let line = text.lines().next().unwrap_or("").trim();
-    line.chars().take(TITLE_CHARS).collect()
 }
 
 impl AppView {
@@ -248,11 +251,11 @@ impl AppView {
             .iter()
             .filter_map(|t| {
                 let chat = t.chat.read(cx);
-                Some((
-                    chat.thread_id()?.to_owned(),
-                    chat.is_running(),
-                    chat.last_reply().unwrap_or_default(),
-                ))
+                let id = chat.thread_id()?.to_owned();
+                let working = chat.is_running();
+                // The reply is read only when the thread has just stopped, not for every thread every tick.
+                let last = if !working && bridge().was_running(&id) { chat.last_reply().unwrap_or_default() } else { String::new() };
+                Some((id, working, last))
             })
             .collect();
         bridge().observe(seen.into_iter());
@@ -274,7 +277,7 @@ impl AppView {
             .threads
             .iter()
             .position(|t| t.chat.read(cx).thread_id() == Some(to.as_str()));
-        let state = open.map(|index| self.threads[index].chat.read(cx).is_running());
+        let state = open.map(|index| (index, self.threads[index].chat.read(cx).is_running()));
         let again = |reply, sent, tries| Command::Deliver {
             to: to.clone(),
             text: text.clone(),
@@ -302,16 +305,13 @@ impl AppView {
                 }
                 bridge().send(again(None, sent, tries + 1));
             }
-            Step::Drop => {
-                if let Some(index) = open {
-                    let chat = self.threads[index].chat.clone();
-                    chat.update(cx, |chat, cx| {
-                        chat.note("A message from another conversation was dropped: this thread stayed busy for half an hour.", cx);
-                    });
-                }
+            Step::Drop(index) => {
+                let chat = self.threads[index].chat.clone();
+                chat.update(cx, |chat, cx| {
+                    chat.note("A message from another conversation was dropped: this thread stayed busy for half an hour.", cx);
+                });
             }
-            Step::Give => {
-                let Some(index) = open else { return };
+            Step::Give(index) => {
                 let chat = self.threads[index].chat.clone();
                 if let Some(sent) = sent {
                     let _ = sent.send(bridge().finished(&to));
@@ -335,11 +335,9 @@ impl AppView {
         let index = self.add_thread(window, cx);
         let chat = self.threads[index].chat.clone();
         // A thread a thread starts is held to the one that started it, before it is given anything to do.
+        let title = title.unwrap_or_else(|| vivianne_runtime::session_stats::preview(prompt, TITLE_CHARS));
         chat.update(cx, |chat, cx| {
             chat.hold_to(held.mode == vivianne_core::Mode::Plan, held.sandbox, cx);
-        });
-        let title = title.unwrap_or_else(|| short(prompt));
-        chat.update(cx, |chat, cx| {
             chat.run_scheduled(&title, prompt, true, window, cx);
         });
         let id = chat.read(cx).thread_id().map(str::to_owned);
@@ -441,9 +439,9 @@ mod tests {
 
     #[test]
     fn a_busy_thread_is_waited_for_never_steered_and_an_unopened_one_is_given_time() {
-        assert_eq!(plan(Some(false), 0), Step::Give);
-        assert_eq!(plan(Some(true), 0), Step::Hold);
-        assert_eq!(plan(Some(true), HOLD_TICKS), Step::Drop);
+        assert_eq!(plan(Some((3, false)), 0), Step::Give(3));
+        assert_eq!(plan(Some((3, true)), 0), Step::Hold);
+        assert_eq!(plan(Some((3, true)), HOLD_TICKS), Step::Drop(3));
         assert_eq!(plan(None, 0), Step::Open);
         assert_eq!(plan(None, OPEN_TRIES), Step::GiveUp);
     }
