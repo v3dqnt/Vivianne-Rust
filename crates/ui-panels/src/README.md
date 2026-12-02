@@ -1,4 +1,4 @@
-# shell/src/panels
+# ui-panels/src
 
 The parts drawn on pages and under them: Changes and Files, the dock, Trace and the terminal.
 

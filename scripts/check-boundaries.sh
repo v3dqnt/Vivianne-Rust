@@ -26,7 +26,8 @@ declare -A ALLOWED=(
   [ui-base]="memory multiplayer remote core ai telemetry providers runtime tools"
   [ui-git]="ui-base ai tools providers"
   [ui-home]="ui-base core providers remote runtime"
-  [shell]="ui-base ui-home ui-git hub-client projects memory multiplayer remote core ai telemetry providers runtime tools attachments"
+  [ui-panels]="ui-base tools runtime core"
+  [shell]="ui-base ui-panels ui-home ui-git hub-client projects memory multiplayer remote core ai telemetry providers runtime tools attachments"
 )
 
 fail=0

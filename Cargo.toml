@@ -18,6 +18,7 @@ members = [
     "crates/remote",
     "crates/shell",
     "crates/ui-base",
+    "crates/ui-panels",
     "crates/ui-home",
     "crates/ui-git",
     "crates/projects",
@@ -57,6 +58,7 @@ vivianne-projects = { path = "crates/projects" }
 vivianne-hub-client = { path = "crates/hub-client" }
 vivianne-sandbox = { path = "crates/sandbox" }
 vivianne-ui-base = { path = "crates/ui-base" }
+vivianne-ui-panels = { path = "crates/ui-panels" }
 vivianne-ui-home = { path = "crates/ui-home" }
 vivianne-ui-git = { path = "crates/ui-git" }
 

@@ -10682,6 +10682,7 @@ dependencies = [
  "vivianne-ui-base",
  "vivianne-ui-git",
  "vivianne-ui-home",
+ "vivianne-ui-panels",
  "windows 0.61.3",
 ]
 
@@ -10780,6 +10781,23 @@ dependencies = [
  "vivianne-providers",
  "vivianne-remote",
  "vivianne-runtime",
+ "vivianne-ui-base",
+]
+
+[[package]]
+name = "vivianne-ui-panels"
+version = "0.0.1"
+dependencies = [
+ "alacritty_terminal",
+ "chrono",
+ "futures",
+ "gpui-kit",
+ "gpui-pre",
+ "serde_json",
+ "tokio",
+ "vivianne-core",
+ "vivianne-runtime",
+ "vivianne-tools",
  "vivianne-ui-base",
 ]
 
