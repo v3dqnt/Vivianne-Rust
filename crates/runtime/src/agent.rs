@@ -27,6 +27,10 @@ use crate::workspace_context::{WorkspaceContext, touched_paths};
 /// Same ceiling the old app used for chats.
 const DEFAULT_MAX_STEPS: usize = 100;
 
+/// Tools that change files, and tools that check the work (run the tests or the build, read the language server).
+const EDITING: [&str; 3] = ["write", "edit", "lsp_edit"];
+const CHECKING: [&str; 2] = ["shell", "diagnostics"];
+
 /// How many messages the conversation grows by before a condensing that failed is tried again.
 const RETRY_SUMMARY_AFTER: usize = 20;
 
@@ -771,6 +775,8 @@ impl Agent {
         let mut attempts = Attempts::default();
         let mut repeats = Repeats::default();
         let mut condensed_for_overflow = false;
+        // Whether files changed since anything checked them, and whether the model was already reminded once.
+        let (mut unchecked, mut reminded) = (false, false);
         // Where the conversation had moved its working directory, read back from what it did (also after a resume).
         self.tools
             .working_directory()
@@ -855,12 +861,31 @@ impl Agent {
                 if self.has_steering() {
                     continue;
                 }
+                // Once per run: work that was changed and never checked is not finished until it is said so.
+                if unchecked && !reminded {
+                    reminded = true;
+                    history.push(
+                        Message::new(
+                            Role::User,
+                            "[You changed files and did not check them. Run the tests, the build or diagnostics now, or say plainly that you did not.]",
+                        )
+                        .at(crate::workspace_context::now_ms()),
+                    );
+                    continue;
+                }
                 send(events, AgentEvent::Done);
                 return Ok(());
             }
             // What the model asked for is durable before any of it happens.
             self.save_now(history)?;
             touched.extend(calls.iter().flat_map(|c| touched_paths(&c.args)));
+            for call in &calls {
+                if EDITING.contains(&call.name.as_str()) {
+                    unchecked = true;
+                } else if CHECKING.contains(&call.name.as_str()) {
+                    unchecked = false;
+                }
+            }
             let stopped = self
                 .run_tools(
                     &calls,
@@ -1790,6 +1815,32 @@ mod tests {
             agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
             assert_eq!(provider.seen.lock().unwrap().len(), calls, "window {window:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn work_that_was_changed_and_never_checked_is_not_finished_without_one_reminder() {
+        let write = |id: &str| {
+            ChatEvent::ToolCall(ToolCall { id: id.into(), name: "write".into(), args: json!({ "path": "n.txt", "content": "x" }) })
+        };
+        let dir = std::env::temp_dir().join(format!("viv-verify-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Writes, says it is done, is reminded once, says it is done again: two answers, then it stops.
+        let provider = Scripted::new(vec![vec![write("w"), ChatEvent::Done], said("done"), said("done, unchecked")]);
+        let mut tools = Toolbox::new(&dir);
+        tools.add(Writer(dir.clone()));
+        let agent = Agent::new(provider.clone(), "m", None, tools);
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("change it");
+        agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
+        assert_eq!(provider.calls(), 3);
+        assert_eq!(history.iter().filter(|m| m.text.contains("did not check them")).count(), 1);
+        // Nothing changed: nothing to remind of.
+        let plain = Scripted::new(vec![said("done")]);
+        let agent = Agent::new(plain.clone(), "m", None, toolbox());
+        let mut history = user("just answer");
+        agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
+        assert_eq!(plain.calls(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
