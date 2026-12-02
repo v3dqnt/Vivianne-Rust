@@ -131,7 +131,7 @@ pub fn recommendation(id: &str, found: &Recommendation, state: CardState, cx: &m
                 let held = chat.cards.entry(id.clone()).or_default();
                 held.selected = at;
                 held.accepted = false;
-                cx.notify();
+                chat.remeasure(None, cx);
             }))
             .child(meter(option.confidence))
             .child(div().flex_1().min_w_0().truncate().child(option.short.clone()))
@@ -183,6 +183,8 @@ pub fn recommendation(id: &str, found: &Recommendation, state: CardState, cx: &m
                             row.child(Button::new(SharedString::from(format!("{toggle}-more"))).ghost().small().label("Alternatives").selected(state.open).on_click(cx.listener(move |chat, _, _, cx| {
                                 let held = chat.cards.entry(toggle.clone()).or_default();
                                 held.open = !held.open;
+                                let opening = held.open;
+                                chat.animate(None, toggle.clone(), opening, cx);
                                 cx.notify();
                             })))
                         })

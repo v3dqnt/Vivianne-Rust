@@ -1051,31 +1051,48 @@ impl ChatView {
 
     /// Fold or unfold one tool call's output.
     fn toggle_tool(&mut self, id: &str, cx: &mut Context<Self>) {
-        let opening = !self.folded_tools.remove(id);
-        if opening {
+        let flipped = !self.folded_tools.remove(id);
+        if flipped {
             self.folded_tools.insert(id.to_owned());
         }
+        let row = self.items.iter().position(|i| matches!(i, Item::Tool(t) if t.id == id));
+        // A failed call starts open, so for it the click that adds the mark closes it.
+        let failed = row.is_some_and(|at| matches!(&self.items[at], Item::Tool(t) if t.is_error));
+        let opening = motion::open_after(flipped, failed);
         self.moving.insert(id.to_owned(), opening);
-        let id = id.to_owned();
+        self.animate(row, id.to_owned(), opening, cx);
+        cx.notify();
+    }
+
+    /// Follows a row that is opening or closing: the list keeps the height it measured, so the row is measured again
+    /// on every frame of the movement, or nothing would be seen to move.
+    fn animate(&mut self, row: Option<usize>, id: String, opening: bool, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(motion::MOVE).await;
+            for _ in 0..motion::FRAMES {
+                if this.update(cx, |chat, cx| chat.remeasure(row, cx)).is_err() {
+                    return;
+                }
+                cx.background_executor().timer(motion::FRAME).await;
+            }
             let _ = this.update(cx, |chat, cx| {
                 // Another click meanwhile has its own movement to finish.
                 if chat.moving.get(&id) == Some(&opening) {
                     chat.moving.remove(&id);
-                    cx.notify();
                 }
+                chat.remeasure(row, cx);
             });
         })
         .detach();
-        self.remeasure(cx);
-        cx.notify();
     }
 
-    /// The rows' heights changed: the list measures them again.
-    fn remeasure(&mut self, cx: &mut Context<Self>) {
-        let all = 0..self.items.len();
-        self.scroller.update(cx, |scroller, cx| scroller.remeasure_items(all, cx));
+    /// A row's height changed (all of them, when which one is not known): the list measures again.
+    fn remeasure(&mut self, row: Option<usize>, cx: &mut Context<Self>) {
+        let range = match row {
+            Some(at) if at < self.items.len() => at..at + 1,
+            _ => 0..self.items.len(),
+        };
+        self.scroller.update(cx, |scroller, cx| scroller.remeasure_items(range, cx));
+        cx.notify();
     }
 
     /// The conversation as it is after going back to before the message at `index`.

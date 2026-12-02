@@ -7,7 +7,16 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Animation, AnimationExt as _, AnyElement, SharedString, div, ease_out_quint, px};
 
 /// How long opening and closing take.
-pub const MOVE: Duration = Duration::from_millis(180);
+pub const MOVE: Duration = Duration::from_millis(220);
+/// How often a moving row is measured again, and for how many times: a little past the end of the movement.
+pub const FRAME: Duration = Duration::from_millis(16);
+pub const FRAMES: u32 = 16;
+
+/// Whether a tool call is open, given whether the person has flipped it and whether it failed (failures start open).
+#[must_use]
+pub fn open_after(flipped: bool, failed: bool) -> bool {
+    flipped != failed
+}
 
 fn moving(id: String, part: impl IntoElement, height: f32, opening: bool) -> AnyElement {
     if vivianne_ui_base::motion::reduced() {

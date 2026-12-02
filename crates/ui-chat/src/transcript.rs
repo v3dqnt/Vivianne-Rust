@@ -42,7 +42,7 @@ pub fn render_item(index: usize, item: &Item, rows: &Rows, cx: &mut Context<Chat
         }
         // A tool call shows one line until it is opened; a failure shows its output, since that is what to read.
         Item::Tool(tool) => {
-            let open = rows.open.contains(&tool.id) || tool.is_error;
+            let open = super::motion::open_after(rows.open.contains(&tool.id), tool.is_error);
             toolcalls::render(tool, open, rows.moving.get(&tool.id).copied(), cx)
         }
         Item::Approval { id, title, answer } => approval(id, title, *answer, cx),
