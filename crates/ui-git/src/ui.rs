@@ -169,6 +169,7 @@ pub fn list_row(
         .when(active, |row| row.bg(color(theme::palette().surface_2)))
         .cursor_pointer()
         .hover(|style| style.bg(color(theme::palette().surface_2)))
+        .active(crate::theme::pressed)
         .on_click(on_click)
         .child(
             div()

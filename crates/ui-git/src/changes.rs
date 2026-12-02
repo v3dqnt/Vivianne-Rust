@@ -722,6 +722,7 @@ impl ChangesView {
             .gap(px(8.0))
             .cursor_pointer()
             .hover(|style| style.bg(color(theme::palette().surface_2)))
+            .active(crate::theme::pressed)
             .on_click(cx.listener(move |view, _e, _w, cx| view.toggle(&path, cx)))
             .child(
                 div()

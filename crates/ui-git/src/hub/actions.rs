@@ -364,6 +364,7 @@ impl Actions {
             .gap(px(8.0))
             .cursor_pointer()
             .hover(|style| style.bg(color(theme::palette().surface_2)))
+            .active(crate::theme::pressed)
             .on_click(cx.listener(move |this, _e, _w, cx| this.open_job(id, cx)))
             .child(status_mark(s(job, "status"), s(job, "conclusion")))
             .child(

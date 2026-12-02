@@ -114,6 +114,7 @@ fn quote_cards(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement 
                             .icon(IconName::Close)
                             .ghost()
                             .xsmall()
+                            .tooltip("Remove this quote")
                             .on_click(cx.listener(move |chat, _event, _window, cx| {
                                 chat.remove_quote(index, cx);
                             })),

@@ -157,3 +157,10 @@ pub fn apply(cx: &mut App) {
         }
     });
 }
+
+/// How a row looks while it is pressed: one surface step deeper than under the pointer, so hover, press and rest each
+/// look different.
+#[must_use]
+pub fn pressed(style: gpui_kit::StyleRefinement) -> gpui_kit::StyleRefinement {
+    style.bg(color(palette().surface_3))
+}

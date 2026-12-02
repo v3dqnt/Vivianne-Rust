@@ -55,9 +55,22 @@ fn markdown(id: impl Into<SharedString>, text: &str) -> AnyElement {
 }
 
 fn loading() -> AnyElement {
+    loading_with("Loading…")
+}
+
+/// The spinner with what is being waited for, so a busy screen is not only a turning shape.
+pub(crate) fn loading_with(what: &str) -> AnyElement {
     div()
         .p(px(16.0))
+        .flex()
+        .items_center()
+        .gap(px(8.0))
         .child(Spinner::new().small())
+        .child(
+            div()
+                .text_color(crate::theme::color(crate::theme::palette().ink_muted))
+                .child(what.to_owned()),
+        )
         .into_any_element()
 }
 

@@ -29,6 +29,12 @@ Written on 2026-12-02 from a read-only audit by a Haiku subagent. Items marked *
 | 8 | `settings/widgets.rs:363-377` | `toggle()` shows "On" or "Off" beside the switch. |
 | 9 | every row that has a hover style (about 19) | `.active(theme::pressed)`: a deeper surface step while pressed, one shared function in `theme`. |
 
+## Done on 2026-12-02 (Stage 1, items 1-5 in part, 7, 8, 9)
+
+Cancel is the first and default choice of every confirmation (`ui-base/src/confirm.rs`, tested); a machine error reads "Error: ..." in the danger colour (`widgets::error_text`); the unquote, search and new-project buttons have tooltips; the GitHub and Git spinners say what they wait for; tab counts use the full ink colour; `toggle()` says On or Off; the 12 clickable rows that had a hover style also have a pressed style (`theme::pressed`).
+
+Not yet: the "Working…" label on busy sidebar rows, keeping the repository lookup's error (item 6), the "3 failing" label on the Actions badge, and the destructive confirmations' danger styling (the native prompt has no danger variant; only the safer default was done). Stages 2 and 3 are untouched.
+
 ## Stage 2: structure
 
 | # | Where | Change |

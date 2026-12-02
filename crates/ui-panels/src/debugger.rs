@@ -251,6 +251,7 @@ impl Render for DebuggerView {
                 .cursor_pointer()
                 .when(here, |d| d.bg(color(theme::palette().surface_2)))
                 .hover(|d| d.bg(color(theme::palette().surface_2)))
+                .active(crate::theme::pressed)
                 .text_size(px(12.0))
                 .child(
                     div()

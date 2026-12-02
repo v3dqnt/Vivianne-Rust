@@ -15,7 +15,7 @@ use vivianne_remote::catalog::Catalog;
 use vivianne_remote::client::{Hub, View};
 
 use crate::values::Shared;
-use crate::widgets::{keyed_input, mono, muted, strong};
+use crate::widgets::{error_text, keyed_input, mono, muted, strong};
 
 const TARGET: &str = "machine-target";
 const LABEL: &str = "machine-label";
@@ -119,7 +119,7 @@ pub fn page(values: &Shared) -> SettingPage {
                                     }),
                             ),
                         )
-                        .children((!error.is_empty()).then(|| muted(error)))
+                        .children((!error.is_empty()).then(|| error_text(error)))
                         .into_any_element()
                 })),
         )

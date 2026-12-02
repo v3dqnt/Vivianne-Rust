@@ -335,6 +335,7 @@ impl FilesView {
                     .text_color(color(if selected { p.ink } else { p.ink_muted }))
                     .when(selected, |row| row.bg(color(p.surface_2)))
                     .hover(|style| style.bg(color(theme::palette().surface_2)))
+                    .active(crate::theme::pressed)
                     .on_click(cx.listener(move |view, _event, window, cx| {
                         view.open_row(path.clone(), row.is_dir, window, cx);
                         cx.notify();

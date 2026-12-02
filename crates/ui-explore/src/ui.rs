@@ -30,6 +30,7 @@ pub fn row(id: impl Into<SharedString>) -> Stateful<Div> {
         .rounded(px(theme::RADIUS_CONTROL))
         .bg(color(theme::palette().surface_1))
         .hover(|style| style.bg(color(theme::palette().surface_2)))
+        .active(crate::theme::pressed)
 }
 
 /// A small fact: a category, a tag, a role.

@@ -42,6 +42,14 @@ pub fn muted(text: impl Into<SharedString> + 'static) -> impl IntoElement {
         .child(text.into())
 }
 
+/// What went wrong, in words and in the danger colour: never dim text, which reads as a note.
+pub fn error_text(text: impl Into<SharedString> + 'static) -> impl IntoElement {
+    div()
+        .text_color(color(theme::palette().danger))
+        .text_sm()
+        .child(SharedString::from(format!("Error: {}", text.into())))
+}
+
 /// Normal text color, small.
 pub fn strong(text: impl Into<SharedString> + 'static) -> impl IntoElement {
     div()
@@ -367,8 +375,11 @@ pub fn toggle(
     set: fn(&mut Values, bool),
 ) -> Switch {
     let (read, write) = (values.clone(), values.clone());
+    let on = get(&read.borrow());
+    // The state is said in words as well as shown by the switch.
     Switch::new(key)
-        .checked(get(&read.borrow()))
+        .label(if on { "On" } else { "Off" })
+        .checked(on)
         .on_click(move |on, _window, cx| {
             set(&mut write.borrow_mut(), *on);
             cx.refresh_windows();

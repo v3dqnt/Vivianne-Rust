@@ -235,6 +235,7 @@ impl ExploreView {
                         .ghost()
                         .xsmall()
                         .icon(IconName::Search)
+                        .tooltip("Search projects")
                         .on_click(cx.listener(|view, _, _, cx| view.search_again(cx))),
                 ),
             )

@@ -17,7 +17,6 @@ use std::time::Duration;
 
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Entity, EventEmitter, FontWeight, Subscription, Window, div, px,
@@ -387,6 +386,7 @@ impl GitView {
             .text_size(px(theme::TEXT_XS))
             .cursor_pointer()
             .hover(|style| style.bg(color(theme::palette().surface_2)))
+            .active(crate::theme::pressed)
             .on_click(move |_e, _w, cx| cx.open_url(&url))
             .child(ui::dot(hex))
             .child(
@@ -604,7 +604,7 @@ impl GitView {
                             .text_color(color(if red {
                                 theme::palette().canvas
                             } else {
-                                theme::palette().ink_muted
+                                theme::palette().ink
                             }))
                             .child(count.to_string())
                     }))
@@ -702,10 +702,7 @@ impl Render for GitView {
                 .child(muted("This folder isn't a git repository."))
                 .into_any_element()
         } else if self.summary.is_none() {
-            div()
-                .p(px(16.0))
-                .child(Spinner::new().small())
-                .into_any_element()
+            hub::loading_with("Reading the repository…")
         } else {
             self.panel(window, cx)
         };

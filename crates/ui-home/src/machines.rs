@@ -144,6 +144,7 @@ impl HomeView {
             .rounded(px(theme::RADIUS_CONTROL))
             .cursor_pointer()
             .hover(|style| style.bg(color(theme::palette().surface_2)))
+            .active(crate::theme::pressed)
             .on_click(cx.listener(move |home, _e, _w, cx| {
                 if !home.folded.remove(&fold_id) {
                     home.folded.insert(fold_id.clone());

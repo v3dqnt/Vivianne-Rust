@@ -178,6 +178,7 @@ impl HomeView {
                         Button::new("new-project")
                             .ghost()
                             .icon(IconName::Plus)
+                            .tooltip("Creating a project from here is not available yet")
                             .disabled(true),
                     ),
             )
@@ -315,6 +316,7 @@ impl HomeView {
                     .rounded(px(theme::RADIUS_CONTROL))
                     .cursor_pointer()
                     .hover(|style| style.bg(color(theme::palette().surface_2)))
+                    .active(crate::theme::pressed)
                     .on_click(cx.listener(move |_home, _event, _window, cx| {
                         cx.emit(match &saved {
                             Some(id) => HomeEvent::OpenSaved(id.clone()),

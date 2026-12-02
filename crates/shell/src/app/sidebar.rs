@@ -54,6 +54,7 @@ fn row(id: impl Into<SharedString>, selected: bool) -> Stateful<Div> {
         .text_color(color(if selected { p.ink } else { p.ink_muted }))
         .when(selected, |row| row.bg(color(p.surface_2)))
         .hover(move |style| style.bg(color(p.surface_2)))
+        .active(crate::theme::pressed)
 }
 
 fn icon(name: impl Into<Icon>) -> Icon {

@@ -279,6 +279,7 @@ impl ChangesPage {
                 .rounded(px(theme::RADIUS_CONTROL))
                 .cursor_pointer()
                 .hover(|style| style.bg(color(theme::palette().surface_2)))
+                .active(crate::theme::pressed)
                 .on_click(cx.listener(move |page, _, _, cx| {
                     if !page.open.remove(&this) {
                         page.open.insert(this);
@@ -345,6 +346,7 @@ impl ChangesPage {
                         .cursor_pointer()
                         .when(selected, |row| row.bg(color(theme::palette().surface_2)))
                         .hover(|style| style.bg(color(theme::palette().surface_2)))
+                        .active(crate::theme::pressed)
                         .child(div().text_color(color(mark.1)).child(mark.0))
                         .child(div().flex_1().min_w_0().truncate().child(file.path.clone()))
                         .when(found, |row| {
