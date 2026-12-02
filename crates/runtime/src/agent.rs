@@ -1150,7 +1150,7 @@ impl Agent {
                 is_error: true,
                 details: None,
             }
-        } else if let Err(why) = self.tools.confinement().asked(&call.name, &call.args) {
+        } else if let Err(why) = self.tools.confinement().asked_in(self.tools.working_directory().root(), &call.name, &call.args) {
             ToolResult {
                 content: why,
                 is_error: true,
@@ -1158,7 +1158,7 @@ impl Agent {
             }
         } else if (mode.needs_approval(&call.name) && !runs_without_asking(&call.name)
             // Leaving the standing sandbox mode is asked for whatever the approval mode is.
-            || matches!(self.tools.confinement().asked(&call.name, &call.args), Ok(Some(_))))
+            || matches!(self.tools.confinement().asked_in(self.tools.working_directory().root(), &call.name, &call.args), Ok(Some(_))))
             && !self.approved(call, events).await
         {
             ToolResult {

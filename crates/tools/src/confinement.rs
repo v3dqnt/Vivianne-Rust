@@ -87,6 +87,19 @@ impl Confinement {
         }
     }
 
+    /// [`asked`](Self::asked), and a read of a path outside the project from a thread that is confined: leaving the
+    /// project is leaving what workspace-write and read-only mean, so the person is asked whatever the approval mode
+    /// is. A thread with full access has already chosen to read anywhere.
+    pub fn asked_in(&self, project: &Path, name: &str, args: &Value) -> Result<Option<Mode>, String> {
+        if self.is_confined() && READS.contains(&name) {
+            let path = args["path"].as_str().unwrap_or("");
+            if !path.is_empty() && crate::simple::Workspace::new(project).resolve(path).is_err() {
+                return Ok(Some(Mode::DangerFullAccess));
+            }
+        }
+        self.asked(name, args)
+    }
+
     /// What the model is told when a mode is standing.
     #[must_use]
     pub fn describe(&self, workspace: &Path) -> Option<String> {
@@ -99,6 +112,9 @@ impl Confinement {
             .map(|p| p.describe())
     }
 }
+
+/// The tools that read a path the model names.
+const READS: [&str; 4] = ["read", "ls", "grep", "glob"];
 
 /// Lets this program run confined commands on Windows, where it is its own sandbox runner. Call it first in `main`:
 /// a start that asks for the runner does that and exits.
@@ -128,6 +144,26 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_confined_thread_asks_before_reading_outside_the_project() {
+        let project = std::env::temp_dir().join(format!("viv-reads-{}", std::process::id()));
+        std::fs::create_dir_all(&project).unwrap();
+        let c = Confinement::default();
+        // Full access has chosen to read anywhere.
+        assert_eq!(c.asked_in(&project, "read", &json!({ "path": "../elsewhere.txt" })), Ok(None));
+        for mode in [Mode::ReadOnly, Mode::WorkspaceWrite] {
+            c.set(mode);
+            let outside = c.asked_in(&project, "read", &json!({ "path": "../elsewhere.txt" }));
+            assert_eq!(outside, Ok(Some(Mode::DangerFullAccess)), "{mode:?}");
+            assert_eq!(c.asked_in(&project, "grep", &json!({ "path": "/" })), Ok(Some(Mode::DangerFullAccess)));
+            assert_eq!(c.asked_in(&project, "read", &json!({ "path": "src/a.rs" })), Ok(None));
+            assert_eq!(c.asked_in(&project, "read", &json!({})), Ok(None));
+            // Only the tools that read a named path are held to it.
+            assert_eq!(c.asked_in(&project, "code_search", &json!({ "path": "../x" })), Ok(None));
+        }
+        let _ = std::fs::remove_dir_all(&project);
+    }
 
     #[test]
     fn only_a_strictly_wider_request_with_a_reason_asks_to_escalate() {

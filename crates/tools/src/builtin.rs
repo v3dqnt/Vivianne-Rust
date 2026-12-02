@@ -192,6 +192,19 @@ pub(crate) fn glob_to_regex(glob: &str) -> Result<regex::Regex, regex::Error> {
 /// from "the whole tree really has no matches" — the model would report a
 /// false negative with full confidence.
 pub(crate) fn walk_files(root: &Path, limit: usize, mut visit: impl FnMut(&Path) -> bool) -> bool {
+    // The repository's own .gitignore applies even when the search starts in a folder below its top; a folder that is
+    // searched on purpose is searched, even when it is ignored. ponytail: the top-level file only, not one per folder.
+    let base = root
+        .ancestors()
+        .find(|p| p.join(".git").exists())
+        .unwrap_or(root)
+        .to_path_buf();
+    let rel_of = |path: &Path| path.strip_prefix(&base).ok().map(|p| p.to_string_lossy().replace('\\', "/"));
+    let ignore = IgnoreSet::from_root(&base);
+    let root_ignored = rel_of(root).is_some_and(|rel| !rel.is_empty() && ignore.is_ignored(&rel, true));
+    let ignored = |path: &Path, is_dir: bool| {
+        !root_ignored && rel_of(path).is_some_and(|rel| ignore.is_ignored(&rel, is_dir))
+    };
     let mut stack = vec![root.to_path_buf()];
     let mut visited = 0usize;
     while let Some(dir) = stack.pop() {
@@ -207,11 +220,14 @@ pub(crate) fn walk_files(root: &Path, limit: usize, mut visit: impl FnMut(&Path)
             };
             if file_type.is_dir() {
                 let name = entry.file_name().to_string_lossy().to_string();
-                if ALWAYS_SKIP_DIRS.contains(&name.as_str()) {
+                if ALWAYS_SKIP_DIRS.contains(&name.as_str()) || ignored(&path, true) {
                     continue;
                 }
                 stack.push(path);
             } else if file_type.is_file() {
+                if ignored(&path, false) {
+                    continue;
+                }
                 visited += 1;
                 if !visit(&path) {
                     return false;
@@ -1179,6 +1195,41 @@ mod glob_to_regex_tests {
         // under at least one directory.
         let re = glob_to_regex("**/*.ts").unwrap();
         assert!(re.is_match("foo.ts"));
+    }
+}
+
+#[cfg(test)]
+mod walk_ignore_tests {
+    use super::*;
+
+    fn files_under(root: &Path) -> Vec<String> {
+        let mut found = Vec::new();
+        walk_files(root, usize::MAX, |p| {
+            found.push(p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"));
+            true
+        });
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn a_search_skips_what_the_repositorys_gitignore_names_wherever_it_starts() {
+        let dir = std::env::temp_dir().join(format!("viv-walk-{}", uuid::Uuid::new_v4().simple()));
+        for sub in [".git", "out", "src"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        std::fs::write(dir.join(".gitignore"), "*.log\nout/\n").unwrap();
+        for file in ["a.rs", "x.log", "out/b.rs", "src/c.rs", "src/d.log"] {
+            std::fs::write(dir.join(file), "needle").unwrap();
+        }
+        let all = files_under(&dir);
+        assert!(all.contains(&"a.rs".to_owned()) && all.contains(&"src/c.rs".to_owned()), "{all:?}");
+        assert!(!all.iter().any(|f| f.ends_with(".log") || f.starts_with("out/")), "{all:?}");
+        // Starting in a folder below the repository's top still honours the top's .gitignore.
+        assert_eq!(files_under(&dir.join("src")), ["c.rs"]);
+        // A folder that is ignored but searched on purpose is searched.
+        assert_eq!(files_under(&dir.join("out")), ["b.rs"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
