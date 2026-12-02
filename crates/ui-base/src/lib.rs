@@ -10,6 +10,7 @@ pub mod demo;
 pub mod diff_view;
 pub mod icons;
 pub mod logos;
+pub mod motion;
 pub mod notify;
 pub mod pair;
 pub mod perf;
