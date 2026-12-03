@@ -87,7 +87,7 @@ pub fn receipt_for(id: &str, package: &str) -> Option<Receipt> {
     (receipt.package == package && Path::new(&receipt.script).is_file()).then_some(receipt)
 }
 
-fn write_receipt(id: &str, receipt: &Receipt) -> Result<(), String> {
+pub(super) fn write_receipt(id: &str, receipt: &Receipt) -> Result<(), String> {
     write_json_atomic(&agent_dir(id).join("receipt.json"), receipt)
 }
 

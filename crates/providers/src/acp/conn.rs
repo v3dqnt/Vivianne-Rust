@@ -964,6 +964,7 @@ pub(super) mod testing {
             package: None,
             extra: Vec::new(),
             managed: false,
+            download: None,
         }
     }
 }

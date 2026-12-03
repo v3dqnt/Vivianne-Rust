@@ -9,6 +9,7 @@ use std::time::Duration;
 use serde_json::Value;
 use vivianne_ai::paths::{viv_home_path, write_json_atomic};
 
+use super::binary::{self, Download};
 use super::install::receipt_for;
 
 const REGISTRY_URL: &str = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
@@ -34,12 +35,14 @@ pub struct Harness {
     pub(super) package: Option<String>,
     /// The package's own extra arguments (`--acp`, ...).
     pub(super) extra: Vec<String>,
-    /// Installed into `~/.viv/agents`: it starts as `node <script>`, with no `npx` and no network.
+    /// Installed into `~/.viv/agents`: it starts from there, with no `npx` and no network.
     pub managed: bool,
+    /// For an agent that is downloaded as a program rather than fetched from npm.
+    pub(super) download: Option<Download>,
 }
 
 impl Harness {
-    /// Whether its package comes from npm, and so has to be set up before its first turn.
+    /// Whether it is fetched (an npm package, or a download), and so has to be set up before its first turn.
     #[must_use]
     pub fn needs_setup(&self) -> bool {
         self.package.is_some() && !self.managed && !self.ready
@@ -59,7 +62,11 @@ impl Harness {
     /// What the launcher is called to the user, for "X isn't installed".
     #[must_use]
     pub fn launcher_name(&self) -> &str {
-        if self.managed { "node" } else { &self.launcher }
+        if self.managed && self.download.is_none() {
+            "node"
+        } else {
+            &self.launcher
+        }
     }
 }
 
@@ -147,8 +154,7 @@ fn on_path(program: &str) -> bool {
     which::which(program).is_ok()
 }
 
-/// One registry entry as something that can run. Only `npx` and `uvx` distributions run here; downloaded
-/// binaries are left out.
+/// One registry entry as something that can run: an `npx` or `uvx` distribution, or a program `binary` knows.
 fn from_registry(agent: &Value) -> Option<Harness> {
     let id = agent.get("id")?.as_str()?.to_owned();
     let dist = agent.get("distribution")?;
@@ -167,7 +173,7 @@ fn from_registry(agent: &Value) -> Option<Harness> {
             u.get("env"),
         )
     } else {
-        return None;
+        return binary::from_registry(agent, on_path);
     };
     let extra: Vec<String> = extra
         .and_then(Value::as_array)
@@ -202,6 +208,7 @@ fn from_registry(agent: &Value) -> Option<Harness> {
         package: (launcher == "npx").then(|| package.to_owned()),
         extra,
         managed: false,
+        download: None,
         id,
     })
 }
@@ -227,6 +234,7 @@ fn fallback() -> Vec<Harness> {
             package: Some((*package).to_owned()),
             extra: extra.iter().map(|s| (*s).to_owned()).collect(),
             managed: false,
+            download: None,
         })
         .collect()
 }
@@ -285,6 +293,19 @@ pub async fn harnesses() -> Vec<Harness> {
     let node = on_path("node");
     for harness in &mut list {
         harness.ready = ready.contains(&harness.id);
+        if harness.download.is_some() {
+            // It runs only from its own unpacked folder, whatever ran under this name before.
+            let program = harness
+                .package
+                .as_deref()
+                .and_then(|package| receipt_for(&harness.id, package));
+            harness.ready = program.is_some();
+            harness.managed = harness.ready;
+            if let Some(receipt) = program {
+                harness.launcher = receipt.script;
+            }
+            continue;
+        }
         // An agent installed under ~/.viv/agents starts as `node <script>`.
         if let Some(receipt) = harness
             .package

@@ -16,7 +16,7 @@ Asked 2026-12-03: make the ACP layer faster; make every function of the other co
 
 1. **No quota spent by a sign-in check** (S). The quick check can send a real question when an agent is picked (`auth.rs`). Skip it when the agent already reported it is signed in.
 2. **Commands** (M). A `/` menu in the composer from the agent's commands (also read them from the `session/new` and `resume` answers); choosing one sends `/name args`. That covers Claude commands, skills, plugin commands and `/plugin`.
-3. **Cursor** (S then M). Run an installed `cursor-agent acp`; then install the registry's binary on the person's yes: only `downloads.cursor.com`, size capped, checksum where given, and the whole process tree ended on Windows.
+3. **Cursor** (S then M). Run an installed `cursor-agent acp`; then install the registry's binary on the person's yes: only `downloads.cursor.com`, size capped (the registry gives no checksum for it), and the whole process tree ended on Windows.
 4. **Speed** (M). Keep the agent list in memory and refresh it in the background; start the agent when it is picked; reuse a process for delegated jobs; scan the `npx` cache once.
 5. **Usage** (M). Tell the UI of each record as it is written; show input, output, cache read and write, and savings = read x (input price - read price) - write x (write price - input price), unknown when a price is unknown; Claude's limit status and reset time; agents' cost labelled as the API equivalent, not money charged.
 6. **The rest of each agent** (M to L). Every config option in the picker (mode, effort), thoughts, live terminal output, subagent transcripts, sign-in forms for MCP servers (`elicitation/create` is declined today).

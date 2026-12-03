@@ -16,6 +16,7 @@
 //! - `info.rs`: what the agent says about its session; `stderr.rs`: what it said on the way out.
 
 mod auth;
+mod binary;
 mod conn;
 mod info;
 mod install;
@@ -230,6 +231,9 @@ pub async fn install(
             harness.name,
             harness.launcher_name()
         ));
+    }
+    if let Some(download) = &harness.download {
+        return binary::install(&harness, download, progress).await;
     }
     if let Some(package) = harness.package() {
         return install::install_managed(&harness, package, progress).await;
