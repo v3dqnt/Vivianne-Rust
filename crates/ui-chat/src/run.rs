@@ -47,6 +47,10 @@ impl ChatView {
             loop {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let working = this.update(cx, |chat, cx| {
+                    // Each model call, a subagent's too, is on record as it ends.
+                    if chat.usage_version != vivianne_ai::inference::usage_store::version() {
+                        chat.refresh_thread_usage(cx);
+                    }
                     cx.notify();
                     chat.running
                 });

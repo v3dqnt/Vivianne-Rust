@@ -112,6 +112,8 @@ pub struct ChatView {
     cards: std::collections::HashMap<String, cards::CardState>,
     /// What this thread has used, shown in the status row. Read again after each reply.
     thread_usage: Option<vivianne_ai::inference::usage_store::DayUsage>,
+    /// The usage store's version when `thread_usage` was last read.
+    usage_version: u64,
     /// The thread's name and who gave it (`user` or `auto`); `None` until something has been said.
     title: Option<(String, &'static str)>,
     /// What the newest run changed in the project, for the side panel and for undoing it.
@@ -219,6 +221,7 @@ impl ChatView {
             moving: std::collections::HashMap::new(),
             cards: std::collections::HashMap::new(),
             thread_usage: None,
+            usage_version: 0,
             title: None,
             changes: None,
             summary: None,
@@ -882,6 +885,7 @@ impl ChatView {
     /// Reads what the thread has used so far, for the status row. Everything the turn spent was recorded before
     /// the turn's events ended, so this sees it.
     fn refresh_thread_usage(&mut self, cx: &mut Context<Self>) {
+        self.usage_version = vivianne_ai::inference::usage_store::version();
         let Ok(session) = &self.session else { return };
         let thread = session.thread_id().to_owned();
         let chat = cx.entity().downgrade();
@@ -1279,6 +1283,14 @@ impl ChatView {
         None
     }
 
+    /// The coding agent's plan limits, as it last reported them.
+    fn plan_line(&self) -> Option<String> {
+        if self.selection.provider != crate::models::AGENT_PROVIDER {
+            return None;
+        }
+        vivianne_providers::acp::limit_line(&self.selection.model)
+    }
+
     /// Small status line under the composer.
     /// What the thread has used, quietly under the composer. The model is on the composer already, and the send
     /// button says when the agent is working, so this is the one thing left to say.
@@ -1292,7 +1304,11 @@ impl ChatView {
             .px(px(4.0))
             .text_size(px(theme::TEXT_XS))
             .text_color(color(theme::palette().ink_subtle))
-            .children(self.thread_usage.as_ref().and_then(thread_usage::line))
+            .children(self.plan_line())
+            .child(div().flex_1())
+            .children(self.thread_usage.as_ref().and_then(|usage| {
+                thread_usage::line(usage, self.selection.provider == crate::models::AGENT_PROVIDER)
+            }))
     }
 
     /// The screen before the first message: the question, the composer right under it (where the eye already is),

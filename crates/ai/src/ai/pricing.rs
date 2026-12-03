@@ -136,6 +136,18 @@ fn google_price(l: &str) -> Option<ModelPrice> {
     ENTRIES.iter().find(|(pat, ..)| l.contains(pat)).map(|(_, input, output)| plain(*input, *output))
 }
 
+/// What prompt caching saved on one request: what its cached input would have cost uncached, less what reading
+/// and writing the cache did cost. Below zero when more was paid to write than reading has won back. `None` when
+/// the model's prices aren't known.
+pub fn cache_savings(provider: &str, id: &str, usage: &crate::ai::types::Usage) -> Option<f64> {
+    let price = known_price(provider, id)?;
+    let read = price.cache_read_per_million?;
+    let written = price.cache_write_per_million.unwrap_or(price.input_per_million);
+    let won = f64::from(usage.cache_read) * (price.input_per_million - read);
+    let paid = f64::from(usage.cache_write) * (written - price.input_per_million);
+    Some((won - paid) / 1_000_000.0)
+}
+
 /// Real cost for one turn's usage against a known model, or `None` if this
 /// table has no price for `(provider, id)`.
 pub fn compute_cost(provider: &str, id: &str, usage: &crate::ai::types::Usage) -> Option<f64> {
@@ -159,6 +171,22 @@ mod tests {
         assert!(known_price("openai", "gpt-5.1").is_some());
         assert!(known_price("openai", "gpt-4o-mini").is_some());
         assert!(known_price("google", "gemini-2.5-pro").is_some());
+    }
+
+    #[test]
+    fn savings_are_what_cached_input_would_have_cost_less_what_it_did() {
+        let usage = crate::ai::types::Usage {
+            cache_read: 1_000_000,
+            cache_write: 1_000_000,
+            ..crate::ai::types::Usage::default()
+        };
+        let price = known_price("anthropic", "claude-sonnet-5").unwrap();
+        let expected = 2.0 * price.input_per_million
+            - price.cache_read_per_million.unwrap()
+            - price.cache_write_per_million.unwrap();
+        let saved = cache_savings("anthropic", "claude-sonnet-5", &usage).unwrap();
+        assert!((saved - expected).abs() < 1e-9, "{saved} {expected}");
+        assert!(cache_savings("some-local-provider", "qwen", &usage).is_none());
     }
 
     #[test]

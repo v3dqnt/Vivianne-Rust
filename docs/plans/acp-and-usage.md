@@ -12,14 +12,21 @@ Asked 2026-12-03: make the ACP layer faster; make every function of the other co
 - Per-turn tokens come in the prompt answer, from a [draft](https://agentclientprotocol.com/rfds/end-turn-token-usage) proposal; mid-turn there is only context fill and cumulative cost ([usage_update](https://agentclientprotocol.com/rfds/session-usage)). Cursor is reported to send neither ([forum](https://forum.cursor.com/t/cursor-acp-doesn-t-seem-to-return-token-usage-in-promptresponse-usage/160395)).
 - Not verified: Cursor's own ACP documentation (its address redirected elsewhere when fetched).
 
-## Slices, in order
+## Built (2026-12-03)
 
-1. **No quota spent by a sign-in check** (S). The quick check can send a real question when an agent is picked (`auth.rs`). Skip it when the agent already reported it is signed in.
-2. **Commands** (M). A `/` menu in the composer from the agent's commands (also read them from the `session/new` and `resume` answers); choosing one sends `/name args`. That covers Claude commands, skills, plugin commands and `/plugin`.
-3. **Cursor** (S then M). Run an installed `cursor-agent acp`; then install the registry's binary on the person's yes: only `downloads.cursor.com`, size capped (the registry gives no checksum for it), and the whole process tree ended on Windows.
-4. **Speed** (M). Keep the agent list in memory and refresh it in the background; start the agent when it is picked; reuse a process for delegated jobs; scan the `npx` cache once.
-5. **Usage** (M). Tell the UI of each record as it is written; show input, output, cache read and write, and savings = read x (input price - read price) - write x (write price - input price), unknown when a price is unknown; Claude's limit status and reset time; agents' cost labelled as the API equivalent, not money charged.
-6. **The rest of each agent** (M to L). Every config option in the picker (mode, effort), thoughts, live terminal output, subagent transcripts, sign-in forms for MCP servers (`elicitation/create` is declined today).
-7. **Versions**: move the fallback pins after reading the changelogs.
+- A quick sign-in check of an agent that answered before asks it nothing; a turn that fails for sign-in forgets that.
+- Cursor: an installed `cursor-agent` is run; otherwise Set up downloads the registry's archive from `downloads.cursor.com` only, size capped (the registry gives no checksum), unpacked under `~/.viv/agents/cursor`.
+- Reasoning from Vivianne's models and from agents streams into the thread; a line above the message box says what a run is doing and for how long. Reasoning is not saved.
+- `/` lists the agent's own commands (Claude's commands, skills and plugin commands among them), remembered between sessions.
+- The agent list is kept for half a minute and an old registry is refreshed in the background; picking an agent starts its process.
+- Usage: the thread line shows input, output, cache read and written, cost and cache savings, and moves while a run works; the account page shows the same per model and follows new records; Claude's plan limits (state, reset time, share left when it says) show under the composer and on that page.
 
-Tests use a fake ACP agent; running a real one spends the person's plan.
+## Left, in order
+
+1. **Nothing here has been tried against a real agent**: running one spends the person's plan, and downloading Cursor needs their yes.
+2. Every config option of an agent in the picker (mode, effort), live terminal output, subagent transcripts, sign-in forms for MCP servers (`elicitation/create` is declined).
+3. Reuse a process for delegated jobs; scan the `npx` cache once.
+4. Codex plan limits do not cross ACP; tokens mid-turn aren't in the protocol, so an agent's tokens arrive as each turn ends.
+5. Move the fallback version pins after reading the changelogs.
+
+Tests use a fake ACP agent.

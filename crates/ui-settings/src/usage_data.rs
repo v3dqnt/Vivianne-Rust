@@ -73,6 +73,9 @@ pub fn model_usage(totals: &BTreeMap<String, DayUsage>) -> Vec<ModelUsage> {
                 requests: usage.requests,
                 input: usage.input,
                 output: usage.output,
+                cache_read: usage.cache_read,
+                cache_write: usage.cache_write,
+                saved: usage.saved,
                 cost: shown_cost(usage),
                 unpriced: usage.has_unknown_cost,
             }
@@ -90,6 +93,28 @@ pub fn model_usage(totals: &BTreeMap<String, DayUsage>) -> Vec<ModelUsage> {
 pub fn since_for(range: &str) -> Option<String> {
     let days: i64 = range.parse().ok()?;
     Some(usage_store::days_ago_key(days.max(1) - 1))
+}
+
+/// How often an open usage page looks for something new.
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Keeps the page current while agents run: reads again whenever something new has been recorded, until the
+/// page's values are gone.
+pub fn follow(values: &Shared, cx: &mut App) {
+    let values = std::rc::Rc::downgrade(values);
+    cx.spawn(async move |cx| {
+        let mut seen = usage_store::version();
+        loop {
+            cx.background_executor().timer(LOOK_EVERY).await;
+            let Some(values) = values.upgrade() else { return };
+            let now = usage_store::version();
+            if now != seen {
+                seen = now;
+                cx.update(|cx| load(&values, cx));
+            }
+        }
+    })
+    .detach();
 }
 
 /// Reads the history and the per-model totals the first time the page is drawn.
@@ -154,6 +179,7 @@ mod tests {
             output: 1,
             cache_read: 0,
             cache_write: 0,
+            saved: 0.0,
             cost,
             requests: 2,
             has_unknown_cost: unknown,

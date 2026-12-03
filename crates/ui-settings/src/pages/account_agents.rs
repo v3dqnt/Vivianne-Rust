@@ -224,6 +224,15 @@ fn rows(values: &Shared) -> SettingItem {
                         .child(bar(m.tokens as f32 / busiest_model as f32)),
                 );
             }
+            if let Some(left) = vivianne_providers::acp::limit_line(&a.id) {
+                block = block.child(
+                    div()
+                        .pl(px(14.0))
+                        .text_xs()
+                        .text_color(color(theme::palette().ink_muted))
+                        .child(format!("Plan, as it last reported: {left}")),
+                );
+            }
             list = list.child(block);
         }
         list.into_any_element()
@@ -251,6 +260,9 @@ mod tests {
             requests,
             input,
             output,
+            cache_read: 0,
+            cache_write: 0,
+            saved: 0.0,
             cost: None,
             unpriced: true,
         }

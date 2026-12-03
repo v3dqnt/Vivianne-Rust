@@ -19,6 +19,7 @@ use vivianne_ai::ai::types::{CostBreakdown, Usage};
 
 use super::conn::{Conn, Incoming, RpcError, kill_tree, trace};
 use super::info::{apply_session_info, remember_context};
+use super::limits;
 use super::permission::{
     Disposition, call_id, cancelled_outcome, disposition, permission_ask, permission_outcome,
     tool_name,
@@ -308,6 +309,8 @@ struct Updates {
     shown_plan: Option<String>,
     compactions: HashMap<String, String>,
     unknown: HashSet<String>,
+    /// The agent's id, for what it says about the person's plan.
+    harness: String,
 }
 
 impl Updates {
@@ -324,6 +327,7 @@ impl Updates {
             shown_plan: None,
             compactions: HashMap::new(),
             unknown: HashSet::new(),
+            harness: String::new(),
         }
     }
 
@@ -376,6 +380,7 @@ impl Updates {
                 Vec::new()
             }
             "usage_update" => {
+                limits::note(&self.harness, update);
                 if let (Some(used), Some(size)) = (
                     update.get("used").and_then(Value::as_u64),
                     update.get("size").and_then(Value::as_u64),
@@ -894,6 +899,7 @@ pub(super) async fn run(
 
     let follows_work = conn.speaks_v2();
     let mut updates = Updates::new(&harness.name, thread, follows_work);
+    updates.harness.clone_from(&harness.id);
     let mut reply = String::new();
     let mut response = Value::Null;
     // A v2 turn ends on the session going idle, not on the answer to `session/prompt`.

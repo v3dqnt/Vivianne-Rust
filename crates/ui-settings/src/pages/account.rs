@@ -392,6 +392,7 @@ fn run_pending_load(cx: &mut App) {
         return;
     };
     usage_data::load(&values, cx);
+    usage_data::follow(&values, cx);
 }
 
 fn activity_group(values: &Shared) -> SettingGroup {
@@ -570,6 +571,22 @@ fn by_model_group(values: &Shared) -> SettingGroup {
         .item(model_rows_item(values))
 }
 
+/// A model's tokens, with what its cache did where it did anything.
+fn flow(r: &ModelUsage) -> String {
+    let mut said = format!("{} in · {} out", compact(r.input), compact(r.output));
+    if r.cache_read > 0 || r.cache_write > 0 {
+        said.push_str(&format!(
+            " · cache {} read, {} written",
+            compact(r.cache_read),
+            compact(r.cache_write)
+        ));
+    }
+    if r.saved >= 0.001 {
+        said.push_str(&format!(" · saved {}", money(r.saved)));
+    }
+    said
+}
+
 /// Which model did the work, and what it cost. Models without a known price
 /// are marked, not shown as free.
 fn model_rows_item(values: &Shared) -> SettingItem {
@@ -653,11 +670,7 @@ fn model_rows_item(values: &Shared) -> SettingItem {
                                         .font_family(theme::MONO)
                                         .text_xs()
                                         .text_color(color(theme::palette().ink_muted))
-                                        .child(format!(
-                                            "{} in · {} out",
-                                            compact(r.input),
-                                            compact(r.output)
-                                        )),
+                                        .child(flow(r)),
                                 )
                                 .child(
                                     div()

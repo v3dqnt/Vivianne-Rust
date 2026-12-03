@@ -2,9 +2,10 @@
 
 use vivianne_ai::inference::usage_store::DayUsage;
 
-/// "this thread: 12.4K tokens, $0.03", or `None` before the thread has used anything. A cost that is not known
-/// says so: it is never shown as $0.
-pub fn line(usage: &DayUsage) -> Option<String> {
+/// "this thread: 12.0K in · 400 out · 80.0K from cache · $0.030 · cache saved $0.210", or `None` before the
+/// thread has used anything. A cost that is not known says so: it is never shown as $0. A coding agent's cost is
+/// what the API would charge, not what a plan is billed.
+pub fn line(usage: &DayUsage, agent: bool) -> Option<String> {
     if usage.requests == 0 {
         return None;
     }
@@ -13,10 +14,25 @@ pub fn line(usage: &DayUsage) -> Option<String> {
         (true, true) => format!("{}+ (some calls unpriced)", money(usage.cost)),
         (true, false) => "cost unknown".to_owned(),
     };
-    Some(format!(
-        "this thread: {} tokens, {cost}",
-        tokens(usage.tokens())
-    ))
+    let mut parts = vec![
+        format!("{} in", tokens(usage.input)),
+        format!("{} out", tokens(usage.output)),
+    ];
+    if usage.cache_read > 0 {
+        parts.push(format!("{} from cache", tokens(usage.cache_read)));
+    }
+    if usage.cache_write > 0 {
+        parts.push(format!("{} cached", tokens(usage.cache_write)));
+    }
+    parts.push(if agent && usage.cost > 0.0 {
+        format!("{cost} at API prices")
+    } else {
+        cost
+    });
+    if usage.saved >= 0.001 {
+        parts.push(format!("cache saved {}", money(usage.saved)));
+    }
+    Some(format!("this thread: {}", parts.join(" · ")))
 }
 
 fn tokens(n: u64) -> String {
@@ -54,19 +70,29 @@ mod tests {
 
     #[test]
     fn nothing_is_shown_before_the_first_call() {
-        assert_eq!(line(&usage(0.0, false, 0)), None);
+        assert_eq!(line(&usage(0.0, false, 0), false), None);
     }
 
     #[test]
     fn a_known_cost_is_shown_and_an_unknown_one_says_so_never_zero() {
         assert_eq!(
-            line(&usage(0.034, false, 1)).as_deref(),
-            Some("this thread: 12.4K tokens, $0.034")
+            line(&usage(0.034, false, 1), false).as_deref(),
+            Some("this thread: 12.0K in · 400 out · $0.034")
         );
         assert_eq!(
-            line(&usage(0.0, true, 1)).as_deref(),
-            Some("this thread: 12.4K tokens, cost unknown")
+            line(&usage(0.0, true, 1), false).as_deref(),
+            Some("this thread: 12.0K in · 400 out · cost unknown")
         );
-        assert!(line(&usage(0.5, true, 2)).is_some_and(|l| l.contains("$0.50+")));
+        assert!(line(&usage(0.5, true, 2), false).is_some_and(|l| l.contains("$0.50+")));
+        let cached = DayUsage {
+            cache_read: 80_000,
+            cache_write: 2_000,
+            saved: 0.21,
+            ..usage(0.034, false, 1)
+        };
+        assert_eq!(
+            line(&cached, true).as_deref(),
+            Some("this thread: 12.0K in · 400 out · 80.0K from cache · 2.0K cached · $0.034 at API prices · cache saved $0.21")
+        );
     }
 }

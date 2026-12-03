@@ -176,6 +176,10 @@ pub struct ModelUsage {
     pub requests: u32,
     pub input: u64,
     pub output: u64,
+    pub cache_read: u64,
+    pub cache_write: u64,
+    /// What caching saved, over the requests whose model has known prices.
+    pub saved: f64,
     pub cost: Option<f64>,
     /// At least one request had no known price, so `cost` is only part of the spend.
     pub unpriced: bool,
