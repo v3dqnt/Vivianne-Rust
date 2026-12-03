@@ -46,11 +46,9 @@ fn program(command: &str) -> String {
     if cfg!(windows) && command == "az" { "az.cmd".to_owned() } else { command.to_owned() }
 }
 
-async fn run(command: &str, args: &[&str]) -> Option<String> {
-    let mut made = tokio::process::Command::new(program(command));
-    made.args(args).stdin(std::process::Stdio::null()).kill_on_drop(true);
-    #[cfg(windows)]
-    made.creation_flags(0x0800_0000); // No console window.
+async fn run(command: &str, args: &[&str], path: &str) -> Option<String> {
+    let mut made = super::install::command(&program(command));
+    made.args(args).env("PATH", path);
     let output = tokio::time::timeout(LIMIT, made.output()).await.ok()?.ok()?;
     output.status.success().then(|| {
         let mut said = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -68,10 +66,10 @@ fn account(report: &str) -> Option<String> {
         .map(|line| line.trim_start_matches(['✓', ' ']).to_owned())
 }
 
-pub async fn probe(probe: Probe) -> Found {
-    let version = run(probe.command, &["--version"]).await.and_then(|said| said.lines().next().map(|l| l.trim().to_owned()));
+pub async fn probe(probe: Probe, path: &str) -> Found {
+    let version = run(probe.command, &["--version"], path).await.and_then(|said| said.lines().next().map(|l| l.trim().to_owned()));
     let account = match (probe.auth, &version) {
-        (Some(args), Some(_)) => run(probe.command, args).await.as_deref().and_then(account),
+        (Some(args), Some(_)) => run(probe.command, args, path).await.as_deref().and_then(account),
         _ => None,
     };
     Found { probe, version, account }
@@ -79,8 +77,9 @@ pub async fn probe(probe: Probe) -> Found {
 
 /// Every probe, asked at once.
 pub async fn all() -> (Vec<Found>, Vec<Found>) {
-    let vcs = futures::future::join_all(VERSION_CONTROL.into_iter().map(probe));
-    let hosts = futures::future::join_all(HOSTS.into_iter().map(probe));
+    let path = super::install::search_path().await;
+    let vcs = futures::future::join_all(VERSION_CONTROL.into_iter().map(|p| probe(p, &path)));
+    let hosts = futures::future::join_all(HOSTS.into_iter().map(|p| probe(p, &path)));
     futures::future::join(vcs, hosts).await
 }
 

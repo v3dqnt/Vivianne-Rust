@@ -30,3 +30,5 @@ Built: the scope mechanism; removing agent credits on this app's squash merge an
 Not built: working with GitLab, Forgejo, Gitea, Azure DevOps, GitCafe, Cursor Origin, Bitbucket or Jujutsu (their rows say so and have no switch). Not covered by design: merge queues, stacked pull requests, existing commits, merges made on github.com or by an agent's own command.
 
 Checked 2026-12-03: the Linear query passes Linear's own validation without a key (only authentication is refused); it has not been run with a real key.
+
+Installing from the page (2026-12-03): a missing tool has an Install button where winget (Windows) or Homebrew (macOS) has its package; the command is shown and run only on a second click. No button for Forgejo on Windows, Azure DevOps on macOS, GitCafe, Cursor Origin, Bitbucket, or on Linux. Package ids checked with `winget show` and formulae.brew.sh. No real install has been run.
