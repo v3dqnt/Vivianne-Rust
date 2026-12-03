@@ -37,10 +37,11 @@ fn load_once(values: &Shared, cx: &mut App) {
         v.providers.start("agents");
     }
     let values = values.clone();
-    backend::run(cx, acp::harnesses(), move |found, cx| {
+    let found = async { acp::harnesses().await.into_iter().map(info).collect() };
+    backend::run(cx, found, move |found, cx| {
         {
             let mut v = values.borrow_mut();
-            v.providers.agents = Some(found.into_iter().map(info).collect());
+            v.providers.agents = Some(found);
             v.providers.finish("agents");
         }
         cx.refresh_windows();
@@ -49,6 +50,7 @@ fn load_once(values: &Shared, cx: &mut App) {
 
 fn info(h: acp::Harness) -> AgentInfo {
     AgentInfo {
+        signed_in: acp::remembered_sign_in(&h.id),
         id: h.id,
         name: h.name,
         description: h.description,
@@ -119,6 +121,11 @@ fn status(agent: &AgentInfo) -> &'static str {
     }
 }
 
+/// What the row says about signing in: what was just found out, else what is remembered.
+fn shown_auth(agent: &AgentInfo, found: Option<AgentAuth>) -> Option<AgentAuth> {
+    found.or_else(|| (agent.ready && agent.signed_in).then_some(AgentAuth::SignedIn))
+}
+
 fn row(values: &Shared, agent: &AgentInfo) -> impl IntoElement + use<> {
     let (busy, report, auth, progress) = {
         let v = values.borrow();
@@ -156,7 +163,7 @@ fn row(values: &Shared, agent: &AgentInfo) -> impl IntoElement + use<> {
                 .small()
                 .on_click(move |_, _, cx| {
                     if !checking {
-                        check_sign_in(&values, &id, cx);
+                        check_sign_in(&values, &id, acp::Depth::Thorough, cx);
                     }
                 }),
         );
@@ -227,7 +234,7 @@ fn row(values: &Shared, agent: &AgentInfo) -> impl IntoElement + use<> {
                 ),
         )
         .children(progress.filter(|_| busy).map(muted))
-        .children(auth.map(|a| auth_view(values, &agent.id, &a)))
+        .children(shown_auth(agent, auth).map(|a| auth_view(values, &agent.id, &a)))
         .children(report.map(|r| report_view(&r)))
 }
 
@@ -297,7 +304,7 @@ fn method_row(values: &Shared, id: &str, method: &AuthMethod) -> gpui_kit::AnyEl
                             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(copy.clone()));
                         }))
                         .child(Button::new(SharedString::from(format!("again-{agent_id}-{method_id}"))).label("Check again").small().on_click(move |_, _, cx| {
-                            check_sign_in(&again, &agent, cx);
+                            check_sign_in(&again, &agent, acp::Depth::Thorough, cx);
                         })),
                 )
                 .into_any_element()
@@ -336,7 +343,7 @@ fn open_sign_in_window(values: &Shared, id: &str, name: &str, command: &str, cx:
 }
 
 /// Asks the agent whether it is signed in.
-fn check_sign_in(values: &Shared, id: &str, cx: &mut App) {
+fn check_sign_in(values: &Shared, id: &str, depth: acp::Depth, cx: &mut App) {
     values
         .borrow_mut()
         .providers
@@ -347,7 +354,7 @@ fn check_sign_in(values: &Shared, id: &str, cx: &mut App) {
     let ask = id.clone();
     backend::run(
         cx,
-        async move { acp::check_auth(&ask, acp::Depth::Thorough).await },
+        async move { acp::check_auth(&ask, depth).await },
         move |result, cx| {
             store_auth(&values, &id, result);
             cx.refresh_windows();
@@ -441,13 +448,16 @@ fn set_up(values: &Shared, id: &str, cx: &mut App) {
             {
                 let mut v = values.borrow_mut();
                 v.providers.finish(&key);
-                if let Err(why) = result {
-                    v.providers.error = Some(why);
+                // Whether it is ready now is in the registry's marks.
+                v.providers.agents = None;
+                if let Err(why) = &result {
+                    v.providers.error = Some(why.clone());
                 }
             }
-            // Whether it is ready now is in the registry's marks.
-            values.borrow_mut().providers.agents = None;
-            let _ = id;
+            // Setting up goes on to signing in, so that it is all done here, once.
+            if result.is_ok() {
+                check_sign_in(&values, &id, acp::Depth::Quick, cx);
+            }
             cx.refresh_windows();
         },
     );
@@ -555,7 +565,20 @@ mod tests {
             launcher: "npx".into(),
             available,
             ready,
+            signed_in: false,
         }
+    }
+
+    #[test]
+    fn a_remembered_sign_in_shows_until_a_check_says_otherwise() {
+        let mut known = agent(true, true);
+        assert!(shown_auth(&known, None).is_none());
+        known.signed_in = true;
+        assert!(matches!(shown_auth(&known, None), Some(AgentAuth::SignedIn)));
+        assert!(matches!(
+            shown_auth(&known, Some(AgentAuth::Checking)),
+            Some(AgentAuth::Checking)
+        ));
     }
 
     #[test]

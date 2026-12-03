@@ -6,6 +6,7 @@ pub(crate) use vivianne_ui_signin as signin;
 pub(crate) use vivianne_ui_base::{backend, demo, notify, theme, ui_state};
 
 pub mod agent_setup;
+mod agent_signin;
 mod bubbles;
 mod cards;
 mod composer;
@@ -330,146 +331,6 @@ impl ChatView {
         }
     }
 
-    /// Hand the thread to a coding agent, once it is known to be signed in: an agent that isn't would answer
-    /// the first message with an authentication error.
-    fn use_coding_agent(
-        &mut self,
-        choice: &ModelChoice,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.push_item(
-            Item::Notice(format!("Checking that {} is signed in…", choice.name)),
-            cx,
-        );
-        let id = choice.id.clone();
-        let Some(answer) = crate::backend::spawn(async move {
-            vivianne_providers::acp::check_auth(&id, vivianne_providers::acp::Depth::Quick).await
-        }) else {
-            self.push_item(
-                Item::Notice(
-                    "Coding agents aren't available: the app's services didn't start.".to_owned(),
-                ),
-                cx,
-            );
-            self.show_selection(window, cx);
-            return;
-        };
-        let choice = choice.clone();
-        cx.spawn_in(window, async move |chat, cx| {
-            let Ok(result) = answer.await else { return };
-            chat.update_in(cx, |chat, window, cx| {
-                chat.after_sign_in_check(&choice, result, window, cx)
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// Switches to the agent if it is signed in. Otherwise the picker goes back to the model in use and the
-    /// agent is signed in from here: in a window with its own terminal, or the browser the agent opens.
-    fn after_sign_in_check(
-        &mut self,
-        choice: &ModelChoice,
-        result: Result<vivianne_providers::acp::AuthState, String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        use vivianne_providers::acp::{AuthKind, AuthState};
-        match result {
-            Ok(AuthState::SignedIn) => self.switch_to_coding_agent(choice, cx),
-            Ok(AuthState::NeedsSignIn(methods)) => {
-                self.show_selection(window, cx);
-                let chat = cx.entity().downgrade();
-                let picked = choice.clone();
-                let switch: Rc<dyn Fn(&mut App)> = Rc::new(move |cx| {
-                    let _ = chat.update(cx, |chat, cx| chat.switch_to_coding_agent(&picked, cx));
-                });
-                let terminal = methods.iter().find_map(|m| {
-                    (m.kind == AuthKind::Terminal)
-                        .then(|| m.command.clone())
-                        .flatten()
-                });
-                let browser = methods
-                    .iter()
-                    .find(|m| m.kind == AuthKind::Agent)
-                    .map(|m| m.id.clone());
-                if let Some(command) = terminal {
-                    self.push_item(Item::Notice(format!("{} needs you to sign in. A window is opening to do it; this chat switches by itself once you have.", choice.name)), cx);
-                    crate::signin::open(&choice.id, &choice.name, &command, switch, cx);
-                } else if let Some(method) = browser {
-                    self.push_item(Item::Notice(format!("{} needs you to sign in. Finish in the browser window that opens; this chat switches by itself.", choice.name)), cx);
-                    self.sign_in_with_browser(choice, &method, window, cx);
-                } else {
-                    self.push_item(Item::Notice(format!("{} needs you to sign in, and offers no way Vivianne can run. Sign in to it once in a terminal.", choice.name)), cx);
-                }
-            }
-            Ok(AuthState::Failed(why)) | Err(why) => {
-                self.push_item(
-                    Item::Alert(
-                        NoticeKind::Error,
-                        format!(
-                            "Can't use {}: {why} Set it up in Settings, Providers, Coding agents.",
-                            choice.name
-                        ),
-                    ),
-                    cx,
-                );
-                self.show_selection(window, cx);
-            }
-        }
-    }
-
-    /// Runs the agent's own sign-in (which opens a browser) and switches to it when that worked.
-    fn sign_in_with_browser(
-        &mut self,
-        choice: &ModelChoice,
-        method: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let (id, method) = (choice.id.clone(), method.to_owned());
-        let Some(answer) =
-            crate::backend::spawn(
-                async move { vivianne_providers::acp::sign_in(&id, &method).await },
-            )
-        else {
-            return;
-        };
-        let choice = choice.clone();
-        cx.spawn_in(window, async move |chat, cx| {
-            let Ok(result) = answer.await else { return };
-            crate::backend::note_sign_in(&choice.id, &result);
-            chat.update_in(cx, |chat, window, cx| match result {
-                Ok(vivianne_providers::acp::AuthState::SignedIn) => {
-                    chat.switch_to_coding_agent(&choice, cx)
-                }
-                Ok(vivianne_providers::acp::AuthState::NeedsSignIn(_)) => {
-                    chat.push_item(
-                        Item::Notice(format!(
-                            "{} still isn't signed in. Pick it again to retry.",
-                            choice.name
-                        )),
-                        cx,
-                    );
-                    chat.show_selection(window, cx);
-                }
-                Ok(vivianne_providers::acp::AuthState::Failed(why)) | Err(why) => {
-                    chat.push_item(
-                        Item::Alert(
-                            NoticeKind::Error,
-                            format!("Signing in to {} failed: {why}", choice.name),
-                        ),
-                        cx,
-                    );
-                    chat.show_selection(window, cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
-    }
-
     /// Hand the thread to a coding agent. The conversation so far stays in the transcript; the agent starts
     /// its own session the first time it is asked.
     fn switch_to_coding_agent(&mut self, choice: &ModelChoice, cx: &mut Context<Self>) {
@@ -762,9 +623,11 @@ impl ChatView {
                 None => Some(session.lost()),
             }
         {
-            self.push_item(Item::Alert(NoticeKind::Error, error.to_string()), cx);
+            let error = error.to_string();
+            self.push_item(Item::Alert(NoticeKind::Error, error.clone()), cx);
             // A workflow does not go on after a step that failed.
             self.steps.clear();
+            self.offer_sign_in(&error, cx);
         }
         self.refresh_thread_usage(cx);
         self.refresh_context();

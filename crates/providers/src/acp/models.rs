@@ -25,6 +25,9 @@ struct Entry {
     /// It answered as signed in, and no turn since has said otherwise.
     #[serde(default)]
     signed_in: bool,
+    /// It was last found to need a sign-in, so its own word that it has one is not enough.
+    #[serde(default)]
+    refused: bool,
 }
 
 fn path() -> std::path::PathBuf {
@@ -80,9 +83,16 @@ pub(super) fn signed_in(harness: &str) -> bool {
     read().remove(harness).is_some_and(|e| e.signed_in)
 }
 
+pub(super) fn refused(harness: &str) -> bool {
+    read().remove(harness).is_some_and(|e| e.refused)
+}
+
 pub(super) fn set_signed_in(harness: &str, signed_in: bool) {
-    if self::signed_in(harness) != signed_in {
-        update(harness, |e| e.signed_in = signed_in);
+    if self::signed_in(harness) != signed_in || refused(harness) == signed_in {
+        update(harness, |e| {
+            e.signed_in = signed_in;
+            e.refused = !signed_in;
+        });
     }
 }
 

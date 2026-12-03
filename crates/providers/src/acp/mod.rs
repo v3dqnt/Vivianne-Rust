@@ -40,7 +40,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use auth::{
     AuthKind, AuthMethod, AuthState, Depth, check as check_auth, options as sign_in_options,
-    sign_in,
+    remembered as remembered_sign_in, says_sign_in, sign_in, usable,
 };
 pub use conn::trace_lines;
 use conn::{Conn, quiet, spawn, trace};
@@ -125,20 +125,30 @@ impl Acp {
             conn.mcp.offer(own.tools.clone());
             servers.extend(conn.own_mcp_server().await);
         }
-        let session = session::open_session(&conn, &harness, thread, cwd, &servers).await?;
+        let session = match session::open_session(&conn, &harness, thread, cwd, &servers).await {
+            Ok(session) => session,
+            Err(why) => {
+                if auth::turn_ended(&harness.id, &Outcome::Failed(why.clone())) {
+                    self.forget(thread, &harness.id);
+                }
+                return Err(why);
+            }
+        };
         let end = turn::run(&conn, &harness, &session, thread, request, events, cancel).await;
-        if let turn::Outcome::Failed(why) = &end.outcome {
-            auth::turn_failed(&harness.id, why);
-        }
+        let signed_out = auth::turn_ended(&harness.id, &end.outcome);
         models::remember_commands(&conn, &harness.id);
-        if !conn.is_alive() {
-            // The next turn starts a fresh agent.
-            self.conns
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&(thread.to_owned(), harness.id.clone()));
+        if signed_out || !conn.is_alive() {
+            self.forget(thread, &harness.id);
         }
         Ok(end)
+    }
+
+    /// Lets go of a thread's agent, so the next turn starts a fresh one.
+    fn forget(&self, thread: &str, harness_id: &str) {
+        self.conns
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&(thread.to_owned(), harness_id.to_owned()));
     }
 
     /// Starts a thread's agent ahead of its first message, so that message doesn't wait for the process to

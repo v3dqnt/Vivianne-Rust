@@ -72,6 +72,8 @@ pub struct AgentInfo {
     pub available: bool,
     /// It has been downloaded and started here before.
     pub ready: bool,
+    /// It was last found signed in.
+    pub signed_in: bool,
 }
 
 /// Whether a coding agent is signed in, as far as it has been asked.
