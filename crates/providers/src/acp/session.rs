@@ -114,24 +114,58 @@ pub(super) fn looks_unauthenticated(error: &str) -> bool {
     .any(|m| low.contains(m))
 }
 
+/// Whether a failure to start speaks of signing in. Whole words only: "author" and "assign in" do not, and what
+/// is answered here also makes Vivianne forget a remembered sign-in.
+fn speaks_of_signing_in(error: &str) -> bool {
+    let low = error.to_lowercase();
+    let words: Vec<&str> = low
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let spaced = format!(" {} ", words.join(" "));
+    looks_unauthenticated(error)
+        || [
+            "auth required",
+            "login required",
+            "log in",
+            "not logged in",
+            "run login",
+            "sign in",
+            "signin",
+            "not signed in",
+            "api key",
+            "unauthorized",
+        ]
+        .iter()
+        .any(|phrase| spaced.contains(&format!(" {phrase} ")))
+}
+
+/// What the user does to sign this agent in, with the agent's own words under it.
+pub(super) fn needs_sign_in(harness: &Harness, error: &str) -> String {
+    let how = match harness.id.as_str() {
+        "claude-acp" => " Run `claude` once in a terminal and sign in (or set ANTHROPIC_API_KEY).",
+        "codex-acp" => " Run `codex login` in a terminal (or set OPENAI_API_KEY).",
+        "gemini" => " Run `gemini` once in a terminal and sign in (or set GEMINI_API_KEY).",
+        _ => " Sign in to it once in a terminal.",
+    };
+    format!("{} needs you to sign in.{how}\n\n({error})", harness.name)
+}
+
 /// What the user can do when a session won't open: usually sign in.
 pub(super) fn explain_start_failure(harness: &Harness, error: &str) -> String {
-    let low = error.to_lowercase();
-    if ["auth", "login", "log in", "sign in", "api key"]
-        .iter()
-        .any(|word| low.contains(word))
-    {
-        let how = match harness.id.as_str() {
-            "claude-acp" => {
-                " Run `claude` once in a terminal and sign in (or set ANTHROPIC_API_KEY)."
-            }
-            "codex-acp" => " Run `codex login` in a terminal (or set OPENAI_API_KEY).",
-            "gemini" => " Run `gemini` once in a terminal and sign in (or set GEMINI_API_KEY).",
-            _ => " Sign in to it once in a terminal.",
-        };
-        format!("{} needs you to sign in.{how}\n\n({error})", harness.name)
+    if speaks_of_signing_in(error) {
+        needs_sign_in(harness, error)
     } else {
         format!("{} couldn't start a session: {error}", harness.name)
+    }
+}
+
+/// [`explain_start_failure`] for an answer from the agent, whose code can say "sign in" whatever its words are.
+pub(super) fn explain_rpc_failure(harness: &Harness, error: &RpcError) -> String {
+    if error.is_auth_required() {
+        needs_sign_in(harness, &error.to_string())
+    } else {
+        explain_start_failure(harness, &error.to_string())
     }
 }
 
@@ -160,7 +194,7 @@ pub(super) fn auth_method(caps: &Value, v2: bool) -> Option<String> {
 async fn sign_in(conn: &Conn, harness: &Harness) -> Result<(), String> {
     let v2 = conn.speaks_v2();
     let Some(method) = auth_method(&conn.caps(), v2) else {
-        return Err(explain_start_failure(
+        return Err(needs_sign_in(
             harness,
             "it wants you to sign in first, and offers no sign-in Vivianne can run (a terminal sign-in has to be done by hand)",
         ));
@@ -169,7 +203,7 @@ async fn sign_in(conn: &Conn, harness: &Harness) -> Result<(), String> {
     trace(&harness.name, format!("signing in with method {method}"));
     conn.request(call, json!({ "methodId": method }), Some(SIGN_IN_TIMEOUT))
         .await
-        .map_err(|e| explain_start_failure(harness, &e.to_string()))?;
+        .map_err(|e| explain_rpc_failure(harness, &e))?;
     Ok(())
 }
 
@@ -287,7 +321,7 @@ pub(super) async fn open_with(
             sign_in(conn, harness).await?;
             setup = setup_session(conn, None, cwd, servers).await;
         }
-        let (id, seen) = setup.map_err(|e| explain_start_failure(harness, &e.to_string()))?;
+        let (id, seen) = setup.map_err(|e| explain_rpc_failure(harness, &e))?;
         conn.seen.store(seen, Ordering::SeqCst);
         *session = Some(id.clone());
         super::models::on_opened(conn, harness, &id).await;
@@ -487,6 +521,36 @@ mod tests {
             opened.await.unwrap_or(Err(String::new())),
             Ok("s9".to_owned())
         );
+    }
+
+    #[test]
+    fn only_words_about_signing_in_ask_for_a_sign_in() {
+        let agent = harness("claude-acp");
+        let asks = |error: &str| explain_start_failure(&agent, error).contains("needs you to sign in");
+        for yes in [
+            "Please run /login",
+            "Authentication required",
+            "missing ANTHROPIC_API_KEY: no api key",
+            "you must sign-in first",
+            "401 Unauthorized",
+        ] {
+            assert!(asks(yes), "{yes}");
+        }
+        for no in [
+            "couldn't read the author of the commit",
+            "failed to assign index",
+            "cannot assign in a read-only scope",
+            "blog index missing",
+            "the OAuth library failed to load",
+        ] {
+            assert!(!asks(no), "{no}");
+        }
+        let coded = RpcError {
+            code: -32000,
+            message: "no".to_owned(),
+            data: Value::Null,
+        };
+        assert!(explain_rpc_failure(&agent, &coded).contains("needs you to sign in"));
     }
 
     #[tokio::test]

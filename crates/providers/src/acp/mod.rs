@@ -18,6 +18,7 @@
 mod auth;
 mod binary;
 mod conn;
+mod gates;
 mod info;
 mod install;
 mod limits;
@@ -61,16 +62,13 @@ const SETUP_LIMIT: Duration = Duration::from_mins(5);
 /// How long a test prompt may take.
 const DEBUG_PROMPT_LIMIT: Duration = Duration::from_secs(90);
 
-/// Held while one thread's agent is being started.
-type Starting = Arc<tokio::sync::Mutex<()>>;
-
 /// The running agents, one per thread and agent, kept between turns so the conversation carries on in the same
 /// session.
 #[derive(Default)]
 pub struct Acp {
     conns: Mutex<HashMap<(String, String), Arc<Conn>>>,
     /// Held while a thread's agent is being started, so two askers get one process.
-    starting: Mutex<HashMap<(String, String), Starting>>,
+    starting: gates::Gates,
 }
 
 impl std::fmt::Debug for Acp {
@@ -173,14 +171,7 @@ impl Acp {
         cwd: &str,
     ) -> Result<Arc<Conn>, String> {
         let key = (thread.to_owned(), harness.id.clone());
-        let start = self
-            .starting
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(key.clone())
-            .or_default()
-            .clone();
-        let _one_at_a_time = start.lock().await;
+        let _one_at_a_time = self.starting.hold(&key).await;
         let existing = self
             .conns
             .lock()

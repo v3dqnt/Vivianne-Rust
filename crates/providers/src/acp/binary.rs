@@ -14,7 +14,7 @@ use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 
 use super::conn::{quiet, trace};
-use super::install::{InstallProgress, Receipt, agent_dir, write_receipt};
+use super::install::{InstallProgress, Receipt, agent_dir, dir_bytes, write_receipt};
 use super::registry::{Harness, mark_ready};
 
 const CURSOR: &str = "cursor";
@@ -23,6 +23,11 @@ const CURSOR_HOST: &str = "https://downloads.cursor.com/";
 /// The archive is about 80 MB: one far past that is not it.
 const SIZE_LIMIT: u64 = 400 * 1024 * 1024;
 const DOWNLOAD_LIMIT: Duration = Duration::from_mins(20);
+const UNPACK_LIMIT: Duration = Duration::from_mins(5);
+/// Many times what the real one unpacks to: past this the archive is not it.
+const UNPACKED_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
+const UNPACKED_FILES: usize = 100_000;
+const UNPACK_CHECK_EVERY: Duration = Duration::from_millis(500);
 
 /// What setting a downloaded agent up fetches and then runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,6 +140,9 @@ pub(super) async fn install(
     std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
     let done = unpack(&archive, &unpacked).await;
     let _ = std::fs::remove_file(&archive);
+    if done.is_err() {
+        let _ = std::fs::remove_dir_all(&unpacked);
+    }
     done?;
     let program = unpacked.join(&download.command);
     if !program.is_file() {
@@ -206,22 +214,54 @@ fn tar() -> PathBuf {
 }
 
 async fn unpack(archive: &Path, into: &Path) -> Result<(), String> {
-    let output = quiet(tar())
+    unpack_within(archive, into, UNPACK_LIMIT, UNPACKED_LIMIT).await
+}
+
+async fn unpack_within(
+    archive: &Path,
+    into: &Path,
+    time: Duration,
+    size: u64,
+) -> Result<(), String> {
+    let mut command = quiet(tar());
+    command
         .arg("-xf")
         .arg(archive)
         .arg("-C")
         .arg(into)
         .stdin(Stdio::null())
-        .kill_on_drop(true)
-        .output()
-        .await
-        .map_err(|e| format!("Couldn't unpack the download: {e}"))?;
+        .kill_on_drop(true);
+    let too_large = || "Couldn't unpack the download: it is far larger than expected.".to_owned();
+    // Giving up on either side drops the other, which ends `tar`.
+    let output = tokio::select! {
+        done = tokio::time::timeout(time, command.output()) => done
+            .map_err(|_| "Couldn't unpack the download: it took too long.".to_owned())?
+            .map_err(|e| format!("Couldn't unpack the download: {e}"))?,
+        () = grows_past(into, size) => return Err(too_large()),
+    };
+    if bytes_in(into).await > size {
+        return Err(too_large());
+    }
     output.status.success().then_some(()).ok_or_else(|| {
         format!(
             "Couldn't unpack the download: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         )
     })
+}
+
+async fn bytes_in(dir: &Path) -> u64 {
+    let dir = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || dir_bytes(&dir, UNPACKED_FILES))
+        .await
+        .unwrap_or(0)
+}
+
+/// Returns once the folder holds more than `size` bytes.
+async fn grows_past(dir: &Path, size: u64) {
+    while bytes_in(dir).await <= size {
+        tokio::time::sleep(UNPACK_CHECK_EVERY).await;
+    }
 }
 
 #[cfg(test)]
@@ -269,5 +309,37 @@ mod tests {
             );
         }
         assert!(from_registry(&json!({"id": "goose"}), |_| true).is_none());
+    }
+
+    #[tokio::test]
+    async fn unpacking_stops_at_its_time_and_size_limits() {
+        let root = std::env::temp_dir().join(format!("viv-acp-unpack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let from = root.join("from");
+        std::fs::create_dir_all(&from).expect("a folder");
+        std::fs::write(from.join("program"), [7_u8; 4096]).expect("a file");
+        let archive = root.join("a.tar");
+        let packed = std::process::Command::new(tar())
+            .arg("-cf")
+            .arg(&archive)
+            .arg("-C")
+            .arg(&from)
+            .arg("program")
+            .status()
+            .expect("tar runs");
+        assert!(packed.success());
+        let into = |name: &str| {
+            let dir = root.join(name);
+            std::fs::create_dir_all(&dir).expect("a folder");
+            dir
+        };
+        let whole = into("whole");
+        assert_eq!(unpack(&archive, &whole).await, Ok(()));
+        assert!(whole.join("program").is_file());
+        let large = unpack_within(&archive, &into("small"), UNPACK_LIMIT, 100).await;
+        assert!(large.is_err_and(|e| e.contains("larger")));
+        let slow = unpack_within(&archive, &into("late"), Duration::ZERO, UNPACKED_LIMIT).await;
+        assert!(slow.is_err_and(|e| e.contains("too long")));
+        let _ = std::fs::remove_dir_all(root);
     }
 }

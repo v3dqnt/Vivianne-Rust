@@ -33,6 +33,9 @@ const INITIALIZE_FETCHING: Duration = Duration::from_mins(4);
 pub(super) const STOP_KILL_AFTER: Duration = Duration::from_secs(5);
 /// How much of the agent's stderr is kept to explain a failure.
 const STDERR_TAIL_CHARS: usize = 4096;
+/// How long `auth_state_soon` waits for the agent's word on its sign-in: this many looks, this far apart.
+const AUTH_STATE_LOOKS: u32 = 20;
+const AUTH_STATE_LOOK_EVERY: Duration = Duration::from_millis(50);
 const TRACE_LINES: usize = 400;
 const TRACE_LINE_CHARS: usize = 1500;
 
@@ -369,12 +372,13 @@ impl Conn {
         };
     }
 
-    /// Vivianne's own tools as an MCP server entry for `session/new`, in the way this agent can reach it: over
-    /// ACP when it takes that, else a local HTTP endpoint behind a token, else not at all.
+    /// Vivianne's own tools as an MCP server entry for `session/new`, in the way this agent can reach it: a local
+    /// HTTP endpoint behind a token when it takes that, else over ACP, else not at all.
+    ///
+    /// HTTP comes first because what is served over ACP here is the binding from before MCP 2026-07-28: the Codex
+    /// and Claude adapters re-serve an `acp` server to their own tool client as a 2026-07-28 endpoint, which
+    /// refused it with a 400. Over HTTP the client talks to Vivianne's server itself.
     pub async fn own_mcp_server(&self) -> Option<Value> {
-        if self.takes_acp_mcp() {
-            return Some(json!({ "type": "acp", "name": SERVER_NAME, "serverId": SERVER_NAME }));
-        }
         if self.takes_http_mcp() {
             let mut http = self.mcp_http.lock().await;
             if http.is_none() {
@@ -393,7 +397,8 @@ impl Conn {
                 json!({ "type": "http", "name": SERVER_NAME, "url": open.url, "headers": [{ "name": "Authorization", "value": format!("Bearer {}", open.token) }] }),
             );
         }
-        None
+        self.takes_acp_mcp()
+            .then(|| json!({ "type": "acp", "name": SERVER_NAME, "serverId": SERVER_NAME }))
     }
 
     pub fn takes_images(&self) -> bool {
@@ -427,7 +432,7 @@ impl Conn {
 
     /// What the agent said about being signed in, waiting a moment for it if it has not said yet.
     pub async fn auth_state_soon(&self) -> Option<String> {
-        for _ in 0..20 {
+        for _ in 0..AUTH_STATE_LOOKS {
             if let Some(state) = self
                 .auth_state
                 .lock()
@@ -436,7 +441,7 @@ impl Conn {
             {
                 return Some(state);
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tokio::time::sleep(AUTH_STATE_LOOK_EVERY).await;
         }
         None
     }
@@ -843,6 +848,12 @@ pub(super) mod testing {
     pub struct Peer {
         out: DuplexStream,
         inp: BufReader<DuplexStream>,
+    }
+
+    /// What the agent would have answered to `initialize`.
+    pub fn greeted(conn: &Conn, version: u64, caps: Value) {
+        conn.version.store(version, Ordering::SeqCst);
+        let _ = conn.caps.set(caps);
     }
 
     /// A connection to an in-process agent.

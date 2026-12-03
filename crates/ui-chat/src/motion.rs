@@ -45,3 +45,21 @@ pub fn reveal(id: String, part: impl IntoElement, height: f32) -> AnyElement {
 pub fn conceal(id: String, part: impl IntoElement, height: f32) -> AnyElement {
     moving(format!("{id}-close"), part, height, false)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_call_starts_open_and_any_call_can_be_flipped() {
+        assert!(!open_after(false, false));
+        assert!(open_after(false, true));
+        assert!(open_after(true, false));
+        assert!(!open_after(true, true), "a failed one can be closed");
+    }
+
+    #[test]
+    fn a_moving_row_is_measured_until_the_movement_has_ended() {
+        assert!(FRAME * FRAMES >= MOVE);
+    }
+}

@@ -29,8 +29,10 @@ const MOST_STEPS: usize = 30;
 const READ_ONLY: &str = "# Read-only
 You can only read and search the project's files. You cannot change anything or run anything.";
 
-/// The reviews under way; `None` while one is being set up.
-static RUNNING: LazyLock<Mutex<HashMap<(String, u64), Option<Arc<Handle>>>>> = LazyLock::new(Mutex::default);
+/// The reviews under way by repository and number; `None` while one is being set up.
+type Running = HashMap<(String, u64), Option<Arc<Handle>>>;
+
+static RUNNING: LazyLock<Mutex<Running>> = LazyLock::new(Mutex::default);
 
 /// A review to make. Which thread it runs in follows the project's settings.
 #[derive(Debug, Clone)]
@@ -94,7 +96,7 @@ fn key(pull: &PullRef) -> (String, u64) {
     (pull.repo.to_ascii_lowercase(), pull.number)
 }
 
-fn all() -> std::sync::MutexGuard<'static, HashMap<(String, u64), Option<Arc<Handle>>>> {
+fn all() -> std::sync::MutexGuard<'static, Running> {
     RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

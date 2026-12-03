@@ -49,7 +49,7 @@ impl ChatView {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let working = this.update(cx, |chat, cx| {
                     // A run that followed at once has a clock of its own.
-                    if *run.get_or_insert(chat.working.since()) != chat.working.since() {
+                    if !chat.working.is_still(&mut run) {
                         return false;
                     }
                     // Each model call, a subagent's too, is on record as it ends.

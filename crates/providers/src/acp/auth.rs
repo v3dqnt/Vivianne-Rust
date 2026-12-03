@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::conn::{Conn, RpcError, spawn, trace};
 use super::models;
 use super::registry::{Harness, find};
-use super::session::{DELEGATE, explain_start_failure, looks_unauthenticated};
+use super::session::{DELEGATE, explain_rpc_failure, looks_unauthenticated};
 use super::turn::{self, AcpEvent, Outcome, PromptPart, TurnRequest};
 
 /// Opening a probe session can wait on a first start.
@@ -159,10 +159,7 @@ async fn open_probe(conn: &Conn, harness: &Harness, cwd: &str) -> Result<String,
         Err(e) if e.is_auth_required() || looks_unauthenticated(&e.message) => Err(
             AuthState::NeedsSignIn(methods_in(&conn.caps(), conn.speaks_v2(), harness)),
         ),
-        Err(e) => Err(AuthState::Failed(explain_start_failure(
-            harness,
-            &e.to_string(),
-        ))),
+        Err(e) => Err(AuthState::Failed(explain_rpc_failure(harness, &e))),
     }
 }
 
@@ -388,7 +385,7 @@ pub async fn sign_in(id: &str, method_id: &str) -> Result<AuthState, String> {
         Some(SIGN_IN_TIMEOUT),
     )
     .await
-    .map_err(|e: RpcError| explain_start_failure(&harness, &e.to_string()))?;
+    .map_err(|e: RpcError| explain_rpc_failure(&harness, &e))?;
     let state = verify(&conn, &harness, &cwd, Depth::Thorough, false).await;
     remember(&harness.id, &state);
     Ok(state)

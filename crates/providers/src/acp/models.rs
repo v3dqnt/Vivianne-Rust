@@ -4,6 +4,8 @@
 //! answered as signed in.
 
 use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -13,7 +15,7 @@ use super::conn::{Conn, trace};
 use super::info::{self, AgentCommand, AgentModel};
 use super::registry::Harness;
 
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 struct Entry {
     #[serde(default)]
     preferred: Option<String>,
@@ -34,18 +36,36 @@ fn path() -> std::path::PathBuf {
     viv_home_path(&["acp-models.json"])
 }
 
+/// One change at a time: two at once would each write the file back without the other's.
+static WRITING: Mutex<()> = Mutex::new(());
+
 fn read() -> HashMap<String, Entry> {
-    std::fs::read_to_string(path())
+    read_at(&path())
+}
+
+fn read_at(path: &Path) -> HashMap<String, Entry> {
+    std::fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
 }
 
 fn update(harness: &str, change: impl FnOnce(&mut Entry)) {
-    let mut all = read();
-    change(all.entry(harness.to_owned()).or_default());
-    if let Err(e) = write_json_atomic(&path(), &all) {
-        trace("harness", format!("couldn't save the model choice: {e}"));
+    update_at(&path(), harness, change);
+}
+
+/// Writes only when the change changed something.
+fn update_at(path: &Path, harness: &str, change: impl FnOnce(&mut Entry)) {
+    let _held = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all = read_at(path);
+    let entry = all.entry(harness.to_owned()).or_default();
+    let before = entry.clone();
+    change(entry);
+    if *entry == before {
+        return;
+    }
+    if let Err(e) = write_json_atomic(path, &all) {
+        trace("harness", format!("couldn't save what is known of the agent: {e}"));
     }
 }
 
@@ -88,12 +108,10 @@ pub(super) fn refused(harness: &str) -> bool {
 }
 
 pub(super) fn set_signed_in(harness: &str, signed_in: bool) {
-    if self::signed_in(harness) != signed_in || refused(harness) == signed_in {
-        update(harness, |e| {
-            e.signed_in = signed_in;
-            e.refused = !signed_in;
-        });
-    }
+    update(harness, |e| {
+        e.signed_in = signed_in;
+        e.refused = !signed_in;
+    });
 }
 
 /// The models this agent offered last time it was running.
@@ -159,5 +177,29 @@ pub(super) async fn on_opened(conn: &Conn, harness: &Harness, session: &str) {
     }
     if let Err(e) = switch(conn, session, &want).await {
         trace("harness", e);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changes_made_at_once_are_all_kept() {
+        let dir = std::env::temp_dir().join(format!("viv-acp-models-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("acp-models.json");
+        std::thread::scope(|threads| {
+            for n in 0..24 {
+                let file = &file;
+                threads.spawn(move || {
+                    update_at(file, &format!("agent-{n}"), |e| e.signed_in = true);
+                });
+            }
+        });
+        let kept = read_at(&file);
+        assert_eq!(kept.len(), 24);
+        assert!(kept.values().all(|e| e.signed_in));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

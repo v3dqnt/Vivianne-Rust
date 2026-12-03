@@ -10,5 +10,5 @@ names and titles are plain text. The shapes they are drawn with are in `../page.
 - `issues.rs`: issues: the list, a new one, labels, and the picked one with its comments.
 - `linear.rs`: Linear's issues on the Issues page, when a key is saved.
 - `review.rs`: the second model's review of a pull request. `guide.rs`: the explanation of it (beta).
-- `actions.rs`: workflow runs, their jobs and logs. `logs.rs`: its helpers without drawing.
+- `actions.rs`: workflow runs, their jobs and logs (`actions/` draws one run). `logs.rs`: its helpers without drawing.
 - `releases.rs`: releases.

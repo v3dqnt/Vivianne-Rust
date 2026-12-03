@@ -26,7 +26,7 @@ use super::permission::{
 };
 use super::registry::Harness;
 use super::session::{
-    DELEGATE, Line, digest, explain_start_failure, forget_session, looks_unauthenticated,
+    DELEGATE, Line, digest, forget_session, looks_unauthenticated, needs_sign_in,
     save_session, session_key,
 };
 use super::stderr;
@@ -1076,7 +1076,7 @@ async fn outcome_of(
                     let said = if why.is_empty() {
                         format!("{} stopped: something went wrong.", harness.name)
                     } else if looks_unauthenticated(why) {
-                        explain_start_failure(harness, why)
+                        needs_sign_in(harness, why)
                     } else {
                         format!("{}: {why}", harness.name)
                     };
@@ -1098,7 +1098,7 @@ async fn outcome_of(
             }
             // A turn that fails because the agent isn't signed in says how to fix it.
             let said = if e.is_auth_required() || looks_unauthenticated(&e.message) {
-                explain_start_failure(harness, &e.message)
+                needs_sign_in(harness, &e.message)
             } else {
                 format!("{}: {e}", harness.name)
             };

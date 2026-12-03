@@ -20,7 +20,17 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 /// a turn, the model picker and the delegation tools all ask.
 const LIST_FOR: Duration = Duration::from_secs(30);
 
-static LIST: Mutex<Option<(Instant, Vec<Harness>)>> = Mutex::new(None);
+/// The last list built, and when.
+type Kept = Option<(Instant, Vec<Harness>)>;
+
+static LIST: Mutex<Kept> = Mutex::new(None);
+
+/// The kept list, while it is new enough to use again.
+fn still_fresh(kept: &Kept, now: Instant) -> Option<&Vec<Harness>> {
+    kept.as_ref()
+        .filter(|(built, _)| now.saturating_duration_since(*built) < LIST_FOR)
+        .map(|(_, list)| list)
+}
 
 /// Something about an agent changed here (it was set up, or started for the first time).
 pub(super) fn forget_list() {
@@ -290,23 +300,20 @@ async fn fetch_registry(cache: PathBuf) -> Option<String> {
     }
     .await;
     // Only a body that parses is worth keeping: an error page cached for a day would hide the agents.
-    let text = fetched.filter(|text| serde_json::from_str::<Value>(text).is_ok())?;
-    if let Some(dir) = cache.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(&cache, &text);
+    let text = fetched?;
+    let parsed = serde_json::from_str::<Value>(&text).ok()?;
+    let _ = vivianne_ai::paths::write_json_atomic(&cache, &parsed);
     Some(text)
 }
 
 /// Every agent that can run here, the common ones first.
 pub async fn harnesses() -> Vec<Harness> {
-    let kept = LIST
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    if let Some((built, list)) = kept
-        && built.elapsed() < LIST_FOR
-    {
+    let kept = still_fresh(
+        &LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+        Instant::now(),
+    )
+    .cloned();
+    if let Some(list) = kept {
         return list;
     }
     super::limits::warm();
@@ -490,6 +497,16 @@ mod tests {
             ("uvx", vec!["tool==1.0".into()], "b")
         );
         assert_eq!(list[1].package(), None);
+    }
+
+    #[test]
+    fn the_list_of_agents_is_used_again_only_for_a_while() {
+        let built = Instant::now();
+        let kept: Kept = Some((built, fallback()));
+        let soon = built + LIST_FOR / 2;
+        assert_eq!(still_fresh(&kept, soon), Some(&fallback()));
+        assert_eq!(still_fresh(&kept, built + LIST_FOR), None);
+        assert_eq!(still_fresh(&None, soon), None);
     }
 
     #[test]

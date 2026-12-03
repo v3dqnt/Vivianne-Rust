@@ -35,9 +35,10 @@ impl Working {
         }
     }
 
-    /// Which run this is, for a clock that has to stop when another takes its place.
-    pub fn since(&self) -> Option<Instant> {
-        self.since
+    /// Whether this is still the run a clock began with, for a clock that has to stop when another takes its
+    /// place. The first look remembers the run.
+    pub fn is_still(&self, first: &mut Option<Option<Instant>>) -> bool {
+        *first.get_or_insert(self.since) == self.since
     }
 
     /// A retry lasts until the run says anything else.
@@ -194,6 +195,20 @@ mod tests {
             is_error: false,
             details: None,
         })
+    }
+
+    #[test]
+    fn a_clock_stops_when_another_run_takes_the_place_of_its_own() {
+        let first = Working::start();
+        let mut clock = None;
+        assert!(first.is_still(&mut clock));
+        assert!(first.is_still(&mut clock));
+        let next = Working {
+            since: first.since.map(|at| at + std::time::Duration::from_millis(1)),
+            retry: None,
+        };
+        assert!(!next.is_still(&mut clock));
+        assert!(!Working::default().is_still(&mut clock));
     }
 
     #[test]
