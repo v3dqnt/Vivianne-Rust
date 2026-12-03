@@ -15,3 +15,5 @@ Written plans for work not yet (or only partly) built: shared projects (`project
 `pr-review.md` is how a second model reviews a pull request, and its edge cases.
 
 `source-control-settings.md` is the source control settings (all projects or one) and removing agent credits when merging: what was checked, built and left.
+
+`acp-and-usage.md` is the work on coding agents (speed, their commands, Cursor) and on usage tracking: what was found, in the order to build it.

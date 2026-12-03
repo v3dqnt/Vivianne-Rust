@@ -10,6 +10,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::conn::{Conn, RpcError, spawn, trace};
+use super::models;
 use super::registry::{Harness, find};
 use super::session::{DELEGATE, explain_start_failure, looks_unauthenticated};
 use super::turn::{self, AcpEvent, Outcome, PromptPart, TurnRequest};
@@ -170,14 +171,16 @@ fn says_sign_in(message: &str) -> bool {
     looks_unauthenticated(message) || message.contains("needs you to sign in")
 }
 
-/// Finds out for certain whether the agent is signed in: opens a session, then asks it one tiny question,
-/// because some agents only check their credentials when they are asked something. A permission asked
-/// during the question is refused, and plan mode keeps it from changing anything.
+/// Finds out whether the agent is signed in: opens a session, then, if that proves nothing, asks it one tiny
+/// question, because some agents only check their credentials when they are asked something. A quick check
+/// of an agent that answered before (`proven`) asks nothing. A permission asked during the question is
+/// refused, and plan mode keeps it from changing anything.
 async fn verify(
     conn: &std::sync::Arc<Conn>,
     harness: &Harness,
     cwd: &str,
     depth: Depth,
+    proven: bool,
 ) -> AuthState {
     let session = match open_probe(conn, harness, cwd).await {
         Ok(session) => session,
@@ -185,15 +188,16 @@ async fn verify(
     };
     // An agent that says whether it is signed in answers the quick check without a question (which costs a
     // real prompt: on the Claude agent about 60,000 tokens of context).
-    if depth == Depth::Quick
-        && let Some(state) = conn.auth_state_soon().await
-    {
-        close_session(conn, &session).await;
-        return if state == "authenticated" {
-            AuthState::SignedIn
-        } else {
-            AuthState::NeedsSignIn(methods_in(&conn.caps(), conn.speaks_v2(), harness))
-        };
+    if depth == Depth::Quick {
+        let said = conn.auth_state_soon().await;
+        if said.is_some() || proven {
+            close_session(conn, &session).await;
+            return if said.is_none_or(|state| state == "authenticated") {
+                AuthState::SignedIn
+            } else {
+                AuthState::NeedsSignIn(methods_in(&conn.caps(), conn.speaks_v2(), harness))
+            };
+        }
     }
     let (events, mut seen) = mpsc::unbounded_channel();
     let drain = tokio::spawn(async move {
@@ -259,8 +263,9 @@ async fn close_session(conn: &Conn, session: &str) {
 /// How sure a check has to be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Depth {
-    /// Believe what the agent says about being signed in; ask it a question only if it says nothing. Fast and
-    /// free, but an agent can say "signed in" about a login that has since expired.
+    /// Believe what the agent says about being signed in, or that it answered before; ask it a question only
+    /// when there is neither. Fast and usually free, but a login can have expired since: the turn that finds
+    /// out forgets the answer, so the next check asks again.
     Quick,
     /// Always ask the agent one tiny question. A few seconds and a real prompt.
     Thorough,
@@ -270,8 +275,23 @@ fn working_folder() -> String {
     std::env::current_dir().map_or_else(|_| ".".to_owned(), |d| d.display().to_string())
 }
 
-/// Whether the agent can be used now, asked of a fresh process with a real question (it costs one tiny
-/// prompt).
+/// Remembers how a check ended, so a quick check of a signed-in agent costs nothing next time.
+fn remember(harness: &str, state: &AuthState) {
+    match state {
+        AuthState::SignedIn => models::set_signed_in(harness, true),
+        AuthState::NeedsSignIn(_) => models::set_signed_in(harness, false),
+        AuthState::Failed(_) => {}
+    }
+}
+
+/// A turn failed: if that was the agent saying it isn't signed in, its earlier answer no longer counts.
+pub(super) fn turn_failed(harness: &str, message: &str) {
+    if says_sign_in(message) {
+        models::set_signed_in(harness, false);
+    }
+}
+
+/// Whether the agent can be used now, asked of a fresh process.
 pub async fn check(id: &str, depth: Depth) -> Result<AuthState, String> {
     let harness = find(id).await?;
     if !harness.available {
@@ -282,7 +302,8 @@ pub async fn check(id: &str, depth: Depth) -> Result<AuthState, String> {
     }
     let cwd = working_folder();
     let conn = spawn(&harness, &cwd).await?;
-    let state = verify(&conn, &harness, &cwd, depth).await;
+    let state = verify(&conn, &harness, &cwd, depth, models::signed_in(&harness.id)).await;
+    remember(&harness.id, &state);
     trace(&harness.name, format!("sign-in check: {state:?}"));
     Ok(state)
 }
@@ -330,7 +351,9 @@ pub async fn sign_in(id: &str, method_id: &str) -> Result<AuthState, String> {
     )
     .await
     .map_err(|e: RpcError| explain_start_failure(&harness, &e.to_string()))?;
-    Ok(verify(&conn, &harness, &cwd, Depth::Thorough).await)
+    let state = verify(&conn, &harness, &cwd, Depth::Thorough, false).await;
+    remember(&harness.id, &state);
+    Ok(state)
 }
 
 #[cfg(test)]
@@ -401,7 +424,7 @@ mod tests {
         let (conn, mut agent) = ready_agent().await;
         let asked = tokio::spawn({
             let conn = conn.clone();
-            async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough).await }
+            async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough, false).await }
         });
         let request = agent.recv().await;
         assert_eq!(request["method"], "session/new");
@@ -426,7 +449,7 @@ mod tests {
         let (conn, mut agent) = ready_agent().await;
         let asked = tokio::spawn({
             let conn = conn.clone();
-            async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough).await }
+            async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough, false).await }
         });
         let open = agent.open("probe").await;
         assert_eq!(open["method"], "session/new");
@@ -448,7 +471,7 @@ mod tests {
         let (conn, mut agent) = ready_agent().await;
         let asked = tokio::spawn({
             let conn = conn.clone();
-            async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough).await }
+            async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough, false).await }
         });
         agent.open("probe").await;
         let prompt = agent.prompt().await;
@@ -476,12 +499,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_quick_check_of_an_agent_that_answered_before_asks_it_nothing() {
+        let (conn, mut agent) = ready_agent().await;
+        let asked = tokio::spawn({
+            let conn = conn.clone();
+            async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Quick, true).await }
+        });
+        agent.open("probe").await;
+        assert_eq!(
+            asked.await.unwrap_or(AuthState::Failed(String::new())),
+            AuthState::SignedIn
+        );
+        assert!(
+            agent
+                .next_within(150)
+                .await
+                .is_none_or(|frame| frame["method"] != "session/prompt"),
+            "no question was asked"
+        );
+    }
+
+    #[tokio::test]
     async fn a_quick_check_believes_what_the_agent_says_without_asking_it_a_question() {
         for (state, signed_in) in [("authenticated", true), ("unauthenticated", false)] {
             let (conn, mut agent) = ready_agent().await;
             let asked = tokio::spawn({
                 let conn = conn.clone();
-                async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Quick).await }
+                async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Quick, false).await }
             });
             agent.send(json!({"jsonrpc": "2.0", "method": "auth/status_update", "params": {"state": state}})).await;
             agent.open("probe").await;

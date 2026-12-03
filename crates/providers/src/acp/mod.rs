@@ -119,6 +119,9 @@ impl Acp {
         }
         let session = session::open_session(&conn, &harness, thread, cwd, &servers).await?;
         let end = turn::run(&conn, &harness, &session, thread, request, events, cancel).await;
+        if let turn::Outcome::Failed(why) = &end.outcome {
+            auth::turn_failed(&harness.id, why);
+        }
         if !conn.is_alive() {
             // The next turn starts a fresh agent.
             self.conns

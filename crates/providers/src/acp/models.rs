@@ -1,6 +1,7 @@
 //! Which model a coding agent uses. The agent says which models it offers when a session opens; the person's
 //! choice is kept per agent in `~/.viv/acp-models.json` (with the last list the agent gave, so the picker can show
-//! it before a session is open) and applied each time a session opens.
+//! it before a session is open) and applied each time a session opens. The same file keeps whether the agent
+//! answered as signed in.
 
 use std::collections::HashMap;
 
@@ -18,6 +19,9 @@ struct Entry {
     preferred: Option<String>,
     #[serde(default)]
     known: Vec<AgentModel>,
+    /// It answered as signed in, and no turn since has said otherwise.
+    #[serde(default)]
+    signed_in: bool,
 }
 
 fn path() -> std::path::PathBuf {
@@ -47,6 +51,17 @@ pub fn preferred_model(harness: &str) -> Option<String> {
 
 pub(super) fn set_preferred(harness: &str, model: &str) {
     update(harness, |e| e.preferred = Some(model.to_owned()));
+}
+
+/// Whether the agent answered as signed in the last time that was found out.
+pub(super) fn signed_in(harness: &str) -> bool {
+    read().remove(harness).is_some_and(|e| e.signed_in)
+}
+
+pub(super) fn set_signed_in(harness: &str, signed_in: bool) {
+    if self::signed_in(harness) != signed_in {
+        update(harness, |e| e.signed_in = signed_in);
+    }
 }
 
 /// The models this agent offered last time it was running.
