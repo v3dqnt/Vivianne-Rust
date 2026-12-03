@@ -8,6 +8,27 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use futures::stream::Stream;
 
+/// Milliseconds since 1970, 0 for a clock set before it.
+#[must_use]
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The SHA-256 of bytes, lowercase hex.
+#[must_use]
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest as _, Sha256};
+    use std::fmt::Write as _;
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::with_capacity(64), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
+}
+
 // --- headers.rs translation ---
 
 pub fn headers_to_record(headers: &HeaderMap) -> HashMap<String, String> {

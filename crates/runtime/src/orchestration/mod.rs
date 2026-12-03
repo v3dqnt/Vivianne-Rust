@@ -29,6 +29,7 @@ use vivianne_providers::Provider;
 use crate::Agent;
 
 pub use coding::{CodingAgents, CodingJob, Installed};
+pub(crate) use profiles::REVIEWER;
 pub use profiles::{Profile, profiles};
 pub use spawner::Standard as StandardSpawner;
 pub(crate) use subagents::stop_all;
@@ -139,6 +140,13 @@ pub struct NewThread {
     pub title: String,
 }
 
+/// What a thread started by a thread may do at most: no more than the thread that started it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Held {
+    pub mode: Mode,
+    pub sandbox: vivianne_tools::confinement::SandboxMode,
+}
+
 /// The threads the user has open, as the tools reach them.
 #[async_trait]
 pub trait ThreadHub: Send + Sync {
@@ -148,12 +156,13 @@ pub trait ThreadHub: Send + Sync {
     /// Delivers, then waits for the thread's next reply and returns it.
     async fn ask(&self, to: &str, text: String, wait: Duration) -> Result<String, String>;
 
-    /// Starts a thread with `prompt`, on the coding agent `agent` when one is named.
+    /// Starts a thread with `prompt`, on the coding agent `agent` when one is named. It is held to `held`.
     async fn spawn(
         &self,
         title: Option<String>,
         prompt: String,
         agent: Option<String>,
+        held: Held,
     ) -> Result<NewThread, String>;
 }
 

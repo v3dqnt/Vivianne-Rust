@@ -8,6 +8,13 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub use crate::grep::GrepTool;
+
+/// How long a file tool may run before the agent stops it with a message: a walk of a huge tree ends there instead of
+/// running to its own caps.
+pub(crate) const FILE_TOOL_LIMIT: Duration = Duration::from_secs(60);
+const READ_LIMIT: Duration = Duration::from_secs(180);
+
 
 /// Result of executing a tool.
 #[derive(Debug, Clone)]
@@ -72,9 +79,9 @@ pub trait Tool: Send + Sync {
 /// startup — which is what makes playbooks (below) hot-reload for free: a
 // ── Shared limits & helpers ─────────────────────────────────────────────
 
-const MAX_GREP_MATCHES: usize = 100;
-const MAX_GREP_BYTES: usize = 256_000;
-const MAX_GREP_LINE_CHARS: usize = 1000;
+pub(crate) const MAX_GREP_MATCHES: usize = 100;
+pub(crate) const MAX_GREP_BYTES: usize = 256_000;
+pub(crate) const MAX_GREP_LINE_CHARS: usize = 1000;
 
 /// Directories that are always skipped during recursive walks — shared by
 /// every walker in this module (`walk_files` here, `IgnoreSet::always_skip`
@@ -192,6 +199,19 @@ pub(crate) fn glob_to_regex(glob: &str) -> Result<regex::Regex, regex::Error> {
 /// from "the whole tree really has no matches" — the model would report a
 /// false negative with full confidence.
 pub(crate) fn walk_files(root: &Path, limit: usize, mut visit: impl FnMut(&Path) -> bool) -> bool {
+    // The repository's own .gitignore applies even when the search starts in a folder below its top; a folder that is
+    // searched on purpose is searched, even when it is ignored. ponytail: the top-level file only, not one per folder.
+    let base = root
+        .ancestors()
+        .find(|p| p.join(".git").exists())
+        .unwrap_or(root)
+        .to_path_buf();
+    let rel_of = |path: &Path| path.strip_prefix(&base).ok().map(|p| p.to_string_lossy().replace('\\', "/"));
+    let ignore = IgnoreSet::from_root(&base);
+    let root_ignored = rel_of(root).is_some_and(|rel| !rel.is_empty() && ignore.is_ignored(&rel, true));
+    let ignored = |path: &Path, is_dir: bool| {
+        !root_ignored && rel_of(path).is_some_and(|rel| ignore.is_ignored(&rel, is_dir))
+    };
     let mut stack = vec![root.to_path_buf()];
     let mut visited = 0usize;
     while let Some(dir) = stack.pop() {
@@ -207,11 +227,14 @@ pub(crate) fn walk_files(root: &Path, limit: usize, mut visit: impl FnMut(&Path)
             };
             if file_type.is_dir() {
                 let name = entry.file_name().to_string_lossy().to_string();
-                if ALWAYS_SKIP_DIRS.contains(&name.as_str()) {
+                if ALWAYS_SKIP_DIRS.contains(&name.as_str()) || ignored(&path, true) {
                     continue;
                 }
                 stack.push(path);
             } else if file_type.is_file() {
+                if ignored(&path, false) {
+                    continue;
+                }
                 visited += 1;
                 if !visit(&path) {
                     return false;
@@ -220,125 +243,6 @@ pub(crate) fn walk_files(root: &Path, limit: usize, mut visit: impl FnMut(&Path)
         }
     }
     false
-}
-
-// ── Grep ─────────────────────────────────────────────────────────────────
-
-pub struct GrepTool {
-    cwd: String,
-}
-
-impl GrepTool {
-    pub fn new(cwd: String) -> Self {
-        Self { cwd }
-    }
-}
-
-#[async_trait]
-impl Tool for GrepTool {
-    fn name(&self) -> &str {
-        "grep"
-    }
-
-    async fn execute(&self, args: &serde_json::Value, _cwd: &str) -> ToolResult {
-        let pattern = args["pattern"].as_str().unwrap_or("").to_string();
-        let path = args["path"].as_str().unwrap_or(".").to_string();
-        let search_path = resolve_path(&self.cwd, &path);
-
-        let regex = match regex::Regex::new(&pattern) {
-            Ok(r) => r,
-            Err(e) => {
-                return ToolResult {
-                    content: format!("Invalid regex pattern: {}", e),
-                    is_error: true,
-                    details: None,
-                };
-            }
-        };
-
-        let base = PathBuf::from(&self.cwd);
-        let result = tokio::task::spawn_blocking(move || -> (Vec<String>, usize, bool) {
-            let mut matches = Vec::new();
-            let mut total_matches = 0usize;
-            let mut output_bytes = 0usize;
-            let mut scan_capped = false;
-
-            if search_path.is_file() {
-                grep_one_file(&search_path, &base, &regex, &mut matches, &mut total_matches, &mut output_bytes);
-            } else {
-                // Capped like `code_search`'s walk — a sparse-match search on
-                // a huge repo previously still touched every file under root
-                // (only the match/byte counters broke out early, not the walk
-                // itself).
-                scan_capped = walk_files(&search_path, MAX_SEARCH_FILES_SCANNED, |file_path| {
-                    grep_one_file(file_path, &base, &regex, &mut matches, &mut total_matches, &mut output_bytes);
-                    total_matches < MAX_GREP_MATCHES && output_bytes < MAX_GREP_BYTES
-                });
-            }
-            (matches, total_matches, scan_capped)
-        })
-        .await;
-
-        match result {
-            Ok((mut lines, total, scan_capped)) => {
-                let truncated = total > lines.len();
-                if truncated {
-                    lines.push(format!("... {} more matches (limit {})", total - lines.len(), MAX_GREP_MATCHES));
-                }
-                if scan_capped {
-                    // Never let a partial scan look exhaustive: this is what
-                    // used to make the model confidently report "X isn't used
-                    // anywhere" after silently stopping at file #4000 of a
-                    // much larger tree.
-                    lines.push(format!(
-                        "\n[WARNING: scan stopped after {MAX_SEARCH_FILES_SCANNED} files — results are PARTIAL, \
-                         not exhaustive. Narrow `path` and retry to search the rest of the tree.]"
-                    ));
-                }
-                ToolResult {
-                    content: lines.join("\n"),
-                    is_error: false,
-                    details: Some(json!({ "pattern": pattern, "path": path, "matches": total, "truncated": truncated, "scan_capped": scan_capped })),
-                }
-            }
-            Err(e) => ToolResult {
-                content: format!("Internal error running grep: {}", e),
-                is_error: true,
-                details: None,
-            },
-        }
-    }
-}
-
-fn grep_one_file(
-    path: &Path,
-    base: &Path,
-    regex: &regex::Regex,
-    matches: &mut Vec<String>,
-    total_matches: &mut usize,
-    output_bytes: &mut usize,
-) {
-    if matches.len() >= MAX_GREP_MATCHES || *output_bytes >= MAX_GREP_BYTES {
-        return;
-    }
-    let Ok(content) = std::fs::read_to_string(path) else { return }; // skip binary/non-UTF8
-    for (idx, line) in content.lines().enumerate() {
-        if !regex.is_match(line) {
-            continue;
-        }
-        *total_matches += 1;
-        if matches.len() >= MAX_GREP_MATCHES || *output_bytes >= MAX_GREP_BYTES {
-            continue;
-        }
-        let mut display_line = line.to_string();
-        if display_line.len() > MAX_GREP_LINE_CHARS {
-            display_line.truncate(MAX_GREP_LINE_CHARS);
-            display_line.push_str("...");
-        }
-        let entry = format!("{}:{}:{}", display_path(path, base), idx + 1, display_line);
-        *output_bytes += entry.len();
-        matches.push(entry);
-    }
 }
 
 /// A path as the model should see it: relative to the workspace when it's
@@ -353,7 +257,7 @@ pub(crate) fn display_path(path: &Path, base: &Path) -> String {
 }
 
 /// How many files grep scans before stopping and saying its result is partial.
-const MAX_SEARCH_FILES_SCANNED: usize = 4000;
+pub(crate) const MAX_SEARCH_FILES_SCANNED: usize = 4000;
 
 // ── Code search ──────────────────────────────────────────────────────────
 // Semantic + BM25 hybrid search over a per-project embedding index — see
@@ -452,6 +356,9 @@ impl GlobTool { pub fn new(cwd: String) -> Self { Self { cwd } } }
 #[async_trait]
 impl Tool for GlobTool {
     fn name(&self) -> &str { "glob" }
+    fn timeout(&self) -> Option<Duration> {
+        Some(FILE_TOOL_LIMIT)
+    }
     async fn execute(&self, args: &serde_json::Value, _cwd: &str) -> ToolResult {
         let pattern = args["pattern"].as_str().unwrap_or("").to_string();
         if pattern.is_empty() { return err("'pattern' is required"); }
@@ -487,7 +394,7 @@ impl Tool for GlobTool {
 
         match result {
             Ok((lines, total)) => {
-                if lines.is_empty() { return ok("No files found"); }
+                if lines.is_empty() { return ok(format!("No files found matching `{pattern}` in `{path}`.")); }
                 let mut out = lines.join("\n");
                 if total > lines.len() {
                     out.push_str(&format!("\n(Results truncated: showing {} of {}+ — use a more specific pattern.)", lines.len(), total));
@@ -668,6 +575,10 @@ const MAX_READ_BYTES: usize = 50_000;
 #[async_trait]
 impl Tool for ReadTool {
     fn name(&self) -> &str { "read" }
+    /// Longer than the other file tools: OCR goes over the network, and PDF and Office text take time on a large file.
+    fn timeout(&self) -> Option<Duration> {
+        Some(READ_LIMIT)
+    }
 
     async fn execute(&self, args: &serde_json::Value, _cwd: &str) -> ToolResult {
         let path = args["path"].as_str().unwrap_or("").to_string();
@@ -683,7 +594,7 @@ impl Tool for ReadTool {
         };
         if meta.is_dir() {
             return ToolResult {
-                content: format!("{} is a directory. Use list_dir or ls.", path),
+                content: format!("{} is a directory. Use ls.", path),
                 is_error: true,
                 details: None,
             };
@@ -747,52 +658,69 @@ impl Tool for ReadTool {
         }
 
         // ── Text ──
-        let content = match tokio::fs::read_to_string(&full).await {
-            Ok(c) => c,
-            Err(_) => {
-                // Not valid UTF-8: return the size + a hexdump of the first 128 bytes.
-                let bytes = match tokio::fs::read(&full).await {
-                    Ok(b) => b,
-                    Err(e) => return ToolResult { content: format!("Error reading file: {e}"), is_error: true, details: None },
-                };
-                let head = bytes.iter().take(128).map(|b| format!("{:02x}", b)).collect::<Vec<_>>().join(" ");
-                return ToolResult {
-                    content: format!("Binary file: {} ({} bytes)\nHead (128 bytes hex):\n{head}", path, bytes.len()),
-                    is_error: false,
-                    details: Some(json!({ "path": path, "binary": true, "size": bytes.len() })),
-                };
-            }
-        };
-
         let offset = args["offset"].as_u64().unwrap_or(0) as usize;
         let limit = args["limit"].as_u64().unwrap_or(0) as usize;
-
-        let lines: Vec<&str> = content.lines().collect();
-        let start = offset.saturating_sub(1).min(lines.len());
-        let end = if limit > 0 { (start + limit).min(lines.len()) } else { lines.len() };
-        let mut numbered = String::with_capacity(content.len().min(MAX_READ_BYTES));
-        for (i, line) in lines[start..end].iter().enumerate() {
-            numbered.push_str(&format!("{:>6}\t{}\n", start + i + 1, line));
+        let start = offset.saturating_sub(1);
+        // A file too big to hold is read as a window (the first screenful, or what `offset` and `limit` ask for); every
+        // line is still counted, so the total is true.
+        let big = meta.len() > BIG_FILE_BYTES;
+        let keep = if big { MAX_READ_LINES } else { usize::MAX };
+        let end = (limit > 0).then(|| start.saturating_add(limit));
+        let scanned = {
+            let full = full.clone();
+            tokio::task::spawn_blocking(move || crate::read_text::scan(&full, start, end, keep)).await
+        };
+        let (lines, total) = match scanned {
+            Ok(Ok(crate::read_text::Scan::Text { lines, total })) => (lines, total),
+            Ok(Ok(crate::read_text::Scan::Binary)) => return binary_summary(&path, &full, meta.len()).await,
+            Ok(Err(e)) => return ToolResult { content: format!("Error reading file: {e}"), is_error: true, details: None },
+            Err(e) => return ToolResult { content: format!("Error reading file: {e}"), is_error: true, details: None },
+        };
+        let first = start.min(total);
+        let mut numbered = String::with_capacity(lines.len() * 40);
+        for (i, line) in lines.iter().enumerate() {
+            numbered.push_str(&format!("{:>6}\t{}\n", first + i + 1, line));
         }
         let (mut result, truncated) = truncate_text(&numbered, MAX_READ_LINES, MAX_READ_BYTES);
-        // `truncate_text` already appends a notice when it cuts something —
-        // but the far more common case is a small file shown in full, where
-        // there was previously no signal at all of the total line count.
-        // The model had no way to tell "this really is the whole file" from
-        // "this got silently cut somewhere I can't see" without this line.
-        if !truncated {
-            result.push_str(&format!("\n[{} lines total]", lines.len()));
+        let shown_to = first + lines.len();
+        let more = big && shown_to < total && end.is_none_or(|e| shown_to < e);
+        // `truncate_text` already appends a notice when it cuts something, but the far more common case is a small
+        // file shown in full, where there was previously no signal at all of the total line count: the model could not
+        // tell "this really is the whole file" from "this got silently cut".
+        if more {
+            result.push_str(&format!("\n[{total} lines in all; showing {} to {shown_to}. Read on with offset {}.]", first + 1, shown_to + 1));
+        } else if !truncated {
+            result.push_str(&format!("\n[{total} lines total]"));
         }
         ToolResult {
             content: result,
             is_error: false,
             details: Some(json!({
                 "path": path,
-                "lines": lines.len(),
-                "shown": end - start,
-                "truncated": truncated,
+                "lines": total,
+                "shown": lines.len(),
+                "truncated": truncated || more,
             })),
         }
+    }
+}
+
+/// Above this a text file is read as a window, not whole.
+const BIG_FILE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Not text: its size and the start of it in hex, without reading the rest.
+async fn binary_summary(path: &str, full: &Path, size: u64) -> ToolResult {
+    use tokio::io::AsyncReadExt;
+    let mut head = vec![0u8; 128];
+    let got = match tokio::fs::File::open(full).await {
+        Ok(mut file) => file.read(&mut head).await.unwrap_or(0),
+        Err(e) => return ToolResult { content: format!("Error reading file: {e}"), is_error: true, details: None },
+    };
+    let hex = head[..got].iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ");
+    ToolResult {
+        content: format!("Binary file: {path} ({size} bytes)\nHead (128 bytes hex):\n{hex}"),
+        is_error: false,
+        details: Some(json!({ "path": path, "binary": true, "size": size })),
     }
 }
 
@@ -1019,8 +947,8 @@ fn read_notebook_summary(display_path: &str, nb: serde_json::Value) -> ToolResul
             _ => String::new(),
         };
         let head_line = text.lines().next().unwrap_or("").trim();
-        let short = if head_line.len() > 100 {
-            format!("{}...", &head_line[..100])
+        let short = if head_line.chars().count() > 100 {
+            format!("{}...", head_line.chars().take(100).collect::<String>())
         } else {
             head_line.to_string()
         };
@@ -1051,6 +979,9 @@ const MAX_TREE_DEPTH: usize = 6;
 #[async_trait]
 impl Tool for LsTool {
     fn name(&self) -> &str { "ls" }
+    fn timeout(&self) -> Option<Duration> {
+        Some(FILE_TOOL_LIMIT)
+    }
 
     async fn execute(&self, args: &serde_json::Value, _cwd: &str) -> ToolResult {
         let path = args["path"].as_str().unwrap_or(".").to_string();
@@ -1179,6 +1110,54 @@ mod glob_to_regex_tests {
         // under at least one directory.
         let re = glob_to_regex("**/*.ts").unwrap();
         assert!(re.is_match("foo.ts"));
+    }
+}
+
+#[cfg(test)]
+mod notebook_tests {
+    use super::*;
+
+    #[test]
+    fn a_notebook_cell_with_a_long_line_of_wide_characters_is_cut_without_panicking() {
+        let cell = json!({ "cell_type": "code", "source": ["é".repeat(150)] });
+        let out = read_notebook_summary("n.ipynb", json!({ "cells": [cell] }));
+        assert!(!out.is_error, "{}", out.content);
+        assert!(out.content.contains(&format!("{}...", "é".repeat(100))), "{}", out.content);
+    }
+}
+
+#[cfg(test)]
+mod walk_ignore_tests {
+    use super::*;
+
+    fn files_under(root: &Path) -> Vec<String> {
+        let mut found = Vec::new();
+        walk_files(root, usize::MAX, |p| {
+            found.push(p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"));
+            true
+        });
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn a_search_skips_what_the_repositorys_gitignore_names_wherever_it_starts() {
+        let dir = std::env::temp_dir().join(format!("viv-walk-{}", uuid::Uuid::new_v4().simple()));
+        for sub in [".git", "out", "src"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        std::fs::write(dir.join(".gitignore"), "*.log\nout/\n").unwrap();
+        for file in ["a.rs", "x.log", "out/b.rs", "src/c.rs", "src/d.log"] {
+            std::fs::write(dir.join(file), "needle").unwrap();
+        }
+        let all = files_under(&dir);
+        assert!(all.contains(&"a.rs".to_owned()) && all.contains(&"src/c.rs".to_owned()), "{all:?}");
+        assert!(!all.iter().any(|f| f.ends_with(".log") || f.starts_with("out/")), "{all:?}");
+        // Starting in a folder below the repository's top still honours the top's .gitignore.
+        assert_eq!(files_under(&dir.join("src")), ["c.rs"]);
+        // A folder that is ignored but searched on purpose is searched.
+        assert_eq!(files_under(&dir.join("out")), ["b.rs"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

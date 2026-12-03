@@ -68,7 +68,7 @@ fn cache_path_for(label: &str) -> PathBuf {
 const GIT_TIMEOUT_SECS: u64 = 120;
 
 async fn run_git(args: &[&str], cwd: &Path) -> Result<String, String> {
-    let child = tokio::process::Command::new("git")
+    let child = crate::proc::quiet("git")
         .args(args)
         .current_dir(cwd)
         // Never let a stalled remote fall back to an interactive credential
@@ -86,6 +86,32 @@ async fn run_git(args: &[&str], cwd: &Path) -> Result<String, String> {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+/// What git's own words usually mean, and what to try, so a failed clone is not just a line to puzzle over.
+fn explain_git(stderr: &str) -> &'static str {
+    let said = stderr.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| said.contains(w));
+    if has(&["could not read username", "authentication failed", "terminal prompts disabled", "permission denied"]) {
+        "Cause: the repository needs a sign-in this tool cannot give (it is private, or the address is wrong). Ask the person for a public address, or to clone it themselves."
+    } else if has(&["remote branch", "couldn't find remote ref"]) {
+        "Cause: that branch or tag does not exist in the repository. Leave `branch` out to get the default one."
+    } else if has(&["repository not found", "does not exist", "not found"]) {
+        "Cause: no repository at that address. Check the owner and the name."
+    } else if has(&["could not resolve host", "unable to access", "connection", "timed out"]) {
+        "Cause: the network or the host could not be reached. Try again later, or check the address."
+    } else if has(&["no space left", "disk full"]) {
+        "Cause: the disk is full. Free some space and try again."
+    } else {
+        ""
+    }
+}
+
+fn with_cause(failure: &str, stderr: &str) -> String {
+    match explain_git(stderr) {
+        "" => failure.to_owned(),
+        cause => format!("{failure}\n{cause}"),
+    }
 }
 
 // ── repo_clone ───────────────────────────────────────────────────────────────
@@ -117,7 +143,7 @@ impl Tool for RepoCloneTool {
         if local_path.exists() {
             if refresh {
                 if let Err(e) = run_git(&["fetch", "--all", "--prune"], &local_path).await {
-                    return err(format!("failed to refresh {label}: {e}"));
+                    return err(with_cause(&format!("failed to refresh {label}: {e}"), &e));
                 }
                 status = "refreshed";
             } else {
@@ -125,7 +151,7 @@ impl Tool for RepoCloneTool {
             }
             if let Some(b) = branch {
                 if let Err(e) = run_git(&["checkout", b], &local_path).await {
-                    return err(format!("failed to checkout branch '{b}' in {label}: {e}"));
+                    return err(with_cause(&format!("failed to checkout branch '{b}' in {label}: {e}"), &e));
                 }
             }
         } else {
@@ -143,7 +169,7 @@ impl Tool for RepoCloneTool {
             let local_str = local_path.display().to_string();
             clone_args.push(&local_str);
             if let Err(e) = run_git(&clone_args, &cache_root()).await {
-                return err(format!("failed to clone {remote}: {e}"));
+                return err(with_cause(&format!("failed to clone {remote}: {e}"), &e));
             }
             status = "cloned";
         }
@@ -331,5 +357,24 @@ impl Tool for RepoOverviewTool {
                 "entrypoints": entrypoints, "depth": depth, "truncated": truncated,
             })),
         }
+    }
+}
+
+#[cfg(test)]
+mod cause_tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_clone_says_what_it_most_likely_means() {
+        let auth = "fatal: could not read Username for 'https://github.com': terminal prompts disabled";
+        assert!(explain_git(auth).contains("sign-in"));
+        assert!(explain_git("fatal: Remote branch nope not found in upstream origin").contains("branch or tag"));
+        assert!(explain_git("remote: Repository not found.").contains("no repository"));
+        assert!(explain_git("fatal: unable to access 'https://x/': Could not resolve host: x").contains("network"));
+        assert!(explain_git("error: No space left on device").contains("disk"));
+        assert_eq!(explain_git("something nobody has seen"), "");
+        assert_eq!(with_cause("failed", "something nobody has seen"), "failed");
+        assert!(with_cause("failed", auth).starts_with("failed
+Cause:"));
     }
 }

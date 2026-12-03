@@ -540,28 +540,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "async-stream"
-version = "0.3.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b5a71a6f37880a80d1d7f19efd781e4b5de42c88f0722cc13bcb6cc2cfe8476"
-dependencies = [
- "async-stream-impl",
- "futures-core",
- "pin-project-lite",
-]
-
-[[package]]
-name = "async-stream-impl"
-version = "0.3.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7c24de15d275a1ecfd47a380fb4d5ec9bfe0933f309ed5e705b775596a3574d"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "async-task"
 version = "4.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10407,15 +10385,12 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "vivianne-ai"
 version = "0.0.1"
 dependencies = [
- "async-stream",
  "async-trait",
  "base64 0.22.1",
  "chrono",
  "dirs 6.0.0",
  "futures",
- "hmac 0.12.1",
  "keyring",
- "lazy_static",
  "log",
  "open",
  "rand 0.9.5",
@@ -10542,7 +10517,6 @@ dependencies = [
  "chrono",
  "futures",
  "keyring",
- "lazy_static",
  "log",
  "regex",
  "reqwest",
@@ -10561,10 +10535,8 @@ dependencies = [
 name = "vivianne-multiplayer"
 version = "0.0.1"
 dependencies = [
- "async-trait",
  "base64 0.22.1",
  "chrono",
- "futures",
  "iroh",
  "serde",
  "serde_json",
@@ -10642,6 +10614,7 @@ dependencies = [
  "flate2",
  "futures",
  "iana-time-zone",
+ "notify",
  "rand 0.9.5",
  "rusqlite",
  "serde",
@@ -10706,7 +10679,15 @@ dependencies = [
  "vivianne-runtime",
  "vivianne-telemetry",
  "vivianne-tools",
- "which 7.0.3",
+ "vivianne-ui-base",
+ "vivianne-ui-characters",
+ "vivianne-ui-chat",
+ "vivianne-ui-explore",
+ "vivianne-ui-git",
+ "vivianne-ui-home",
+ "vivianne-ui-panels",
+ "vivianne-ui-settings",
+ "vivianne-ui-signin",
  "windows 0.61.3",
 ]
 
@@ -10756,6 +10737,171 @@ dependencies = [
  "vivianne-sandbox",
  "which 7.0.3",
  "zip 4.6.1",
+]
+
+[[package]]
+name = "vivianne-ui-base"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures",
+ "gpui-kit",
+ "gpui-pre",
+ "serde",
+ "serde_json",
+ "tokio",
+ "unicode-segmentation",
+ "vivianne-ai",
+ "vivianne-core",
+ "vivianne-hub",
+ "vivianne-memory",
+ "vivianne-multiplayer",
+ "vivianne-providers",
+ "vivianne-remote",
+ "vivianne-runtime",
+ "vivianne-telemetry",
+ "vivianne-tools",
+ "windows 0.61.3",
+]
+
+[[package]]
+name = "vivianne-ui-characters"
+version = "0.0.1"
+dependencies = [
+ "gltf",
+ "gpui-kit",
+ "image",
+ "serde_json",
+ "tokio",
+ "vivianne-ai",
+ "vivianne-ui-base",
+]
+
+[[package]]
+name = "vivianne-ui-chat"
+version = "0.0.1"
+dependencies = [
+ "futures",
+ "gpui-kit",
+ "gpui-pre",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "vivianne-ai",
+ "vivianne-core",
+ "vivianne-memory",
+ "vivianne-multiplayer",
+ "vivianne-providers",
+ "vivianne-runtime",
+ "vivianne-telemetry",
+ "vivianne-tools",
+ "vivianne-ui-base",
+ "vivianne-ui-settings",
+ "vivianne-ui-signin",
+]
+
+[[package]]
+name = "vivianne-ui-explore"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures",
+ "gpui-kit",
+ "gpui-pre",
+ "serde_json",
+ "uuid",
+ "vivianne-hub",
+ "vivianne-hub-client",
+ "vivianne-projects",
+ "vivianne-ui-base",
+]
+
+[[package]]
+name = "vivianne-ui-git"
+version = "0.0.1"
+dependencies = [
+ "futures",
+ "gpui-kit",
+ "serde_json",
+ "tokio",
+ "vivianne-ai",
+ "vivianne-providers",
+ "vivianne-runtime",
+ "vivianne-tools",
+ "vivianne-ui-base",
+]
+
+[[package]]
+name = "vivianne-ui-home"
+version = "0.0.1"
+dependencies = [
+ "gpui-kit",
+ "vivianne-core",
+ "vivianne-providers",
+ "vivianne-remote",
+ "vivianne-runtime",
+ "vivianne-ui-base",
+]
+
+[[package]]
+name = "vivianne-ui-panels"
+version = "0.0.1"
+dependencies = [
+ "alacritty_terminal",
+ "chrono",
+ "futures",
+ "gpui-kit",
+ "gpui-pre",
+ "serde_json",
+ "tokio",
+ "vivianne-core",
+ "vivianne-runtime",
+ "vivianne-tools",
+ "vivianne-ui-base",
+]
+
+[[package]]
+name = "vivianne-ui-settings"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures",
+ "gpui-kit",
+ "gpui-pre",
+ "image",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+ "vivianne-ai",
+ "vivianne-core",
+ "vivianne-hub",
+ "vivianne-providers",
+ "vivianne-remote",
+ "vivianne-runtime",
+ "vivianne-telemetry",
+ "vivianne-tools",
+ "vivianne-ui-base",
+ "vivianne-ui-characters",
+ "vivianne-ui-panels",
+ "vivianne-ui-signin",
+]
+
+[[package]]
+name = "vivianne-ui-signin"
+version = "0.0.1"
+dependencies = [
+ "futures",
+ "gpui-kit",
+ "serde_json",
+ "vivianne-providers",
+ "vivianne-ui-base",
+ "vivianne-ui-panels",
 ]
 
 [[package]]

@@ -415,7 +415,7 @@ pub async fn run_on_machine(label: &str, mut args: Vec<String>) -> Result<(), St
                         .lock()
                         .read_line(&mut answer)
                         .map_err(|e| e.to_string())?;
-                    let allow = matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes");
+                    let allow = crate::is_yes(&answer);
                     write_frame(
                         &mut conn.writer,
                         &ClientMessage::ApprovalAnswer {

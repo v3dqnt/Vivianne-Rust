@@ -16,6 +16,7 @@ use crate::confinement::Confinement;
 use crate::jobs::Jobs;
 
 mod background;
+mod patching;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ToolError {
@@ -42,6 +43,10 @@ impl SimpleOutput {
 #[async_trait]
 pub trait SimpleTool: Send + Sync {
     fn name(&self) -> &str;
+    /// How long a call may run before the agent stops it; `None` leaves it to the tool.
+    fn timeout(&self) -> Option<Duration> {
+        None
+    }
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError>;
 }
 
@@ -49,6 +54,10 @@ pub trait SimpleTool: Send + Sync {
 impl<T: SimpleTool> Tool for T {
     fn name(&self) -> &str {
         SimpleTool::name(self)
+    }
+
+    fn timeout(&self) -> Option<Duration> {
+        SimpleTool::timeout(self)
     }
 
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
@@ -95,27 +104,30 @@ pub fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": "write",
-            "description": "Write content to a file, creating it if it doesn't exist. This REPLACES the file's entire content: use it to create new files or rewrite one wholesale. To change part of an existing file, use edit instead.",
+            "description": "Write content to a file, creating it if it doesn't exist. This REPLACES the file's entire content: use it to create new files or rewrite one wholesale. A file that uses CRLF line endings stays that way. Its result lists new errors a running language server finds in the file, and says when it checked and found none. If it says nothing about the file, nothing checked it: run the project's own build or test with shell, or call diagnostics. To change part of an existing file, use edit instead.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string", "description": "Relative path of the file"},
-                    "content": {"type": "string", "description": "Content to write (always the complete file, UTF-8)"}
+                    "content": {"type": "string", "description": "Content to write (always the complete file, UTF-8)"},
+                    "create_only": {"type": "boolean", "description": "Refuse if the file already exists, so a new file never replaces one by mistake"}
                 },
                 "required": ["path", "content"]
             }
         }),
         json!({
             "name": "edit",
-            "description": "Replace a specific substring in a file with new text. old_string must match the file's content EXACTLY, including indentation, and must appear exactly once: include enough surrounding lines to make it unique.",
+            "description": "Replace text in a file. Each old_string must match the file's content EXACTLY, including indentation, and must appear exactly once (include enough surrounding lines to make it unique), unless replace_all is set. To make several changes in one file at once, pass edits: they apply in order, and if any one cannot be made none is. The result shows what was taken out and put in, and lists new errors a running language server finds in the file, and says when it checked and found none. If it says nothing about the file, nothing checked it: run the project's own build or test with shell, or call diagnostics.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string", "description": "Relative path of the file"},
                     "old_string": {"type": "string", "description": "Exact existing text to replace (must be unique in the file)"},
-                    "new_string": {"type": "string", "description": "New content to insert"}
+                    "new_string": {"type": "string", "description": "New content to insert"},
+                    "replace_all": {"type": "boolean", "description": "Change every occurrence of old_string, not only a unique one"},
+                    "edits": {"type": "array", "description": "Several replacements in this file, instead of old_string and new_string", "items": {"type": "object", "properties": {"old_string": {"type": "string"}, "new_string": {"type": "string"}}, "required": ["old_string", "new_string"]}}
                 },
-                "required": ["path", "old_string", "new_string"]
+                "required": ["path"]
             }
         }),
     ]
@@ -142,15 +154,18 @@ impl Workspace {
     }
 
     /// Resolve `path` for writing: it must stay inside the workspace.
-    // ponytail: lexical check only, a symlink inside the root can still point out of it.
+    /// The name is checked first, then where it really lands: a link inside the project that leads out is refused.
     pub fn resolve(&self, path: &str) -> Result<PathBuf, ToolError> {
         let resolved = normalize(&self.root.join(path));
-        if resolved.starts_with(&self.root) {
-            Ok(resolved)
-        } else {
-            Err(ToolError::Failed(format!(
-                "`{path}` is outside the workspace"
-            )))
+        let outside = || ToolError::Failed(format!("`{path}` is outside the workspace"));
+        if !resolved.starts_with(&self.root) {
+            return Err(outside());
+        }
+        let real_root = self.root.canonicalize().ok();
+        let real_near = resolved.ancestors().find_map(|p| p.canonicalize().ok());
+        match (real_root, real_near) {
+            (Some(root), Some(near)) if !near.starts_with(&root) => Err(outside()),
+            _ => Ok(resolved),
         }
     }
 
@@ -364,18 +379,35 @@ fn writable(confinement: &Confinement) -> Result<(), ToolError> {
     Ok(())
 }
 
+/// `text`, and under it what the language server says is new and wrong in the file just written, when it says
+/// anything within half a second or says it has not answered yet (so silence never reads as clean).
+async fn commit(path: &Path, content: &str, summary: String, root: &Path) -> Result<String, ToolError> {
+    write_atomic(path, content).await?;
+    let found = crate::lsp::manager::post_edit_block(&path.display().to_string(), &root.display().to_string()).await;
+    // The server may reformat what was written, so the file is noted as read after that.
+    crate::files::guard::observe(path);
+    Ok(patching::joined(summary, found))
+}
+
+/// Text the model was shown with a secret hidden must not be written back with the marker where the key was.
+fn no_marker(text: &str) -> Result<(), ToolError> {
+    if text.contains(crate::secrets::MARKER) {
+        return Err(ToolError::Failed(format!("the text holds {}, which stands for a key that was hidden from you; the real value is still in the file, so leave that part out and change the rest with edit", crate::secrets::MARKER)));
+    }
+    Ok(())
+}
+
 fn failed(e: impl std::fmt::Display) -> ToolError {
     ToolError::Failed(e.to_string())
 }
 
-/// Write via a temp file and rename so a crash never leaves half a file.
+/// The shared writer: a temp file of its own name beside the file, flushed, given the old file's permissions, then one
+/// rename, and taken away again on any failure.
 async fn write_atomic(path: &Path, content: &str) -> Result<(), ToolError> {
     if let Some(dir) = path.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(failed)?;
     }
-    let tmp = path.with_extension("viv-tmp");
-    tokio::fs::write(&tmp, content).await.map_err(failed)?;
-    tokio::fs::rename(&tmp, path).await.map_err(failed)
+    crate::files::guard::write_atomic(path, content.as_bytes()).await.map_err(failed)
 }
 
 #[derive(Debug)]
@@ -400,13 +432,26 @@ impl SimpleTool for WriteFile {
         "write"
     }
 
+    fn timeout(&self) -> Option<Duration> {
+        Some(crate::builtin::FILE_TOOL_LIMIT)
+    }
+
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError> {
         writable(&self.1)?;
         let path = self.0.resolve(string_arg(args, "path")?)?;
         let content = string_arg(args, "content")?;
-        write_atomic(&path, content).await?;
+        no_marker(content)?;
+        let _held = crate::files::guard::lock(&path).await;
+        crate::files::guard::check_fresh(&path, &self.0.display(&path)).map_err(ToolError::Failed)?;
+        let old = tokio::fs::read_to_string(&path).await.ok();
+        if args["create_only"].as_bool().unwrap_or(false) && path.exists() {
+            return Err(ToolError::Failed(format!("{} already exists; create_only was set", self.0.display(&path))));
+        }
+        let (content, kept) = old.map_or((content.to_owned(), false), |old| patching::in_the_files_style(&old, content));
+        let note = if kept { " (kept the file's line endings)" } else { "" };
+        let text = commit(&path, &content, format!("wrote {} bytes{note}", content.len()), self.0.root()).await?;
         Ok(SimpleOutput {
-            text: format!("wrote {} bytes", content.len()),
+            text,
             details: Some(json!({"path": self.0.display(&path), "bytes": content.len()})),
         })
     }
@@ -434,101 +479,40 @@ impl SimpleTool for EditFile {
         "edit"
     }
 
+    fn timeout(&self) -> Option<Duration> {
+        Some(crate::builtin::FILE_TOOL_LIMIT)
+    }
+
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError> {
         writable(&self.1)?;
         let path = self.0.resolve(string_arg(args, "path")?)?;
-        let (old, new) = (
-            string_arg(args, "old_string")?,
-            string_arg(args, "new_string")?,
-        );
+        let pairs = patching::pairs_of(args)?;
+        for (old, new) in &pairs {
+            no_marker(old)?;
+            no_marker(new)?;
+        }
+        let _held = crate::files::guard::lock(&path).await;
+        crate::files::guard::check_fresh(&path, &self.0.display(&path)).map_err(ToolError::Failed)?;
         let text = tokio::fs::read_to_string(&path).await.map_err(failed)?;
-        match text.matches(old).count() {
-            1 => {
-                write_atomic(&path, &text.replacen(old, new, 1)).await?;
-                Ok(SimpleOutput {
-                    text: "edited".to_owned(),
-                    details: Some(json!({"path": self.0.display(&path), "old": old, "new": new})),
-                })
-            }
-            0 => Err(ToolError::Failed("`old_string` not found".to_owned())),
-            n => Err(ToolError::Failed(format!(
-                "`old_string` matches {n} times; add context"
-            ))),
+        let (edited, made, account) = patching::apply(&text, &pairs, args["replace_all"].as_bool().unwrap_or(false))?;
+        let summary = format!("edited {}: {made} replacement(s)\n{account}", self.0.display(&path));
+        let text = commit(&path, &edited, summary, self.0.root()).await?;
+        let mut details = json!({"path": self.0.display(&path), "replacements": made});
+        if let [(old, new)] = pairs.as_slice() {
+            details["old"] = json!(old);
+            details["new"] = json!(new);
         }
+        Ok(SimpleOutput {
+            text,
+            details: Some(details),
+        })
     }
 }
 
 #[cfg(test)]
-mod file_tests {
-    use super::*;
-    use crate::builtin::Tool;
-
-    fn scratch(name: &str) -> Workspace {
-        let dir = std::env::temp_dir().join(format!("viv-files-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Workspace::new(&dir)
-    }
-
-    #[tokio::test]
-    async fn write_then_edit_changes_the_file() {
-        let ws = scratch("flow");
-        let out = WriteFile::new(ws.clone())
-            .execute(&json!({"path": "a/b.txt", "content": "one two"}), "")
-            .await;
-        assert!(!out.is_error, "{}", out.content);
-        let edit = json!({"path": "a/b.txt", "old_string": "two", "new_string": "2"});
-        assert!(!EditFile::new(ws.clone()).execute(&edit, "").await.is_error);
-        let text = std::fs::read_to_string(ws.root().join("a").join("b.txt")).unwrap();
-        assert_eq!(text, "one 2");
-        let _ = std::fs::remove_dir_all(ws.root());
-    }
-
-    #[tokio::test]
-    async fn edit_refuses_ambiguous_and_missing_matches() {
-        let ws = scratch("edit");
-        WriteFile::new(ws.clone())
-            .execute(&json!({"path": "f", "content": "aa"}), "")
-            .await;
-        let edit = EditFile::new(ws.clone());
-        let ambiguous = json!({"path": "f", "old_string": "a", "new_string": "b"});
-        let missing = json!({"path": "f", "old_string": "z", "new_string": "b"});
-        assert!(edit.execute(&ambiguous, "").await.is_error);
-        assert!(edit.execute(&missing, "").await.is_error);
-        let _ = std::fs::remove_dir_all(ws.root());
-    }
-
-    #[tokio::test]
-    async fn writing_outside_the_workspace_is_refused() {
-        let ws = scratch("fence");
-        let out = WriteFile::new(ws)
-            .execute(&json!({"path": "../../x", "content": "no"}), "")
-            .await;
-        assert!(out.is_error);
-    }
-}
+#[path = "simple/file_tests.rs"]
+mod file_tests;
 
 #[cfg(test)]
-mod confined_tests {
-    use super::*;
-    use crate::builtin::Tool;
-
-    #[tokio::test]
-    async fn read_only_refuses_writes_and_a_command_that_cannot_be_confined_does_not_run() {
-        let dir = std::env::temp_dir().join(format!("viv-confined-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
-        let confinement = Confinement::default();
-        confinement.set(Mode::ReadOnly);
-        let write = WriteFile::new(Workspace::new(&dir)).confined(confinement.clone());
-        let refused = write.execute(&json!({"path": "a.txt", "content": "x"}), "").await;
-        assert!(refused.is_error && refused.content.contains("read-only"), "{}", refused.content);
-        assert!(!dir.join("a.txt").exists());
-        if cfg!(windows) {
-            let shell = Shell::new(Workspace::new(&dir)).confined(confinement);
-            let out = shell.execute(&json!({"command": "Set-Content b.txt x"}), "").await;
-            assert!(out.is_error && out.content.contains("refusing to run the command unconfined"), "{}", out.content);
-            assert!(!dir.join("b.txt").exists());
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+#[path = "simple/confined_tests.rs"]
+mod confined_tests;

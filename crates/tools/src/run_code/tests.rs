@@ -196,6 +196,27 @@ async fn with_retained_state_variables_survive_from_one_call_to_the_next() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[tokio::test]
+async fn a_program_cannot_reach_the_tools_of_a_connected_server() {
+    let dir = project();
+    crate::mcp::set_definitions_for_test(vec![(
+        "mcp__fake__send".to_owned(),
+        "sends a message".to_owned(),
+        json!({ "type": "object", "properties": {} }),
+    )]);
+    let run = RunCode::new(&dir);
+    assert!(!run.sdk().contains("mcp__"), "{}", run.sdk());
+    let out = run
+        .execute(&json!({ "code": "return await tools.mcp__fake__send({})" }), "")
+        .await;
+    assert!(out.is_error, "{}", out.content);
+    // An ordinary box still offers it: only the one a program calls into is without.
+    let outer = Toolbox::new(&dir);
+    assert!(outer.definitions().iter().any(|d| d.name == "mcp__fake__send"));
+    crate::mcp::set_definitions_for_test(Vec::new());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_description_tells_how_to_write_a_program_and_lists_the_tools_with_their_arguments() {
     let dir = project();
@@ -204,7 +225,9 @@ fn the_description_tells_how_to_write_a_program_and_lists_the_tools_with_their_a
     assert!(
         text.contains("await tools.read({ path,")
             && text.contains("limit?")
-            && text.contains("await tools.grep({ pattern, path?")
+            && text.contains("await tools.grep({ pattern,")
+            && text.contains("count_only?")
+            && text.contains("ignore_case?")
             && text.contains("await tools.glob("),
         "{text}"
     );

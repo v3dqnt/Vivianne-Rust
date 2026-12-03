@@ -5,3 +5,15 @@ Written plans for work not yet (or only partly) built: shared projects (`project
 `derived-theme.md` is the plan for deriving every UI colour from background, accent and contrast, as `DESIGN.md` describes.
 
 `workspace.md` is the design for a sidebar per workspace, tied to a shared project's GitHub repository. `workspace-stage1.md` is its first build plan.
+
+`change-history.md` is the design for the agent's edit history, kept on this computer.
+
+`ui-accessibility.md` is the plan for making every control answer at once, not rely on colour alone, and work from the keyboard: what an audit found, in the order to fix it.
+
+`changes-page.md` is what to build on the Changes page after its first version: undo a moment, what ran after the edits, uncommitted moments, risk flags, and asking about a diff.
+
+`pr-review.md` is how a second model reviews a pull request, and its edge cases.
+
+`source-control-settings.md` is the source control settings (all projects or one) and removing agent credits when merging: what was checked, built and left.
+
+`acp-and-usage.md` is the work on coding agents (speed, their commands, Cursor) and on usage tracking: what was found, in the order to build it.

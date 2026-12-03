@@ -1,0 +1,38 @@
+[package]
+name = "vivianne-ui-settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+vivianne-ui-base.workspace = true
+futures.workspace = true
+vivianne-ai.workspace = true
+vivianne-core.workspace = true
+vivianne-providers.workspace = true
+vivianne-remote.workspace = true
+vivianne-runtime.workspace = true
+vivianne-telemetry.workspace = true
+vivianne-tools.workspace = true
+vivianne-ui-panels.workspace = true
+vivianne-ui-signin.workspace = true
+vivianne-ui-characters.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+tokio.workspace = true
+chrono = "0.4"
+uuid = { version = "1", features = ["v4"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# The same exact version as the app's (ADR 0016).
+gpui-kit = { version = "=0.9.1", features = ["syntect"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+# The shared-project pages are tested against the real service rules in memory.
+vivianne-hub = { path = "../hub" }
+gpui = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }

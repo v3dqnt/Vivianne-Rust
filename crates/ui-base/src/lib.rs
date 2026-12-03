@@ -1,0 +1,27 @@
+//! What every screen of the app stands on: the theme, the icons and logos and fonts, the shared background runtime, the
+//! saved interface state, the frame meter, the notifications and the paired-project view. It has no screen of its own,
+//! so it changes rarely, and the crates above it are rebuilt without it.
+
+pub mod assets;
+pub mod backend;
+pub mod brand;
+pub mod confirm;
+pub mod counts;
+pub mod demo;
+pub mod diff_prefs;
+pub mod diff_view;
+pub mod error;
+pub mod focus;
+pub mod icons;
+pub mod logos;
+pub mod motion;
+pub mod notify;
+pub mod pair;
+pub mod perf;
+pub mod requests;
+pub mod suggest;
+pub mod text;
+pub mod tip;
+pub mod theme;
+pub mod ui_state;
+pub mod worst;

@@ -19,13 +19,14 @@ use vivianne_ai::ai::types::{CostBreakdown, Usage};
 
 use super::conn::{Conn, Incoming, RpcError, kill_tree, trace};
 use super::info::{apply_session_info, remember_context};
+use super::limits;
 use super::permission::{
     Disposition, call_id, cancelled_outcome, disposition, permission_ask, permission_outcome,
     tool_name,
 };
 use super::registry::Harness;
 use super::session::{
-    DELEGATE, Line, digest, explain_start_failure, forget_session, looks_unauthenticated,
+    DELEGATE, Line, digest, forget_session, looks_unauthenticated, needs_sign_in,
     save_session, session_key,
 };
 use super::stderr;
@@ -308,6 +309,10 @@ struct Updates {
     shown_plan: Option<String>,
     compactions: HashMap<String, String>,
     unknown: HashSet<String>,
+    /// The agent's id, for what it says about the person's plan.
+    harness: String,
+    /// The model the usage belongs to by its API id, where the agent says (the Claude adapter does).
+    model: Option<String>,
 }
 
 impl Updates {
@@ -324,6 +329,8 @@ impl Updates {
             shown_plan: None,
             compactions: HashMap::new(),
             unknown: HashSet::new(),
+            harness: String::new(),
+            model: None,
         }
     }
 
@@ -376,6 +383,13 @@ impl Updates {
                 Vec::new()
             }
             "usage_update" => {
+                limits::note(&self.harness, update);
+                if let Some(model) = update
+                    .pointer("/_meta/_claude~1model")
+                    .and_then(Value::as_str)
+                {
+                    self.model = Some(model.replace('/', "-").chars().take(80).collect());
+                }
                 if let (Some(used), Some(size)) = (
                     update.get("used").and_then(Value::as_u64),
                     update.get("size").and_then(Value::as_u64),
@@ -894,6 +908,7 @@ pub(super) async fn run(
 
     let follows_work = conn.speaks_v2();
     let mut updates = Updates::new(&harness.name, thread, follows_work);
+    updates.harness.clone_from(&harness.id);
     let mut reply = String::new();
     let mut response = Value::Null;
     // A v2 turn ends on the session going idle, not on the answer to `session/prompt`.
@@ -987,6 +1002,22 @@ pub(super) async fn run(
             },
         }
     };
+    // The answer to `session/prompt` can be taken before updates the agent sent ahead of it. They were read first,
+    // so they are queued here, and they are this turn's.
+    while let Ok(message) = incoming.try_recv() {
+        let Incoming::Update(params) = message else {
+            continue;
+        };
+        let Some(update) = params.get("update") else {
+            continue;
+        };
+        for event in updates.apply(conn, update) {
+            if let AcpEvent::Text(piece) = &event {
+                reply.push_str(piece);
+            }
+            let _ = events.send(event);
+        }
+    }
     *conn
         .sink
         .lock()
@@ -998,7 +1029,7 @@ pub(super) async fn run(
     let outcome = outcome_of(conn, harness, &answer, &updates, stopped_at.is_some()).await;
     // This turn's tokens and cost, reported for whoever knows the thread to record.
     if let Ok(result) = &answer
-        && let Some(spent) = turn_spent(conn, harness, result, updates.cost)
+        && let Some(spent) = turn_spent(conn, harness, result, updates.cost, updates.model.take())
     {
         let _ = events.send(AcpEvent::Usage(spent));
     }
@@ -1045,7 +1076,7 @@ async fn outcome_of(
                     let said = if why.is_empty() {
                         format!("{} stopped: something went wrong.", harness.name)
                     } else if looks_unauthenticated(why) {
-                        explain_start_failure(harness, why)
+                        needs_sign_in(harness, why)
                     } else {
                         format!("{}: {why}", harness.name)
                     };
@@ -1067,7 +1098,7 @@ async fn outcome_of(
             }
             // A turn that fails because the agent isn't signed in says how to fix it.
             let said = if e.is_auth_required() || looks_unauthenticated(&e.message) {
-                explain_start_failure(harness, &e.message)
+                needs_sign_in(harness, &e.message)
             } else {
                 format!("{}: {e}", harness.name)
             };
@@ -1095,6 +1126,7 @@ fn turn_spent(
     harness: &Harness,
     result: &Value,
     cost_now: Option<f64>,
+    said_model: Option<String>,
 ) -> Option<Spent> {
     let share = cost_now.map(|now| {
         let mut last = conn
@@ -1108,12 +1140,14 @@ fn turn_spent(
     let usage = turn_usage(result, share)?;
     // The agent's own model is part of the usage key (`<agent>/<model>`), so what was used inside a coding agent
     // can be told apart; an agent that has not said which model it uses is counted under its own name.
-    let model = super::info::current_model(
-        &conn
-            .info
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    );
+    let model = said_model.or_else(|| {
+        super::info::current_model(
+            &conn
+                .info
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    });
     Some(Spent {
         provider: super::PROVIDER.to_owned(),
         model: model.map_or_else(|| harness.id.clone(), |m| format!("{}/{m}", harness.id)),

@@ -524,6 +524,16 @@ async fn client_writes(allow: bool, name: &str) -> (vivianne_providers::acp::Tur
     (end, dir, answer.await.unwrap())
 }
 
+/// The reply's last words arrive just ahead of the answer that ends the turn; none may be lost to their order.
+#[tokio::test]
+async fn nothing_the_agent_said_before_ending_the_turn_is_lost() {
+    for round in 0..40 {
+        let (end, dir, _) = client_writes(true, &format!("race-{round}")).await;
+        assert_eq!(end.reply.trim(), "finished", "round {round}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 #[tokio::test]
 async fn vivianne_as_client_drives_vivianne_as_server() {
     use vivianne_providers::acp::Outcome;

@@ -10,7 +10,7 @@ The native app (`vivianne` binary). It draws and reads input and only wires the 
 | `app/` | The root view: title bar with thread tabs, pages, rail toggle |
 | `home/` | Projects, threads and the Machines page |
 | `chat/` | Transcript, composer, tool-call cards, model picker (including an agent's own model) |
-| `rail/` | The side panel: Overview, Files, Preview, Terminal, Debug (DAP debugger) |
+| `panels/` | The parts drawn on pages: Changes and Files, the dock above the message box, Trace, Terminal, Debug |
 | `settings/` | The Settings dialog and its pages: Account and usage, Providers, Connections, Machines, Characters, and the rest |
 | `pair/`, `git/`, `signin/` | Pairing with a partner, the repository page, sign-in windows |
 | `brand.rs`, `characters/` | App and provider icons (local file, fetched site icon, bundled mark, letter) and the mini characters, drawn by a small software renderer |

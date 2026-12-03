@@ -4,6 +4,7 @@
 //! up if we could resolve a key for it AND the live call succeeded — no
 //! fabricated entries, no guessed context windows.
 
+use crate::ai::utils::now_ms;
 use super::auth::{ApiKeyResolver, AuthState, Credential, EnvApiKeyAuth};
 use super::env_api_keys::find_env_keys;
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,9 @@ pub struct DiscoveredModel {
     pub is_image_model: bool,
     pub is_audio_model: bool,
     pub supports_vision: bool,
+    /// Whether the model can call tools, when the provider's listing says so (OpenRouter's `supported_parameters`).
+    /// `None`: the listing does not say, which is not the same as no.
+    pub supports_tools: Option<bool>,
 }
 
 /// Best-effort capability classification from a model's id — providers' bare
@@ -187,6 +191,7 @@ async fn fetch_openai_style(
             // way to know, and silently answering "no vision" is what makes
             // an image attachment get dropped or OCR'd on a model that could
             // have looked at it.
+            let supports_tools = tool_support(&m);
             let declared_vision = m
                 .get("architecture")
                 .and_then(|a| a.get("input_modalities"))
@@ -217,10 +222,18 @@ async fn fetch_openai_style(
                 input_cost_per_million: input_cost,
                 output_cost_per_million: output_cost,
                 supports_vision: declared_vision.unwrap_or_else(|| model_supports_vision(provider, &id_for_caps)),
+                supports_tools,
                 ..Default::default()
             })
         })
         .collect())
+}
+
+/// Whether a listing entry says the model can call tools: its `supported_parameters` has `tools`, or does not. `None`
+/// when the entry has no such list, as most providers' do not.
+fn tool_support(entry: &serde_json::Value) -> Option<bool> {
+    let parameters = entry.get("supported_parameters")?.as_array()?;
+    Some(parameters.iter().any(|p| p.as_str() == Some("tools")))
 }
 
 async fn fetch_anthropic(api_key: &str) -> Result<Vec<DiscoveredModel>, String> {
@@ -410,7 +423,7 @@ pub async fn discover_all(auth: &AuthState) -> Vec<DiscoveredModel> {
 // the background and replaces it.
 
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 /// How old the list may be before a refresh is started behind it.
 pub const FRESH_FOR: Duration = Duration::from_secs(10 * 60);
@@ -425,10 +438,6 @@ struct Cached {
 }
 
 static MEMORY: Mutex<Option<Cached>> = Mutex::new(None);
-
-fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
 
 fn cache_path() -> std::path::PathBuf {
     crate::paths::viv_home_path(&["models-cache.json"])
@@ -528,6 +537,22 @@ mod capability_tests {
         assert!(!classify_capabilities("openai", "gpt-oss-120b").2);
         assert!(!classify_capabilities("anthropic", "claude-instant-1.2").2);
         assert!(!classify_capabilities("deepseek", "deepseek-chat").2);
+    }
+}
+
+#[cfg(test)]
+mod tool_support_tests {
+    use serde_json::json;
+
+    use super::tool_support;
+
+    #[test]
+    fn a_listing_that_names_its_parameters_says_whether_tools_are_among_them() {
+        assert_eq!(tool_support(&json!({ "supported_parameters": ["temperature", "tools", "tool_choice"] })), Some(true));
+        assert_eq!(tool_support(&json!({ "supported_parameters": ["temperature", "max_tokens"] })), Some(false));
+        // No list is no answer, not a no: most providers' listings have none.
+        assert_eq!(tool_support(&json!({ "id": "gpt-5" })), None);
+        assert_eq!(tool_support(&json!({ "supported_parameters": "tools" })), None);
     }
 }
 

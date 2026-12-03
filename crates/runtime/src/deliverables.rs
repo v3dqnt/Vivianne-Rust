@@ -48,7 +48,7 @@ pub fn presented(history: &[Message]) -> Vec<Presented> {
             }) else {
                 continue;
             };
-            if result.text.starts_with("error:") {
+            if result.failed() {
                 continue;
             }
             let described = call

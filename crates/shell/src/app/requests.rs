@@ -1,6 +1,5 @@
 //! What other screens ask the app to do, and the loop that does it: Settings cannot reach the threads itself.
 
-use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use gpui_kit::{Context, Window};
@@ -8,30 +7,12 @@ use vivianne_runtime::schedule::board;
 use vivianne_runtime::schedule::store::{Entry, Store};
 
 use super::{AppView, Page};
+use crate::requests::{Ask, take};
 
 const TICK: Duration = Duration::from_millis(500);
 
 /// A message to start a task by asking for it, for the person to finish.
 const TASK_PROMPT: &str = "Schedule a task: ";
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Ask {
-    OpenThread(String),
-    CreateTaskInChat,
-}
-
-static ASKED: Mutex<Vec<Ask>> = Mutex::new(Vec::new());
-
-pub fn ask(what: Ask) {
-    ASKED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .push(what);
-}
-
-fn take() -> Vec<Ask> {
-    std::mem::take(&mut *ASKED.lock().unwrap_or_else(PoisonError::into_inner))
-}
 
 impl AppView {
     pub(super) fn start_requests(window: &mut Window, cx: &mut Context<Self>) {
@@ -39,7 +20,7 @@ impl AppView {
             loop {
                 cx.background_executor().timer(TICK).await;
                 let (asked, queued) = (take(), board::queued());
-                if asked.is_empty() && queued.is_empty() {
+                if asked.is_empty() && queued.is_empty() && !super::hub::bridge().busy() {
                     continue;
                 }
                 // The tasks are read off the UI thread.
@@ -55,6 +36,7 @@ impl AppView {
                     for what in asked {
                         app.do_asked(what, window, cx);
                     }
+                    app.run_hub(window, cx);
                     for (entry, id) in queued {
                         match entry {
                             Ok(entry) => app.run_queued(entry, &id, window, cx),
@@ -74,6 +56,11 @@ impl AppView {
     fn do_asked(&mut self, what: Ask, window: &mut Window, cx: &mut Context<Self>) {
         match what {
             Ask::OpenThread(id) => self.open_saved(&id, window, cx),
+            Ask::Deliver { thread, text } => {
+                self.open_saved(&thread, window, cx);
+                // Through the thread hub, which waits while the thread is busy.
+                super::hub::bridge().send(super::hub::Command::Deliver { to: thread, text, tries: 0, reply: None, sent: None });
+            }
             Ask::CreateTaskInChat => {
                 self.new_thread(window, cx);
                 if let Page::Thread(index) = self.page

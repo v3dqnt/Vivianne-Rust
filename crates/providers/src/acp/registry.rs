@@ -4,16 +4,38 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use vivianne_ai::paths::{viv_home_path, write_json_atomic};
 
+use super::binary::{self, Download};
 use super::install::receipt_for;
 
 const REGISTRY_URL: &str = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 const CACHE_FOR: Duration = Duration::from_hours(24);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long a built list is used again: building it looks through the PATH and reads files for every agent, and
+/// a turn, the model picker and the delegation tools all ask.
+const LIST_FOR: Duration = Duration::from_secs(30);
+
+/// The last list built, and when.
+type Kept = Option<(Instant, Vec<Harness>)>;
+
+static LIST: Mutex<Kept> = Mutex::new(None);
+
+/// The kept list, while it is new enough to use again.
+fn still_fresh(kept: &Kept, now: Instant) -> Option<&Vec<Harness>> {
+    kept.as_ref()
+        .filter(|(built, _)| now.saturating_duration_since(*built) < LIST_FOR)
+        .map(|(_, list)| list)
+}
+
+/// Something about an agent changed here (it was set up, or started for the first time).
+pub(super) fn forget_list() {
+    *LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+}
 
 /// A coding agent Vivianne can run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,12 +56,14 @@ pub struct Harness {
     pub(super) package: Option<String>,
     /// The package's own extra arguments (`--acp`, ...).
     pub(super) extra: Vec<String>,
-    /// Installed into `~/.viv/agents`: it starts as `node <script>`, with no `npx` and no network.
+    /// Installed into `~/.viv/agents`: it starts from there, with no `npx` and no network.
     pub managed: bool,
+    /// For an agent that is downloaded as a program rather than fetched from npm.
+    pub(super) download: Option<Download>,
 }
 
 impl Harness {
-    /// Whether its package comes from npm, and so has to be set up before its first turn.
+    /// Whether it is fetched (an npm package, or a download), and so has to be set up before its first turn.
     #[must_use]
     pub fn needs_setup(&self) -> bool {
         self.package.is_some() && !self.managed && !self.ready
@@ -59,7 +83,11 @@ impl Harness {
     /// What the launcher is called to the user, for "X isn't installed".
     #[must_use]
     pub fn launcher_name(&self) -> &str {
-        if self.managed { "node" } else { &self.launcher }
+        if self.managed && self.download.is_none() {
+            "node"
+        } else {
+            &self.launcher
+        }
     }
 }
 
@@ -140,6 +168,7 @@ pub(super) fn mark_ready(id: &str) {
     if !ids.iter().any(|known| known == id) {
         ids.push(id.to_owned());
         let _ = write_json_atomic(&ready_path(), &ids);
+        forget_list();
     }
 }
 
@@ -147,8 +176,7 @@ fn on_path(program: &str) -> bool {
     which::which(program).is_ok()
 }
 
-/// One registry entry as something that can run. Only `npx` and `uvx` distributions run here; downloaded
-/// binaries are left out.
+/// One registry entry as something that can run: an `npx` or `uvx` distribution, or a program `binary` knows.
 fn from_registry(agent: &Value) -> Option<Harness> {
     let id = agent.get("id")?.as_str()?.to_owned();
     let dist = agent.get("distribution")?;
@@ -167,7 +195,7 @@ fn from_registry(agent: &Value) -> Option<Harness> {
             u.get("env"),
         )
     } else {
-        return None;
+        return binary::from_registry(agent, on_path);
     };
     let extra: Vec<String> = extra
         .and_then(Value::as_array)
@@ -202,6 +230,7 @@ fn from_registry(agent: &Value) -> Option<Harness> {
         package: (launcher == "npx").then(|| package.to_owned()),
         extra,
         managed: false,
+        download: None,
         id,
     })
 }
@@ -227,6 +256,7 @@ fn fallback() -> Vec<Harness> {
             package: Some((*package).to_owned()),
             extra: extra.iter().map(|s| (*s).to_owned()).collect(),
             managed: false,
+            download: None,
         })
         .collect()
 }
@@ -235,18 +265,30 @@ fn registry_cache() -> PathBuf {
     viv_home_path(&["acp-registry.json"])
 }
 
-/// The registry's text: the cache when it is under a day old, else fetched (and cached); an older cache when
-/// the fetch fails.
+/// The registry's text: the cache, however old, so that nothing waits on the network once it has been fetched;
+/// a cache over a day old is fetched again behind the caller's back. With no cache it is fetched now.
 async fn registry_text() -> Option<String> {
     let cache = registry_cache();
+    let Ok(text) = std::fs::read_to_string(&cache) else {
+        return fetch_registry(cache).await;
+    };
     let fresh = std::fs::metadata(&cache)
         .ok()
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.elapsed().ok())
         .is_some_and(|age| age < CACHE_FOR);
-    if fresh && let Ok(text) = std::fs::read_to_string(&cache) {
-        return Some(text);
+    if !fresh {
+        tokio::spawn(async move {
+            if fetch_registry(cache).await.is_some() {
+                forget_list();
+            }
+        });
     }
+    Some(text)
+}
+
+/// Fetches the registry and caches it. `None` when it couldn't be had.
+async fn fetch_registry(cache: PathBuf) -> Option<String> {
     let fetched = async {
         let response = vivianne_ai::ai::http::client()
             .get(REGISTRY_URL)
@@ -257,23 +299,31 @@ async fn registry_text() -> Option<String> {
         response.error_for_status().ok()?.text().await.ok()
     }
     .await;
-    match fetched {
-        Some(text) => {
-            // Only a body that parses is worth keeping: an error page cached for a day would hide the agents.
-            if serde_json::from_str::<Value>(&text).is_ok() {
-                if let Some(dir) = cache.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = std::fs::write(&cache, &text);
-            }
-            Some(text)
-        }
-        None => std::fs::read_to_string(&cache).ok(),
-    }
+    // Only a body that parses is worth keeping: an error page cached for a day would hide the agents.
+    let text = fetched?;
+    let parsed = serde_json::from_str::<Value>(&text).ok()?;
+    let _ = vivianne_ai::paths::write_json_atomic(&cache, &parsed);
+    Some(text)
 }
 
 /// Every agent that can run here, the common ones first.
 pub async fn harnesses() -> Vec<Harness> {
+    let kept = still_fresh(
+        &LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+        Instant::now(),
+    )
+    .cloned();
+    if let Some(list) = kept {
+        return list;
+    }
+    super::limits::warm();
+    let list = build_list().await;
+    *LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+        Some((Instant::now(), list.clone()));
+    list
+}
+
+async fn build_list() -> Vec<Harness> {
     let mut list = registry_text()
         .await
         .map(|text| parse(&text))
@@ -285,6 +335,19 @@ pub async fn harnesses() -> Vec<Harness> {
     let node = on_path("node");
     for harness in &mut list {
         harness.ready = ready.contains(&harness.id);
+        if harness.download.is_some() {
+            // It runs only from its own unpacked folder, whatever ran under this name before.
+            let program = harness
+                .package
+                .as_deref()
+                .and_then(|package| receipt_for(&harness.id, package));
+            harness.ready = program.is_some();
+            harness.managed = harness.ready;
+            if let Some(receipt) = program {
+                harness.launcher = receipt.script;
+            }
+            continue;
+        }
         // An agent installed under ~/.viv/agents starts as `node <script>`.
         if let Some(receipt) = harness
             .package
@@ -434,6 +497,16 @@ mod tests {
             ("uvx", vec!["tool==1.0".into()], "b")
         );
         assert_eq!(list[1].package(), None);
+    }
+
+    #[test]
+    fn the_list_of_agents_is_used_again_only_for_a_while() {
+        let built = Instant::now();
+        let kept: Kept = Some((built, fallback()));
+        let soon = built + LIST_FOR / 2;
+        assert_eq!(still_fresh(&kept, soon), Some(&fallback()));
+        assert_eq!(still_fresh(&kept, built + LIST_FOR), None);
+        assert_eq!(still_fresh(&None, soon), None);
     }
 
     #[test]

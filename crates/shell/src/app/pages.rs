@@ -54,7 +54,11 @@ impl AppView {
         cx.spawn(async move |this, cx| {
             if let Ok((chats, folders)) = found.await {
                 this.update(cx, |app, cx| {
-                    app.recent = chats;
+                    app.recent = if vivianne_ui_base::worst::enabled() {
+                        vivianne_ui_base::worst::saved_threads(&app.workspace.display().to_string())
+                    } else {
+                        chats
+                    };
                     app.folders = folders;
                     cx.notify();
                 })
@@ -112,11 +116,6 @@ impl AppView {
 
     pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.sidebar_open = !self.sidebar_open;
-        cx.notify();
-    }
-
-    pub(super) fn toggle_rail(&mut self, cx: &mut Context<Self>) {
-        self.rail_open = !self.rail_open;
         cx.notify();
     }
 }

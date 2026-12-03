@@ -178,9 +178,30 @@ fn read(path: &std::path::Path) -> Vec<Automation> {
 /// One writer at a time: the list is read, changed and written back under this.
 static LOCK: Mutex<()> = Mutex::new(());
 
+/// The list as `read` has it, but a file that is there and cannot be understood is moved aside first, so the next
+/// write does not replace the person's automations with an empty list.
+fn read_keeping_a_bad_file(path: &std::path::Path) -> Vec<Automation> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    match serde_json::from_str(&text) {
+        Ok(items) => items,
+        Err(_) => {
+            let aside = path.with_extension(format!("json.bad-{}", now_ms()));
+            if std::fs::rename(path, &aside).is_ok() {
+                vivianne_core::debuglog::log(
+                    "automation",
+                    format!("{} could not be read and was moved to {}", path.display(), aside.display()),
+                );
+            }
+            Vec::new()
+        }
+    }
+}
+
 fn change<R>(path: &std::path::Path, f: impl FnOnce(&mut Vec<Automation>) -> R) -> R {
     let _one_at_a_time = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut items = read(path);
+    let mut items = read_keeping_a_bad_file(path);
     let result = f(&mut items);
     // A list that cannot be written is the same as one that was not changed; the next look reads what is there.
     let _ = vivianne_ai::paths::write_json_atomic(path, &items);
@@ -423,6 +444,33 @@ mod tests {
             changed_files(&fresh, &mut seen, None, now + 5_000),
             ["d.txt"]
         );
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_kept_aside_and_not_replaced_by_an_empty_list() {
+        let dir = std::env::temp_dir().join(format!("viv-auto-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("automations.json");
+        std::fs::write(&path, "{ this is not json, but it was somebody's work").unwrap();
+        let made = create_in(
+            &path,
+            New {
+                name: "n".to_owned(),
+                prompt: "p".to_owned(),
+                folder: Some(dir.display().to_string()),
+                ..New::default()
+            },
+        );
+        assert!(made.is_ok(), "{made:?}");
+        assert_eq!(read(&path).len(), 1);
+        let aside: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.to_string_lossy().contains(".bad-"))
+            .collect();
+        assert_eq!(aside.len(), 1, "{aside:?}");
+        assert!(std::fs::read_to_string(&aside[0]).unwrap().contains("somebody's work"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

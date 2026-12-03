@@ -17,9 +17,18 @@
 | `sandbox` | Starting, owning and confining other programs. The only crate besides the shell's window glue that uses `unsafe`. |
 | `remote` | The machine-to-machine server and client, and `viv acp`, the Agent Client Protocol server. |
 | `app-api` | Local versioned API for micro-app processes. |
-| `shell` | GPUI app: window, panels, theme. The only crate that touches GPUI. |
+| `ui-base` | What every screen stands on: the theme, the compiled-in icons, logos and fonts, the shared background runtime, saved interface state and notifications. No screen of its own. |
+| `ui-git` | The Git tab: pull requests, Actions, issues and releases on GitHub. (The working tree and the commits are on the Changes page, in `ui-panels`.) |
+| `ui-home` | The Home page: projects with their threads, and 24/7 agents. |
+| `ui-panels` | The panels beside and under the chat: files, changes, history, the terminal, the browser, the debugger and the trace. |
+| `ui-signin` | The sign-in window for a coding agent: it runs the agent's own login in a terminal. |
+| `ui-characters` | The 3D mini characters. |
+| `ui-settings` | Settings: providers, models, agents, tasks, connections, memory, diagnostics and the rest of the app's preferences. |
+| `ui-explore` | Explore: shared projects, to find, join, publish and manage. |
+| `ui-chat` | The chat: the conversation, the message box, the tool calls and the agent set-up behind them. |
+| `shell` | GPUI app: window and the other screens. With `ui-base`, the only crates that touch GPUI. |
 
-Dependency direction: `shell` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
+Dependency direction: `shell` -> `ui-base` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
 
 ## Conversation storage and views
 
@@ -58,7 +67,16 @@ graph TD
   projects --> core
   hub --> projects
   hub-client --> projects & ai
-  shell --> hub-client & projects
+  shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore & ui-chat
+  ui-git --> ui-base & ai & tools & providers & runtime
+  ui-chat --> ui-base & ai & core & memory & multiplayer & providers & runtime & telemetry & tools & ui-settings & ui-signin
+  ui-explore --> ui-base & hub-client & projects
+  ui-settings --> ui-base & ai & core & providers & remote & runtime & telemetry & tools & ui-panels & ui-signin & ui-characters
+  ui-signin --> ui-base & providers & ui-panels
+  ui-characters --> ui-base & ai
+  ui-panels --> ui-base & tools & runtime & core
+  ui-home --> ui-base & core & providers & remote & runtime
+  ui-base --> memory & multiplayer & remote & runtime & providers & tools & telemetry & core & ai
   tools --> sandbox
   context --> core
   providers --> core & ai

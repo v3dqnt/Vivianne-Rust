@@ -559,6 +559,7 @@ mod tests {
             cache_read: 0,
             cache_write: 0,
             cost: 0.30,
+            saved: 0.0,
             requests: 40,
             has_unknown_cost: false,
         };

@@ -203,7 +203,7 @@ fn tool_records(
         match result {
             Some(result) => {
                 record.output = detail(&result.text);
-                record.failed = result.text.starts_with("error: ");
+                record.failed = result.failed();
                 record.at = result.at;
                 if alone {
                     record.took_ms = result

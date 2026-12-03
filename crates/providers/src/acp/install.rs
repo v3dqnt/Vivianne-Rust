@@ -16,7 +16,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use vivianne_ai::paths::{viv_home_path, write_json_atomic};
 
 use super::conn::{quiet, trace};
-use super::registry::{Harness, mark_ready};
+use super::registry::{Harness, forget_list, mark_ready};
 
 /// The Claude Code agent alone is a few hundred megabytes.
 const INSTALL_LIMIT: Duration = Duration::from_mins(20);
@@ -87,8 +87,10 @@ pub fn receipt_for(id: &str, package: &str) -> Option<Receipt> {
     (receipt.package == package && Path::new(&receipt.script).is_file()).then_some(receipt)
 }
 
-fn write_receipt(id: &str, receipt: &Receipt) -> Result<(), String> {
-    write_json_atomic(&agent_dir(id).join("receipt.json"), receipt)
+pub(super) fn write_receipt(id: &str, receipt: &Receipt) -> Result<(), String> {
+    write_json_atomic(&agent_dir(id).join("receipt.json"), receipt)?;
+    forget_list();
+    Ok(())
 }
 
 /// The program of an installed package: `node_modules/<name>/<bin script>` in `dir`.

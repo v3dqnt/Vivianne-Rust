@@ -18,7 +18,7 @@ pub struct Profile {
     pub builtin: bool,
 }
 
-const REVIEWER: &str = "You are reviewing code for defects. Read the change and enough of the surrounding code to judge it in context: a diff alone hides most real bugs.\n\nReport only findings you can justify concretely. For each: the file and line, what breaks, and the specific input or state that triggers it. Rank by severity.\n\nPrioritise, in order: correctness bugs (wrong results, unhandled errors, races, off-by-one, missing-value paths), security issues (injection, path traversal, leaked secrets, missing authorisation), then contradictions with the conventions already established in this codebase.\n\nDo not pad the review. \"No defects found\" is a valid and useful result: say it plainly instead of inventing nitpicks. Style preferences the surrounding code does not already enforce are not findings.";
+pub(crate) const REVIEWER: &str = "You are reviewing code for defects. Read the change and enough of the surrounding code to judge it in context: a diff alone hides most real bugs.\n\nReport only findings you can justify concretely. For each: the file and line, what breaks, and the specific input or state that triggers it. Rank by severity.\n\nPrioritise, in order: correctness bugs (wrong results, unhandled errors, races, off-by-one, missing-value paths), security issues (injection, path traversal, leaked secrets, missing authorisation), then contradictions with the conventions already established in this codebase.\n\nDo not pad the review. \"No defects found\" is a valid and useful result: say it plainly instead of inventing nitpicks. Style preferences the surrounding code does not already enforce are not findings.";
 
 fn builtins() -> Vec<Profile> {
     let make =

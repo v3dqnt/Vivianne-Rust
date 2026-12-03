@@ -236,7 +236,7 @@ impl Tool for ScheduleEdit {
         patch["active"] = json!({ "type": "boolean", "description": "false pauses; true takes it up again from now" });
         Some(json!({
             "name": "schedule_edit",
-            "description": "Change or delete a scheduled task. Pass the updated_at you read so a change made meanwhile is not overwritten.",
+            "description": "Change or delete a scheduled task. Pass the updated_at you read as expected_updated_at, so a change made meanwhile is not overwritten.",
             "parameters": { "type": "object", "properties": {
                 "id": { "type": "string" },
                 "action": { "type": "string", "enum": ["update", "delete"] },

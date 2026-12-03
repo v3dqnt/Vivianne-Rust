@@ -92,7 +92,7 @@ impl StatsFold {
                 self.sent_at = at(message).or(self.sent_at);
             }
             Role::Tool => {
-                if message.text.starts_with("error:") {
+                if message.failed() {
                     self.out.failed_tool_calls += 1;
                 }
                 if let (Some(from), Some(done)) = (self.asked_at, at(message)) {

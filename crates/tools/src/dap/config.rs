@@ -430,36 +430,6 @@ pub fn attach_arguments(adapter: &Adapter, pid: Option<i64>, port: Option<u16>, 
     overlay(v, &adapter.attach_defaults, &["cwd", "pid", "processId", "port"])
 }
 
-/// What an approval card says about a call to the run tool: for a launch or attach, the exact command that will be started.
-pub fn describe_call(args: &Value, cwd: &str) -> String {
-    let action = args.get("action").and_then(|a| a.as_str()).unwrap_or("");
-    let adapter = args.get("adapter").and_then(|a| a.as_str());
-    let loaded = load(cwd);
-    let note = if loaded.ignored.is_empty() { String::new() } else { format!(" (this project's dap.json defines {}; not used until the project is trusted)", loaded.ignored.join("; ")) };
-    if action == "attach" {
-        let port = args.get("port").and_then(|p| p.as_u64()).map(|p| p as u16);
-        let target = match (args.get("pid").and_then(|p| p.as_i64()), port) {
-            (Some(pid), _) => format!("process {pid}"),
-            (None, Some(p)) => format!("port {p}"),
-            _ => "a process".to_string(),
-        };
-        return match with_probe(cwd, false, |p| select_attach_in(&loaded.adapters, adapter, port, p)) {
-            Ok(r) => format!("starts the debug adapter `{}` and attaches it to {target}{note}", r.line()),
-            Err(why) => format!("wants to attach to {target}, but no adapter can be started: {why}{note}"),
-        };
-    }
-    let program = args.get("program").and_then(|p| p.as_str()).unwrap_or("?");
-    let shown_args = args.get("args").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default();
-    let is_dir = Path::new(program).is_dir();
-    match with_probe(cwd, is_dir, |p| select_in(&loaded.adapters, program, adapter, p)) {
-        Ok(r) => {
-            let defaults = r.adapter.launch_defaults.as_object().filter(|o| !o.is_empty()).map(|o| format!(", with {} from a dap.json", o.keys().cloned().collect::<Vec<_>>().join(", "))).unwrap_or_default();
-            format!("starts the debug adapter `{}` and runs {program}{}{defaults}{note}", r.line(), if shown_args.is_empty() { String::new() } else { format!(" with {shown_args}") })
-        }
-        Err(why) => format!("wants to debug {program}, but no adapter can be started: {why}{note}"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

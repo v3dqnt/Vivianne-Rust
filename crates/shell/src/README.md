@@ -10,7 +10,7 @@
 - `explore/`: shared projects: the directory, a project's page, asking to join.
 - `git/`: the Git tab: changes with diffs, pull requests, Actions, issues, releases, history.
 - `home/`: the Home page.
-- `rail/`: Overview, Files, Preview and Terminal beside a chat.
+- `panels/`: the parts drawn on pages: Changes and Files, the dock above the message box, Trace and the terminal.
 - `settings/`: the Settings dialog.
 - `bin/`: throwaway spike binaries.
 - `backend.rs`: the key store and coding-agent manager opened at start, and `run` to do async work from the UI.
@@ -19,3 +19,4 @@
   waiting on you, and a toast with a reply box for a finished reply (only when `notifications.enabled` is true in
   `~/.viv/agent/settings.json`, as in the old app). Windows only; elsewhere nothing is shown.
 - `perf.rs`: the pace of the whole window, recorded by the root view on every frame; the Debug tab reads it.
+- `diff_view.rs`: a unified diff made ready to draw, for Files, Changes and pull requests.

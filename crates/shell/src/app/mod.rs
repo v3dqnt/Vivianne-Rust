@@ -1,6 +1,10 @@
 //! The app window: the sidebar, full height, beside a strip and then Home, a chat with its rail, or another page.
 
+mod banner;
+mod below;
+mod page;
 mod pages;
+pub mod hub;
 pub mod requests;
 mod session_actions;
 mod sidebar;
@@ -8,6 +12,7 @@ mod switcher;
 mod titlebar;
 mod workspace;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -16,42 +21,31 @@ use gpui_kit::{Context, Entity, Focusable, Subscription, Window, div, px};
 use tokio::runtime::Runtime;
 use vivianne_providers::env::Selection;
 
-use crate::ToggleSidebar;
 use crate::agent_setup;
 use crate::chat::{ChatEvent, ChatHost, ChatView};
 use crate::git::{GitEvent, GitView, Issues, Prs};
 use crate::home::{HomeEvent, HomeView, ThreadRow};
 use crate::pair::{PairEvent, PairView};
-use crate::rail::{Rail, RailEvent};
+use crate::panels::TraceView;
+use crate::panels::dock::{Dock, DockEvent};
+use crate::panels::history::{ChangesEvent, ChangesPage};
+use crate::panels::terminal::TerminalView;
 use crate::theme::{self, color};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Page {
-    Home,
-    /// Messages for the workspace.
-    Inbox,
-    /// The repository's issues.
-    Issues,
-    /// The repository's pull requests.
-    Reviews,
-    /// The project's repository.
-    Git,
-    /// Working on the project with a partner.
-    Pair,
-    /// Shared projects on the service.
-    Explore,
-    /// Index into `AppView::threads`.
-    Thread(usize),
-}
+use crate::{ToggleSidebar, ToggleTerminal};
+use page::Page;
 
 struct Thread {
     chat: Entity<ChatView>,
 }
 
-/// The views that belong to one project: its Home, its side panel and its repository.
+/// The views that belong to one project: its Home, its changes and its repository.
 struct Views {
     home: Entity<HomeView>,
-    rail: Entity<Rail>,
+    changes: Entity<ChangesPage>,
+    /// Keeps what changes in the folder, while it is the one open.
+    _watching: Option<vivianne_runtime::edits::Watching>,
+    /// How the folder's dev server starts, when it has one.
+    dev_command: Option<String>,
     git: Entity<GitView>,
     pair: Entity<PairView>,
     /// Made when first opened.
@@ -69,10 +63,18 @@ pub struct AppView {
     views: Views,
     /// Not part of `views`: shared projects are the same whichever folder is open.
     explore: Entity<crate::explore::ExploreView>,
-    rail_open: bool,
     sidebar_open: bool,
+    /// Above the open chat's message box.
+    dock: Entity<Dock>,
+    /// Made while a chat's trace is shown.
+    trace: Option<Entity<TraceView>>,
+    /// One shell per folder, kept until the app closes.
+    terminals: HashMap<PathBuf, Entity<TerminalView>>,
+    terminal_open: bool,
     /// Chats kept on disk from every project, newest first, for the sidebar.
     recent: Vec<(String, vivianne_runtime::store::Summary)>,
+    /// The picture chosen for this workspace's sidebar banner.
+    banner: Option<PathBuf>,
     /// The folders you have worked in, for the workspace menu.
     folders: Vec<PathBuf>,
     /// Threads kept on disk for this project, read when Home is shown.
@@ -86,9 +88,23 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        // How the agents reach this window's threads, said once, before any agent is built.
+        vivianne_runtime::orchestration::set_hub(Arc::new(hub::AppHub(hub::bridge().clone())));
         // The folder the app was started in is a project from now on.
         let _ = vivianne_runtime::projects::add_folder(&workspace);
+        // Background loops and the continuous redraw rest while the window has no focus.
+        crate::perf::set_window_active(window.is_window_active());
+        cx.observe_window_activation(window, |_app, window, cx| {
+            crate::perf::set_window_active(window.is_window_active());
+            cx.notify();
+        })
+        .detach();
         let views = Self::views(&workspace, window, cx);
+        let dock = cx.new(|_| Dock::default());
+        cx.subscribe(&dock, |app, _dock, event, cx| match event {
+            DockEvent::UndoLastRun => app.undo_last_run(cx),
+        })
+        .detach();
         let mut app = Self {
             runtime,
             workspace,
@@ -96,9 +112,13 @@ impl AppView {
             page: Page::Home,
             views,
             explore: cx.new(|cx| crate::explore::ExploreView::new(window, cx)),
-            rail_open: true,
             sidebar_open: true,
+            dock,
+            trace: None,
+            terminals: HashMap::new(),
+            terminal_open: false,
             recent: Vec::new(),
+            banner: None,
             folders: Vec::new(),
             saved: Vec::new(),
         };
@@ -120,7 +140,23 @@ impl AppView {
 
     fn views(workspace: &Path, window: &mut Window, cx: &mut Context<Self>) -> Views {
         let home = cx.new(|cx| HomeView::new(workspace.to_path_buf(), window, cx));
-        let rail = cx.new(|_| Rail::new(workspace.to_path_buf()));
+        let changes = cx.new(|cx| ChangesPage::new(workspace.to_path_buf(), cx));
+        let changes_events =
+            cx.subscribe_in(
+                &changes,
+                window,
+                |app, _page, event, window, cx| match event {
+                    ChangesEvent::OpenChat(id) => app.open_saved(id, window, cx),
+                    ChangesEvent::OpenPullRequest(number) => {
+                        app.open_pull_request(*number, window, cx);
+                    }
+                },
+            );
+        let watching = vivianne_runtime::edits::Recording::for_folder(workspace)
+            .watch()
+            .map_err(|why| vivianne_core::debuglog::log("edits", why))
+            .ok();
+        let dev_command = vivianne_tools::dev_server::detect_command(workspace);
         let git = cx.new(|cx| GitView::new(workspace.to_path_buf(), cx));
         let pair = cx.new(|cx| PairView::new(workspace.to_path_buf(), window, cx));
         let pair_events =
@@ -135,27 +171,21 @@ impl AppView {
                 HomeEvent::SwitchProject(folder) => app.switch_project(folder.clone(), window, cx),
                 HomeEvent::BrowseProject(folder) => app.browse_project(folder.clone(), window, cx),
             });
-        let rail_events =
-            cx.subscribe_in(&rail, window, |app, _rail, event, window, cx| match event {
-                RailEvent::UndoLastRun => app.undo_last_run(cx),
-                RailEvent::OpenGit => app.toggle_git(window, cx),
-                RailEvent::OpenPair => app.open_pair(cx),
-            });
         let git_events =
             cx.subscribe_in(&git, window, |app, _git, event, window, cx| match event {
                 GitEvent::Back => app.leave_git(window, cx),
                 GitEvent::AskAgent(text) => app.ask_agent(text.clone(), window, cx),
             });
-        // The rail shows what the repository needs, so it follows the repository.
-        cx.observe(&git, |_app, _git, cx| cx.notify()).detach();
         Views {
             home,
-            rail,
+            changes,
+            _watching: watching,
+            dev_command,
             git,
             pair,
             issues: None,
             reviews: None,
-            _events: [home_events, rail_events, git_events, pair_events],
+            _events: [home_events, git_events, pair_events, changes_events],
         }
     }
 
@@ -225,9 +255,12 @@ impl AppView {
             ChatEvent::SwitchProject(folder) => app.switch_project(folder.clone(), window, cx),
             ChatEvent::Export => app.export_thread(false, window, cx),
             ChatEvent::NewThread => app.new_thread(window, cx),
+            ChatEvent::OpenGit => app.toggle_git(window, cx),
         })
         .detach();
         chat.update(cx, ChatView::refresh_branch);
+        let dock = self.dock.clone();
+        chat.update(cx, |chat, cx| chat.set_above_composer(dock.into(), cx));
         vivianne_telemetry::track("thread.new", serde_json::json!({}));
         self.threads.push(Thread { chat });
         self.threads.len() - 1
@@ -374,6 +407,7 @@ impl AppView {
 
     fn reload_saved(&mut self) {
         self.saved = vivianne_runtime::store::list(&self.workspace.display().to_string());
+        self.banner = banner::saved(&self.workspace);
     }
 
     fn open_thread(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -448,102 +482,20 @@ impl AppView {
         );
         rows
     }
-
-    fn body(&self) -> gpui_kit::AnyElement {
-        match self.page {
-            Page::Home => div()
-                .flex_1()
-                .min_h_0()
-                .bg(color(theme::palette().canvas))
-                .child(self.views.home.clone())
-                .into_any_element(),
-            Page::Inbox => div()
-                .flex_1()
-                .min_h_0()
-                .child(workspace::inbox())
-                .into_any_element(),
-            Page::Issues => div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .children(self.views.issues.as_ref().map(|(view, _)| view.clone()))
-                .into_any_element(),
-            Page::Reviews => div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .children(self.views.reviews.as_ref().map(|(view, _)| view.clone()))
-                .into_any_element(),
-            Page::Pair => div()
-                .flex_1()
-                .min_h_0()
-                .bg(color(theme::palette().canvas))
-                .child(self.views.pair.clone())
-                .into_any_element(),
-            Page::Git => div()
-                .flex_1()
-                .min_h_0()
-                .bg(color(theme::palette().canvas))
-                .child(self.views.git.clone())
-                .into_any_element(),
-            Page::Explore => div()
-                .flex_1()
-                .min_h_0()
-                .bg(color(theme::palette().canvas))
-                .child(self.explore.clone())
-                .into_any_element(),
-            Page::Thread(index) => {
-                let mut row = div().flex_1().min_h_0().flex();
-                if let Some(thread) = self.threads.get(index) {
-                    row = row.child(div().flex_1().min_w_0().child(thread.chat.clone()));
-                }
-                if self.rail_open {
-                    row = row.child(
-                        div()
-                            .w(px(crate::rail::WIDTH))
-                            .flex_none()
-                            .h_full()
-                            .child(self.views.rail.clone()),
-                    );
-                }
-                row.into_any_element()
-            }
-        }
-    }
 }
 
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::perf::record_frame();
-        if crate::perf::continuous() {
+        if crate::perf::continuous() && window.is_window_active() {
             window.request_animation_frame();
         }
         let rows = self.thread_rows(cx);
         self.views
             .home
             .update(cx, |home, cx| home.set_threads(rows, cx));
-        if let Page::Thread(index) = self.page
-            && let Some(thread) = self.threads.get(index)
-        {
-            let (agent, changes, summary, open) = {
-                let chat = thread.chat.read(cx);
-                (
-                    chat.live_agent(),
-                    chat.changes().cloned(),
-                    chat.change_summary().cloned(),
-                    (chat.thread_id().map(str::to_owned), chat.is_running()),
-                )
-            };
-            let badge = self.views.git.read(cx).badge();
-            self.views.rail.update(cx, |rail, cx| {
-                rail.set_badge(badge, cx);
-                rail.set_agent(agent, cx);
-                rail.set_thread(open.0, open.1, cx);
-                rail.set_changes(changes, summary, cx);
-            });
-        }
+        self.follow_chat(cx);
+        let terminal = below::terminal(self, cx);
         let sidebar = self
             .sidebar_open
             .then(|| sidebar::render(self, cx).into_any_element());
@@ -553,6 +505,9 @@ impl Render for AppView {
             .text_color(color(theme::palette().ink))
             .text_size(px(14.0))
             .on_action(cx.listener(|app, _: &ToggleSidebar, _, cx| app.toggle_sidebar(cx)))
+            .on_action(cx.listener(|app, _: &ToggleTerminal, window, cx| {
+                app.toggle_terminal(window, cx);
+            }))
             .children(sidebar)
             // The pages size themselves to the space left, so they sit in a column of their own, under the strip.
             .child(
@@ -564,7 +519,8 @@ impl Render for AppView {
                     .flex_col()
                     .bg(color(theme::palette().canvas))
                     .child(titlebar::render(self, cx))
-                    .child(self.body()),
+                    .child(self.body())
+                    .children(terminal),
             )
     }
 }

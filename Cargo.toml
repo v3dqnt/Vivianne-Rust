@@ -17,6 +17,15 @@ members = [
     "crates/multiplayer",
     "crates/remote",
     "crates/shell",
+    "crates/ui-base",
+    "crates/ui-chat",
+    "crates/ui-explore",
+    "crates/ui-settings",
+    "crates/ui-characters",
+    "crates/ui-signin",
+    "crates/ui-panels",
+    "crates/ui-home",
+    "crates/ui-git",
     "crates/projects",
     "crates/hub",
     "crates/sandbox",
@@ -53,6 +62,15 @@ vivianne-app-api = { path = "crates/app-api" }
 vivianne-projects = { path = "crates/projects" }
 vivianne-hub-client = { path = "crates/hub-client" }
 vivianne-sandbox = { path = "crates/sandbox" }
+vivianne-ui-base = { path = "crates/ui-base" }
+vivianne-ui-chat = { path = "crates/ui-chat" }
+vivianne-ui-explore = { path = "crates/ui-explore" }
+vivianne-ui-settings = { path = "crates/ui-settings" }
+vivianne-ui-characters = { path = "crates/ui-characters" }
+vivianne-ui-signin = { path = "crates/ui-signin" }
+vivianne-ui-panels = { path = "crates/ui-panels" }
+vivianne-ui-home = { path = "crates/ui-home" }
+vivianne-ui-git = { path = "crates/ui-git" }
 
 # gpui-component's Settings dialog is restyled (a flat sidebar, a real page header, headings that read as headings).
 # Vendored from 0.9.1 with those changes only; see vendor/gpui-component/README.md.
@@ -89,6 +107,16 @@ debug = false
 [profile.debugging]
 inherits = "dev"
 debug = true
+
+# For work on the app's screens: kept incremental like `dev`, with the dependencies (GPUI above all) optimised so the app
+# is smooth enough to judge a layout. `cargo build -p vivianne-shell --profile ui`. Judge final smoothness in release.
+[profile.ui]
+inherits = "dev"
+opt-level = 1
+
+[profile.ui.package."*"]
+opt-level = 2
+debug = false
 
 [profile.release]
 opt-level = 3

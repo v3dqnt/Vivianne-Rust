@@ -334,7 +334,8 @@ pub async fn post_edit_block(path: &str, root_dir: &str) -> Option<String> {
     match outcome.report {
         Report::Published(mut items) => {
             items.extend(lint);
-            block_for(path, &items)
+            // A server that answered with nothing wrong says so: silence is for a file nothing could check.
+            block_for(path, &items).or_else(|| Some(clean_block(path)))
         }
         Report::NoServer if !lint.is_empty() => block_for(path, &lint),
         Report::NoServer => None,
@@ -349,6 +350,13 @@ pub async fn post_edit_block(path: &str, root_dir: &str) -> Option<String> {
             }
         }
     }
+}
+
+/// What a write or edit result says when the language server answered and found nothing wrong.
+fn clean_block(path: &str) -> String {
+    format!("<diagnostics file=\"{path}\">
+(checked by the language server: no errors)
+</diagnostics>")
 }
 
 /// The block for a report, through the ledger: only what is new, with a count of what was already reported.
@@ -724,5 +732,17 @@ mod tests {
         let one = file_pairs(&d.join("src/a.ts").to_string_lossy(), "/x/y.ts").unwrap();
         assert_eq!(one.len(), 1);
         std::fs::remove_dir_all(&d).ok();
+    }
+}
+
+#[cfg(test)]
+mod clean_tests {
+    use super::*;
+
+    #[test]
+    fn a_clean_answer_says_it_was_checked_and_silence_is_left_for_a_file_nothing_checked() {
+        assert!(clean_block("a.rs").contains("checked by the language server: no errors"));
+        // Nothing wrong and nothing earlier to count: the ledger has nothing to say, which the caller turns into the line above.
+        assert_eq!(block_for("never-reported.rs", &[]), None);
     }
 }

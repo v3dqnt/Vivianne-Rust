@@ -106,12 +106,7 @@ pub struct Store {
     pub last_sync: Option<String>,
 }
 
-#[must_use]
-pub fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0))
-}
+pub use vivianne_ai::ai::utils::now_ms;
 
 // ── Store ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -678,6 +673,7 @@ mod tests {
                 context: None,
                 at: None,
                 timing: None,
+                failed: None,
             },
         ];
         let e = summarise_run("Ana", "fix the parser\nplease", &messages, "/w");

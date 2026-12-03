@@ -62,6 +62,9 @@ pub enum Mode {
     Plan,
 }
 
+/// What approving a plan sends once plan mode is off, in every surface.
+pub const APPROVE_PLAN_MESSAGE: &str = "Go ahead with the plan.";
+
 /// Tools that only look. Anything not named here (a new tool, an editing one such as `lsp_edit`) counts as one that
 /// changes things: a list of what is safe fails closed, a list of what is dangerous fails open.
 const LOOK_ONLY_TOOLS: [&str; 33] = [
@@ -258,10 +261,17 @@ impl Mode {
     #[must_use]
     pub fn prompt_section(self) -> Option<&'static str> {
         match self {
-            Self::Ask | Self::Auto => None,
+            Self::Ask => Some(
+                "# Mode: Ask
+The person approves each change before it runs. A call they deny is not retried: adapt or ask.",
+            ),
+            Self::Auto => Some(
+                "# Mode: Auto
+Changes run without asking the person. Before anything destructive or that can't be undone, ask them yourself and wait for the answer.",
+            ),
             Self::Plan => Some(
                 "# Mode: Plan
-You are in PLAN MODE. The user wants a plan they can review before anything is done. You cannot change anything: only tools that read and search the project work, and anything else is refused.
+You are in PLAN MODE. The user wants a plan they can review before anything is done. You cannot change anything: only tools that look (reading, searching, listing, inspecting) work, and anything that would change something is refused.
 
 1. Understand the request. If a decision only the user can make would change the whole plan, ask it; otherwise decide sensibly and say so in the plan.
 2. Explore the project: its structure, the code the work touches, and its dependency manifests, noting the versions in use.
@@ -329,6 +339,10 @@ pub struct Message {
     /// Set on assistant messages the agent loop streamed: how long the reply took. Absent in older threads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timing: Option<Timing>,
+    /// Set on tool messages by the loop: whether the tool failed. Absent in older threads, where the text's `error:`
+    /// start says it, and in messages not made by the loop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<bool>,
 }
 
 fn lenient_context<'de, D>(deserializer: D) -> Result<Option<context::ContextSource>, D::Error>
@@ -351,7 +365,15 @@ impl Message {
             context: None,
             at: None,
             timing: None,
+            failed: None,
         }
+    }
+
+    /// Whether this tool message reports a failure: what the loop recorded, else (older threads) how the text starts.
+    /// A result that merely begins with the word "error:" is not one when the loop recorded that it succeeded.
+    #[must_use]
+    pub fn failed(&self) -> bool {
+        self.failed.unwrap_or_else(|| self.text.starts_with("error:"))
     }
 
     /// A user-role message the app adds (not the person), tagged with where it came from.
@@ -405,6 +427,13 @@ impl Message {
             ..Self::new(Role::Tool, text)
         }
     }
+
+    /// Records whether the tool failed, so nothing has to guess it from the text.
+    #[must_use]
+    pub fn failing(mut self, failed: bool) -> Self {
+        self.failed = Some(failed);
+        self
+    }
 }
 
 #[cfg(test)]
@@ -441,6 +470,16 @@ mod tests {
         let m = Message::tool_result("c1", "ok");
         assert_eq!(m.role, Role::Tool);
         assert_eq!(m.tool_call_id.as_deref(), Some("c1"));
+    }
+
+    #[test]
+    fn a_recorded_outcome_beats_how_the_text_starts() {
+        let read_of_a_log = Message::tool_result("c", "error: disk full (a line of the file)").failing(false);
+        assert!(!read_of_a_log.failed());
+        assert!(Message::tool_result("c", "error: no such file").failing(true).failed());
+        // Older threads carry no record: the text's start decides.
+        assert!(Message::tool_result("c", "error: no such file").failed());
+        assert!(!Message::tool_result("c", "fine").failed());
     }
 
     #[test]
@@ -525,7 +564,9 @@ mod tests {
                 && !returns_desktop_content(click)
                 && !returns_desktop_content("read")
         );
-        assert!(Mode::Plan.prompt_section().is_some() && Mode::Ask.prompt_section().is_none());
+        // Every mode says what it means for the model; Auto, which asks nobody, says to ask the person itself.
+        assert!(Mode::Plan.prompt_section().is_some() && Mode::Ask.prompt_section().is_some());
+        assert!(Mode::Auto.prompt_section().is_some_and(|s| s.contains("ask them yourself")));
     }
 
     #[test]

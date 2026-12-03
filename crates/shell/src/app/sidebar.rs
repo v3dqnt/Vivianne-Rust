@@ -1,26 +1,25 @@
-//! The left sidebar, the full height of the window: the collapse button, the workspace's name with its menu,
-//! Inbox, Issues and Reviews, then the workspace's threads, and Settings.
+//! The left sidebar, the full height of the window: the workspace's banner, Inbox, Issues and Reviews, then the
+//! workspace's threads, and Settings.
 
 use std::path::{Path, PathBuf};
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::Size;
 use gpui_kit::component::{Icon, IconName, Sizable as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    AnyElement, Context, Div, MouseButton, SharedString, Stateful, WindowControlArea, div, px,
-};
+use gpui_kit::{AnyElement, Context, Div, SharedString, Stateful, div, px};
 use vivianne_runtime::store::Summary;
+use vivianne_ui_base::focus::Reachable as _;
 
-use super::{AppView, Page, switcher};
+use super::{AppView, Page, banner, page};
 use crate::settings;
 use crate::theme::{self, color};
 
 pub const WIDTH: f32 = 248.0;
 /// Chats on disk listed under the open ones. Home has the rest.
 const RECENT: usize = 40;
-/// The room macOS's window buttons take at the top left.
-const MAC_BUTTONS: f32 = if cfg!(target_os = "macos") { 72.0 } else { 0.0 };
+/// Open chats listed before "N more".
+const OPEN_LISTED: usize = 20;
 
 /// A project folder by its last part.
 pub fn project_name(folder: &Path) -> String {
@@ -58,6 +57,9 @@ fn row(id: impl Into<SharedString>, selected: bool) -> Stateful<Div> {
         .text_color(color(if selected { p.ink } else { p.ink_muted }))
         .when(selected, |row| row.bg(color(p.surface_2)))
         .hover(move |style| style.bg(color(p.surface_2)))
+        .active(crate::theme::pressed)
+        // Tab reaches every row, Enter and Space open it, Up and Down move along the list.
+        .reachable_list()
 }
 
 fn icon(name: impl Into<Icon>) -> Icon {
@@ -68,6 +70,17 @@ fn icon(name: impl Into<Icon>) -> Icon {
 
 fn one_line(text: impl Into<SharedString>) -> Div {
     div().min_w_0().truncate().child(text.into())
+}
+
+/// A quiet line in the list: "12 more", or what to do when it is empty.
+fn note(text: impl Into<SharedString>) -> AnyElement {
+    div()
+        .px(px(8.0))
+        .py(px(4.0))
+        .text_size(px(theme::TEXT_XS))
+        .text_color(color(theme::palette().ink_subtle))
+        .child(text.into())
+        .into_any_element()
 }
 
 fn heading(text: &str) -> Div {
@@ -84,24 +97,6 @@ pub fn collapse_button(cx: &mut Context<AppView>) -> Button {
         .on_click(cx.listener(|app, _, _, cx| app.toggle_sidebar(cx)))
 }
 
-/// The top of the sidebar, which also drags the window: there is no header bar above it.
-fn top(cx: &mut Context<AppView>) -> impl IntoElement {
-    div()
-        .h(px(34.0))
-        .flex_none()
-        .flex()
-        .items_center()
-        .pl(px(MAC_BUTTONS))
-        .child(collapse_button(cx))
-        .child(
-            div()
-                .flex_1()
-                .h_full()
-                .window_control_area(WindowControlArea::Drag)
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move()),
-        )
-}
-
 pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     let p = theme::palette();
     div()
@@ -110,13 +105,23 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         .h_full()
         .flex()
         .flex_col()
-        .px(px(8.0))
-        .pb(px(8.0))
         .bg(color(p.sidebar))
         .border_r_1()
         .border_color(color(p.hairline))
-        .child(top(cx))
-        .child(switcher::render(app, cx))
+        .child(banner::render(app, cx))
+        .child(below(app, cx))
+}
+
+fn below(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
+    let (open, saved) = (open_chats(app, cx), saved_chats(app, cx));
+    let empty = open.is_empty() && saved.is_empty();
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .px(px(8.0))
+        .pb(px(8.0))
         .child(pages(app, cx))
         .child(
             div()
@@ -128,8 +133,9 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                 .flex_col()
                 .gap(px(1.0))
                 .child(heading("Threads"))
-                .children(open_chats(app, cx))
-                .children(saved_chats(app, cx)),
+                .children(open)
+                .children(saved)
+                .children(empty.then(|| note("No threads in this project yet. Start one from Home."))),
         )
         .child(
             row("sidebar-settings", false)
@@ -145,24 +151,13 @@ fn pages(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         .flex_col()
         .gap(px(1.0))
         .pt(px(8.0))
-        .child(
-            row("sidebar-inbox", app.page == Page::Inbox)
-                .child(icon(IconName::Inbox))
-                .child("Inbox")
-                .on_click(cx.listener(|app, _, _, cx| app.show_inbox(cx))),
-        )
-        .child(
-            row("sidebar-issues", app.page == Page::Issues)
-                .child(icon(Icon::empty().path("icons/circle-dot.svg")))
-                .child("Issues")
-                .on_click(cx.listener(|app, _, window, cx| app.show_issues(window, cx))),
-        )
-        .child(
-            row("sidebar-reviews", app.page == Page::Reviews)
-                .child(icon(Icon::empty().path("icons/git-pull-request.svg")))
-                .child("Reviews")
-                .on_click(cx.listener(|app, _, window, cx| app.show_reviews(window, cx))),
-        )
+        .children(page::listed().map(|listed| {
+            let to = listed.page;
+            row(listed.id, app.page == to)
+                .child(icon(listed.icon))
+                .children(to.name())
+                .on_click(cx.listener(move |app, _, window, cx| app.go(to, window, cx)))
+        }))
 }
 
 fn open_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
@@ -177,20 +172,19 @@ fn open_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
                 .then(|| (index, chat.title(), chat.is_running()))
         })
         .collect();
+    let more = vivianne_ui_base::text::more(chats.len(), OPEN_LISTED);
     chats
         .into_iter()
+        .take(OPEN_LISTED)
         .map(|(index, title, running)| {
             let selected = app.page == Page::Thread(index);
             let group = SharedString::from(format!("sidebar-chat-{index}"));
             row(format!("sidebar-open-{index}"), selected)
                 .group(group.clone())
-                .child(one_line(title).flex_1())
+                .child(one_line(title).flex_1().font_family(crate::assets::ALTERNATE_FAMILY))
                 // Working: a spinner where the close button goes.
                 .child(if running {
-                    Spinner::new()
-                        .xsmall()
-                        .color(color(theme::palette().accent_text).into())
-                        .into_any_element()
+                    vivianne_ui_base::motion::spinner(Size::XSmall, Some(color(theme::palette().accent_text).into()))
                 } else {
                     div()
                         .when(!selected, |slot| {
@@ -214,6 +208,7 @@ fn open_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
                 )
                 .into_any_element()
         })
+        .chain(more.map(note))
         .collect()
 }
 
@@ -228,7 +223,7 @@ fn saved_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
         .map(|(index, (workspace, chat))| {
             let (folder, id) = (PathBuf::from(workspace), chat.id.clone());
             row(format!("sidebar-saved-{index}"), false)
-                .child(one_line(chat.title.clone()).flex_1())
+                .child(one_line(crate::chat::saved_title(&chat.title)).flex_1().font_family(crate::assets::ALTERNATE_FAMILY))
                 .on_click(cx.listener(move |app, _, window, cx| {
                     app.open_recent(folder.clone(), &id, window, cx);
                 }))

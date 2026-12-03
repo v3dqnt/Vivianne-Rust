@@ -26,7 +26,7 @@ pub fn calls_with_outcomes(history: &[Message]) -> Vec<(String, serde_json::Valu
     let results: HashMap<&str, bool> = history
         .iter()
         .filter(|m| m.role == Role::Tool)
-        .filter_map(|m| Some((m.tool_call_id.as_deref()?, !m.text.starts_with("error:"))))
+        .filter_map(|m| Some((m.tool_call_id.as_deref()?, !m.failed())))
         .collect();
     history
         .iter()
@@ -145,7 +145,10 @@ fn mask_by_size(history: &mut [Message]) -> bool {
             "{MASK_MARKER} to save context: {what} ({} KB). Run it again if you need it.]",
             history[i].text.len() / 1024 + 1
         );
-        if history[i].text.starts_with("error: ") {
+        if let Some(id) = saved_id(&history[i].text) {
+            note.push_str(&format!("\nThe whole result is still saved: read_tool_result with id {id}."));
+        }
+        if history[i].failed() {
             note.push_str("\nIt failed:\n");
             note.push_str(&error_lines(&history[i].text));
         }
@@ -196,6 +199,13 @@ fn call_of(before: &[Message], id: Option<&str>) -> Option<String> {
         call.name,
         arg.chars().take(120).collect::<String>()
     ))
+}
+
+/// The id of the stored copy a too-large result was cut down to, from the note the tools put at its end.
+fn saved_id(text: &str) -> Option<&str> {
+    let after = text.rsplit_once("saved as tool result ")?.1;
+    let id = after.split(';').next()?;
+    (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then_some(id)
 }
 
 /// The lines of a failure that say what failed: the first few and the last few, under about 800 characters.
@@ -331,6 +341,22 @@ mod tests {
     }
 
     #[test]
+    fn a_masked_result_that_was_saved_keeps_the_way_to_read_it_back() {
+        let saved = format!("{}\n\n[Result too large: 99999 bytes. It is saved as tool result abc123; read more with read_tool_result (id, offset, limit).]", "x".repeat(20_000));
+        let mut history = vec![Message::new(Role::User, "go")];
+        history.extend(big("c0", 20_000));
+        history[2].text = saved;
+        for i in 1..20 {
+            history.extend(big(&format!("c{i}"), 20_000));
+        }
+        assert!(mask_old_results(&mut history));
+        assert!(history[2].text.contains("read_tool_result with id abc123"), "{}", history[2].text);
+        assert!(!history[4].text.contains("read_tool_result"), "a result that was never cut has nothing to read back");
+        assert_eq!(saved_id("no note here"), None);
+        assert_eq!(saved_id("saved as tool result ../etc; x"), None);
+    }
+
+    #[test]
     fn old_output_is_masked_in_one_batch_and_the_newest_stay() {
         let mut history = vec![Message::new(Role::User, "go")];
         for i in 0..20 {
@@ -390,6 +416,7 @@ mod tests {
             context: None,
             at: None,
             timing: None,
+            failed: None,
         }
     }
 

@@ -14,7 +14,10 @@ pub mod browser;
 pub mod computer;
 pub mod git;
 pub mod jobs;
+mod grep;
+mod read_text;
 pub mod present;
+pub mod secrets;
 pub mod ptc;
 pub mod run_code;
 pub mod validate;
@@ -39,6 +42,7 @@ pub mod terminal;
 mod simple;
 
 use std::path::Path;
+
 
 use serde_json::Value;
 
@@ -76,6 +80,9 @@ pub struct Toolbox {
     confinement: confinement::Confinement,
     /// Background work started from this box; cancelled when the box goes.
     jobs: jobs::Jobs,
+    /// Whether the tools of the connected MCP servers are part of this box. The box a `run_code` program calls into is
+    /// without them: a program must not reach a tool the person would have been asked about.
+    mcp: bool,
 }
 
 impl std::fmt::Debug for Toolbox {
@@ -90,7 +97,15 @@ impl std::fmt::Debug for Toolbox {
 /// the kept results is exempt, so it can page through one without making a new one.
 fn capped(name: &str, mut result: ToolResult) -> ToolResult {
     if name != results::TOOL_NAME {
-        result.content = results::cap(std::mem::take(&mut result.content));
+        // Secrets go first, so that neither the model nor the copy kept aside for a long result holds one.
+        let content = std::mem::take(&mut result.content);
+        let (hidden_text, hidden) = secrets::mask(&content);
+        result.content = if hidden == 0 {
+            results::cap(content)
+        } else {
+            let note = format!("\n[{hidden} secret(s) were hidden from this result and are shown as {}.]", secrets::MARKER);
+            results::cap(hidden_text.into_owned() + &note)
+        };
     }
     result
 }
@@ -107,6 +122,7 @@ impl Toolbox {
             workdir: workdir::WorkingDirectory::new(cwd),
             confinement: confinement::Confinement::default(),
             jobs: jobs::Jobs::default(),
+            mcp: true,
         }
     }
 
@@ -115,6 +131,7 @@ impl Toolbox {
     pub fn with_directory(root: &Path, workdir: workdir::WorkingDirectory) -> Self {
         let mut toolbox = Self::new(root);
         toolbox.workdir = workdir;
+        toolbox.mcp = false;
         toolbox
     }
 
@@ -134,6 +151,22 @@ impl Toolbox {
     #[must_use]
     pub fn jobs(&self) -> &jobs::Jobs {
         &self.jobs
+    }
+
+    /// The tools of a reviewer of someone else's change: it reads and searches the project and nothing else. No shell,
+    /// no edits, no network, no connected servers, since what it reads in the change may try to make it use them.
+    #[must_use]
+    pub fn reviewing(root: &Path) -> Self {
+        let mut toolbox = Self::new(root);
+        toolbox.mcp = false;
+        toolbox.confinement.set(confinement::SandboxMode::ReadOnly);
+        let cwd = toolbox.cwd.clone();
+        toolbox.add(builtin::ReadTool::new(cwd.clone()));
+        toolbox.add(builtin::LsTool::new(cwd.clone()));
+        toolbox.add(builtin::GrepTool::new(cwd.clone()));
+        toolbox.add(builtin::GlobTool::new(cwd));
+        toolbox.add(results::ReadToolResult);
+        toolbox
     }
 
     /// The coding tools, working in `root`.
@@ -159,7 +192,8 @@ impl Toolbox {
         toolbox.add(builtin::DiagnosticsTool::new(cwd.clone()));
         toolbox.add(dap::DebugTool::new(cwd.clone(), false));
         toolbox.add(dap::DebugTool::new(cwd.clone(), true));
-        toolbox.add(lsp::nav::LspTool::new(cwd));
+        toolbox.add(lsp::nav::LspTool::new(cwd.clone()));
+        toolbox.add(lsp::nav::LspEditTool::new(cwd).confined(toolbox.confinement.clone()));
         toolbox.add(
             simple::Shell::new(workspace.clone())
                 .confined(toolbox.confinement.clone())
@@ -231,7 +265,7 @@ impl Toolbox {
 
     /// Run the named tool, or `None` if there is no such tool.
     pub async fn execute(&self, name: &str, args: &Value) -> Option<ToolResult> {
-        if name.starts_with("mcp__") && self.get(name).is_none() {
+        if self.mcp && name.starts_with("mcp__") && self.get(name).is_none() {
             // A tool of a connected MCP server: its text is the result, its failure an error result.
             if !mcp::definitions()
                 .iter()
@@ -264,7 +298,7 @@ impl Toolbox {
     pub fn definitions(&self) -> Vec<ToolDef> {
         let originals = schemas::definitions();
         let own = simple::definitions();
-        let servers = mcp::definitions()
+        let servers = self.mcp.then(mcp::definitions).unwrap_or_default()
             .into_iter()
             .map(|(name, description, parameters)| ToolDef {
                 name,

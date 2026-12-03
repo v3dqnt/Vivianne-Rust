@@ -62,11 +62,7 @@ impl Default for Limits {
     }
 }
 
-pub(crate) fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
-}
+pub(crate) use vivianne_ai::ai::utils::now_ms;
 
 /// The folder the files live in (`~/.viv/agent`), or any folder for a test.
 #[derive(Debug, Clone)]

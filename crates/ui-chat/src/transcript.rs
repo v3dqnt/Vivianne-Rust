@@ -1,0 +1,278 @@
+//! Draws transcript items. Replies are markdown, rendered by Kit's `TextView`;
+//! tool calls get their own views (see `toolcalls`).
+
+use std::collections::{HashMap, HashSet};
+
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{Icon, IconName, Sizable as _};
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, Context, Div, SharedString, div, px, relative};
+
+use super::ChatView;
+use super::bubbles;
+use super::cards::CardState;
+use super::items::{Item, NoticeKind};
+use super::toolcalls;
+use super::working;
+use crate::theme::{self, color};
+
+/// What the person has done with the rows, as the renderer needs it.
+pub struct Rows<'a> {
+    pub open: &'a HashSet<String>,
+    pub moving: &'a HashMap<String, bool>,
+    pub cards: &'a HashMap<String, CardState>,
+    /// The reply that is a plan waiting for approval.
+    pub plan: Option<usize>,
+    /// The row the run is still adding to.
+    pub live: Option<usize>,
+}
+
+pub fn render_item(index: usize, item: &Item, rows: &Rows, cx: &mut Context<ChatView>) -> AnyElement {
+    match item {
+        Item::User(text) => {
+            let said = super::masked::said(index, text, rows.open, move |t, cx| bubbles::said(index, t, cx), cx);
+            // Only the person's own words can be gone back to.
+            let own = matches!(super::voice::of(text), super::voice::Voice::You);
+            under(said, bubbles::actions(index, own, None, cx)).into_any_element()
+        }
+        Item::Assistant(text) => {
+            if text.trim().is_empty() {
+                return div().into_any_element();
+            }
+            let reply = bubbles::reply(index, text, rows.cards, cx);
+            let reply = if rows.plan == Some(index) { bubbles::plan(reply, cx) } else { reply };
+            under(reply, bubbles::actions(index, false, Some(text.clone()), cx)).into_any_element()
+        }
+        Item::Thought(text) => working::reasoning(index, text, rows.live == Some(index), rows.open, cx),
+        // A tool call shows one line until it is opened; a failure shows its output, since that is what to read.
+        Item::Tool(tool) => {
+            let open = super::motion::open_after(rows.open.contains(&tool.id), tool.is_error);
+            toolcalls::render(tool, open, rows.moving.get(&tool.id).copied(), cx)
+        }
+        Item::Approval { id, title, answer } => approval(id, title, *answer, cx),
+        Item::Notice(text) => notice(NoticeKind::Info, text),
+        Item::Alert(kind, text) => notice(*kind, text),
+    }
+}
+
+/// A coding agent asking before it acts: Allow and Deny until answered, then what was chosen.
+fn approval(id: &str, title: &str, answer: Option<bool>, cx: &mut Context<ChatView>) -> AnyElement {
+    let card = div()
+        .flex()
+        .flex_col()
+        .gap(px(10.0))
+        .pl(px(14.0))
+        .pr(px(12.0))
+        .py(px(12.0))
+        .rounded(px(theme::RADIUS_SURFACE))
+        .border_1()
+        .border_color(color(theme::palette().hairline_strong))
+        .border_l_2()
+        .bg(color(theme::palette().surface_1))
+        .child(
+            div()
+                .text_size(px(theme::TEXT_XS))
+                .text_color(color(theme::palette().warning))
+                .child("Needs your approval"),
+        )
+        .child(
+            div()
+                .font_family(theme::MONO)
+                .text_size(px(theme::TEXT_SM))
+                .child(title.to_owned()),
+        );
+    let card = card.border_color(color(if answer.is_none() {
+        theme::palette().warning
+    } else {
+        theme::palette().hairline_strong
+    }));
+    match answer {
+        Some(true) => card
+            .child(
+                div()
+                    .text_color(color(theme::palette().ink_muted))
+                    .child("Allowed."),
+            )
+            .into_any_element(),
+        Some(false) => card
+            .child(
+                div()
+                    .text_color(color(theme::palette().ink_muted))
+                    .child("Denied."),
+            )
+            .into_any_element(),
+        None => {
+            let (allow_id, deny_id) = (id.to_owned(), id.to_owned());
+            card.child(
+                div()
+                    .flex()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new(SharedString::from(format!("allow-{id}")))
+                            .label("Allow")
+                            .primary()
+                            .small()
+                            .on_click(cx.listener(move |chat, _event, _window, cx| {
+                                chat.answer_approval(&allow_id, true, cx)
+                            })),
+                    )
+                    .child(
+                        Button::new(SharedString::from(format!("deny-{id}")))
+                            .label("Deny")
+                            .small()
+                            .on_click(cx.listener(move |chat, _event, _window, cx| {
+                                chat.answer_approval(&deny_id, false, cx)
+                            })),
+                    ),
+            )
+            .into_any_element()
+        }
+    }
+}
+
+/// Whether a notice is short and calm enough to be a one-line marker between rules.
+fn marker(kind: NoticeKind, said: &str) -> bool {
+    kind == NoticeKind::Info && said.chars().count() <= 60 && !said.contains('\n')
+}
+
+/// Something the app says that is not part of the conversation: a small centred line between hairlines, so it
+/// reads as a marker in the thread and is never mistaken for what the assistant wrote. A problem or a warning also
+/// has an icon and a leading word, so its severity is not told by colour alone.
+fn notice(kind: NoticeKind, text: &str) -> AnyElement {
+    let hue = match kind {
+        NoticeKind::Error => theme::palette().danger,
+        NoticeKind::Warning => theme::palette().warning,
+        NoticeKind::Info => theme::palette().ink_muted,
+    };
+    let icon = match kind {
+        NoticeKind::Error => Some(IconName::CircleX),
+        NoticeKind::Warning => Some(IconName::TriangleAlert),
+        NoticeKind::Info => None,
+    };
+    let said = match kind.label() {
+        Some(word) => format!("{word}: {text}"),
+        None => text.to_owned(),
+    };
+    let words = || {
+        div()
+            .flex()
+            .items_start()
+            .gap(px(8.0))
+            .text_size(px(theme::TEXT_SM))
+            .line_height(relative(1.55))
+            .text_color(color(hue))
+            .children(icon.clone().map(|name| Icon::new(name).size(px(14.0)).flex_none().mt(px(3.0))))
+    };
+    if marker(kind, &said) {
+        let rule = || div().flex_1().min_w(px(16.0)).h(px(1.0)).bg(color(theme::palette().hairline));
+        return div()
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .child(rule())
+            .child(words().flex_none().child(said))
+            .child(rule())
+            .into_any_element();
+    }
+    words()
+        .w_full()
+        .min_w_0()
+        .px(px(14.0))
+        .py(px(10.0))
+        .rounded(px(theme::RADIUS_SURFACE))
+        .border_1()
+        .border_color(color(theme::palette().hairline))
+        .bg(color(theme::palette().surface_1))
+        .child(div().flex_1().min_w_0().whitespace_normal().child(said))
+        .into_any_element()
+}
+
+/// A reply with something small under it, at its left. The reply is held to the column's width: left to size itself
+/// it takes the width of its longest line and runs off the window, so only the small thing's row is left-aligned.
+fn under(reply: AnyElement, small: AnyElement) -> Div {
+    div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(px(2.0))
+        .child(reply)
+        .child(div().flex().child(small))
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use gpui::TestAppContext;
+    use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
+    use gpui_kit::{Entity, Render, StyleRefinement, Window};
+
+    use super::*;
+
+    const REPLY: &str = "## 7. Data exfiltration vectors\n\n- **Memory:** `memory/` is a local vector store; \
+        `defense.rs` exists for prompt-injection hardening. Verify `defense.rs` sanitizes tool results fed back \
+        to the model before they are used anywhere else at all.\n\n---\n\n| # | Issue |\n|---|---|\n| 1 | \
+        `runs_without_asking` auto-approval bypasses thread permission mode (incl. Plan) |\n\n**Bottom line:** \
+        the architecture is security-conscious (fail-closed approvals, owner-only creds, local-first telemetry, \
+        isolated browser). The two findings worth fixing are listed first.";
+
+    struct Chat {
+        scroller: Entity<MessageScrollerState>,
+    }
+
+    impl Render for Chat {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let row = StyleRefinement::default()
+                .max_w(px(theme::COLUMN_MAX))
+                .mx_auto()
+                .pb(px(theme::GAP));
+            let list = StyleRefinement::default().px(px(theme::SIDE_PAD));
+            div().size_full().flex().flex_col().child(
+                div().flex_1().min_h_0().child(
+                    MessageScroller::new("messages", self.scroller.clone(), |_, _, app| {
+                        div().debug_selector(|| "row".to_owned()).child(
+                            under(
+                                div()
+                                    .debug_selector(|| "reply".to_owned())
+                                    .child(crate::typeset::markdown("reply-0", REPLY, app))
+                                    .into_any_element(),
+                                div().size(px(10.0)).into_any_element(),
+                            )
+                            .into_any_element(),
+                        )
+                    })
+                    .with_row_style(row)
+                    .with_list_style(list),
+                ),
+            )
+        }
+    }
+
+    #[test]
+    fn only_a_short_plain_note_is_a_marker_between_rules() {
+        assert!(marker(NoticeKind::Info, "Conversation condensed."));
+        assert!(!marker(NoticeKind::Info, &"x".repeat(61)));
+        assert!(!marker(NoticeKind::Error, "Error: no."));
+    }
+
+    #[gpui::test]
+    fn a_long_reply_wraps_inside_the_column(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::component::init);
+        let (_view, cx) = cx.add_window_view(|_, cx| Chat {
+            scroller: cx.new(|cx| MessageScrollerState::new(1, cx)),
+        });
+        // The markdown is parsed after the first drawing, so it is drawn again.
+        for _ in 0..3 {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_secs(1));
+            cx.run_until_parked();
+            cx.update(|window, _| window.refresh());
+        }
+        cx.run_until_parked();
+        let row = cx.debug_bounds("row").expect("drawn");
+        let reply = cx.debug_bounds("reply").expect("drawn");
+        assert!(reply.size.height > px(60.0), "parsed: {reply:?}");
+        assert!(reply.size.width <= row.size.width, "{reply:?} in {row:?}");
+        assert!(row.size.width <= px(theme::COLUMN_MAX), "{row:?}");
+    }
+}
