@@ -5,6 +5,7 @@
 //! Other binary-only agents stay left out: each is someone's program run on this computer, so each is added
 //! here by name, with the address it may come from.
 
+use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -57,7 +58,7 @@ pub(super) fn from_registry(agent: &Value, installed: impl Fn(&str) -> bool) -> 
         ready: false,
         launcher: CURSOR_PROGRAM.to_owned(),
         args: vec!["acp".to_owned()],
-        env: Default::default(),
+        env: HashMap::new(),
         package: None,
         extra: Vec::new(),
         managed: false,
@@ -79,9 +80,9 @@ pub(super) fn from_registry(agent: &Value, installed: impl Fn(&str) -> bool) -> 
         .flatten()
         .filter_map(|a| a.as_str().map(str::to_owned))
         .collect();
-    harness.description = "Cursor's coding agent. Set up downloads it (about 80 MB) from \
-        downloads.cursor.com. It is Cursor's proprietary software, under https://cursor.com/terms-of-service."
-        .to_owned();
+    "Cursor's coding agent. Set up downloads it (about 80 MB) from downloads.cursor.com. It is Cursor's \
+     proprietary software, under https://cursor.com/terms-of-service."
+        .clone_into(&mut harness.description);
     harness.package = Some(format!("{CURSOR}@{}", text("version")));
     harness.download = Some(Download {
         url: url.to_owned(),
@@ -111,7 +112,11 @@ pub(super) async fn install(
 ) -> Result<String, String> {
     let dir = agent_dir(&harness.id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let archive = dir.join(if download.url.ends_with(".zip") {
+    let archive = dir.join(if download
+        .url
+        .rsplit('.')
+        .next()
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
         "download.zip"
     } else {
         "download.tar.gz"
@@ -160,8 +165,10 @@ async fn fetch(
         .get(url)
         .send()
         .await
-        .and_then(|r| r.error_for_status())
         .map_err(|e| failed(e.to_string()))?;
+    if !response.status().is_success() {
+        return Err(failed(format!("the server answered {}.", response.status())));
+    }
     // A redirect elsewhere is not what the person agreed to.
     if !response.url().as_str().starts_with(CURSOR_HOST) {
         return Err(failed("it was sent somewhere else.".to_owned()));
@@ -199,7 +206,7 @@ fn tar() -> PathBuf {
 }
 
 async fn unpack(archive: &Path, into: &Path) -> Result<(), String> {
-    let output = quiet(&tar())
+    let output = quiet(tar())
         .arg("-xf")
         .arg(archive)
         .arg("-C")
