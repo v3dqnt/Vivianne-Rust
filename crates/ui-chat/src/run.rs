@@ -79,8 +79,11 @@ impl ChatView {
     /// Keeps `@` on this thread's project and id, which a model switch or a loaded thread can change.
     pub(super) fn point_menu(&self, cx: &mut gpui_kit::App) {
         if let Ok(session) = &self.session {
-            self.menu.update(cx, |menu, _| {
-                menu.point_at(session.folder(), session.thread_id())
+            let agent = (self.selection.provider == crate::models::AGENT_PROVIDER)
+                .then_some(self.selection.model.as_str());
+            self.menu.update(cx, |menu, cx| {
+                menu.point_at(session.folder(), session.thread_id());
+                menu.use_agent(agent, cx);
             });
         }
     }

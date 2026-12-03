@@ -45,7 +45,7 @@ pub use conn::trace_lines;
 use conn::{Conn, quiet, spawn, trace};
 pub use info::{AgentCommand, AgentModel, SessionInfo, context_usage, current_model_id, models_of};
 pub use install::InstallProgress;
-pub use models::{known_models, preferred_model};
+pub use models::{known_commands, known_models, preferred_model};
 pub use own_tools::{CallFn, McpServerSpec, OfferedTool, OwnTools, ToolOutput};
 pub use pipes::{DELEGATED, run_over};
 pub use registry::{Harness, find, harnesses, is_usable};
@@ -123,6 +123,7 @@ impl Acp {
         if let turn::Outcome::Failed(why) = &end.outcome {
             auth::turn_failed(&harness.id, why);
         }
+        models::remember_commands(&conn, &harness.id);
         if !conn.is_alive() {
             // The next turn starts a fresh agent.
             self.conns

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, watch};
 
-use super::info::SessionInfo;
+use super::info::{self, SessionInfo};
 use super::own_tools::{Bridge, Http, SERVER_NAME, serve};
 use super::permission::cancelled_outcome;
 use super::registry::{Harness, mark_ready, npx_cached_script};
@@ -671,6 +671,17 @@ async fn read_loop(
             }
             // A notification: the session's progress.
             (Some("session/update"), None) => {
+                // An agent lists its commands as soon as a session opens, before any turn is listening.
+                if let (Some(conn), Some(update)) = (conn.upgrade(), msg.pointer("/params/update"))
+                    && let Some(kind) = update.get("sessionUpdate").and_then(Value::as_str)
+                    && info::is_session_info(kind)
+                {
+                    info::apply_session_info(
+                        &mut conn.info.lock().unwrap_or_else(PoisonError::into_inner),
+                        kind,
+                        update,
+                    );
+                }
                 if let Some(sink) = sink.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
                     let _ = sink.send(Incoming::Update(
                         msg.get("params").cloned().unwrap_or(Value::Null),
@@ -973,6 +984,34 @@ pub(super) mod testing {
 mod tests {
     use super::testing::{harness, peer};
     use super::*;
+
+    #[tokio::test]
+    async fn commands_listed_between_turns_are_kept() {
+        let (conn, mut agent) = peer("mock");
+        agent
+            .update(
+                "s",
+                serde_json::json!({"sessionUpdate": "available_commands_update",
+                    "availableCommands": [{"name": "compact", "description": "d"}]}),
+            )
+            .await;
+        let mut names = Vec::new();
+        for _ in 0..100 {
+            names = conn
+                .info
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .commands
+                .iter()
+                .map(|c| c.name.clone())
+                .collect();
+            if !names.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(names, ["compact"]);
+    }
 
     #[tokio::test]
     async fn initialize_agrees_the_version_and_keeps_what_the_agent_can_do() {

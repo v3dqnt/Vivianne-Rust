@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 use serde_json::Value;
 
 /// A slash command the agent offers.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AgentCommand {
     pub name: String,
     pub description: String,
@@ -96,6 +96,9 @@ pub fn current_model_id(info: &SessionInfo) -> Option<String> {
 
 /// Takes in the answer to `session/new` (or a resume): its options and its list of models.
 pub(super) fn apply_opened(info: &mut SessionInfo, result: &Value) {
+    if result.get("availableCommands").is_some() {
+        apply_session_info(info, "available_commands_update", result);
+    }
     if let Some(list) = result.get("configOptions").and_then(Value::as_array) {
         info.config_options = list.iter().take(100).cloned().collect();
     }
@@ -160,6 +163,17 @@ pub(super) fn trimmed(v: Option<&Value>) -> Option<&str> {
     v.and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
+}
+
+/// Whether an update of this kind describes the session itself, so it counts even between turns.
+pub(super) fn is_session_info(kind: &str) -> bool {
+    matches!(
+        kind,
+        "available_commands_update"
+            | "current_mode_update"
+            | "config_option_update"
+            | "session_info_update"
+    )
 }
 
 /// Folds one update into what is known. Bounded: an agent can't grow this without limit.

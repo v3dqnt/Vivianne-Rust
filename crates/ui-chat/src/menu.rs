@@ -7,7 +7,10 @@ use std::sync::Arc;
 use gpui_kit::base::input::{Enter, Escape, IndentInline, MoveDown, MoveUp};
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, EventEmitter, SharedString, Subscription, Window, div, px};
+use gpui_kit::{
+    Context, Entity, EventEmitter, ScrollHandle, SharedString, Subscription, Window, div, px,
+};
+use vivianne_providers::acp::{self, AgentCommand};
 use vivianne_runtime::mentions::{self, Command, Completer, Pick, Stop, Token};
 
 use crate::theme::{self, color};
@@ -18,7 +21,11 @@ pub struct MenuBox {
     /// The project and thread the completer is for.
     pointed: Option<(PathBuf, String)>,
     token: Option<Token>,
+    /// The coding agent in use, and the commands it offered last time.
+    agent: Option<String>,
+    remembered: Vec<AgentCommand>,
     picks: Vec<Pick>,
+    scroll: ScrollHandle,
     selected: usize,
     /// Where the token the person closed with Escape starts: it stays closed.
     dismissed: Option<usize>,
@@ -40,7 +47,10 @@ impl MenuBox {
             completer: None,
             pointed: None,
             token: None,
+            agent: None,
+            remembered: Vec::new(),
             picks: Vec::new(),
+            scroll: ScrollHandle::new(),
             selected: 0,
             dismissed: None,
             search: Stop::new(),
@@ -62,6 +72,47 @@ impl MenuBox {
         self.completer = Some(Arc::new(Completer::new(folder, thread)));
     }
 
+    /// Says which coding agent's commands `/` offers; `None` for Vivianne's own agent.
+    pub fn use_agent(&mut self, agent: Option<&str>, cx: &mut Context<Self>) {
+        if self.agent.as_deref() == agent {
+            return;
+        }
+        self.agent = agent.map(str::to_owned);
+        self.remembered.clear();
+        let Some(agent) = self.agent.clone() else {
+            return;
+        };
+        let read = cx.background_executor().spawn({
+            let agent = agent.clone();
+            async move { acp::known_commands(&agent) }
+        });
+        cx.spawn(async move |this, cx| {
+            let known = read.await;
+            this.update(cx, |menu, _| {
+                if menu.agent.as_ref() == Some(&agent) {
+                    menu.remembered = known;
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Everything `/` offers: the agent's own commands, as its running session lists them or as it did last time,
+    /// then the app's.
+    fn slash_picks(&self, query: &str) -> Vec<Pick> {
+        let live = self.agent.as_ref().and_then(|agent| {
+            let (_, thread) = self.pointed.as_ref()?;
+            let info = vivianne_ui_base::backend::get()?
+                .acp
+                .session_info(thread, agent)?;
+            Some(info.commands).filter(|c| !c.is_empty())
+        });
+        let mut picks = mentions::agent_commands(query, live.as_deref().unwrap_or(&self.remembered));
+        picks.extend(mentions::commands(query));
+        picks
+    }
+
     #[cfg(test)]
     pub fn labels(&self) -> Vec<String> {
         self.picks.iter().map(|p| p.label.clone()).collect()
@@ -79,6 +130,7 @@ impl MenuBox {
 
     fn show(&mut self, picks: Vec<Pick>, cx: &mut Context<Self>) {
         self.selected = 0;
+        self.scroll.scroll_to_item(0);
         self.picks = picks;
         cx.notify();
     }
@@ -106,7 +158,7 @@ impl MenuBox {
         self.asked += 1;
         self.token = Some(token.clone());
         if token.command {
-            self.show(mentions::commands(&token.query), cx);
+            self.show(self.slash_picks(&token.query), cx);
             return;
         }
         let Some(completer) = self.completer.clone() else {
@@ -135,6 +187,7 @@ impl MenuBox {
         if count > 0 {
             let step = if down { 1 } else { count - 1 };
             self.selected = (self.selected + step) % count;
+            self.scroll.scroll_to_item(row_of(&self.picks, self.selected));
             cx.notify();
         }
     }
@@ -213,6 +266,7 @@ impl MenuBox {
             .id("mention-menu")
             .max_h(px(260.0))
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .flex()
             .flex_col()
             .pb(px(6.0))
@@ -221,6 +275,17 @@ impl MenuBox {
             .text_size(px(theme::TEXT_SM))
             .children(rows)
     }
+}
+
+/// Where pick `index` is among the drawn rows, which include a title before each group.
+fn row_of(picks: &[Pick], index: usize) -> usize {
+    let titles = picks
+        .iter()
+        .take(index + 1)
+        .enumerate()
+        .filter(|(at, pick)| *at == 0 || picks[at - 1].group != pick.group)
+        .count();
+    index + titles
 }
 
 impl Render for MenuBox {

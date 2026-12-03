@@ -10,7 +10,7 @@ use serde_json::json;
 use vivianne_ai::paths::{viv_home_path, write_json_atomic};
 
 use super::conn::{Conn, trace};
-use super::info::{self, AgentModel};
+use super::info::{self, AgentCommand, AgentModel};
 use super::registry::Harness;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -19,6 +19,9 @@ struct Entry {
     preferred: Option<String>,
     #[serde(default)]
     known: Vec<AgentModel>,
+    /// The slash commands it offered last time.
+    #[serde(default)]
+    commands: Vec<AgentCommand>,
     /// It answered as signed in, and no turn since has said otherwise.
     #[serde(default)]
     signed_in: bool,
@@ -51,6 +54,25 @@ pub fn preferred_model(harness: &str) -> Option<String> {
 
 pub(super) fn set_preferred(harness: &str, model: &str) {
     update(harness, |e| e.preferred = Some(model.to_owned()));
+}
+
+/// The slash commands this agent offered last time it was running.
+#[must_use]
+pub fn known_commands(harness: &str) -> Vec<AgentCommand> {
+    read().remove(harness).map(|e| e.commands).unwrap_or_default()
+}
+
+/// Keeps the commands a running agent offers, so they can be picked before its next session opens.
+pub(super) fn remember_commands(conn: &Conn, harness: &str) {
+    let offered = conn
+        .info
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .commands
+        .clone();
+    if !offered.is_empty() && offered != known_commands(harness) {
+        update(harness, |e| e.commands = offered);
+    }
 }
 
 /// Whether the agent answered as signed in the last time that was found out.
