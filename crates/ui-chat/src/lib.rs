@@ -24,6 +24,7 @@ mod toolcalls;
 mod transcript;
 mod typeset;
 mod voice;
+mod working;
 
 pub use controls::{confirm, needs_risk_ok};
 
@@ -99,6 +100,8 @@ pub struct ChatView {
     /// What the app draws just above the message box.
     above_composer: Option<gpui_kit::AnyView>,
     running: bool,
+    /// Since when, and what is holding it up.
+    working: working::Working,
     /// An undo of the last run is under way.
     undoing: bool,
     /// Tool calls and hidden things the person has opened, by id.
@@ -210,6 +213,7 @@ impl ChatView {
             branch: None,
             above_composer: None,
             running: false,
+            working: working::Working::default(),
             undoing: false,
             folded_tools: HashSet::new(),
             moving: std::collections::HashMap::new(),
@@ -572,6 +576,7 @@ impl ChatView {
     /// Fold a batch of agent events in, telling the list only which rows changed.
     fn apply_events(&mut self, events: &[vivianne_runtime::AgentEvent], cx: &mut Context<Self>) {
         for event in events {
+            self.working.saw(event);
             // Something waiting on you while the window is not in front: say so where you will see it.
             if let vivianne_runtime::AgentEvent::Approval { id, title } = event
                 && cx.active_window().is_none()
@@ -593,6 +598,7 @@ impl ChatView {
                 Change::Appended => {
                     self.scroller
                         .update(cx, |scroller, cx| scroller.append(1, cx));
+                    self.settle_reasoning(self.items.len().checked_sub(2), cx);
                 }
                 Change::Updated(index) => {
                     self.scroller.update(cx, |scroller, cx| {
@@ -740,6 +746,7 @@ impl ChatView {
 
     fn finish(&mut self, finished: Option<Finished>, cx: &mut Context<Self>) {
         self.running = false;
+        self.settle_reasoning(self.items.len().checked_sub(1), cx);
         if let Ok(session) = self.session.as_mut()
             && let Some(error) = match finished {
                 Some(finished) => session.finish(finished),
@@ -894,6 +901,7 @@ impl ChatView {
             session.cancel();
         }
         self.running = false;
+        self.settle_reasoning(self.items.len().checked_sub(1), cx);
         self.push_item(Item::Notice("Stopped.".to_owned()), cx);
     }
 
@@ -1055,7 +1063,11 @@ impl ChatView {
         if flipped {
             self.folded_tools.insert(id.to_owned());
         }
-        let row = self.items.iter().position(|i| matches!(i, Item::Tool(t) if t.id == id));
+        let row = self
+            .items
+            .iter()
+            .position(|i| matches!(i, Item::Tool(t) if t.id == id))
+            .or_else(|| working::row_of(id));
         // A failed call starts open, so for it the click that adds the mark closes it.
         let failed = row.is_some_and(|at| matches!(&self.items[at], Item::Tool(t) if t.is_error));
         let opening = motion::open_after(flipped, failed);
@@ -1083,6 +1095,13 @@ impl ChatView {
             });
         })
         .detach();
+    }
+
+    /// A reasoning row that is no longer being added to folds away, so it is measured again.
+    fn settle_reasoning(&mut self, row: Option<usize>, cx: &mut Context<Self>) {
+        if row.is_some_and(|at| matches!(self.items.get(at), Some(Item::Thought(_)))) {
+            self.remeasure(row, cx);
+        }
     }
 
     /// A row's height changed (all of them, when which one is not known): the list measures again.
@@ -1379,7 +1398,8 @@ impl ChatView {
                         let plan = controls::approvable(chat.composer.mode, chat.running, chat.last_reply().as_deref())
                             .then(|| chat.items.iter().rposition(|i| matches!(i, Item::Assistant(_))))
                             .flatten();
-                        let rows = transcript::Rows { open: &chat.folded_tools, moving: &chat.moving, cards: &chat.cards, plan };
+                        let live = chat.running.then(|| chat.items.len().checked_sub(1)).flatten();
+                        let rows = transcript::Rows { open: &chat.folded_tools, moving: &chat.moving, cards: &chat.cards, plan, live };
                         match chat.items.get(index) {
                             Some(item) => transcript::render_item(index, item, &rows, cx),
                             None => div().into_any_element(),
@@ -1422,6 +1442,7 @@ impl Render for ChatView {
                             .px(px(theme::SIDE_PAD))
                             .pb(px(10.0))
                             .children(self.above_composer.clone())
+                            .children(self.running.then(|| working::line(&self.working, &self.items)))
                             .child(composer::render(self, window, cx))
                             .child(self.usage_line()),
                     )

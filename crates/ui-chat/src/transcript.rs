@@ -13,6 +13,7 @@ use super::bubbles;
 use super::cards::CardState;
 use super::items::{Item, NoticeKind};
 use super::toolcalls;
+use super::working;
 use crate::theme::{self, color};
 
 /// What the person has done with the rows, as the renderer needs it.
@@ -22,6 +23,8 @@ pub struct Rows<'a> {
     pub cards: &'a HashMap<String, CardState>,
     /// The reply that is a plan waiting for approval.
     pub plan: Option<usize>,
+    /// The row the run is still adding to.
+    pub live: Option<usize>,
 }
 
 pub fn render_item(index: usize, item: &Item, rows: &Rows, cx: &mut Context<ChatView>) -> AnyElement {
@@ -40,6 +43,7 @@ pub fn render_item(index: usize, item: &Item, rows: &Rows, cx: &mut Context<Chat
             let reply = if rows.plan == Some(index) { bubbles::plan(reply, cx) } else { reply };
             under(reply, bubbles::actions(index, false, Some(text.clone()), cx)).into_any_element()
         }
+        Item::Thought(text) => working::reasoning(index, text, rows.live == Some(index), rows.open, cx),
         // A tool call shows one line until it is opened; a failure shows its output, since that is what to read.
         Item::Tool(tool) => {
             let open = super::motion::open_after(rows.open.contains(&tool.id), tool.is_error);

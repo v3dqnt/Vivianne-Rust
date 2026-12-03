@@ -392,9 +392,14 @@ async fn read_until_event(mut tokens: Receiver<Event>, stream_id: String) -> Ste
         if token.done {
             return Some(finish(token));
         }
-        if !token.is_thinking && !token.delta.is_empty() {
+        if !token.delta.is_empty() {
             let next = Phase::Streaming { tokens, stream_id };
-            return Some((Ok(ChatEvent::Text(token.delta)), Some(next)));
+            let said = if token.is_thinking {
+                ChatEvent::Thought(token.delta)
+            } else {
+                ChatEvent::Text(token.delta)
+            };
+            return Some((Ok(said), Some(next)));
         }
     }
 }
@@ -554,6 +559,7 @@ mod tests {
             got,
             vec![
                 ChatEvent::Text("Hel".into()),
+                ChatEvent::Thought("thinking".into()),
                 ChatEvent::Text("lo".into()),
                 ChatEvent::ToolCall(call),
                 ChatEvent::Done

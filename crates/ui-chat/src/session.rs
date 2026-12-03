@@ -750,8 +750,7 @@ impl HarnessTurn {
     fn map(&self, event: AcpEvent, plans: u32) -> Vec<AgentEvent> {
         match event {
             AcpEvent::Text(piece) => vec![AgentEvent::Text(piece)],
-            // Its reasoning is not shown.
-            AcpEvent::Thought(_) => Vec::new(),
+            AcpEvent::Thought(piece) => vec![AgentEvent::Thought(piece)],
             AcpEvent::ToolStart { id, name, args } => {
                 vec![AgentEvent::ToolStart { id, name, args }]
             }

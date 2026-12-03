@@ -43,6 +43,8 @@ impl NoticeKind {
 pub enum Item {
     User(String),
     Assistant(String),
+    /// The model's reasoning, shown while it works. Not saved with the conversation.
+    Thought(String),
     Tool(ToolItem),
     /// A plain note: `NoticeKind::Info`.
     Notice(String),
@@ -129,6 +131,17 @@ pub fn apply(items: &mut Vec<Item>, event: &AgentEvent) -> Change {
             }
             _ => {
                 items.push(Item::Assistant(piece.clone()));
+                Change::Appended
+            }
+        },
+        AgentEvent::Thought(piece) => match items.last_mut() {
+            _ if piece.is_empty() => Change::Nothing,
+            Some(Item::Thought(text)) => {
+                text.push_str(piece);
+                Change::Updated(items.len() - 1)
+            }
+            _ => {
+                items.push(Item::Thought(piece.clone()));
                 Change::Appended
             }
         },
@@ -228,6 +241,21 @@ mod tests {
             details: Some(json!({"matches": 1})),
             args: None,
         }
+    }
+
+    #[test]
+    fn reasoning_grows_its_own_row_and_the_reply_starts_another() {
+        let mut items = Vec::new();
+        apply(&mut items, &AgentEvent::Thought("Let me ".into()));
+        apply(&mut items, &AgentEvent::Thought("look.".into()));
+        apply(&mut items, &AgentEvent::Text("Done.".into()));
+        assert_eq!(
+            items,
+            [
+                Item::Thought("Let me look.".into()),
+                Item::Assistant("Done.".into())
+            ]
+        );
     }
 
     #[test]

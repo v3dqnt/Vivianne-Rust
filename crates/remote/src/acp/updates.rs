@@ -24,6 +24,10 @@ fn text_block(text: &str) -> Value {
 /// The `session/update` for one event, if it is one a client is told about.
 pub(super) fn update(event: &AgentEvent) -> Option<Value> {
     match event {
+        AgentEvent::Thought(text) => Some(json!({
+            "sessionUpdate": "agent_thought_chunk",
+            "content": { "type": "text", "text": text },
+        })),
         AgentEvent::Text(text) => Some(json!({
             "sessionUpdate": "agent_message_chunk",
             "content": text_block(text),

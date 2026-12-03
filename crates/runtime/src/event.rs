@@ -4,6 +4,8 @@
 pub enum AgentEvent {
     /// A piece of the assistant's reply.
     Text(String),
+    /// A piece of its reasoning, for showing while it works. Not part of the reply, and not saved.
+    Thought(String),
     ToolStart {
         id: String,
         name: String,

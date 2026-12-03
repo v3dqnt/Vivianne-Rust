@@ -1054,7 +1054,7 @@ impl Agent {
             );
         };
         let outcome = retry(&self.retry, cancel, on_retry, |_| async {
-            open(target, &request)
+            open(target, &request, events)
                 .await
                 .map_err(|error| Failure::from(&error))
         })
@@ -1136,7 +1136,7 @@ impl Agent {
             };
             // What the summariser says is not part of the conversation, so its text goes nowhere.
             let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
-            let asked = async { collect(open(target, &request).await?, &sink).await };
+            let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
             if let Ok(Ok((text, _, spent, _))) = tokio::time::timeout(SUMMARY_TIMEOUT, asked).await
             {
                 if let Some(spent) = spent {
@@ -1164,7 +1164,7 @@ impl Agent {
             images: Vec::new(),
         };
         let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
-        let asked = async { collect(open(target, &request).await?, &sink).await };
+        let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
         let (text, ..) = tokio::time::timeout(TITLE_TIMEOUT, asked)
             .await
             .ok()?
@@ -1343,12 +1343,21 @@ fn unknown_tool<'a>(asked: &str, names: impl Iterator<Item = &'a str>) -> String
     }
 }
 
-/// Starts a stream and reads its first event, so a failure that comes back as the first item is
-/// seen here and not after the caller has started showing output.
-async fn open(target: &Target, request: &ChatRequest) -> Result<Opened, ProviderError> {
+/// Starts a stream and reads up to its first piece of the answer, so a failure before there is one is
+/// seen here, where it can be tried again. Reasoning that comes first is passed on as it arrives.
+async fn open(
+    target: &Target,
+    request: &ChatRequest,
+    events: &UnboundedSender<AgentEvent>,
+) -> Result<Opened, ProviderError> {
     let asked = std::time::Instant::now();
     let mut rest = target.provider.stream(request).await?;
-    let first = rest.next().await.transpose()?;
+    let first = loop {
+        match rest.next().await.transpose()? {
+            Some(ChatEvent::Thought(piece)) => send(events, AgentEvent::Thought(piece)),
+            other => break other,
+        }
+    };
     Ok(Opened {
         first,
         rest,
@@ -1385,6 +1394,7 @@ async fn collect(
                 text.push_str(&piece);
                 send(events, AgentEvent::Text(piece));
             }
+            ChatEvent::Thought(piece) => send(events, AgentEvent::Thought(piece)),
             ChatEvent::ToolCall(call) => calls.push(call),
             ChatEvent::Usage(used) => match spent.as_mut() {
                 Some(total) => total.add(&used),
@@ -1649,6 +1659,39 @@ mod tests {
             user_json.get("timing").is_none(),
             "nothing is written where there is nothing to say"
         );
+    }
+
+    #[tokio::test]
+    async fn reasoning_is_passed_on_as_it_comes_and_stays_out_of_the_reply() {
+        let provider = Scripted::new(vec![vec![
+            ChatEvent::Thought("first".into()),
+            ChatEvent::Text("an".into()),
+            ChatEvent::Thought("second".into()),
+            ChatEvent::Text("swer".into()),
+            ChatEvent::Done,
+        ]]);
+        let (tx, rx) = unbounded_channel();
+        let mut history = user("ping");
+        agent(provider)
+            .run(&mut history, &tx, Thinking::Low)
+            .await
+            .unwrap();
+        drop(tx);
+        let said: Vec<_> = drain(rx)
+            .await
+            .into_iter()
+            .filter(|e| matches!(e, AgentEvent::Thought(_) | AgentEvent::Text(_)))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                AgentEvent::Thought("first".into()),
+                AgentEvent::Text("an".into()),
+                AgentEvent::Thought("second".into()),
+                AgentEvent::Text("swer".into()),
+            ]
+        );
+        assert_eq!(history.last().map(|m| m.text.as_str()), Some("answer"));
     }
 
     #[tokio::test]

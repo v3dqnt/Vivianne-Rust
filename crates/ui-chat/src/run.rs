@@ -11,6 +11,8 @@ const JOB_CHECK: Duration = Duration::from_secs(1);
 impl ChatView {
     pub(super) fn follow(&mut self, run: Run, window: &mut Window, cx: &mut Context<Self>) {
         self.running = true;
+        self.working = super::working::Working::start();
+        Self::tick(cx);
         let Run { mut events, done } = run;
         cx.spawn_in(window, async move |this, cx| {
             while let Some(first) = events.recv().await {
@@ -37,6 +39,23 @@ impl ChatView {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Redraws once a second while a run works, so the time it shows moves when nothing else does.
+    fn tick(cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                let working = this.update(cx, |chat, cx| {
+                    cx.notify();
+                    chat.running
+                });
+                if !working.unwrap_or(false) {
+                    return;
+                }
+            }
+        })
+        .detach();
     }
 
     /// What a `/` command does: the same as the control it stands for.
