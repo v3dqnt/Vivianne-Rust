@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use vivianne_ai::paths::{viv_home_path, write_json_atomic};
@@ -15,6 +15,17 @@ use super::install::receipt_for;
 const REGISTRY_URL: &str = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 const CACHE_FOR: Duration = Duration::from_hours(24);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long a built list is used again: building it looks through the PATH and reads files for every agent, and
+/// a turn, the model picker and the delegation tools all ask.
+const LIST_FOR: Duration = Duration::from_secs(30);
+
+static LIST: Mutex<Option<(Instant, Vec<Harness>)>> = Mutex::new(None);
+
+/// Something about an agent changed here (it was set up, or started for the first time).
+pub(super) fn forget_list() {
+    *LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+}
 
 /// A coding agent Vivianne can run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,6 +158,7 @@ pub(super) fn mark_ready(id: &str) {
     if !ids.iter().any(|known| known == id) {
         ids.push(id.to_owned());
         let _ = write_json_atomic(&ready_path(), &ids);
+        forget_list();
     }
 }
 
@@ -243,18 +255,30 @@ fn registry_cache() -> PathBuf {
     viv_home_path(&["acp-registry.json"])
 }
 
-/// The registry's text: the cache when it is under a day old, else fetched (and cached); an older cache when
-/// the fetch fails.
+/// The registry's text: the cache, however old, so that nothing waits on the network once it has been fetched;
+/// a cache over a day old is fetched again behind the caller's back. With no cache it is fetched now.
 async fn registry_text() -> Option<String> {
     let cache = registry_cache();
+    let Ok(text) = std::fs::read_to_string(&cache) else {
+        return fetch_registry(cache).await;
+    };
     let fresh = std::fs::metadata(&cache)
         .ok()
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.elapsed().ok())
         .is_some_and(|age| age < CACHE_FOR);
-    if fresh && let Ok(text) = std::fs::read_to_string(&cache) {
-        return Some(text);
+    if !fresh {
+        tokio::spawn(async move {
+            if fetch_registry(cache).await.is_some() {
+                forget_list();
+            }
+        });
     }
+    Some(text)
+}
+
+/// Fetches the registry and caches it. `None` when it couldn't be had.
+async fn fetch_registry(cache: PathBuf) -> Option<String> {
     let fetched = async {
         let response = vivianne_ai::ai::http::client()
             .get(REGISTRY_URL)
@@ -265,23 +289,33 @@ async fn registry_text() -> Option<String> {
         response.error_for_status().ok()?.text().await.ok()
     }
     .await;
-    match fetched {
-        Some(text) => {
-            // Only a body that parses is worth keeping: an error page cached for a day would hide the agents.
-            if serde_json::from_str::<Value>(&text).is_ok() {
-                if let Some(dir) = cache.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = std::fs::write(&cache, &text);
-            }
-            Some(text)
-        }
-        None => std::fs::read_to_string(&cache).ok(),
+    // Only a body that parses is worth keeping: an error page cached for a day would hide the agents.
+    let text = fetched.filter(|text| serde_json::from_str::<Value>(text).is_ok())?;
+    if let Some(dir) = cache.parent() {
+        let _ = std::fs::create_dir_all(dir);
     }
+    let _ = std::fs::write(&cache, &text);
+    Some(text)
 }
 
 /// Every agent that can run here, the common ones first.
 pub async fn harnesses() -> Vec<Harness> {
+    let kept = LIST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    if let Some((built, list)) = kept
+        && built.elapsed() < LIST_FOR
+    {
+        return list;
+    }
+    let list = build_list().await;
+    *LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+        Some((Instant::now(), list.clone()));
+    list
+}
+
+async fn build_list() -> Vec<Harness> {
     let mut list = registry_text()
         .await
         .map(|text| parse(&text))

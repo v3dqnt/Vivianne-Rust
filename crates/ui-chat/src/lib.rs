@@ -501,6 +501,12 @@ impl ChatView {
             provider: choice.provider.clone(),
             model: choice.id.clone(),
         };
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            // Its process starts now, so the first message doesn't wait for it.
+            let (acp, id) = (backend.acp.clone(), choice.id.clone());
+            let folder = self.host.workspace.display().to_string();
+            crate::backend::spawn(async move { acp.prepare(&thread, &id, &folder).await });
+        }
         self.refresh_context();
         vivianne_telemetry::track(
             "model.switch",

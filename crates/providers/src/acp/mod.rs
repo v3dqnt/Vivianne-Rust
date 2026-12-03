@@ -64,6 +64,8 @@ const DEBUG_PROMPT_LIMIT: Duration = Duration::from_secs(90);
 #[derive(Default)]
 pub struct Acp {
     conns: Mutex<HashMap<(String, String), Arc<Conn>>>,
+    /// Held while a thread's agent is being started, so two askers get one process.
+    starting: Mutex<HashMap<(String, String), Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl std::fmt::Debug for Acp {
@@ -134,6 +136,21 @@ impl Acp {
         Ok(end)
     }
 
+    /// Starts a thread's agent ahead of its first message, so that message doesn't wait for the process to
+    /// start and answer `initialize`. Nothing is asked of the agent's model. A failure is left for the turn to
+    /// meet and explain.
+    pub async fn prepare(&self, thread: &str, harness_id: &str, cwd: &str) {
+        let Ok(harness) = find(harness_id).await else {
+            return;
+        };
+        if !harness.available || harness.needs_setup() {
+            return;
+        }
+        if let Err(why) = self.connection(thread, &harness, cwd).await {
+            trace(&harness.name, format!("couldn't start ahead of time: {why}"));
+        }
+    }
+
     async fn connection(
         &self,
         thread: &str,
@@ -141,6 +158,14 @@ impl Acp {
         cwd: &str,
     ) -> Result<Arc<Conn>, String> {
         let key = (thread.to_owned(), harness.id.clone());
+        let start = self
+            .starting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(key.clone())
+            .or_default()
+            .clone();
+        let _one_at_a_time = start.lock().await;
         let existing = self
             .conns
             .lock()
