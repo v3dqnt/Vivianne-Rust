@@ -136,10 +136,30 @@ fn google_price(l: &str) -> Option<ModelPrice> {
     ENTRIES.iter().find(|(pat, ..)| l.contains(pat)).map(|(_, input, output)| plain(*input, *output))
 }
 
+/// Whose prices a coding agent's model has: `claude-acp/claude-opus-5` is Anthropic's `claude-opus-5`.
+fn inside_an_agent(key: &str) -> Option<(&'static str, &str)> {
+    let (_agent, model) = key.split_once('/')?;
+    let lower = model.to_lowercase();
+    let provider = if lower.starts_with("claude") {
+        "anthropic"
+    } else if lower.starts_with("gpt") || lower.contains("codex") {
+        "openai"
+    } else if lower.starts_with("gemini") {
+        "google"
+    } else {
+        return None;
+    };
+    Some((provider, model))
+}
+
 /// What prompt caching saved on one request: what its cached input would have cost uncached, less what reading
 /// and writing the cache did cost. Below zero when more was paid to write than reading has won back. `None` when
 /// the model's prices aren't known.
 pub fn cache_savings(provider: &str, id: &str, usage: &crate::ai::types::Usage) -> Option<f64> {
+    let (provider, id) = match provider {
+        "harness" => inside_an_agent(id)?,
+        _ => (provider, id),
+    };
     let price = known_price(provider, id)?;
     let read = price.cache_read_per_million?;
     let written = price.cache_write_per_million.unwrap_or(price.input_per_million);
@@ -187,6 +207,13 @@ mod tests {
         let saved = cache_savings("anthropic", "claude-sonnet-5", &usage).unwrap();
         assert!((saved - expected).abs() < 1e-9, "{saved} {expected}");
         assert!(cache_savings("some-local-provider", "qwen", &usage).is_none());
+        assert_eq!(
+            cache_savings("harness", "claude-acp/claude-sonnet-5", &usage),
+            Some(saved),
+            "a coding agent's cache is priced as its model's"
+        );
+        assert!(cache_savings("harness", "claude-acp", &usage).is_none());
+        assert!(cache_savings("harness", "other/mystery", &usage).is_none());
     }
 
     #[test]

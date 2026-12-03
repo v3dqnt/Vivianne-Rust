@@ -309,6 +309,7 @@ pub async fn harnesses() -> Vec<Harness> {
     {
         return list;
     }
+    super::limits::warm();
     let list = build_list().await;
     *LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
         Some((Instant::now(), list.clone()));

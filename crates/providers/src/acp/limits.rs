@@ -44,6 +44,11 @@ fn with<T>(act: impl FnOnce(&mut All) -> T) -> T {
     }))
 }
 
+/// Reads the kept limits now, so that a view asking later waits on no file.
+pub(super) fn warm() {
+    with(|_| ());
+}
+
 fn parse(update: &Value) -> Option<Limit> {
     let info = update.get("_meta")?.get("_claude/rateLimit")?;
     let short = |key: &str| {

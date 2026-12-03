@@ -311,6 +311,8 @@ struct Updates {
     unknown: HashSet<String>,
     /// The agent's id, for what it says about the person's plan.
     harness: String,
+    /// The model the usage belongs to by its API id, where the agent says (the Claude adapter does).
+    model: Option<String>,
 }
 
 impl Updates {
@@ -328,6 +330,7 @@ impl Updates {
             compactions: HashMap::new(),
             unknown: HashSet::new(),
             harness: String::new(),
+            model: None,
         }
     }
 
@@ -381,6 +384,12 @@ impl Updates {
             }
             "usage_update" => {
                 limits::note(&self.harness, update);
+                if let Some(model) = update
+                    .pointer("/_meta/_claude~1model")
+                    .and_then(Value::as_str)
+                {
+                    self.model = Some(model.replace('/', "-").chars().take(80).collect());
+                }
                 if let (Some(used), Some(size)) = (
                     update.get("used").and_then(Value::as_u64),
                     update.get("size").and_then(Value::as_u64),
@@ -1020,7 +1029,7 @@ pub(super) async fn run(
     let outcome = outcome_of(conn, harness, &answer, &updates, stopped_at.is_some()).await;
     // This turn's tokens and cost, reported for whoever knows the thread to record.
     if let Ok(result) = &answer
-        && let Some(spent) = turn_spent(conn, harness, result, updates.cost)
+        && let Some(spent) = turn_spent(conn, harness, result, updates.cost, updates.model.take())
     {
         let _ = events.send(AcpEvent::Usage(spent));
     }
@@ -1117,6 +1126,7 @@ fn turn_spent(
     harness: &Harness,
     result: &Value,
     cost_now: Option<f64>,
+    said_model: Option<String>,
 ) -> Option<Spent> {
     let share = cost_now.map(|now| {
         let mut last = conn
@@ -1130,12 +1140,14 @@ fn turn_spent(
     let usage = turn_usage(result, share)?;
     // The agent's own model is part of the usage key (`<agent>/<model>`), so what was used inside a coding agent
     // can be told apart; an agent that has not said which model it uses is counted under its own name.
-    let model = super::info::current_model(
-        &conn
-            .info
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    );
+    let model = said_model.or_else(|| {
+        super::info::current_model(
+            &conn
+                .info
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    });
     Some(Spent {
         provider: super::PROVIDER.to_owned(),
         model: model.map_or_else(|| harness.id.clone(), |m| format!("{}/{m}", harness.id)),

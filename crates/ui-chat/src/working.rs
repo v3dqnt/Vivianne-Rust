@@ -35,6 +35,11 @@ impl Working {
         }
     }
 
+    /// Which run this is, for a clock that has to stop when another takes its place.
+    pub fn since(&self) -> Option<Instant> {
+        self.since
+    }
+
     /// A retry lasts until the run says anything else.
     pub fn saw(&mut self, event: &AgentEvent) {
         self.retry = match event {
