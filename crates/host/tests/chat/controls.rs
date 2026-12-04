@@ -85,3 +85,17 @@ fn what_arrives_as_words_is_checked() {
     assert_eq!(w.chat.controls().sandbox.as_deref(), Some("read-only"));
     assert!(w.chat.open("no-such-thread").is_err());
 }
+
+#[test]
+fn what_can_be_chosen_is_listed_in_the_words_a_person_reads_with_what_this_machine_cannot_hold() {
+    let held = vivianne_host::chat::controller::choices(true);
+    let modes: Vec<(&str, &str)> = held.modes.iter().map(|c| (c.value.as_str(), c.label.as_str())).collect();
+    assert_eq!(modes, [("ask", "Ask for approval"), ("auto", "Auto"), ("plan", "Plan")]);
+    assert_eq!(held.modes[1].hint, "Acts without asking. Files and commands run as the agent decides.");
+    let access: Vec<(&str, &str)> = held.access.iter().map(|c| (c.value.as_str(), c.label.as_str())).collect();
+    assert_eq!(access, [("read-only", "Read Only"), ("workspace-write", "Workspace Write"), ("danger-full-access", "Full access")]);
+    assert!(held.access.iter().all(|c| !c.refused));
+    let unheld = vivianne_host::chat::controller::choices(false);
+    let refused: Vec<bool> = unheld.access.iter().map(|c| c.refused).collect();
+    assert_eq!(refused, [true, true, false]);
+}

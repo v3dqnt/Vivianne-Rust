@@ -16,6 +16,7 @@ A thread.
 | `Thought.tsx` | the model's reasoning, folded |
 | `Cards.tsx`, `ChartCard.tsx` | the cards a reply can hold |
 | `Composer.tsx` | the message box |
+| `AccessMenu.tsx` | the approval mode and file access selector, and the plan chip |
 | `Offered.tsx`, `Attachments.tsx` | what `@` and `/` offer, and the files that go along |
 | `Standing.tsx` | a waited-for sign-in, undoing the newest run, the thread's figures |
 | `boxes.tsx` | the model and thinking choice, and the questions |

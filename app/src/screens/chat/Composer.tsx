@@ -2,8 +2,9 @@
 // the files that go along; under it, the approval mode, the model and Send.
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useGpuixRequired, type PublicInstance } from '@gpuix/react'
-import type { Asked, Mode } from '../../bridge'
+import type { Asked } from '../../bridge'
 import { IconButton, PressButton } from '../../ui/button'
+import { AccessMenu, PlanChip } from './AccessMenu'
 import { MessageBoxContext } from '../../ui/messageBox'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
@@ -14,12 +15,6 @@ import type { ThreadState, ThreadStore } from './store'
 
 const PLACEHOLDER = 'Message Vivianne…'
 const PLAN_PLACEHOLDER = 'Describe your task to generate a plan'
-
-const MODES: { mode: Mode; label: string }[] = [
-  { mode: 'ask', label: 'Ask' },
-  { mode: 'auto', label: 'Auto' },
-  { mode: 'plan', label: 'Plan' },
-]
 
 export function Composer({ state, store, onNewThread, under }: {
   state: ThreadState
@@ -104,9 +99,8 @@ export function Composer({ state, store, onNewThread, under }: {
         />
         <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2 }}>
           <IconButton testId="attach" icon="plus" label="Attach files" onPress={() => void attach()} />
-          {MODES.map(({ mode, label }) => (
-            <PressButton key={mode} testId={`mode-${mode}`} kind="quiet" selected={state.controls.mode === mode} onPress={() => store.setMode(mode)}>{label}</PressButton>
-          ))}
+          <AccessMenu state={state} store={store} />
+          {state.controls.mode === 'plan' && <PlanChip onLeave={store.leavePlan} />}
           <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }} />
           <PressButton testId="model" kind="quiet" label="Choose the model and how hard it thinks" onPress={store.openPicker}>
             {`${state.model ?? 'Model'} · thinking ${state.thinking}`}

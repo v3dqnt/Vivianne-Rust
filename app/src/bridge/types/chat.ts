@@ -48,6 +48,19 @@ export type Item =
   | { kind: 'alert'; value: [NoticeKind, string] }
   | { kind: 'approval'; value: { id: string; title: string; answer: boolean | null } }
 
+export interface Choice {
+  value: string
+  label: string
+  hint: string
+  /** This machine cannot hold the limit: commands under it are refused. */
+  refused: boolean
+}
+
+export interface Choices {
+  modes: Choice[]
+  access: Choice[]
+}
+
 export interface Controls {
   mode: Mode
   sandbox: string | null

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Weak};
 
 use napi::threadsafe_function::{ErrorStrategy, ThreadsafeFunction, ThreadsafeFunctionCallMode};
+use napi::bindgen_prelude::AsyncTask;
 use napi::{Env, Error, JsFunction, Result, Task};
 use napi_derive::napi;
 use serde::de::DeserializeOwned;
@@ -12,9 +13,11 @@ use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use vivianne_core::Thinking;
 use vivianne_host::chat::cards::drawn;
-use vivianne_host::chat::controller::{Chat, ChatUpdate, Message};
+use vivianne_host::chat::controller::{Chat, ChatUpdate, Message, choices_here};
 use vivianne_host::chat::setup::new_session;
 use vivianne_host::chat::shown::shown;
+
+use crate::job::Job;
 
 #[derive(Deserialize)]
 struct Sent {
@@ -25,6 +28,12 @@ struct Sent {
     attachments: Vec<PathBuf>,
     #[serde(default)]
     thinking: Thinking,
+}
+
+/// What the message box's menu of approval modes and file access offers. Finding out may start a process.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn composer_choices() -> AsyncTask<Job> {
+    Job::task(|| json(&choices_here()))
 }
 
 /// A message as it is to be drawn.

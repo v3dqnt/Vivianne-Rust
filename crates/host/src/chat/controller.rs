@@ -40,7 +40,7 @@ mod work;
 pub use signin::SignIn;
 
 pub use commands::{Asked, Suggestion};
-pub use controls::{Controls, needs_risk_ok};
+pub use controls::{Choice, Choices, Controls, choices, choices_here, needs_risk_ok};
 pub use figures::Figures;
 pub use steps::Step;
 pub use undo::turn_to_cut;

@@ -20,6 +20,59 @@ pub struct Controls {
     pub team: Option<bool>,
 }
 
+/// One thing that can be chosen: the value it is set by, and the words a person reads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Choice {
+    pub value: String,
+    pub label: String,
+    pub hint: String,
+    /// This machine cannot hold the limit: commands under it are refused.
+    pub refused: bool,
+}
+
+/// What a thread's approval mode and file access can be set to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Choices {
+    pub modes: Vec<Choice>,
+    pub access: Vec<Choice>,
+}
+
+/// The choices, given whether this machine can hold a confined mode.
+#[must_use]
+pub fn choices(enforceable: bool) -> Choices {
+    let choice = |value: &str, label: &str, hint: &str, refused| Choice {
+        value: value.to_owned(),
+        label: label.to_owned(),
+        hint: hint.to_owned(),
+        refused,
+    };
+    let modes = Mode::ALL
+        .into_iter()
+        .map(|mode| {
+            let value = match mode {
+                Mode::Ask => "ask",
+                Mode::Auto => "auto",
+                Mode::Plan => "plan",
+            };
+            choice(value, mode.label(), mode.hint(), false)
+        })
+        .collect();
+    let access = SandboxMode::ALL
+        .into_iter()
+        .map(|mode| {
+            let refused = mode != SandboxMode::DangerFullAccess && !enforceable;
+            choice(mode.as_str(), confinement::label(mode), confinement::hint(mode), refused)
+        })
+        .collect();
+    Choices { modes, access }
+}
+
+/// The choices on this machine. Finding out what it can hold may start a process: call it off the interface's thread.
+#[must_use]
+pub fn choices_here() -> Choices {
+    choices(confinement::enforceable())
+}
+
 /// Full access is the one choice that takes limits away, so it is confirmed.
 #[must_use]
 pub fn needs_risk_ok(from: SandboxMode, to: SandboxMode) -> bool {

@@ -56,3 +56,54 @@ test('files dropped on the box go along with the next message', async () => {
   await screen.shows('a.rs')
   screen.unmount()
 }, 120_000)
+
+test('one selector names what the agent may do, and its menu sets the mode and the file access', async () => {
+  const { screen, store, asked } = await open()
+  // A held-back file access is named on the button, so a limit is never out of sight.
+  await screen.shows('Ask for approval · Workspace Write')
+  await screen.press('access')
+  for (const words of ['Ask for approval: You approve each change.', 'Auto: Acts without asking.', 'Plan: Changes nothing.', 'File access', 'Read Only', "Workspace Write (this machine can't: commands are refused)", 'Full access']) await screen.shows(words)
+  await screen.press('menu-mode-auto')
+  expect(asked.at(-1)).toEqual(['setMode', 'auto'])
+
+  await screen.press('access')
+  await screen.press('menu-access-read-only')
+  expect(asked.at(-1)).toEqual(['setSandbox', 'read-only'])
+
+  // Full access takes the limits away, so it is asked about first.
+  await screen.press('access')
+  await screen.press('menu-access-danger-full-access')
+  await screen.shows('Enable Full access?')
+  expect(screen.said()).toContain('Commands and edits can then write anywhere you can, outside the project too. Only use it when you trust the current task.')
+  expect(asked.at(-1)).toEqual(['setSandbox', 'read-only'])
+  await screen.press('access-yes')
+  expect(asked.at(-1)).toEqual(['setSandbox', 'danger-full-access'])
+
+  store.apply([{ kind: 'controls', value: { mode: 'auto', sandbox: 'danger-full-access', team: null } }])
+  await screen.until(async () => (await screen.window.getByTestId('access').textContent()) === 'Auto')
+  screen.unmount()
+}, 120_000)
+
+test('while planning a chip says so and leaves plan mode; a coding agent has no file access to choose', async () => {
+  const { screen, store, asked } = await open()
+  await screen.until(() => screen.there('access'))
+  expect(await screen.there('plan-chip')).toBe(false)
+  store.apply([{ kind: 'controls', value: { mode: 'plan', sandbox: null, team: null } }])
+  await screen.press('plan-chip')
+  expect(asked.at(-1)).toEqual(['leavePlan'])
+  await screen.press('access')
+  await screen.shows('Auto: Acts without asking.')
+  expect(screen.said()).not.toContain('File access')
+  screen.unmount()
+}, 120_000)
+
+test('the caret stays in the box when the first words move it to the bottom', async () => {
+  const { screen, store } = await open()
+  await screen.type('composer', 'h i')
+  await screen.until(() => store.snapshot().draft === 'hi')
+  store.apply([{ kind: 'reset', value: [{ kind: 'user', value: 'earlier' }] }])
+  await screen.shows('earlier')
+  screen.renderer.simulateKeystrokes('x')
+  await screen.until(() => store.snapshot().draft === 'hix')
+  screen.unmount()
+}, 120_000)

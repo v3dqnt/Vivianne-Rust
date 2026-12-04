@@ -60,6 +60,7 @@ export const native = require('../../native/vivianne.node') as {
   start(helperPath: string): void
   shownMessage(text: string, revealed: boolean): string
   replyParts(reply: string): string
+  composerChoices(): Promise<string>
   shutdown(): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
   openApp(workspace: string, onUpdates: (json: string) => void): NativeApp

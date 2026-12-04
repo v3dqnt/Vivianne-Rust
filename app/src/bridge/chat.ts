@@ -2,7 +2,7 @@
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { BackgroundWork } from './types/panels'
-import type { Asked, ChatUpdate, Controls, Item, Mode, ModelChoice, ReplyPart, Sent, Shown, Step, Suggestion, Thinking } from './types/chat'
+import type { Asked, ChatUpdate, Choices, Controls, Item, Mode, ModelChoice, ReplyPart, Sent, Shown, Step, Suggestion, Thinking } from './types/chat'
 import { native, type NativeChat } from './native'
 
 export const start = native.start
@@ -11,6 +11,8 @@ export const shutdown = native.shutdown
 export const shownMessage = (text: string, revealed: boolean): Shown => JSON.parse(native.shownMessage(text, revealed))
 
 export const replyParts = (reply: string): ReplyPart[] => JSON.parse(native.replyParts(reply))
+
+export const composerChoices = async (): Promise<Choices> => JSON.parse(await native.composerChoices())
 
 export function openChat(workspace: string, onUpdates: (batch: ChatUpdate[]) => void) {
   return chatCalls(native.openChat(workspace, json => onUpdates(JSON.parse(json))))
@@ -25,6 +27,7 @@ function chatCalls(chat: NativeChat) {
     items: (): Item[] => JSON.parse(chat.items()),
     open: (thread: string) => chat.open(thread),
     controls: (): Controls => JSON.parse(chat.controls()),
+    choices: composerChoices,
     setMode: (mode: Mode) => chat.setMode(mode),
     setSandbox: (mode: string) => chat.setSandbox(mode),
     setTeam: (on: boolean) => chat.setTeam(on),

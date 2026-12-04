@@ -49,7 +49,7 @@ export function ModelBox({ state, store }: { state: ThreadState; store: ThreadSt
 
 const QUESTIONS = {
   undo: { title: 'Undo the newest run?', detail: 'The files it changed are put back. A file changed again since is left as it is.', yes: 'Undo the run' },
-  full_access: { title: 'Give full file access?', detail: 'Commands and edits may write anywhere you can.', yes: 'Give full access' },
+  full_access: { title: 'Enable Full access?', detail: 'Commands and edits can then write anywhere you can, outside the project too. Only use it when you trust the current task.', yes: 'Enable Full access' },
   rewind: { title: 'Go back to before this message?', detail: 'The conversation is cut there and the files this thread changed since are put back. A copy of the whole conversation is saved first.', yes: 'Go back' },
 } as const
 

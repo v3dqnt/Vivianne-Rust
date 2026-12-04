@@ -1,6 +1,6 @@
 // One open thread as the screen sees it. Rust sends what changed; this keeps it, so a thread that is not on screen
 // misses nothing.
-import type { openApp, Asked, ChatUpdate, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
+import type { openApp, Asked, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
 import { createState } from '../../ui/state'
 
 type Bridged = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
@@ -8,7 +8,7 @@ type Bridged = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
 /** What a thread's screen asks of the conversation. */
 export type Calls = Pick<
   Bridged,
-  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'planReady' | 'approvePlan'
+  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'planReady' | 'approvePlan' | 'leavePlan' | 'choices'
 >
 
 export interface CardState {
@@ -28,6 +28,8 @@ export interface ThreadState {
   /** The model is being asked again: which try, of how many. */
   retry: [number, number] | null
   controls: Controls
+  /** What the approval mode and file access can be set to; `null` until it is known. */
+  choices: Choices | null
   model: string | null
   thinking: Thinking
   /** What is in the message box. */
@@ -65,7 +67,7 @@ const LOOKS = 100
 
 export function createThreadStore(chat: Calls, copy: (text: string) => Promise<void>) {
   const state = createState<ThreadState>({
-    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [], quotes: [], revealed: [], flipped: [], cards: {}, back: 0, focus: 0,
+    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), choices: null, model: null, thinking: 'medium', draft: '', attachments: [], quotes: [], revealed: [], flipped: [], cards: {}, back: 0, focus: 0,
     offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
   })
   const { get, change } = state
@@ -85,6 +87,11 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
 
   const put = (text: string) =>
     void copy(text).catch(error => change({ problem: error instanceof Error ? error.message : String(error) }))
+
+  void chat.choices().then(
+    choices => change({ choices }),
+    error => change({ problem: error instanceof Error ? error.message : String(error) }),
+  )
 
   /** The stream starts at the thread's first update, so it rebuilds the transcript on top of nothing it repeats. */
   function apply(batch: ChatUpdate[]) {
@@ -186,6 +193,12 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     stop: () => attempt(() => chat.cancel()),
     answer: (id: string, allow: boolean) => attempt(() => void chat.answer(id, allow)),
     setMode: (mode: Controls['mode']) => attempt(() => chat.setMode(mode)),
+    /** Full access takes the limits away, so it is asked about first. */
+    pickAccess(mode: string) {
+      if (mode === 'danger-full-access' && get().controls.sandbox !== mode) change({ asking: 'full_access' })
+      else attempt(() => chat.setSandbox(mode))
+    },
+    leavePlan: () => attempt(() => chat.leavePlan()),
     setThinking: (thinking: Thinking) => change({ thinking }),
     addAttachments: (paths: string[]) => change({ attachments: [...new Set([...get().attachments, ...paths])] }),
     detach: (path: string) => change({ attachments: get().attachments.filter(other => other !== path) }),

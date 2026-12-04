@@ -4,9 +4,17 @@ import { Button, DismissableLayer } from '@gpuix/react'
 import { Text } from './text'
 import { radius, useLook } from './theme'
 
-export type MenuEntry = { id: string; label: string; checked?: boolean; onPress: () => void } | 'separator'
+export type MenuEntry =
+  | { id: string; label: string; checked?: boolean; onPress: () => void }
+  /** Words that name or explain the choices under them; nothing to press. */
+  | { heading: string }
+  | 'separator'
 
-export function Menu({ entries, trigger, grow }: {
+export function Menu({ entries, trigger, grow, side = 'bottom', wide }: {
+  /** Where the list floats: over a button that sits at the bottom of the window. */
+  side?: 'top' | 'bottom'
+  /** For choices that explain themselves in a sentence. */
+  wide?: boolean
   entries: MenuEntry[]
   /** Takes the room left beside it, and gives all of it to the button. */
   grow?: boolean
@@ -26,7 +34,7 @@ export function Menu({ entries, trigger, grow }: {
       {trigger(press, open)}
       {open && (
         <DismissableLayer onEscapeKeyDown={() => setOpen(false)}>
-          <anchored side="bottom" align="start" gap={4} fit="snap" snapMargin={8} deferred priority={1} occlude>
+          <anchored side={side} align="start" gap={4} fit="snap" snapMargin={8} deferred priority={1} occlude>
             <div
               role="menu"
               onMouseDownOutside={() => {
@@ -34,11 +42,15 @@ export function Menu({ entries, trigger, grow }: {
                 setTimeout(() => (justClosed.current = false), 200)
                 setOpen(false)
               }}
-              style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 200, maxWidth: 360, padding: 4, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: colors.surface1 }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 200, maxWidth: wide ? 560 : 360, padding: 4, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: colors.surface1 }}
             >
               {entries.map((entry, at) =>
                 entry === 'separator' ? (
                   <div key={at} style={{ height: 1, flexShrink: 0, marginTop: 3, marginBottom: 3, backgroundColor: colors.hairline }} />
+                ) : 'heading' in entry ? (
+                  <div key={at} style={{ display: 'flex', flexShrink: 0, paddingLeft: 30, paddingRight: 8, paddingTop: 4, paddingBottom: 2 }}>
+                    <Text size="xs" tone="subtle">{entry.heading}</Text>
+                  </div>
                 ) : (
                   <Button
                     key={entry.id}

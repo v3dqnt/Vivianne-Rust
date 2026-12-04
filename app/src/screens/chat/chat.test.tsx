@@ -47,7 +47,10 @@ test('a typed message is sent, answered and kept when the thread is left and ope
   }
   if (process.env.SHOT) await window.screenshot({ path: process.env.SHOT })
 
-  await window.getByTestId('mode-plan').click()
+  await until(() => renderer.getAllText().some(words => words.startsWith('Ask for approval')))
+  await window.getByTestId('access').click()
+  renderer.flush()
+  await window.getByTestId('menu-mode-plan').click()
   await until(() => store.snapshot().controls.mode === 'plan')
 
   await window.getByTestId('page-inbox').click()
