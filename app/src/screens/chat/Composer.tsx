@@ -43,12 +43,12 @@ export function Composer({ state, store, onNewThread, under }: {
     }
   }, [box, renderer])
 
-  // Quoting leaves the caret in the box, to answer under it.
-  const quoted = useRef(state.quotes.length)
+  // Quoting, and sending a plan back, leave the caret in the box.
+  const asked = useRef(state.focus)
   useEffect(() => {
-    if (state.quotes.length > quoted.current && input.current) renderer.focusElement?.(input.current.id)
-    quoted.current = state.quotes.length
-  }, [state.quotes.length, renderer])
+    if (state.focus !== asked.current && input.current) renderer.focusElement?.(input.current.id)
+    asked.current = state.focus
+  }, [state.focus, renderer])
 
   const attach = async () => {
     const paths = await renderer.promptForPaths?.({ files: true, multiple: true })

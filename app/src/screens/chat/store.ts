@@ -8,7 +8,7 @@ type Bridged = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
 /** What a thread's screen asks of the conversation. */
 export type Calls = Pick<
   Bridged,
-  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind'
+  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'planReady' | 'approvePlan'
 >
 
 export interface CardState {
@@ -52,6 +52,8 @@ export interface ThreadState {
   asking: 'undo' | 'full_access' | 'rewind' | null
   /** The message that going back was asked for. */
   back: number
+  /** Goes up each time the caret is to be put in the message box. */
+  focus: number
   problem: string | null
 }
 
@@ -61,7 +63,7 @@ const LOOKS = 100
 
 export function createThreadStore(chat: Calls, copy: (text: string) => Promise<void>) {
   const state = createState<ThreadState>({
-    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [], quotes: [], revealed: [], cards: {}, back: 0,
+    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [], quotes: [], revealed: [], cards: {}, back: 0, focus: 0,
     offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
   })
   const { get, change } = state
@@ -188,8 +190,13 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     copy: put,
     quote(text: string) {
       const passage = text.trim()
-      if (passage && !get().quotes.includes(passage)) change({ quotes: [...get().quotes, passage] })
+      const quotes = get().quotes
+      change({ quotes: passage && !quotes.includes(passage) ? [...quotes, passage] : quotes, focus: get().focus + 1 })
     },
+    /** A plan is finished and nothing is running. */
+    planReady: () => chat.planReady(),
+    approvePlan: () => attempt(() => chat.approvePlan(get().thinking)),
+    keepPlanning: () => change({ draft: 'Change the plan: ', offered: [], focus: get().focus + 1 }),
     unquote: (at: number) => change({ quotes: get().quotes.filter((_, index) => index !== at) }),
     reveal(index: number) {
       const open = get().revealed

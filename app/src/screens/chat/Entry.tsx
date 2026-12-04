@@ -7,12 +7,12 @@ import { Said } from './Said'
 import type { ThreadState, ThreadStore } from './store'
 import { Tool } from './Tool'
 
-export function Entry({ item, index, revealed, cards, store }: { item: Item; index: number; revealed: boolean; cards: ThreadState['cards']; store: ThreadStore }) {
+export function Entry({ item, index, revealed, cards, plan, store }: { item: Item; index: number; revealed: boolean; cards: ThreadState['cards']; plan: boolean; store: ThreadStore }) {
   const { colors } = useLook()
   switch (item.kind) {
     case 'user':
     case 'assistant':
-      return <Said text={item.value} mine={item.kind === 'user'} index={index} revealed={revealed} cards={cards} store={store} />
+      return <Said text={item.value} mine={item.kind === 'user'} index={index} revealed={revealed} cards={cards} plan={plan} store={store} />
     case 'thought':
       return <Text tone="subtle">{item.value}</Text>
     case 'notice':

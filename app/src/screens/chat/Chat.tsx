@@ -40,6 +40,8 @@ export function Chat({ store, onNewThread, folder, project }: {
       </div>
     )
   }
+  // A plan awaiting approval is the last reply while planning, once the agent has stopped.
+  const plan = !state.running && store.planReady() ? state.items.map(item => item.kind).lastIndexOf('assistant') : -1
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexGrow: 1, minHeight: 0, paddingLeft: 32, paddingRight: 32, paddingBottom: 16, gap: 8 }}>
       <virtual-list alignment="bottom" followTail estimatedItemHeight={80} style={{ width: '100%', flexGrow: 1, minHeight: 0, scrollbarColor: colors.hairlineStrong }}>
@@ -47,7 +49,7 @@ export function Chat({ store, onNewThread, folder, project }: {
           // An entry never moves: the transcript only grows or is replaced.
           <div key={index} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', paddingTop: density === 'compact' ? 10 : 16 }}>
             <div testId={`entry-${index}`} style={column}>
-              <Entry item={item} index={index} revealed={state.revealed.includes(index)} cards={state.cards} store={store} />
+              <Entry item={item} index={index} revealed={state.revealed.includes(index)} cards={state.cards} plan={index === plan} store={store} />
             </div>
           </div>
         ))}

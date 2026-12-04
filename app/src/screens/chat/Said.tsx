@@ -7,16 +7,19 @@ import { Icon } from '../../ui/icon'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Cards } from './Cards'
+import { Planned } from './Planned'
 import { Reply } from './Reply'
 import type { ThreadState, ThreadStore } from './store'
 
-export function Said({ text, mine, index, revealed, cards, store }: {
+export function Said({ text, mine, index, revealed, cards, plan, store }: {
   text: string
   /** The person typed it, or the app did in their place. */
   mine: boolean
   index: number
   revealed: boolean
   cards: ThreadState['cards']
+  /** It is the plan waiting for the person's word. */
+  plan: boolean
   store: ThreadStore
 }) {
   const { colors } = useLook()
@@ -26,7 +29,9 @@ export function Said({ text, mine, index, revealed, cards, store }: {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       {!mine ? (
         // A reply that begins with a blockquote keeps it: only the person's messages are taken apart.
-        <Cards source={revealed ? text : shown.copy} index={index} cards={cards} store={store} />
+        <Planned plan={plan} index={index} store={store}>
+          <Cards source={revealed ? text : shown.copy} index={index} cards={cards} store={store} />
+        </Planned>
       ) : shown.heading ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 12, paddingTop: 8, paddingBottom: 8, borderLeftWidth: 2, borderColor: frame.edge }}>
           <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>

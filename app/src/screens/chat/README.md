@@ -10,6 +10,7 @@ A thread.
 | `standIn.ts` | a conversation for tests that only writes down what it is asked |
 | `Entry.tsx`, `Said.tsx`, `Reply.tsx`, `Tool.tsx` | what the transcript shows |
 | `QuoteCards.tsx` | the passages the next message replies to |
+| `Planned.tsx` | the frame and approval of a finished plan |
 | `Cards.tsx`, `ChartCard.tsx` | the cards a reply can hold |
 | `Composer.tsx` | the message box |
 | `Offered.tsx`, `Attachments.tsx` | what `@` and `/` offer, and the files that go along |
