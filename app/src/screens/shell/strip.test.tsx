@@ -76,3 +76,17 @@ test('Show trace opens the trace, named in the strip, with a way back to the cha
   expect(await screen.there('strip-name')).toBe(false)
   screen.unmount()
 }, 120_000)
+
+test("Pair's back arrow returns to the thread last looked at, and to Home when there is none", async () => {
+  const screen = await mount(<App session={createSession(workspace())} />)
+  await screen.press('page-pair')
+  await screen.press('pair-back')
+  await screen.until(() => screen.there('home-new'))
+
+  await screen.press('new-thread')
+  await screen.until(() => screen.there('composer'))
+  await screen.press('page-pair')
+  await screen.press('pair-back')
+  await screen.until(() => screen.there('composer'))
+  screen.unmount()
+}, 120_000)

@@ -1,19 +1,94 @@
-// Pair drawn offscreen over a stand-in: no partner is looked for.
+// Pair drawn offscreen over a stand-in: no partner is looked for and the clipboard is not touched.
 import { expect, test } from 'bun:test'
 import type { Pairing } from '../../bridge'
 import { mount } from '../../ui/harness'
 import { Pair, type PairCalls } from './Pair'
 
-test('a partner code is entered and the pairing asked for', async () => {
+const unpaired: Pairing = { paired: false, myCode: 'AB-12', status: 'Not connected', tone: 'idle', connected: false, notes: [], chat: [], activity: [], lastSync: null, usage: "Partner's usage: not reported yet", problem: null }
+
+/** The calls the page makes, written down as they come. */
+function standIn(page: Pairing) {
   const asked: unknown[][] = []
-  const page: Pairing = { paired: false, myCode: 'AB-12', status: 'Not paired', tone: 'idle', connected: false, notes: [], chat: [], activity: [], lastSync: null, usage: '', problem: null }
-  const calls = { read: async () => page, pair: async (...what: unknown[]) => (asked.push(what), page) } as unknown as PairCalls
-  const screen = await mount(<Pair calls={calls} watch={() => {}} />)
-  await screen.shows('Your code: AB-12')
+  const note = (name: string) => async (...what: unknown[]) => (asked.push([name, ...what]), page)
+  const calls = { read: async () => page, pair: note('pair'), connect: note('connect'), disconnect: note('disconnect'), send: note('send'), dismissNotes: note('dismissNotes') } as unknown as PairCalls
+  return { calls, asked }
+}
+
+test('before pairing, the page says what pairing is, copies your code, and pairs with the one typed', async () => {
+  const { calls, asked } = standIn(unpaired)
+  const copied: string[] = []
+  const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async text => void copied.push(text)} onBack={() => {}} />)
+  await screen.shows('Work on this project with a partner')
+  const said = screen.said()
+  for (const words of [
+    'Two people, two machines, one project, each with their own agent. Each agent is told what the other did, the code is kept in step, and you can talk here. Nothing goes through a server.',
+    'Your pairing code',
+    'AB-12',
+    'Give this to your partner; they give you theirs.',
+    'Pair this project',
+    'Pair and connect',
+  ])
+    expect(said).toContain(words)
+
+  await screen.press('pair-copy')
+  await screen.until(() => copied.length === 1)
+  expect(copied).toEqual(['AB-12'])
+
   await screen.type('pair-name', 's a m')
   await screen.type('pair-code', 'x y')
   await screen.press('pair')
   await screen.until(() => asked.length === 1)
-  expect(asked[0]).toEqual(['sam', 'xy', ''])
+  expect(asked[0]).toEqual(['pair', 'sam', 'xy', ''])
+  screen.unmount()
+}, 120_000)
+
+test('without a connection to the network there is no code to copy yet', async () => {
+  const { calls } = standIn({ ...unpaired, myCode: null })
+  const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async () => {}} onBack={() => {}} />)
+  await screen.shows('Starting… (multiplayer needs a network connection)')
+  expect(await screen.there('pair-copy')).toBe(false)
+  screen.unmount()
+}, 120_000)
+
+const paired: Pairing = { ...unpaired, paired: true, myCode: null, status: 'Connected to Alex', tone: 'good', connected: true }
+
+test('once paired: the talk and what the agents did side by side, Enter says a line, notes can be dismissed', async () => {
+  const { calls, asked } = standIn({
+    ...paired,
+    notes: ['Both changed lib.rs'],
+    chat: [{ who: 'Alex', text: 'pushed the parser' }],
+    activity: Array.from({ length: 41 }, (_, at) => `You did thing ${at};`),
+    lastSync: 'Synced a minute ago',
+  })
+  const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async () => {}} onBack={() => {}} />, 1100, 1600)
+  await screen.shows('What the agents did')
+  const said = screen.said()
+  for (const words of ['Connected to Alex', 'Disconnect', '⚠ Both changed lib.rs', 'Dismiss', 'Talk', 'Alex', 'pushed the parser', 'Synced a minute ago', "Partner's usage: not reported yet", 'You did thing 0;', 'You did thing 39;'])
+    expect(said).toContain(words)
+  // Newest first, and only the last forty.
+  expect(said).not.toContain('You did thing 40;')
+
+  await screen.type('pair-say', 'h i')
+  screen.renderer.simulateKeystrokes('enter')
+  await screen.until(() => asked.length === 1)
+  expect(asked[0]).toEqual(['send', 'hi'])
+  // The box is emptied, so Enter again says nothing.
+  screen.renderer.simulateKeystrokes('enter')
+  await screen.press('pair-disconnect')
+  await screen.until(() => asked.length === 2)
+  await screen.press('dismiss-notes')
+  await screen.until(() => asked.length === 3)
+  expect(asked.slice(1)).toEqual([['disconnect'], ['dismissNotes']])
+  screen.unmount()
+}, 120_000)
+
+test('paired but not connected: it can be connected, and with nothing done yet the page says what will show', async () => {
+  const { calls, asked } = standIn({ ...paired, status: 'Not connected', tone: 'idle', connected: false, problem: "Multiplayer isn't running: it needs a network connection." })
+  const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async () => {}} onBack={() => {}} />)
+  await screen.shows('Nothing yet. Each finished run shows up here, for both of you.')
+  expect(screen.said()).toContain("Multiplayer isn't running: it needs a network connection.")
+  await screen.press('pair-connect')
+  await screen.until(() => asked.length === 1)
+  expect(asked[0]).toEqual(['connect'])
   screen.unmount()
 }, 120_000)

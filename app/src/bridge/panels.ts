@@ -5,6 +5,7 @@ import { native } from './native'
 
 /** Opens an https page in the default browser. Anything else is refused. */
 export const openAddress = (address: string): void => native.openAddress(address)
+export const copyText = async (text: string): Promise<void> => void (await native.copyText(text))
 
 export const files = {
   tree: async (root: string, expanded: string[] = []): Promise<TreeRow[]> => JSON.parse(await native.fileTree(root, expanded)),

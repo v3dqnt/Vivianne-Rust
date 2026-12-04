@@ -10,6 +10,8 @@ export function useShell(session: Session, at: Page = { name: 'home' }) {
   const [page, setPage] = useState<Page>(at)
   const [problem, setProblem] = useState<string | null>(null)
   const asked = useRef(0)
+  const lastThread = useRef<string | null>(null)
+  if (page.name === 'thread') lastThread.current = page.id
 
   const read = useCallback(() => {
     const mine = ++asked.current
@@ -58,6 +60,11 @@ export function useShell(session: Session, at: Page = { name: 'home' }) {
       }
     },
     go: setPage,
+    /** Back to the thread last looked at, or Home when there is none or it was closed. */
+    back: () => {
+      const id = lastThread.current
+      setPage(id && session.thread(id) ? { name: 'thread', id } : { name: 'home' })
+    },
     newThread: () => attempt(() => setPage({ name: 'thread', id: app.newThread() })),
     openThread: (id: string, open: boolean) =>
       attempt(() => {

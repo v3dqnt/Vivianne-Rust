@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
 use napi_derive::napi;
-use vivianne_host::panels::browse;
+use vivianne_host::panels::{browse, clipboard};
 
 use crate::chat::{failed, json};
 use crate::job::Job;
@@ -43,4 +43,9 @@ pub fn open_address(address: String) -> Result<()> {
 #[napi(catch_unwind)]
 pub fn open_in_app(path: String, app: String) -> Result<()> {
     browse::open_in(&path, &app).map_err(failed)
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn copy_text(text: String) -> AsyncTask<Job> {
+    Job::task(move || clipboard::copy(&text).map(|()| String::new()).map_err(failed))
 }
