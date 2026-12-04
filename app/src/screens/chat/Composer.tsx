@@ -1,9 +1,9 @@
 // The message box: Enter sends or takes what is offered, Shift+Enter starts a line. Over it, what `@` and `/` offer and
 // the files that go along; under it, the approval mode, the model and Send.
-import { useContext, useEffect, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useGpuixRequired, type PublicInstance } from '@gpuix/react'
 import type { Asked, Mode } from '../../bridge'
-import { PressButton } from '../../ui/button'
+import { IconButton, PressButton } from '../../ui/button'
 import { MessageBoxContext } from '../../ui/messageBox'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
@@ -11,6 +11,9 @@ import { Attachments } from './Attachments'
 import { Offered } from './Offered'
 import { QuoteCards } from './QuoteCards'
 import type { ThreadState, ThreadStore } from './store'
+
+const PLACEHOLDER = 'Message Vivianne…'
+const PLAN_PLACEHOLDER = 'Describe your task to generate a plan'
 
 const MODES: { mode: Mode; label: string }[] = [
   { mode: 'ask', label: 'Ask' },
@@ -59,6 +62,8 @@ export function Composer({ state, store, onNewThread, under }: {
     else if (asked?.kind === 'new_thread') onNewThread?.()
   }
   const take = (at?: number) => done(store.accept(at))
+  const [focused, setFocused] = useState(false)
+  const canSend = state.draft.trim() !== '' || state.attachments.length > 0
   const fill = (text: string) => {
     store.setDraft(text)
     if (input.current) renderer.focusElement?.(input.current.id)
@@ -67,7 +72,12 @@ export function Composer({ state, store, onNewThread, under }: {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {state.offered.length > 0 && <Offered state={state} onTake={take} />}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: radius.composer, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface1 }}>
+      {/* The border is as wide focused or not, so nothing shifts. */}
+      <div
+        testId="composer-card"
+        onFileDrop={event => store.addAttachments(event.paths ?? [])}
+        style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingLeft: 14, paddingRight: 14, paddingTop: 12, paddingBottom: 8, borderRadius: radius.composer, borderWidth: 2, borderColor: focused ? colors.accentText : colors.hairlineStrong, backgroundColor: colors.surface1 }}
+      >
         {state.problem && <Text testId="composer-problem" tone="danger">{state.problem}</Text>}
         {state.quotes.length > 0 && <QuoteCards quotes={state.quotes} onRemove={store.unquote} />}
         {state.attachments.length > 0 && <Attachments paths={state.attachments} onRemove={store.detach} />}
@@ -76,7 +86,9 @@ export function Composer({ state, store, onNewThread, under }: {
           testId="composer"
           aria-label="Message"
           value={state.draft}
-          placeholder="Ask anything"
+          placeholder={state.controls.mode === 'plan' ? PLAN_PLACEHOLDER : PLACEHOLDER}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           minRows={1}
           maxRows={8}
           onChange={event => store.setDraft(event.value ?? '')}
@@ -90,19 +102,20 @@ export function Composer({ state, store, onNewThread, under }: {
           theme={{ caret: colors.accentText }}
           style={{ color: colors.ink, fontFamily: font, fontSize: 15 * scale, lineHeight: 22 * scale }}
         />
-        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+          <IconButton testId="attach" icon="plus" label="Attach files" onPress={() => void attach()} />
           {MODES.map(({ mode, label }) => (
             <PressButton key={mode} testId={`mode-${mode}`} kind="quiet" selected={state.controls.mode === mode} onPress={() => store.setMode(mode)}>{label}</PressButton>
           ))}
-          <PressButton testId="attach" kind="quiet" label="Attach files" onPress={() => void attach()}>Attach</PressButton>
           <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }} />
           <PressButton testId="model" kind="quiet" label="Choose the model and how hard it thinks" onPress={store.openPicker}>
             {`${state.model ?? 'Model'} · thinking ${state.thinking}`}
           </PressButton>
+          <IconButton testId="voice" icon="mic" label="Voice input is not available yet" disabled onPress={() => {}} />
           {state.running ? (
-            <PressButton testId="stop" onPress={store.stop}>Stop</PressButton>
+            <IconButton testId="stop" icon="square" label="Stop" primary onPress={store.stop} />
           ) : (
-            <PressButton testId="send" kind="primary" onPress={store.send}>Send</PressButton>
+            <IconButton testId="send" icon="arrowUp" label="Send" primary disabled={!canSend} onPress={store.send} />
           )}
         </div>
       </div>

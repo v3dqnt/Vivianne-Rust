@@ -7,7 +7,7 @@ export function standIn() {
     items: () => [],
     controls: () => ({ mode: 'ask', sandbox: 'workspace-write', team: null }),
     send: message => void asked.push(['send', message]),
-    cancel: () => {},
+    cancel: () => void asked.push(['cancel']),
     answer: () => true,
     setMode: mode => void asked.push(['setMode', mode]),
     setSandbox: mode => void asked.push(['setSandbox', mode]),

@@ -135,7 +135,7 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
   const send = () => {
     const { draft, attachments, quotes, thinking } = get()
     const text = draft.trim()
-    if (!text) return
+    if (!text && attachments.length === 0) return
     if (attempt(() => chat.send({ text, quotes, attachments, thinking }))) change({ draft: '', attachments: [], quotes: [], offered: [] })
   }
 

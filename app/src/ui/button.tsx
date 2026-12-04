@@ -5,7 +5,10 @@ import { Icon, type IconName } from './icon'
 import { Tip } from './text'
 import { radius, useLook } from './theme'
 
-export function IconButton({ icon, label, onPress, selected, testId, color }: {
+export function IconButton({ icon, label, onPress, selected, testId, color, primary, disabled }: {
+  /** Filled with the theme's main colour: the one thing the place is for. */
+  primary?: boolean
+  disabled?: boolean
   /** Instead of the theme's muted ink. */
   color?: string
   icon: IconName
@@ -23,6 +26,8 @@ export function IconButton({ icon, label, onPress, selected, testId, color }: {
     <Button
       testId={testId}
       aria-label={label}
+      disabled={disabled}
+      focusableWhenDisabled={false}
       onClick={onPress}
       style={{
         display: 'flex',
@@ -32,14 +37,15 @@ export function IconButton({ icon, label, onPress, selected, testId, color }: {
         height: 28,
         flexShrink: 0,
         borderRadius: radius.control,
-        cursor: 'pointer',
-        backgroundColor: selected ? colors.surface2 : 'transparent',
-        hover: { backgroundColor: colors.surface2 },
-        active: { backgroundColor: colors.surface3 },
+        cursor: disabled ? 'default' : 'pointer',
+        opacity: disabled ? 0.5 : 1,
+        backgroundColor: primary ? colors.primary : selected ? colors.surface2 : 'transparent',
+        hover: disabled ? {} : { backgroundColor: primary ? colors.primaryHover : colors.surface2 },
+        active: disabled ? {} : { backgroundColor: primary ? colors.primaryPressed : colors.surface3 },
         focusVisible: { outlineWidth: 1, outlineColor: colors.accentText },
       }}
     >
-      <Icon name={icon} color={color ?? colors.inkMuted} />
+      <Icon name={icon} color={color ?? (primary ? colors.onPrimary : colors.inkMuted)} />
     </Button>
     </div>
   )
