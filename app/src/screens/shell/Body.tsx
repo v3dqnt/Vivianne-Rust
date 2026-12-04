@@ -17,7 +17,10 @@ import type { Shell } from './useShell'
 
 function FolderReviews({ folder, at, shell }: { folder: string; at?: number; shell: Shell }) {
   const [repo] = useState(() => repository(folder))
-  return <Reviews repository={repo} at={at} deliver={(thread, text) => shell.session.app.handOver(thread, text)} />
+  return <Reviews repository={repo} at={at} deliver={async (thread, text) => {
+    await shell.session.app.handOver(thread, text)
+    shell.openThread(thread, true)
+  }} />
 }
 
 function FolderIssues({ folder }: { folder: string }) {

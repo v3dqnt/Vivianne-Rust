@@ -60,12 +60,28 @@ pub fn say(chat: &Arc<Chat>, text: &str) {
     until("the turn ends", || !chat.is_running());
 }
 
+/// The ids the person is to be taken to, among what was announced so far.
+pub fn shown(updates: &[AppUpdate]) -> Vec<String> {
+    updates
+        .iter()
+        .filter_map(|update| match update {
+            AppUpdate::Show(id) => Some(id.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Everything announced so far.
+pub fn told(updates: &mut UnboundedReceiver<AppUpdate>) -> Vec<AppUpdate> {
+    std::iter::from_fn(|| updates.try_recv().ok()).collect()
+}
+
 /// The ids announced as opened, so far.
 pub fn opened(updates: &mut UnboundedReceiver<AppUpdate>) -> Vec<String> {
     std::iter::from_fn(|| updates.try_recv().ok())
         .filter_map(|update| match update {
             AppUpdate::Opened(id) => Some(id),
-            AppUpdate::Lists => None,
+            AppUpdate::Lists | AppUpdate::Show(_) => None,
         })
         .collect()
 }

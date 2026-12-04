@@ -1,6 +1,7 @@
 // The app Rust holds, and who is told when it changes.
 import { openApp, type AppUpdate } from '../../bridge'
 import { createThreadStore, type ThreadStore } from '../chat/store'
+import type { Page } from './page'
 import { createKeys } from './keys'
 
 export function createSession(workspace: string) {
@@ -23,6 +24,17 @@ export function createSession(workspace: string) {
       app.listen(id, store.apply)
       threads.set(id, store)
       return store
+    },
+    /** What the app starts with: a new thread to type in, and behind it the runs the last close cut off. Home if no
+     * thread can be started. */
+    begin(): Page {
+      try {
+        const id = app.newThread()
+        app.offerResumable()
+        return { name: 'thread', id }
+      } catch {
+        return { name: 'home' }
+      }
     },
     close(id: string) {
       app.close(id)

@@ -1,6 +1,7 @@
 // What the app around the conversations says. Kept by hand beside `crates/host/src/app`.
 
-export type AppUpdate = { kind: 'lists' } | { kind: 'opened'; value: string }
+/** `opened` is a thread started behind what the person is looking at; `show` one they are to be taken to. */
+export type AppUpdate = { kind: 'lists' } | { kind: 'opened' | 'show'; value: string }
 
 export interface ThreadRow {
   id: string

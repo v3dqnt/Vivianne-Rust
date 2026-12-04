@@ -5,7 +5,7 @@ use vivianne_host::chat::controller::Message;
 use vivianne_runtime::orchestration::{Delivered, Held, ThreadHub};
 use vivianne_tools::confinement::SandboxMode;
 
-use crate::{in_own_home, opened, say, until, world};
+use crate::{in_own_home, opened, say, shown, told, until, world};
 
 #[test]
 fn a_question_to_a_saved_thread_opens_it_and_returns_its_reply() {
@@ -24,7 +24,8 @@ fn a_question_to_a_saved_thread_opens_it_and_returns_its_reply() {
         .unwrap();
     assert!(!reply.trim().is_empty());
     assert!(!reply.starts_with("(it finished"), "{reply}");
-    assert_eq!(opened(&mut world.updates), [id]);
+    // A saved thread another one writes to is opened in front of the person.
+    assert_eq!(shown(&told(&mut world.updates)), [id]);
     assert!(world.runtime.block_on(threads.deliver("nothing", "x".to_owned())).is_err());
 }
 

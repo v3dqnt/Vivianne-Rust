@@ -65,7 +65,7 @@ impl Threads {
             return Ok(chat);
         }
         let chat = app.open_saved(to).map_err(|why| format!("no conversation {to} could be opened: {why}"))?;
-        app.tell(AppUpdate::Opened(chat.thread_id()));
+        app.tell(AppUpdate::Show(chat.thread_id()));
         Ok(chat)
     }
 }

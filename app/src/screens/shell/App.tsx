@@ -11,6 +11,7 @@ import type { ExploreCalls } from '../explore/Explore'
 import { SidePanel } from '../panels/SidePanel'
 import type { PickPicture } from './Banner'
 import { Body } from './Body'
+import type { Page } from './page'
 import type { PickFolder } from './ConversationMenu'
 import type { DevCalls } from './DevServerControl'
 import type { Session } from './session'
@@ -24,6 +25,8 @@ import { useShortcuts } from './useShortcuts'
 
 interface Props {
   session: Session
+  /** The page to start on. */
+  at?: Page
   /** How a folder is asked for; the platform's own dialog unless a test says otherwise. */
   pickFolder?: PickFolder
   devServer?: DevCalls
@@ -34,11 +37,11 @@ interface Props {
   shared?: ExploreCalls
 }
 
-function Window({ session, pickFolder, pickPicture, shared, devServer = bridgeDevServer, openAddress = bridgeOpenAddress }: Props) {
+function Window({ session, at, pickFolder, pickPicture, shared, devServer = bridgeDevServer, openAddress = bridgeOpenAddress }: Props) {
   const { colors } = useLook()
   const { renderer } = useGpuix()
   const pick: PickFolder = pickFolder ?? (async () => (await renderer?.promptForPaths?.({ files: false, directories: true, prompt: 'Export here' }))?.[0] ?? null)
-  const shell = useShell(session)
+  const shell = useShell(session, at)
   const members = useMembers(shared, shell.page.name)
   const [inSettings, setInSettings] = useState(false)
   // Read again when Settings closes, so a change made there is followed.

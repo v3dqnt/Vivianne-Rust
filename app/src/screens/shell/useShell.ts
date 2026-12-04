@@ -4,10 +4,10 @@ import type { Sidebar } from '../../bridge'
 import type { Page } from './page'
 import type { Session } from './session'
 
-export function useShell(session: Session) {
+export function useShell(session: Session, at: Page = { name: 'home' }) {
   const { app } = session
   const [sidebar, setSidebar] = useState<Sidebar | null>(null)
-  const [page, setPage] = useState<Page>({ name: 'home' })
+  const [page, setPage] = useState<Page>(at)
   const [problem, setProblem] = useState<string | null>(null)
   const asked = useRef(0)
 
@@ -22,7 +22,7 @@ export function useShell(session: Session) {
 
   useEffect(() => {
     const stop = session.onUpdate(update => {
-      if (update.kind === 'opened') setPage({ name: 'thread', id: update.value })
+      if (update.kind === 'show') setPage({ name: 'thread', id: update.value })
       read()
     })
     read()
@@ -66,8 +66,15 @@ export function useShell(session: Session) {
       }),
     closeThread: (id: string) =>
       attempt(() => {
+        const open = sidebar?.open ?? []
+        const place = open.findIndex(thread => thread.id === id)
+        const left = open.filter(thread => thread.id !== id)
+        const beside = left[Math.min(Math.max(place, 0), left.length - 1)]
         session.close(id)
-        setPage(current => (current.name === 'thread' && current.id === id ? { name: 'home' } : current))
+        setPage(current => {
+          if ((current.name !== 'thread' && current.name !== 'trace') || current.id !== id) return left.length === 0 && current.name === 'thread' ? { name: 'home' } : current
+          return beside ? { name: 'thread', id: beside.id } : { name: 'home' }
+        })
       }),
     showFolder: (folder: string) =>
       attempt(() => {

@@ -103,6 +103,7 @@ impl App {
         };
         let already = named.as_deref().and_then(|id| self.thread(id));
         let opened = already.is_none();
+        let saved = named.as_deref().is_some_and(vivianne_runtime::store::exists);
         // The conversation it named, or a new one when that is gone.
         let chat = match already {
             Some(chat) => Ok(chat),
@@ -125,7 +126,9 @@ impl App {
         // A task changed meanwhile keeps its new form; this delivery is simply not recorded.
         let _ = Store::standard().delivered(&due, &chat.thread_id(), now());
         if opened {
-            self.tell(AppUpdate::Opened(chat.thread_id()));
+            // A saved conversation is opened in front of the person; a new one starts behind what they are looking at.
+            let said = if saved { AppUpdate::Show } else { AppUpdate::Opened };
+            self.tell(said(chat.thread_id()));
         }
         true
     }

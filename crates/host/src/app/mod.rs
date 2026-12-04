@@ -28,6 +28,8 @@ pub enum AppUpdate {
     Lists,
     /// A thread was opened by something other than the person: an automation, a task or another thread. Its id.
     Opened(String),
+    /// A thread the person is to be taken to: a saved one that something else wrote to. Its id.
+    Show(String),
 }
 
 struct Open {
