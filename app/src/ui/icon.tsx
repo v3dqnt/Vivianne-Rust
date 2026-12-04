@@ -27,8 +27,16 @@ import file from './icons/file-text.svg' with { type: 'text' }
 import chevronRight from './icons/chevron-right.svg' with { type: 'text' }
 import quote from './icons/undo-2.svg' with { type: 'text' }
 import rewind from './icons/undo.svg' with { type: 'text' }
+import bot from './icons/bot.svg' with { type: 'text' }
+import dashboard from './icons/layout-dashboard.svg' with { type: 'text' }
+import page from './icons/file.svg' with { type: 'text' }
+import folderOpen from './icons/folder-open.svg' with { type: 'text' }
+import network from './icons/network.svg' with { type: 'text' }
+import replace from './icons/replace.svg' with { type: 'text' }
+import warning from './icons/triangle-alert.svg' with { type: 'text' }
+import ok from './icons/circle-check.svg' with { type: 'text' }
 
-const ICONS = { chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
+const ICONS = { bot, dashboard, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
 
 export type IconName = keyof typeof ICONS
 

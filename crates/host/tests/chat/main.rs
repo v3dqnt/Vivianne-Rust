@@ -18,6 +18,7 @@ use vivianne_providers::env::Selection;
 #[path = "../support/home.rs"]
 mod home;
 mod alerts;
+mod bodies;
 mod commands;
 mod controls;
 mod figures;

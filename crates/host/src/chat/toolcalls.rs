@@ -4,7 +4,7 @@
 //! plain output. Nothing is drawn here, so it is unit tested.
 
 /// `read`: `"{n:>6}\t{line}"` rows, then `[N lines total]` or a truncation note.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ReadView {
     pub rows: Vec<(usize, String)>,
     pub notes: Vec<String>,
@@ -27,7 +27,7 @@ pub fn read(output: &str) -> Option<ReadView> {
 }
 
 /// `grep`: `path:line:text` rows grouped by file, then notes (`... N more matches`, a PARTIAL warning).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct GrepView {
     pub files: Vec<(String, Vec<(usize, String)>)>,
     pub notes: Vec<String>,
@@ -64,7 +64,7 @@ pub fn grep(output: &str) -> Option<GrepView> {
 }
 
 /// `glob`: one path per line, then an optional `(Results truncated ...)` note.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct GlobView {
     pub paths: Vec<String>,
     pub note: Option<String>,
@@ -91,13 +91,13 @@ pub fn glob(output: &str) -> Option<GlobView> {
 }
 
 /// `ls`: a `Listing ...` header, then rows indented two spaces per level, folders marked with a folder emoji.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct LsView {
     pub rows: Vec<LsRow>,
     pub notes: Vec<String>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct LsRow {
     pub depth: usize,
     pub name: String,
@@ -128,14 +128,14 @@ pub fn ls(output: &str) -> LsView {
 }
 
 /// `code_search`: a `N results for: ...` header, then `path:start-end  (score S)` blocks with indented previews.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, serde::Serialize)]
 pub struct SearchView {
     pub header: String,
     pub hits: Vec<SearchHit>,
     pub notes: Vec<String>,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, serde::Serialize)]
 pub struct SearchHit {
     pub location: String,
     pub score: Option<String>,

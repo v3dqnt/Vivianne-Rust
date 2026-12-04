@@ -6,7 +6,7 @@ import { Chat } from './Chat'
 import { standIn } from './standIn'
 import { createThreadStore } from './store'
 
-const tool: ToolItem = { id: 't', name: 'repo_overview', args: {}, output: null, is_error: false, details: null, header: { symbol: 'search', verb: 'Overview', target: 'here', chip: null } }
+const tool: ToolItem = { id: 't', name: 'repo_overview', args: {}, output: null, is_error: false, details: null, header: { symbol: 'search', verb: 'Overview', target: 'here', chip: null }, body: null }
 
 test('while a run works, the line over the box says what it is doing and for how long', async () => {
   const store = createThreadStore(standIn().chat, async () => {})

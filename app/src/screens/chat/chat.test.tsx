@@ -36,7 +36,10 @@ test('a typed message is sent, answered and kept when the thread is left and ope
   expect(store.snapshot().draft).toBe('')
   expect(store.snapshot().items[0]).toEqual({ kind: 'user', value: 'hi' })
   await until(() => renderer.getAllText().includes('hi') && renderer.getPaintedText().length > 8)
-  // What was said sits in the same column as the message box, whatever its length.
+  // What was said sits in the same column as the message box, whatever its length. Only the question and the first
+  // words of the reply are kept for measuring: the rest of the run pushes them out of sight.
+  store.apply([{ kind: 'reset', value: store.snapshot().items.slice(0, 2) }])
+  await until(() => !renderer.getAllText().includes('Overview'))
   const box = await window.getByTestId('composer-column').bounds()
   for (const index of [0, 1]) {
     const entry = await window.getByTestId(`entry-${index}`).bounds()

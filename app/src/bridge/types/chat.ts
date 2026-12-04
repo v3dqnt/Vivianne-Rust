@@ -24,7 +24,23 @@ export interface ToolItem {
   is_error: boolean
   details: unknown
   header: ToolHeader
+  /** What is under the row; null while the call runs. */
+  body: ToolBody | null
 }
+
+type Noted<T> = T & { notes: string[] }
+
+export type ToolBody =
+  | { kind: 'plain' | 'failed' }
+  | { kind: 'read'; value: Noted<{ rows: [number, string][] }> }
+  | { kind: 'ls'; value: Noted<{ rows: { depth: number; name: string; is_dir: boolean }[] }> }
+  | { kind: 'grep'; value: Noted<{ files: [string, [number, string][]][] }> }
+  | { kind: 'glob'; value: { paths: string[]; note: string | null } }
+  | { kind: 'search'; value: Noted<{ header: string; hits: { location: string; score: string | null; preview: string[] }[] }> }
+  | { kind: 'facts'; value: { facts: [string, string][]; structure: string[] } }
+  | { kind: 'clean' | 'unchecked'; value: string }
+  | { kind: 'problems'; value: { text: string; error: boolean }[] }
+  | { kind: 'diff'; value: { removed: string[]; added: string[] } }
 
 export type Item =
   | { kind: 'user' | 'assistant' | 'thought' | 'notice'; value: string }

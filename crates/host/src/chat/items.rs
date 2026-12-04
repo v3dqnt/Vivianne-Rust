@@ -17,7 +17,7 @@ pub struct ToolItem {
     pub details: Option<Value>,
 }
 
-/// An interface is sent the call together with what its row says.
+/// An interface is sent the call together with what its row says and what is shown under it.
 impl Serialize for ToolItem {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
@@ -29,6 +29,7 @@ impl Serialize for ToolItem {
             is_error: bool,
             details: Option<&'a Value>,
             header: super::headers::Header,
+            body: Option<super::bodies::Body>,
         }
         Sent {
             id: &self.id,
@@ -38,6 +39,7 @@ impl Serialize for ToolItem {
             is_error: self.is_error,
             details: self.details.as_ref(),
             header: super::headers::header_of(self),
+            body: super::bodies::body_of(self),
         }
         .serialize(to)
     }

@@ -34,7 +34,7 @@ export function Entry({ item, index, revealed, cards, plan, flipped, live, store
       return <Text tone={kind === 'error' ? 'danger' : 'muted'}>{lead + words}</Text>
     }
     case 'tool':
-      return <Tool tool={item.value} />
+      return <Tool tool={item.value} flipped={flipped.includes(`tool-${item.value.id}`)} store={store} />
     case 'approval': {
       const { id, title, answer } = item.value
       return (

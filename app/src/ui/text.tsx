@@ -11,10 +11,12 @@ export interface TextProps {
   weight?: 400 | 500 | 600
   /** Cut off with an ellipsis instead of wrapping. */
   oneLine?: boolean
+  /** Set in the code type. */
+  mono?: boolean
   testId?: string
 }
 
-export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLine, testId }: TextProps) {
+export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLine, mono, testId }: TextProps) {
   const { colors, scale } = useLook()
   const color = {
     ink: colors.ink,
@@ -30,6 +32,7 @@ export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLin
         color,
         fontSize: SIZES[size] * scale,
         fontWeight: weight,
+        ...(mono ? { fontFamily: 'Consolas' } : {}),
         ...(oneLine ? { whiteSpace: 'nowrap' as const, textOverflow: 'ellipsis' as const, overflow: 'hidden' as const, minWidth: 0 } : {}),
       }}
     >

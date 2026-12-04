@@ -9,6 +9,7 @@ A thread.
 | `Empty.tsx`, `Working.tsx` | a thread nothing has been said in, and what a run is doing |
 | `standIn.ts` | a conversation for tests that only writes down what it is asked |
 | `Entry.tsx`, `Said.tsx`, `Reply.tsx`, `Tool.tsx` | what the transcript shows |
+| `ToolView.tsx` | what is under a tool call's row, one view per tool |
 | `QuoteCards.tsx` | the passages the next message replies to |
 | `Planned.tsx` | the frame and approval of a finished plan |
 | `Thought.tsx` | the model's reasoning, folded |
@@ -21,4 +22,4 @@ A thread.
 
 `@` and `/` are offered for the end of the text: the library does not say where the caret is.
 
-Not here yet: cards, the tools' own views (a call shows its plain output), going back to before a message, exporting.
+Not here yet: exporting. A tool's view opens and closes at once: the old app's folding movement is not reproduced.
