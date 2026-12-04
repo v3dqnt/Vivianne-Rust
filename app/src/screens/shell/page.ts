@@ -17,6 +17,12 @@ export const LISTED = [
   { name: 'explore', title: 'Shared projects' },
 ] as const
 
+/** What the strip over the page calls it. Home, a thread, Git and Shared projects name themselves, and so do Pair and
+ * Usage. */
+export function namedAbove(page: Page): string | undefined {
+  return ['inbox', 'issues', 'reviews', 'changes'].includes(page.name) ? titleOf(page) : undefined
+}
+
 const TITLES: Record<string, string> = { usage: 'Usage', settings: 'Settings' }
 
 export function titleOf(page: Page): string {

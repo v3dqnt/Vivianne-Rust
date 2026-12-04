@@ -6,13 +6,17 @@ import { IconButton, Row } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
+import { CollapseButton } from './CollapseButton'
 import type { Shell } from './useShell'
 
-export function Workspace({ sidebar, shell }: { sidebar: Sidebar; shell: Shell }) {
+export function Workspace({ sidebar, shell, onCollapse }: { sidebar: Sidebar; shell: Shell; onCollapse: () => void }) {
   const { colors } = useLook()
   const [choosing, setChoosing] = useState(false)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 1, flexShrink: 0 }}>
+      <div style={{ display: 'flex', flexDirection: 'row', paddingLeft: 10, paddingRight: 10, paddingTop: 4, flexShrink: 0 }}>
+        <CollapseButton onPress={onCollapse} />
+      </div>
       {sidebar.banner ? (
         <img src={sidebar.banner} objectFit="cover" style={{ width: 247, height: 84 }} />
       ) : (

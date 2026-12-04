@@ -21,7 +21,7 @@ const PAGE_ICONS: Record<(typeof LISTED)[number]['name'], IconName> = {
   explore: 'explore',
 }
 
-export function Sidebar({ shell, onLeft, panel, onPanel }: { shell: Shell; onLeft: boolean; panel: boolean; onPanel: () => void }) {
+export function Sidebar({ shell, onLeft, onCollapse, panel, onPanel }: { shell: Shell; onLeft: boolean; onCollapse: () => void; panel: boolean; onPanel: () => void }) {
   const { colors } = useLook()
   const sidebar = shell.sidebar
   return (
@@ -42,7 +42,7 @@ export function Sidebar({ shell, onLeft, panel, onPanel }: { shell: Shell; onLef
     >
       {sidebar && (
         <>
-          <Workspace sidebar={sidebar} shell={shell} />
+          <Workspace sidebar={sidebar} shell={shell} onCollapse={onCollapse} />
           <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, padding: 8 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 1, flexShrink: 0 }}>
               {LISTED.map(listed => (
