@@ -13,4 +13,6 @@ What the Settings pages show and change, with no screen.
 | `tasks/`, `schedules.rs` | scheduled tasks and their form, on a given store and on the app's own |
 | `operate/` | the agent's browser and computer use |
 | `connections.rs` | apps to sign in to and MCP servers |
+| `machines.rs` | the saved machines |
+| `source_control/` | writing and review settings, command-line tools, Linear |
 | `providers/` | keys, custom providers, routing and coding agents |

@@ -5,11 +5,13 @@ pub mod automations;
 pub mod connections;
 pub mod file_access;
 pub mod layout;
+pub mod machines;
 pub mod memory;
 pub mod operate;
 pub mod providers;
 pub mod reliability;
 pub mod schedules;
+pub mod source_control;
 pub mod tasks;
 
 use serde_json::Value;

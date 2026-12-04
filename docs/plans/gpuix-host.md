@@ -346,6 +346,14 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
   server moved here.
 - Signing an app in is not covered by a test: it opens a browser and writes to the key store.
 
+## Plan 2, seventh part: Source control and Machines
+
+- `host::settings::source_control`: the settings per project, the models, the command-line tools and installing one,
+  and the Linear account. `host::settings::machines`: the saved machines.
+- Looking for tools, installing, models and Linear are not covered from TypeScript: they run programs or ask the key
+  store.
+- Mods and tools, and Vault, have nothing saved behind them in the old window, so no backend moved for them.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

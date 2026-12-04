@@ -3,6 +3,8 @@ import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
+import type { SavedMachine } from './types/savedMachines'
+import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
 import type { AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
@@ -17,7 +19,9 @@ export type * from './types/machines'
 export type * from './types/operate'
 export type * from './types/memory'
 export type * from './types/providers'
+export type * from './types/savedMachines'
 export type * from './types/settings'
+export type * from './types/sourceControl'
 
 interface NativeChat {
   send(json: string): void
@@ -132,6 +136,25 @@ const native = require('../../native/vivianne.node') as {
   mcpServers(): Promise<string>
   addMcpServer(typed: string): Promise<string>
   removeMcpServer(name: string): Promise<string>
+  sourceControlPage(project: string): string
+  setSourceControlSwitch(project: string, which: string, on: boolean): void
+  setSourceControlWriting(project: string, writing: string): void
+  setReviewThread(project: string, thread: string): void
+  setSourceControlWriter(project: string, provider: string, model: string): void
+  setReviewer(project: string, provider: string, model: string): void
+  resetSourceControl(project: string): void
+  sourceControlModels(): Promise<string>
+  sourceControlTools(): Promise<string>
+  installSourceControlTool(name: string): Promise<string>
+  linearAccount(): Promise<string>
+  connectLinear(key: string): Promise<string>
+  disconnectLinear(): Promise<string>
+  savedMachines(): string
+  machineAddressProblem(target: string): string | null
+  addMachine(target: string, label: string): void
+  setMachineEnabled(id: string, on: boolean): void
+  removeMachine(id: string): void
+  reconnectMachine(id: string): void
   providersPage(): Promise<string>
   saveProviderKey(provider: string, key: string): Promise<string>
   deleteProviderKey(provider: string): Promise<string>
@@ -362,4 +385,31 @@ export const connections = {
   servers: async (): Promise<McpServer[]> => JSON.parse(await native.mcpServers()),
   addServer: async (typed: string): Promise<number> => JSON.parse(await native.addMcpServer(typed)),
   removeServer: async (name: string) => void (await native.removeMcpServer(name)),
+}
+
+// `project` is a key from the page, empty for all projects.
+export const sourceControl = {
+  page: (project = ''): SourceControlPage => JSON.parse(native.sourceControlPage(project)),
+  setSwitch: (project: string, which: SourceControlSwitch, on: boolean) => native.setSourceControlSwitch(project, which, on),
+  setWriting: (project: string, writing: SourceControlPage['writing']) => native.setSourceControlWriting(project, writing),
+  setReviewThread: (project: string, thread: SourceControlPage['reviewThread']) => native.setReviewThread(project, thread),
+  setWriter: (project: string, pick: ModelPick | null) =>
+    native.setSourceControlWriter(project, pick?.provider ?? '', pick?.model ?? ''),
+  setReviewer: (project: string, pick: ModelPick) => native.setReviewer(project, pick.provider, pick.model),
+  reset: (project: string) => native.resetSourceControl(project),
+  models: async (): Promise<(ModelPick & { tools: boolean })[]> => JSON.parse(await native.sourceControlModels()),
+  tools: async (): Promise<SourceControlTools> => JSON.parse(await native.sourceControlTools()),
+  install: (name: string): Promise<string> => native.installSourceControlTool(name),
+  linearAccount: async (): Promise<string | null> => JSON.parse(await native.linearAccount()),
+  connectLinear: async (key: string): Promise<string> => JSON.parse(await native.connectLinear(key)),
+  disconnectLinear: async () => void (await native.disconnectLinear()),
+}
+
+export const savedMachines = {
+  list: (): SavedMachine[] => JSON.parse(native.savedMachines()),
+  addressProblem: (target: string): string | null => native.machineAddressProblem(target) ?? null,
+  add: (target: string, label = '') => native.addMachine(target, label),
+  setEnabled: (id: string, on: boolean) => native.setMachineEnabled(id, on),
+  remove: (id: string) => native.removeMachine(id),
+  reconnect: (id: string) => native.reconnectMachine(id),
 }

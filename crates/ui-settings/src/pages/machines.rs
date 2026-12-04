@@ -12,21 +12,15 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
 use gpui_kit::prelude::*;
 use gpui_kit::{SharedString, Styled, div};
-use vivianne_remote::catalog::{self, Catalog};
+use vivianne_remote::catalog;
 use vivianne_remote::client::{Hub, View};
 
 use crate::values::Shared;
 use crate::widgets::{checked_input, error_text, keyed_input, mono, muted, strong};
+use vivianne_ui_base::settings::machines::{self as saved, target_problem};
 
 const TARGET: &str = "machine-target";
 const LABEL: &str = "machine-label";
-
-/// What is wrong with a machine's address as typed: an ssh alias, `user@host` or an `ssh://` address has no spaces.
-fn target_problem(text: &str) -> Option<&'static str> {
-    text.trim()
-        .contains(char::is_whitespace)
-        .then_some("An address has no spaces: an ssh alias, user@host, or ssh://user@host:2222.")
-}
 
 /// The last problem with adding or changing a machine, shown under the form.
 static PROBLEM: Mutex<String> = Mutex::new(String::new());
@@ -108,11 +102,7 @@ pub fn page(values: &Shared) -> SettingPage {
                                                 v.key_drafts.get(LABEL).cloned().unwrap_or_default(),
                                             )
                                         };
-                                        let result = Catalog::load().and_then(|mut c| {
-                                            let label = (!label.trim().is_empty()).then_some(label.trim());
-                                            c.add(target.trim(), label, None)?;
-                                            c.save()
-                                        });
+                                        let result = saved::add_in(&catalog::path(), &target, &label);
                                         match result {
                                             Ok(()) => {
                                                 set_problem(String::new());
@@ -156,17 +146,7 @@ fn row(v: &View) -> impl IntoElement + use<> {
     let id = v.machine.id.clone();
     let (reconnect_id, change_id) = (id.clone(), id);
     let enabled = v.machine.enabled;
-    let runs = v.runs.len();
-    let summary = format!(
-        "{} thread{}{}",
-        v.threads.len(),
-        if v.threads.len() == 1 { "" } else { "s" },
-        if runs == 0 {
-            String::new()
-        } else {
-            format!(", {runs} running")
-        }
-    );
+    let summary = saved::saved(v).summary;
     let badge = v.badge();
     let mut text = div()
         .flex()
@@ -184,13 +164,8 @@ fn row(v: &View) -> impl IntoElement + use<> {
             v.machine.target, v.machine.session
         )))
         .child(muted(v.status_text()));
-    if !v.is_cached() || !v.threads.is_empty() {
-        let note = if v.is_cached() {
-            format!("{summary} (last seen)")
-        } else {
-            summary
-        };
-        text = text.child(muted(note));
+    if !summary.is_empty() {
+        text = text.child(muted(summary));
     }
     div()
         .flex()
@@ -254,10 +229,7 @@ fn change_buttons(id: String, enabled: bool, file: PathBuf) -> impl IntoElement 
                         .small()
                         .label(if enabled { "Turn off" } else { "Turn on" })
                         .on_click(move |_e, window, cx| {
-                            let result = Catalog::load_from(&toggle_file).and_then(|mut c| {
-                                c.set_enabled(&toggle_id, !enabled)?;
-                                c.save_to(&toggle_file)
-                            });
+                            let result = saved::set_enabled_in(&toggle_file, &toggle_id, !enabled);
                             settle_change(result, cx);
                             window.refresh();
                         }),
@@ -273,11 +245,7 @@ fn change_buttons(id: String, enabled: bool, file: PathBuf) -> impl IntoElement 
                         .small()
                         .label("Remove")
                         .on_click(move |_e, window, cx| {
-                            // Only this app's link goes; what runs on the machine keeps running.
-                            let result = Catalog::load_from(&remove_file).and_then(|mut c| {
-                                c.remove(&remove_id)?;
-                                c.save_to(&remove_file)
-                            });
+                            let result = saved::remove_in(&remove_file, &remove_id);
                             settle_change(result, cx);
                             window.refresh();
                         }),
@@ -288,16 +256,3 @@ fn change_buttons(id: String, enabled: bool, file: PathBuf) -> impl IntoElement 
 #[cfg(test)]
 #[path = "machines_tests.rs"]
 mod change_tests;
-
-#[cfg(test)]
-mod address_tests {
-    use super::target_problem;
-
-    #[test]
-    fn an_address_with_a_space_is_a_problem_in_words() {
-        assert!(target_problem("me@host").is_none());
-        assert!(target_problem("ssh://me@host:2222").is_none());
-        assert!(target_problem("  workbox ").is_none());
-        assert!(target_problem("my box").is_some_and(|why| why.contains("no spaces")));
-    }
-}

@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 
 use napi::bindgen_prelude::AsyncTask;
-use napi::Result;
 use napi_derive::napi;
 use vivianne_host::settings::connections;
 

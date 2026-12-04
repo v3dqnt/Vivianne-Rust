@@ -171,13 +171,9 @@ fn writing_group() -> SettingGroup {
 fn models(window: &mut Window, cx: &mut App) -> Vec<(Pick, bool)> {
     let models = window.use_keyed_state("sc-models", cx, |_, cx| {
         let me = cx.entity().downgrade();
-        crate::backend::run(cx, vivianne_ai::host::discover_models(false), move |found, cx| {
+        crate::backend::run(cx, vivianne_ui_base::settings::source_control::models(), move |found, cx| {
             let _ = me.update(cx, |models: &mut Models, cx| {
-                models.0 = found
-                    .into_iter()
-                    .filter(|m| !m.is_image_model && !m.is_audio_model)
-                    .map(|m| (Pick { provider: m.provider, model: m.id }, m.supports_tools != Some(false)))
-                    .collect();
+                models.0 = found.into_iter().map(|m| (Pick { provider: m.provider, model: m.model }, m.tools)).collect();
                 cx.notify();
             });
         });

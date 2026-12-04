@@ -14,7 +14,9 @@ mod machines;
 mod memory;
 mod operate;
 mod providers;
+mod saved_machines;
 mod settings;
+mod source_control;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};

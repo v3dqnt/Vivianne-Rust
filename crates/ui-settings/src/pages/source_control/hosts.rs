@@ -13,6 +13,8 @@ use gpui_kit::{AnyElement, App, Context, Entity, SharedString, Window, div, px};
 use vivianne_runtime::source_control::detect::{self, Found};
 use vivianne_runtime::source_control::install::{self, Manager, Plan};
 
+use vivianne_ui_base::settings::source_control::tools::{about, installed, standing};
+
 use super::{change, shown, state};
 use crate::theme::{self, color};
 use crate::widgets::{error_text, muted, strong};
@@ -73,10 +75,7 @@ fn installing(found: &Found, seen: &Entity<Detected>, cx: &App) -> (Option<AnyEl
     let plan = now.manager.filter(|_| found.version.is_none()).and_then(|m| Plan::of(m, name));
     let mut under = Vec::new();
     match now.ended.get(name) {
-        Some(Ok(())) => {
-            let next = if name == "GitHub" { " Then sign in with `gh auth login` in a terminal, or add a token in Settings." } else { "" };
-            under.push(muted(format!("Installed. Restart Vivianne to use it everywhere.{next}")).into_any_element());
-        }
+        Some(Ok(())) => under.push(muted(installed(name)).into_any_element()),
         Some(Err(why)) => under.push(error_text(why.clone()).into_any_element()),
         None => {}
     }
@@ -125,21 +124,6 @@ fn installing(found: &Found, seen: &Entity<Detected>, cx: &App) -> (Option<AnyEl
         })
         .into_any_element();
     (Some(button), under)
-}
-
-/// What one row says under its name.
-fn standing(found: &Found, token: bool) -> String {
-    let probe = found.probe;
-    match (probe.name, &found.version) {
-        ("GitHub", _) if found.account.is_some() => found.account.clone().unwrap_or_default(),
-        ("GitHub", _) if token => "Uses the token saved in Settings.".to_owned(),
-        ("GitHub", Some(_)) => "The GitHub CLI is not signed in.".to_owned(),
-        ("GitHub", None) => "Not set up.".to_owned(),
-        ("Jujutsu", _) => "Coming soon.".to_owned(),
-        (_, Some(_)) if probe.used => "Available.".to_owned(),
-        (_, Some(_)) => "Found on this computer. Vivianne does not work with it yet.".to_owned(),
-        (_, None) => "Not found. Vivianne does not work with it yet.".to_owned(),
-    }
 }
 
 fn card(name: &str, version: Option<&str>, said: String, control: Option<AnyElement>, more: Vec<AnyElement>) -> gpui_kit::Div {
@@ -204,11 +188,7 @@ fn tool(found: &Found, seen: &Entity<Detected>, window: &mut Window, cx: &mut Ap
     let (button, mut more) = installing(found, seen, cx);
     let control = div().flex().items_center().gap(px(8.0)).children(button).children(switch).child(expand).into_any_element();
     more.extend(open.then(|| {
-        let about = if name == "GitHub" {
-            format!("{} Off: Pull requests, Issues, Actions and Releases here ask GitHub nothing and no review starts. Commands your agents run are not affected.", found.probe.hint)
-        } else {
-            found.probe.hint.to_owned()
-        };
+        let about = about(found);
         muted(about).into_any_element()
     }));
     card(name, found.version.as_deref(), standing(found, token), Some(control), more).into_any_element()
