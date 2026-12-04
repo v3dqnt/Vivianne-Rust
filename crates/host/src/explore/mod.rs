@@ -9,6 +9,7 @@ mod actions;
 mod command;
 mod connect;
 mod page;
+mod project;
 mod words;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -20,10 +21,8 @@ use vivianne_projects::wire::{Audit, Listing, Members, Mine, Requests, Seen, Sig
 
 pub use actions::{Action, Draft, Question};
 pub use command::Command;
-pub use page::{
-    Account, Activity, Asked, Button, Card, Chip, FormStart, Front as FrontPage, Member, Membership, Page, People,
-    Policy, ProjectPage, Setting, Tab, Text, Waiting, Yours,
-};
+pub use page::{Account, Asked, Button, Card, Chip, FormStart, Front as FrontPage, Page, Policy, Yours};
+pub use project::{Activity, Member, Membership, People, ProjectPage, Setting, Tab, Text, Waiting};
 pub use words::{allowed, host_of, joining, person, role_choices, slug_of, tags_of};
 
 /// What the service returns in one page of the directory.
