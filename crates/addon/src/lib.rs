@@ -19,6 +19,7 @@ mod operate;
 mod performance;
 mod profile;
 mod providers;
+mod repository;
 mod saved_machines;
 mod settings;
 mod source_control;

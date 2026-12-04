@@ -42,6 +42,12 @@ impl App {
         orchestration::set_hub(Arc::new(self.threads_for_agents()));
     }
 
+    /// Gives a thread a message from a page, such as a review's findings: it is opened if need be, and a busy one
+    /// gets it when it is idle.
+    pub async fn hand_over(self: &Arc<Self>, thread: &str, text: String) -> Result<(), String> {
+        self.threads_for_agents().deliver(thread, text).await.map(drop)
+    }
+
     #[must_use]
     pub fn threads_for_agents(self: &Arc<Self>) -> Threads {
         Threads(Arc::downgrade(self))

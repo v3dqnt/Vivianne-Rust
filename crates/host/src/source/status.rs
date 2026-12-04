@@ -4,18 +4,21 @@
 
 use std::collections::HashSet;
 
+use serde::Serialize;
 use serde_json::Value;
 
-use super::ui::{count, github, list, n, s};
+use super::github::{call, count, list, n, s};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PrState {
     Open,
     Closed,
     Merged,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Checks {
     None,
     Running,
@@ -24,7 +27,7 @@ pub enum Checks {
 }
 
 /// The pull request of the current branch, with its checks rolled up.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BranchPr {
     pub number: i64,
     pub state: PrState,
@@ -34,7 +37,8 @@ pub struct BranchPr {
     pub failing: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Github {
     /// `owner/name`; `None` when there is no GitHub remote or no credentials.
     pub repo: Option<String>,
@@ -93,7 +97,7 @@ fn encode(text: &str) -> String {
 /// Reads the state from GitHub. Without a remote or credentials the answer is empty and the local state still
 /// shows.
 pub async fn fetch(root: String, branch: String) -> Github {
-    let get = |path: String| github(root.clone(), path, "GET", None, false);
+    let get = |path: String| call(root.clone(), path, "GET", None, false);
     let Ok(repo) = vivianne_tools::git::github::repo(&root).await else {
         return Github::default();
     };

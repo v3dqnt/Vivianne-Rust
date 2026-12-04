@@ -11,6 +11,7 @@ use vivianne_host::chat::controller::Chat;
 
 use crate::chat::{ChatHandle, failed, json, listener, show};
 use crate::job::Job;
+use crate::settings::change;
 
 #[napi]
 pub struct AppHandle {
@@ -101,6 +102,13 @@ impl AppHandle {
     #[napi(catch_unwind)]
     pub fn go_to(&self, id: String) -> Result<()> {
         id_of(self.app.go_to(&id)).map(|_| ())
+    }
+
+    /// Gives a thread a message from a page, such as a review's findings; a busy one gets it when it is idle.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn hand_over(&self, id: String, text: String) -> AsyncTask<Job> {
+        let app = self.app.clone();
+        change(move || async move { app.hand_over(&id, text).await })
     }
 
     /// Opens the threads that were cut off when the app last closed. Their ids, as JSON.

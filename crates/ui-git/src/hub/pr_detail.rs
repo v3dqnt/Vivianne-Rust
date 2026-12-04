@@ -7,27 +7,20 @@ use gpui_kit::component::{Icon, IconName, Selectable as _};
 use super::prs::{PrDetail, Prs, Tab};
 use super::*;
 use crate::page;
+use vivianne_ui_base::source::pulls;
 
 /// A diff taller than this scrolls inside its own card.
 const DIFF_MAX: f32 = 440.0;
 const DIFF_LINE: f32 = 20.0;
 
-/// GitHub's patch for one file, with the headers a diff reader expects.
-pub(super) fn whole_patch(name: &str, patch: &str) -> String {
-    format!("diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n{patch}\n")
-}
-
 /// A pull request's state, as a word, a picture and a colour.
 pub(super) fn state_of(pr: &Value) -> (&'static str, &'static str, u32) {
     let p = theme::palette();
-    if !s(pr, "merged_at").is_empty() {
-        ("Merged", "icons/git-merge.svg", ui::MERGED)
-    } else if s(pr, "state") == "closed" {
-        ("Closed", "icons/git-pull-request-closed.svg", p.danger)
-    } else if pr.get("draft").and_then(Value::as_bool).unwrap_or(false) {
-        ("Draft", "icons/git-pull-request-draft.svg", p.ink_subtle)
-    } else {
-        ("Open", "icons/git-pull-request.svg", p.success)
+    match pulls::state_of(pr) {
+        pulls::State::Merged => ("Merged", "icons/git-merge.svg", ui::MERGED),
+        pulls::State::Closed => ("Closed", "icons/git-pull-request-closed.svg", p.danger),
+        pulls::State::Draft => ("Draft", "icons/git-pull-request-draft.svg", p.ink_subtle),
+        pulls::State::Open => ("Open", "icons/git-pull-request.svg", p.success),
     }
 }
 
@@ -415,7 +408,7 @@ impl Prs {
 mod tests {
     use gpui_kit::component::diff::DiffFile;
 
-    use super::whole_patch;
+    use vivianne_ui_base::source::pulls::whole_patch;
 
     #[test]
     fn added_deleted_and_renamed_files_have_diffs_too() {

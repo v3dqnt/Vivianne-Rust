@@ -5,6 +5,7 @@ import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/se
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
 import type { BackgroundWork, DevServer, FrameSummary, LogLine, TraceAsk, TraceDetail, TracePage, FileStanding, HistoryFile, HistoryPick, HistoryView, KeyPress, OpenApp, OpenedFile, TerminalRun, TerminalUpdate, TreeRow } from './types/panels'
+import type { ActionRun, Handover, IssueDetail, IssueRow, LinearAssigned, Listing, MergeMessage, PullDetail, PullDraft, PullRow, Release, RepositoryOverview, ReviewPane, RunDetail, RunMove, SyncMove } from './types/repository'
 import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
@@ -23,6 +24,7 @@ export type * from './types/operate'
 export type * from './types/memory'
 export type * from './types/panels'
 export type * from './types/providers'
+export type * from './types/repository'
 export type * from './types/savedMachines'
 export type * from './types/settings'
 export type * from './types/sourceControl'
@@ -71,6 +73,7 @@ interface NativeApp {
   browse(folder: string): void
   switchProject(folder: string, leaving?: string): string
   goTo(id: string): void
+  handOver(id: string, text: string): Promise<string>
   offerResumable(): string
   sidebar(): Promise<string>
   threadRows(): Promise<string>
@@ -189,6 +192,37 @@ const native = require('../../native/vivianne.node') as {
     commit(message: string): Promise<string>
   }
   suggestMessage(root: string, pr: boolean, base: string, branch: string): Promise<string>
+  NativeRepository: new (root: string) => {
+    overview(askGithub: boolean): Promise<string>
+    sync(wanted: string): Promise<string>
+    checkOut(branch: string, pr: number | null): Promise<string>
+    openPull(draft: string): Promise<string>
+    pulls(closed: boolean): Promise<string>
+    pull(id: number): Promise<string>
+    setPullOpen(id: number, open: boolean): Promise<string>
+    comment(id: number, text: string): Promise<string>
+    prepareMerge(id: number): Promise<string>
+    merge(id: number, headline: string, body: string, auto: boolean): Promise<string>
+    issues(closed: boolean): Promise<string>
+    issue(id: number): Promise<string>
+    createIssue(title: string): Promise<string>
+    setIssueOpen(id: number, open: boolean): Promise<string>
+    runs(target: string | null): Promise<string>
+    run(target: string | null, id: number): Promise<string>
+    jobLog(target: string | null, job: number): Promise<string>
+    changeRun(target: string | null, id: number, wanted: string): Promise<string>
+    releases(): Promise<string>
+    reviewPane(id: number, head: string): Promise<string>
+    startReview(id: number): Promise<string>
+    stopReview(id: number): Promise<string>
+    sendFindings(id: number, chosen: number[]): Promise<string>
+    explain(id: number): Promise<string>
+    watched(): string
+    watch(typed: string): string
+    unwatch(repo: string): void
+  }
+  linearConnected(): Promise<string>
+  linearAssigned(): Promise<string>
   openTrace(thread: string): {
     refresh(running: boolean): Promise<string>
     view(ask: string): string
@@ -312,6 +346,7 @@ export function openApp(workspace: string, onUpdates: (batch: AppUpdate[]) => vo
     browse: (folder: string) => app.browse(folder),
     switchProject: (folder: string, leaving?: string) => app.switchProject(folder, leaving),
     goTo: (id: string) => app.goTo(id),
+    handOver: async (id: string, text: string) => void (await app.handOver(id, text)),
     offerResumable: (): string[] => JSON.parse(app.offerResumable()),
     sidebar: async (): Promise<Sidebar> => JSON.parse(await app.sidebar()),
     threadRows: async (): Promise<ThreadRow[]> => JSON.parse(await app.threadRows()),
@@ -517,6 +552,48 @@ export const history = (root: string) => {
     move: async (kind: 'stage' | 'unstage' | 'discard', paths: string[]) => void (await page.workMove(kind, paths)),
     commit: async (message: string) => void (await page.commit(message)),
   }
+}
+
+// A folder's repository: the Git, Reviews and Issues pages. Everything but the local overview and the watched
+// repositories asks GitHub with the saved token.
+export const repository = (root: string) => {
+  const repo = new native.NativeRepository(root)
+  const asked = async <T>(answer: Promise<string>): Promise<T> => JSON.parse(await answer)
+  const done = async (answer: Promise<string>) => void (await answer)
+  return {
+    overview: (askGithub = false) => asked<RepositoryOverview | null>(repo.overview(askGithub)),
+    sync: (wanted: SyncMove) => asked<string>(repo.sync(wanted)),
+    checkOut: (branch: string, pr: number | null = null) => asked<string>(repo.checkOut(branch, pr)),
+    openPull: (draft: PullDraft) => asked<string>(repo.openPull(JSON.stringify(draft))),
+    pulls: (closed = false) => asked<Listing<PullRow>>(repo.pulls(closed)),
+    pull: (id: number) => asked<PullDetail>(repo.pull(id)),
+    setPullOpen: (id: number, open: boolean) => done(repo.setPullOpen(id, open)),
+    comment: (id: number, text: string) => done(repo.comment(id, text)),
+    prepareMerge: (id: number) => asked<MergeMessage>(repo.prepareMerge(id)),
+    merge: (id: number, headline: string, body: string, auto: boolean) => asked<string>(repo.merge(id, headline, body, auto)),
+    issues: (closed = false) => asked<Listing<IssueRow>>(repo.issues(closed)),
+    issue: (id: number) => asked<IssueDetail>(repo.issue(id)),
+    createIssue: (title: string) => asked<number>(repo.createIssue(title)),
+    setIssueOpen: (id: number, open: boolean) => done(repo.setIssueOpen(id, open)),
+    watched: (): string[] => JSON.parse(repo.watched()),
+    watch: (typed: string): string => repo.watch(typed),
+    unwatch: (name: string) => repo.unwatch(name),
+    runs: (target: string | null = null) => asked<Listing<ActionRun>>(repo.runs(target)),
+    run: (target: string | null, id: number) => asked<RunDetail>(repo.run(target, id)),
+    jobLog: (target: string | null, job: number) => asked<{ text: string; lines: number; cut: boolean }>(repo.jobLog(target, job)),
+    changeRun: (target: string | null, id: number, wanted: RunMove) => done(repo.changeRun(target, id, wanted)),
+    releases: () => asked<Listing<Release>>(repo.releases()),
+    reviewPane: (id: number, head: string) => asked<ReviewPane>(repo.reviewPane(id, head)),
+    startReview: (id: number) => done(repo.startReview(id)),
+    stopReview: (id: number) => done(repo.stopReview(id)),
+    sendFindings: (id: number, chosen: number[]) => asked<Handover>(repo.sendFindings(id, chosen)),
+    explain: (id: number) => asked<string>(repo.explain(id)),
+  }
+}
+
+export const linearIssues = {
+  connected: async (): Promise<boolean> => JSON.parse(await native.linearConnected()),
+  assigned: async (): Promise<LinearAssigned> => JSON.parse(await native.linearAssigned()),
 }
 
 // The Trace page of one saved conversation. Call `refresh` on a timer while it shows.

@@ -389,6 +389,15 @@ frame times and gives the in-memory log; `dev_server.rs` says whether a folder h
 it, running only what the folder's own `package.json` names. TypeScript has `trace()`, `performanceLog` and
 `devServer`. Each interface measures its own frames. The debugger page is shown nowhere, so nothing moved for it.
 
+## Plan 4: source control
+
+`host/src/source` is the Git, Reviews and Issues pages without a screen: the branch and the move it needs, pull
+requests, issues, Actions runs and logs, releases, squash and merge with its message shown first, a second model's
+review and its guide, and Linear. GitHub's JSON is turned into rows there. An interface asks for named operations
+and never gives a path. `status.rs` and `logs.rs` moved from `ui-git`; the old screens still read GitHub's JSON
+themselves until the switch. TypeScript has `repository(root)` and `linearIssues`; the tests stay on a repository
+with no remote, so they never read the saved GitHub token.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

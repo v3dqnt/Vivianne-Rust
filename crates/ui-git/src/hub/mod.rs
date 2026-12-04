@@ -30,7 +30,6 @@ mod actions;
 mod guide;
 mod issues;
 mod linear;
-mod logs;
 mod merge;
 mod pr_detail;
 mod prs;

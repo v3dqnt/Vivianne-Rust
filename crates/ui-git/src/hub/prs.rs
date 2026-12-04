@@ -3,10 +3,11 @@
 use gpui_kit::component::Icon;
 use gpui_kit::component::diff::DiffState;
 
-use super::pr_detail::{state_of, whole_patch};
+use super::pr_detail::state_of;
 use super::*;
 use crate::diff_view::diff_view;
 use crate::page;
+use vivianne_ui_base::source::pulls::whole_patch;
 
 /// Pull requests asked for in one page.
 const PER_PAGE: usize = 50;

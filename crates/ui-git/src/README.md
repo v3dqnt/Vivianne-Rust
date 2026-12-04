@@ -8,5 +8,4 @@ The Git tab: the project's repository on one page (the old app's Git view). Read
 - `hub/`: the GitHub tabs: pull requests, Actions (runs, jobs, logs), issues, releases. See its README.
 - `page.rs`: the shapes of the Issues and Reviews pages: list head, state, label, comment, card.
 - `compose.rs`: the commit and pull request dialogs, with the text written from the changes by the model.
-- `status.rs`: this branch's pull request and the counts GitHub gives, for the title bar and the tab badges.
-- `ui.rs`: rows, marks, the action button with its progress, and reading GitHub's JSON.
+- `ui.rs`: rows, marks, the action button with its progress, and reading GitHub's JSON. The branch status and what GitHub answers are in `host/src/source`.

@@ -9,7 +9,6 @@ pub(crate) use vivianne_ui_base::{backend, diff_view, theme};
 mod compose;
 mod hub;
 mod page;
-mod status;
 mod ui;
 
 use std::path::PathBuf;
@@ -28,7 +27,7 @@ use vivianne_ui_base::focus::{self, Reachable as _};
 use self::compose::Compose;
 use self::hub::{Actions, Releases};
 pub use self::hub::{HubEvent, Issues, Prs};
-use self::status::{BranchPr, Checks, Github, PrState};
+use vivianne_ui_base::source::status::{self, BranchPr, Checks, Github, PrState};
 use self::ui::{faint, mono, muted};
 use crate::theme::color;
 

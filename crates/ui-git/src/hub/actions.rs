@@ -1,6 +1,6 @@
 //! The Actions tab: runs, their jobs and logs.
 
-use super::logs::{LOG_LINES, load_repos, log_tail, parse_repo, save_repos};
+use vivianne_ui_base::source::logs::{LOG_LINES, load_repos, log_tail, parse_repo, save_repos};
 use super::*;
 
 mod detail;

@@ -13,38 +13,13 @@ use serde_json::Value;
 use crate::theme::{self, color};
 use vivianne_ui_base::focus::Reachable as _;
 
-/// A string field of GitHub's JSON, or empty.
-pub fn s<'a>(v: &'a Value, key: &str) -> &'a str {
-    v.get(key).and_then(Value::as_str).unwrap_or("")
-}
-
-pub fn n(v: &Value, key: &str) -> i64 {
-    v.get(key).and_then(Value::as_i64).unwrap_or(0)
-}
-
-/// A string at a path of fields: `at(pr, &["user", "login"])`.
-pub fn at<'a>(v: &'a Value, path: &[&str]) -> &'a str {
-    path.iter()
-        .try_fold(v, |v, key| v.get(*key))
-        .and_then(Value::as_str)
-        .unwrap_or("")
-}
-
-pub fn list(v: &Value) -> &[Value] {
-    v.as_array().map_or(&[], Vec::as_slice)
-}
+pub use vivianne_ui_base::source::github::{at, call as github, hit_cap, list, n, s};
 
 pub fn muted(text: impl Into<SharedString>) -> Div {
     div()
         .text_size(theme::rem(theme::TEXT_SM))
         .text_color(color(theme::palette().ink_muted))
         .child(text.into())
-}
-
-/// Whether a list asked for `per_page` items and got that many, so there are probably more on GitHub (B2).
-#[must_use]
-pub fn hit_cap(got: usize, per_page: usize) -> bool {
-    got >= per_page
 }
 
 /// The line under a list that hit its page size: says it is cut, so a short list is not taken for the whole.
@@ -313,26 +288,6 @@ pub fn problem(error: &str) -> Div {
         .child(error.to_owned())
 }
 
-/// One call to GitHub for the folder's repository, run on the service runtime.
-pub async fn github(
-    root: String,
-    path: String,
-    method: &'static str,
-    body: Option<Value>,
-    raw: bool,
-) -> Result<Value, String> {
-    vivianne_runtime::source_control::settings::github_allowed(std::path::Path::new(&root))?;
-    let saved = vivianne_ai::host::stored_api_key("github");
-    vivianne_tools::git::github::request(saved, &root, &path, method, body.as_ref(), raw).await
-}
-
-/// How many items a GitHub list has, without reading them.
-pub async fn count(root: String, path: String) -> Result<u32, String> {
-    vivianne_runtime::source_control::settings::github_allowed(std::path::Path::new(&root))?;
-    let saved = vivianne_ai::host::stored_api_key("github");
-    vivianne_tools::git::github::count(saved, &root, &path).await
-}
-
 /// Runs one GitHub call and hands the answer to the view that asked, on the UI thread.
 pub fn call<V: 'static>(
     cx: &mut gpui_kit::Context<V>,
@@ -450,33 +405,5 @@ impl<T> Load<T> {
             Self::Failed(e) => Some(e),
             _ => None,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn github_json_is_read_without_panicking_on_gaps() {
-        let v: Value = serde_json::json!({ "title": "x", "user": { "login": "me" }, "n": 3 });
-        assert_eq!(
-            (
-                s(&v, "title"),
-                s(&v, "missing"),
-                at(&v, &["user", "login"]),
-                at(&v, &["user", "x", "y"]),
-                n(&v, "n")
-            ),
-            ("x", "", "me", "", 3)
-        );
-        assert!(list(&v).is_empty());
-    }
-
-    #[test]
-    fn a_full_page_is_a_cut_list() {
-        assert!(hit_cap(50, 50));
-        assert!(!hit_cap(49, 50));
-        assert!(!hit_cap(0, 50));
     }
 }

@@ -32,3 +32,4 @@ pub use vivianne_host::worst;
 pub use vivianne_host::machines;
 pub use vivianne_host::settings;
 pub use vivianne_host::panels;
+pub use vivianne_host::source;

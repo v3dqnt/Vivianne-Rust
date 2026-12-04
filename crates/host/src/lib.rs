@@ -10,6 +10,7 @@ pub mod panels;
 pub mod saved;
 pub mod services;
 pub mod settings;
+pub mod source;
 pub mod suggest;
 pub mod text;
 pub mod worst;

@@ -52,3 +52,8 @@ test('switching project starts a thread there', () => {
   expect(app.thread(second)).not.toBeNull()
   expect(() => app.browse(join(other, 'nowhere'))).toThrow('not a folder')
 })
+
+test('a message for a conversation that is not there is refused', () => {
+  const app = openApp(folder(), () => {})
+  expect(app.handOver('no-such-thread', 'x')).rejects.toThrow('no conversation')
+})

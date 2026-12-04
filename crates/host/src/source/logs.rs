@@ -1,14 +1,14 @@
-//! What the Actions tab needs that is not drawing: the extra repositories kept per folder, reading `owner/repo`, and
+//! What the Actions page needs besides GitHub: the extra repositories kept per folder, reading `owner/repo`, and
 //! cleaning log lines.
 
 use std::collections::HashMap;
 
-pub(super) fn repos_file() -> std::path::PathBuf {
+pub fn repos_file() -> std::path::PathBuf {
     vivianne_ai::paths::viv_home_path(&["agent", "git_action_repos.json"])
 }
 
 /// The repositories added beside a project's own, kept per folder.
-pub(super) fn load_repos(root: &str) -> Vec<String> {
+pub fn load_repos(root: &str) -> Vec<String> {
     let all: HashMap<String, Vec<String>> = std::fs::read_to_string(repos_file())
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
@@ -16,20 +16,23 @@ pub(super) fn load_repos(root: &str) -> Vec<String> {
     all.get(root).cloned().unwrap_or_default()
 }
 
-pub(super) fn save_repos(root: &str, repos: &[String]) {
+pub fn save_repos(root: &str, repos: &[String]) {
     let mut all: HashMap<String, Vec<String>> = std::fs::read_to_string(repos_file())
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
     all.insert(root.to_owned(), repos.to_vec());
     if let Ok(text) = serde_json::to_string(&all) {
+        if let Some(folder) = repos_file().parent() {
+            let _ = std::fs::create_dir_all(folder);
+        }
         let _ = std::fs::write(repos_file(), text);
     }
 }
 
 /// `owner/repo` from what was typed or pasted.
 #[must_use]
-pub(super) fn parse_repo(text: &str) -> Option<String> {
+pub fn parse_repo(text: &str) -> Option<String> {
     let t = text
         .trim()
         .trim_start_matches("https://github.com/")
@@ -37,6 +40,8 @@ pub(super) fn parse_repo(text: &str) -> Option<String> {
     let t = t.strip_suffix(".git").unwrap_or(t);
     let valid = |p: &str| {
         !p.is_empty()
+            && p != "."
+            && p != ".."
             && p.chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
     };
@@ -45,7 +50,7 @@ pub(super) fn parse_repo(text: &str) -> Option<String> {
 }
 
 /// A log line without the timestamp GitHub puts first.
-pub(super) fn strip_stamp(line: &str) -> &str {
+pub fn strip_stamp(line: &str) -> &str {
     let bytes = line.as_bytes();
     // `2026-11-20T10:00:00.1234567Z `
     if bytes.len() > 28
@@ -59,17 +64,17 @@ pub(super) fn strip_stamp(line: &str) -> &str {
 }
 
 /// How many lines of a job's log are shown, from the end.
-pub(super) const LOG_LINES: usize = 400;
+pub const LOG_LINES: usize = 400;
 
 /// The last `LOG_LINES` lines of a log, cleaned, and how many lines it had in all.
-pub(super) fn log_tail(text: &str) -> (String, usize) {
+pub fn log_tail(text: &str) -> (String, usize) {
     let lines: Vec<String> = text.lines().map(|l| strip_ansi(strip_stamp(l))).collect();
     let tail = lines[lines.len().saturating_sub(LOG_LINES)..].join("\n");
     (tail, lines.len())
 }
 
 /// A log line without the colour codes the runner put in it.
-pub(super) fn strip_ansi(line: &str) -> String {
+pub fn strip_ansi(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
@@ -100,6 +105,7 @@ mod tests {
         assert_eq!(parse_repo(" o/r ").as_deref(), Some("o/r"));
         assert_eq!(parse_repo("o/r/extra"), None);
         assert_eq!(parse_repo("not a repo"), None);
+        assert_eq!(parse_repo("../x"), None);
     }
 
     #[test]
