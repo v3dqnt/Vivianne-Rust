@@ -2,22 +2,28 @@
 //! saved interface state, the frame meter, the notifications and the paired-project view. It has no screen of its own,
 //! so it changes rarely, and the crates above it are rebuilt without it.
 
+pub mod appearance;
 pub mod assets;
 pub mod backend;
 pub mod brand;
+#[cfg(test)]
+mod caret_tests;
 pub mod confirm;
 pub mod counts;
+pub mod dates;
 pub mod demo;
 pub mod diff_prefs;
 pub mod diff_view;
 pub mod error;
 pub mod focus;
 pub mod icons;
+pub mod layout_prefs;
 pub mod logos;
 pub mod motion;
 pub mod notify;
 pub mod pair;
 pub mod perf;
+pub mod shortcuts;
 pub mod requests;
 pub mod suggest;
 pub mod text;

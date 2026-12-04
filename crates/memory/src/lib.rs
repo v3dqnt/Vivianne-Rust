@@ -32,6 +32,7 @@ pub mod budget;
 pub mod defense;
 pub mod entities;
 pub mod evolve;
+pub mod follow;
 pub mod graph;
 pub mod hindsight;
 pub mod observations;

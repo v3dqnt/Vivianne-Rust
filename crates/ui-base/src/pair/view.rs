@@ -273,7 +273,7 @@ impl PairView {
 
     fn muted(text: impl Into<SharedString>) -> gpui_kit::Div {
         div()
-            .text_size(px(theme::TEXT_SM))
+            .text_size(theme::rem(theme::TEXT_SM))
             .text_color(color(theme::palette().ink_muted))
             .child(text.into())
     }
@@ -302,7 +302,7 @@ impl PairView {
             .flex_col()
             .gap(px(14.0))
             .max_w(px(520.0))
-            .child(div().text_size(px(theme::TEXT_LG)).font_weight(FontWeight::SEMIBOLD).child("Work on this project with a partner"))
+            .child(div().text_size(theme::rem(theme::TEXT_LG)).font_weight(FontWeight::SEMIBOLD).child("Work on this project with a partner"))
             .child(Self::muted("Two people, two machines, one project, each with their own agent. Each agent is told what the other did, the code is kept in step, and you can talk here. Nothing goes through a server."))
             .child(Self::heading("Your pairing code"))
             .child(match id {
@@ -312,7 +312,7 @@ impl PairView {
                         .flex()
                         .items_center()
                         .gap(px(8.0))
-                        .child(div().flex_1().min_w_0().truncate().font_family(theme::MONO).text_size(px(theme::TEXT_SM)).child(id))
+                        .child(div().flex_1().min_w_0().truncate().font_family(theme::MONO).text_size(theme::rem(theme::TEXT_SM)).child(id))
                         .child(Button::new("copy-code").outline().xsmall().label("Copy").on_click(move |_e, _w, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))))
                         .into_any_element()
                 }
@@ -323,7 +323,7 @@ impl PairView {
             .child(Input::new(&self.name))
             .child(Input::new(&self.code))
             .child(Input::new(&self.remote))
-            .children(self.problem.clone().map(|p| div().text_size(px(theme::TEXT_SM)).text_color(color(theme::palette().danger)).child(p)))
+            .children(self.problem.clone().map(|p| div().text_size(theme::rem(theme::TEXT_SM)).text_color(color(theme::palette().danger)).child(p)))
             .child(div().child(Button::new("pair-project").primary().label("Pair and connect").on_click(cx.listener(|view, _e, _w, cx| view.pair(cx)))))
             .into_any_element()
     }
@@ -349,7 +349,7 @@ impl PairView {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(13.0))
+                    .text_size(theme::rem(13.0))
                     .child(line),
             )
             .child(if connected {
@@ -373,7 +373,7 @@ impl PairView {
             .iter()
             .map(|n| {
                 div()
-                    .text_size(px(theme::TEXT_SM))
+                    .text_size(theme::rem(theme::TEXT_SM))
                     .text_color(color(theme::palette().warning))
                     .child(format!("⚠ {}", n.text))
                     .into_any_element()
@@ -420,7 +420,7 @@ impl PairView {
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(px(theme::TEXT_XS))
+                                    .text_size(theme::rem(theme::TEXT_XS))
                                     .text_color(color(theme::palette().ink_subtle))
                                     .child(if e.from_peer {
                                         self.partner()
@@ -428,7 +428,7 @@ impl PairView {
                                         "You".to_owned()
                                     }),
                             )
-                            .child(div().text_size(px(13.0)).child(e.text.clone()))
+                            .child(div().text_size(theme::rem(13.0)).child(e.text.clone()))
                     })),
             )
             .child(Input::new(&self.say));
@@ -470,7 +470,7 @@ impl PairView {
                             .take(40)
                             .map(|(_, line, who)| {
                                 div()
-                                    .text_size(px(theme::TEXT_SM))
+                                    .text_size(theme::rem(theme::TEXT_SM))
                                     .child(format!("{who}{}", line.trim_start_matches('-')))
                                     .into_any_element()
                             })
@@ -487,7 +487,7 @@ impl PairView {
             .child(header)
             .children(self.problem.clone().map(|p| {
                 div()
-                    .text_size(px(theme::TEXT_SM))
+                    .text_size(theme::rem(theme::TEXT_SM))
                     .text_color(color(theme::palette().danger))
                     .child(p)
             }))
@@ -546,7 +546,7 @@ impl Render for PairView {
                     )
                     .child(
                         div()
-                            .text_size(px(14.0))
+                            .text_size(theme::rem(14.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Pair"),
                     ),

@@ -27,6 +27,8 @@ pub(super) enum Page {
     Pair,
     /// Shared projects on the service.
     Explore,
+    /// What the agents and models have used.
+    Usage,
     /// Index into `AppView::threads`.
     Thread(usize),
 }
@@ -68,14 +70,16 @@ impl Page {
             Self::Reviews => Some("Reviews"),
             Self::Changes => Some("Changes"),
             Self::Pair => Some("Pair"),
+            Self::Usage => Some("Usage"),
             Self::Trace(_) => Some("Trace"),
             Self::Home | Self::Git | Self::Explore | Self::Thread(_) => None,
         }
     }
 
-    /// Whether the strip over the page says its name: Pair has its own heading.
+    /// Whether the strip over the page says its name: Pair and Usage have their own headings.
     pub(super) fn named_above(self) -> Option<&'static str> {
-        self.name().filter(|_| self != Self::Pair)
+        self.name()
+            .filter(|_| !matches!(self, Self::Pair | Self::Usage))
     }
 }
 
@@ -88,6 +92,7 @@ impl AppView {
             Page::Reviews => self.show_reviews(window, cx),
             Page::Changes => self.show_changes(cx),
             Page::Pair => self.open_pair(cx),
+            Page::Usage => self.show_usage(cx),
             // The rest are reached from somewhere that knows what to open.
             Page::Home | Page::Git | Page::Explore | Page::Trace(_) | Page::Thread(_) => {}
         }
@@ -149,6 +154,11 @@ impl AppView {
                 .min_h_0()
                 .bg(color(theme::palette().canvas))
                 .child(self.explore.clone())
+                .into_any_element(),
+            Page::Usage => div()
+                .flex_1()
+                .min_h_0()
+                .child(self.views.usage.clone())
                 .into_any_element(),
             Page::Thread(index) => div()
                 .flex_1()

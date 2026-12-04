@@ -25,27 +25,34 @@ pub fn page(values: &Shared) -> SettingPage {
 
 fn status_item(values: &Shared) -> SettingItem {
     let values = values.clone();
-    SettingItem::render(move |_options, _window, _cx| {
-        let status = values.borrow().update_status.clone();
-        let checker = values.clone();
-        h_flex()
-            .justify_between()
-            .items_center()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(strong(format!("Vivianne {VERSION}")))
-                    .child(muted(status_text(&status))),
-            )
-            .child(btn("update-check", "Check for updates", move |_, _, cx| {
-                let next = next_status(&checker.borrow().update_status);
-                checker.borrow_mut().update_status = next;
-                cx.refresh_windows();
-            }))
-            .into_any_element()
-    })
+    SettingItem::render(move |_options, _window, _cx| status_row(&values))
+}
+
+/// The version, what the last check said, and the button that checks again.
+fn status_row(values: &Shared) -> gpui_kit::AnyElement {
+    let status = values.borrow().update_status.clone();
+    let checker = values.clone();
+    h_flex()
+        .justify_between()
+        .items_center()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(strong(format!("Vivianne {VERSION}")))
+                .child(muted(status_text(&status))),
+        )
+        .child(
+            div()
+                .debug_selector(|| "update-check-box".to_owned())
+                .child(btn("update-check", "Check for updates", move |_, _, cx| {
+                    let next = next_status(&checker.borrow().update_status);
+                    checker.borrow_mut().update_status = next;
+                    cx.refresh_windows();
+                })),
+        )
+        .into_any_element()
 }
 
 /// What the line under the version says.
@@ -55,13 +62,14 @@ fn status_text(status: &UpdateStatus) -> String {
         UpdateStatus::Checking => "Checking…".to_owned(),
         UpdateStatus::Available(version) => format!("Version {version} is available."),
         UpdateStatus::Latest => "You're up to date.".to_owned(),
+        UpdateStatus::Unavailable => "Checking for updates is not available yet.".to_owned(),
     }
 }
 
-/// The result of pressing "Check for updates". Checking settles at once here: there is no update
-/// server to ask yet.
+/// The result of pressing "Check for updates". No update server can be asked yet, so the check says so
+/// instead of claiming the app is current.
 fn next_status(_current: &UpdateStatus) -> UpdateStatus {
-    UpdateStatus::Latest
+    UpdateStatus::Unavailable
 }
 
 fn releases_item(values: &Shared) -> SettingItem {
@@ -93,6 +101,10 @@ fn release(release: &Release) -> impl IntoElement + use<> {
 }
 
 #[cfg(test)]
+#[path = "updates_tests.rs"]
+mod check_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -105,7 +117,7 @@ mod tests {
         );
         assert_eq!(
             status_text(&next_status(&UpdateStatus::Idle)),
-            "You're up to date."
+            "Checking for updates is not available yet."
         );
     }
 }

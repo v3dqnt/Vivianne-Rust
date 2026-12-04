@@ -53,24 +53,31 @@ fn search_group(values: &Shared) -> SettingGroup {
             )
             .description("Automatic uses the first provider that has a key, then DuckDuckGo."),
         )
-        .item(SettingItem::render(move |_options, _window, _cx| {
-            let (active, result) = {
-                let v = test.borrow();
-                (v.search_active.clone(), v.search_test.clone())
-            };
-            let values = test.clone();
-            h_flex()
-                .gap_3()
-                .items_center()
-                .child(muted(format!("Searching with {active}.")))
+        .item(SettingItem::render(move |_options, _window, _cx| search_test_row(&test)))
+}
+
+/// The active search, the Test search button, and what the last test said.
+fn search_test_row(values: &Shared) -> gpui_kit::AnyElement {
+    let (active, result) = {
+        let v = values.borrow();
+        (v.search_active.clone(), v.search_test.clone())
+    };
+    let pressed = values.clone();
+    h_flex()
+        .gap_3()
+        .items_center()
+        .child(muted(format!("Searching with {active}.")))
+        .child(
+            div()
+                .debug_selector(|| "search-test-box".to_owned())
                 .child(btn("search-test", "Test search", move |_, _, cx| {
-                    let mut v = values.borrow_mut();
-                    v.search_test = Some(format!("{} answered.", v.search_active));
+                    let mut v = pressed.borrow_mut();
+                    v.search_test = Some("Testing a search is not available yet.".to_owned());
                     cx.refresh_windows();
-                }))
-                .children(result.map(muted))
-                .into_any_element()
-        }))
+                })),
+        )
+        .children(result.map(muted))
+        .into_any_element()
 }
 
 fn keys_group(values: &Shared) -> SettingGroup {
@@ -141,6 +148,10 @@ fn connect(values: &mut Values, index: usize) {
     };
     values.browser_connected = values.browsers.iter().any(|b| b.state == BROWSER_CONNECTED);
 }
+
+#[cfg(test)]
+#[path = "web_tests.rs"]
+mod search_tests;
 
 #[cfg(test)]
 mod tests {

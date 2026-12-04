@@ -303,7 +303,7 @@ impl ChangesPage {
                         )
                         .child(
                             div()
-                                .text_size(px(theme::TEXT_XS))
+                                .text_size(theme::rem(theme::TEXT_XS))
                                 .text_color(color(p.ink_subtle))
                                 .child(said),
                         ),
@@ -347,7 +347,7 @@ impl ChangesPage {
                             row.child(
                                 div()
                                     .flex_none()
-                                    .text_size(px(theme::TEXT_XS))
+                                    .text_size(theme::rem(theme::TEXT_XS))
                                     .text_color(color(theme::palette().ink_subtle))
                                     .child("found"),
                             )
@@ -427,7 +427,7 @@ impl Render for ChangesPage {
                 .flex()
                 .border_t_1()
                 .border_color(color(theme::palette().hairline))
-                .text_size(px(theme::TEXT_SM))
+                .text_size(theme::rem(theme::TEXT_SM))
                 .child(self.list(cx))
                 .child(
                     div()

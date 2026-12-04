@@ -6,9 +6,24 @@ use serde_json::{Value, json};
 use vivianne_tools::git::github;
 
 use super::credits::{self, Commit, Draft, Squash};
+use super::settings;
 
 /// The most commit pages read: GitHub lists at most 250 commits of a pull request.
 const PAGES: u32 = 3;
+
+/// Whether a merge or an auto-merge may be asked of GitHub for a project: not when its GitHub switch is off.
+fn allow_github(github_on: bool) -> Result<(), String> {
+    if github_on {
+        Ok(())
+    } else {
+        Err("GitHub is turned off for this project in Settings > Source control.".to_owned())
+    }
+}
+
+/// The project's GitHub switch, read once per call; a project with it off is never asked of GitHub.
+fn github_switch(cwd: &str) -> Result<(), String> {
+    allow_github(settings::effective(std::path::Path::new(cwd)).github)
+}
 
 /// A pull request ready to be merged with our message.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +68,7 @@ fn commit(value: &Value) -> Commit {
 /// # Errors
 /// GitHub cannot be read.
 pub async fn prepare(cwd: &str, number: u64) -> Result<Prepared, String> {
+    github_switch(cwd)?;
     let token = vivianne_ai::host::stored_api_key("github");
     let repo = get(&token, cwd, "/repos/{repo}").await?;
     let pull = get(&token, cwd, &format!("/repos/{{repo}}/pulls/{number}")).await?;
@@ -119,6 +135,7 @@ fn after(message: &str) -> String {
 /// # Errors
 /// GitHub refuses: the branch moved, checks are required, auto-merge is off for the repository, and so on.
 pub async fn merge(cwd: &str, prepared: &Prepared, auto: bool) -> Result<String, String> {
+    github_switch(cwd)?;
     let token = vivianne_ai::host::stored_api_key("github");
     let variables = json!({ "input": input(prepared) });
     if auto {
@@ -128,6 +145,10 @@ pub async fn merge(cwd: &str, prepared: &Prepared, auto: bool) -> Result<String,
     let answer = graphql(&token, cwd, MERGE, variables).await?;
     Ok(after(&text(&answer, "/data/mergePullRequest/pullRequest/mergeCommit/message")))
 }
+
+#[cfg(test)]
+#[path = "merge_tests.rs"]
+mod switch_tests;
 
 #[cfg(test)]
 mod tests {

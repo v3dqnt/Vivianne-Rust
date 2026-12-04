@@ -13,10 +13,12 @@ mod otp_input;
 mod overlay;
 pub(crate) mod popovers;
 mod search;
+mod smooth_caret;
 mod syntax_context;
 
 pub(crate) use clear_button::*;
 pub use content_type::*;
+pub use smooth_caret::take_drawn_caret;
 #[cfg(not(feature = "tree-sitter"))]
 pub struct Tree;
 pub use gpui_base::input::CursorBlink;

@@ -58,7 +58,7 @@ fn cloud_config() -> Option<CloudEmbedder> {
 }
 
 /// Providers a cloud embedder can come from.
-const EMBED_PROVIDERS: &[&str] = &["openai", "nebius", "nvidia-nim", "nvidia"];
+pub const EMBED_PROVIDERS: &[&str] = &["openai", "nebius", "nvidia-nim", "nvidia"];
 
 /// Read `memoryEmbedder` from settings. Called at startup and when it
 /// changes; anything missing or unrecognised means "as before".

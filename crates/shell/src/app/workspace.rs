@@ -92,12 +92,12 @@ pub(super) fn inbox() -> AnyElement {
         .gap(px(6.0))
         .child(
             div()
-                .text_size(px(theme::TEXT_LG))
+                .text_size(theme::rem(theme::TEXT_LG))
                 .child("Nothing here yet"),
         )
         .child(
             div()
-                .text_size(px(theme::TEXT_SM))
+                .text_size(theme::rem(theme::TEXT_SM))
                 .text_color(color(p.ink_subtle))
                 .child("Chat with a shared project's members isn't built yet."),
         )

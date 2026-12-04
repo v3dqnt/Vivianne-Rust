@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Icon, IconName, Sizable as _, Size};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Hsla, SharedString, div, px};
+use gpui_kit::{AnyElement, App, Hsla, SharedString, div, px};
 
 /// How long an answer from the system is trusted, so asking every frame costs a lock and a clock read.
 const REREAD: Duration = Duration::from_secs(1);
@@ -45,6 +45,11 @@ pub fn reduced() -> bool {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(Instant::now(), read_system)
+}
+
+/// Tells the toolkit what the system asks for, so its own animations (the gliding caret among them) hold still too.
+pub fn follow_system(cx: &mut App) {
+    cx.set_reduce_motion(reduced());
 }
 
 /// Windows' "Show animations in Windows" (`SPI_GETCLIENTAREAANIMATION`), through the WinRT `UISettings`, which reports

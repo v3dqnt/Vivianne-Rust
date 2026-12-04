@@ -179,7 +179,7 @@ impl ChangesPage {
                         div()
                             .flex()
                             .gap(px(6.0))
-                            .text_size(px(theme::TEXT_XS))
+                            .text_size(theme::rem(theme::TEXT_XS))
                             .text_color(color(p.ink_subtle))
                             .child(format!("{} \u{b7}", plural(work.len() as u64, "file", "files")))
                             .child(added_removed(added, removed)),
@@ -288,7 +288,7 @@ impl ChangesPage {
             .children(state.map(|text| {
                 div()
                     .flex_none()
-                    .text_size(px(theme::TEXT_XS))
+                    .text_size(theme::rem(theme::TEXT_XS))
                     .text_color(color(p.ink_subtle))
                     .child(text)
             }))

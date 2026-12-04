@@ -58,7 +58,7 @@ impl Render for Releases {
                             .px(px(4.0))
                             .rounded(px(4.0))
                             .bg(color(theme::palette().surface_2))
-                            .text_size(px(theme::TEXT_XS))
+                            .text_size(vivianne_ui_base::theme::rem(theme::TEXT_XS))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(color(hex))
                             .child(text)
@@ -77,7 +77,7 @@ impl Render for Releases {
                                 .gap(px(8.0))
                                 .child(
                                     div()
-                                        .text_size(px(14.0))
+                                        .text_size(vivianne_ui_base::theme::rem(14.0))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child(
                                             if s(r, "name").is_empty() {
@@ -95,7 +95,7 @@ impl Render for Releases {
                                         .border_1()
                                         .border_color(color(theme::palette().hairline_strong))
                                         .font_family(theme::MONO)
-                                        .text_size(px(theme::TEXT_XS))
+                                        .text_size(vivianne_ui_base::theme::rem(theme::TEXT_XS))
                                         .text_color(color(theme::palette().ink_muted))
                                         .child(s(r, "tag_name").to_owned()),
                                 )
@@ -136,7 +136,7 @@ impl Render for Releases {
                                         div()
                                             .id(SharedString::from(format!("asset-{}", n(a, "id"))))
                                             .font_family(theme::MONO)
-                                            .text_size(px(theme::TEXT_XS))
+                                            .text_size(vivianne_ui_base::theme::rem(theme::TEXT_XS))
                                             .text_color(color(theme::palette().accent_text))
                                             .cursor_pointer()
                                             .on_click(move |_e, _w, cx| cx.open_url(&url))

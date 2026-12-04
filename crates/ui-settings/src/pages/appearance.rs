@@ -1,9 +1,14 @@
 //! Appearance: theme, interface size, how the chat looks, and the companion robot.
 
 use gpui_kit::component::IconName;
-use gpui_kit::component::setting::{NumberFieldOptions, SettingGroup, SettingItem, SettingPage};
+use gpui_kit::component::setting::{
+    NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage,
+};
+use gpui_kit::{App, SharedString};
+use vivianne_ui_base::appearance::{self, Appearance};
 
-use crate::values::Shared;
+use crate::theme;
+use crate::values::{Shared, Values};
 use crate::widgets::{field_dropdown, field_number, field_switch};
 
 const MODES: [(&str, &str); 3] = [
@@ -14,7 +19,7 @@ const MODES: [(&str, &str); 3] = [
 const DENSITIES: [(&str, &str); 2] = [("comfortable", "Comfortable"), ("compact", "Compact")];
 const WIDTHS: [(&str, &str); 3] = [("narrow", "Narrow"), ("normal", "Normal"), ("wide", "Wide")];
 const VISUALS: [(&str, &str); 3] = [
-    ("auto", "When it helps"),
+    ("helps", "When it helps"),
     ("always", "Always"),
     ("never", "Never"),
 ];
@@ -50,23 +55,79 @@ pub fn page(values: &Shared) -> SettingPage {
         .group(robot_group(values))
 }
 
+/// Puts what is chosen into what the page edits.
+pub fn show(v: &mut Values, look: Appearance) {
+    let words = serde_json::to_value(look).unwrap_or_default();
+    let word = |key: &str| words[key].as_str().unwrap_or_default().to_owned();
+    v.mode = word("mode");
+    v.chat_density = word("density");
+    v.chat_width = word("width");
+    v.visuals = word("visuals");
+    v.scale = look.scale();
+}
+
+/// What the page says is chosen.
+fn chosen(v: &Values) -> Appearance {
+    serde_json::from_value(serde_json::json!({
+        "mode": v.mode, "scale": v.scale, "density": v.chat_density, "width": v.chat_width, "visuals": v.visuals,
+    }))
+    .unwrap_or_default()
+}
+
+/// Keeps the page's choice and redraws the app with it.
+fn commit(values: &Shared, cx: &mut App) {
+    let look = chosen(&values.borrow());
+    appearance::set(look);
+    theme::apply(cx);
+    cx.refresh_windows();
+}
+
+/// A dropdown whose choice takes effect at once.
+fn look_dropdown(
+    values: &Shared,
+    options: &[(&'static str, &'static str)],
+    get: fn(&Values) -> String,
+    set: fn(&mut Values, String),
+) -> SettingField<SharedString> {
+    let options = options
+        .iter()
+        .map(|(value, label)| (SharedString::from(*value), SharedString::from(*label)))
+        .collect();
+    let (read, write) = (values.clone(), values.clone());
+    SettingField::dropdown(
+        options,
+        move |_| SharedString::from(get(&read.borrow())),
+        move |value, cx| {
+            set(&mut write.borrow_mut(), value.to_string());
+            commit(&write, cx);
+        },
+    )
+}
+
+// The control keeps it between 0.8 and 1.4.
+#[allow(clippy::cast_possible_truncation)]
+fn size_field(values: &Shared) -> SettingField<f64> {
+    let (read, write) = (values.clone(), values.clone());
+    SettingField::number_input(
+        SCALE,
+        // Two places: the stored size is a shorter float than the control counts in.
+        move |_| (f64::from(read.borrow().scale) * 100.0).round() / 100.0,
+        move |value, cx| {
+            write.borrow_mut().scale = value as f32;
+            commit(&write, cx);
+        },
+    )
+}
+
 fn theme_group(values: &Shared) -> SettingGroup {
     SettingGroup::new().title("Theme").items([
         SettingItem::new(
             "Mode",
-            field_dropdown(values, &MODES, |v| v.mode.clone(), |v, x| v.mode = x),
+            look_dropdown(values, &MODES, |v| v.mode.clone(), |v, x| v.mode = x),
         )
         .description("Dark, light, or whatever your system is set to."),
-        SettingItem::new(
-            "Interface size",
-            field_number(
-                values,
-                SCALE,
-                |v| f64::from(v.scale),
-                |v, x| v.scale = x as f32,
-            ),
-        )
-        .description("Scales text and controls everywhere. 1.0 is the default."),
+        SettingItem::new("Interface size", size_field(values))
+            .description("Makes text and standard controls larger or smaller. 1.0 is the default."),
     ])
 }
 
@@ -74,7 +135,7 @@ fn chat_group(values: &Shared) -> SettingGroup {
     SettingGroup::new().title("Chat").items([
         SettingItem::new(
             "Density",
-            field_dropdown(
+            look_dropdown(
                 values,
                 &DENSITIES,
                 |v| v.chat_density.clone(),
@@ -84,7 +145,7 @@ fn chat_group(values: &Shared) -> SettingGroup {
         .description("How much room there is between messages."),
         SettingItem::new(
             "Width",
-            field_dropdown(
+            look_dropdown(
                 values,
                 &WIDTHS,
                 |v| v.chat_width.clone(),
@@ -94,14 +155,14 @@ fn chat_group(values: &Shared) -> SettingGroup {
         .description("How wide the conversation column is."),
         SettingItem::new(
             "Visual replies",
-            field_dropdown(
+            look_dropdown(
                 values,
                 &VISUALS,
                 |v| v.visuals.clone(),
                 |v, x| v.visuals = x,
             ),
         )
-        .description("Charts, diagrams and previews drawn in the chat instead of described."),
+        .description("Charts drawn in the chat instead of described in words."),
         SettingItem::new(
             "Read replies aloud",
             field_switch(values, |v| v.read_aloud, |v, on| v.read_aloud = on),
@@ -141,3 +202,7 @@ fn robot_group(values: &Shared) -> SettingGroup {
         ),
     ])
 }
+
+#[cfg(test)]
+#[path = "appearance_tests.rs"]
+mod tests;

@@ -53,7 +53,7 @@ pub enum HubEvent {
 
 fn markdown(id: impl Into<SharedString>, text: &str) -> AnyElement {
     div()
-        .text_size(px(13.0))
+        .text_size(theme::rem(13.0))
         .child(TextView::markdown(id.into(), text.to_owned()).selectable(true))
         .into_any_element()
 }

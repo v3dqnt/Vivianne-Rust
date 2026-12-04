@@ -82,7 +82,7 @@ pub fn muted(text: impl Into<SharedString>) -> Div {
 
 pub fn label(text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(theme::TEXT_XS))
+        .text_size(theme::rem(theme::TEXT_XS))
         .text_color(color(theme::palette().ink_subtle))
         .child(text.into())
 }
@@ -101,7 +101,7 @@ pub fn title(text: impl Into<SharedString>) -> Div {
     div()
         .min_w_0()
         .truncate()
-        .text_size(px(theme::TEXT_LG))
+        .text_size(theme::rem(theme::TEXT_LG))
         .text_color(color(theme::palette().ink))
         .child(text.into())
 }

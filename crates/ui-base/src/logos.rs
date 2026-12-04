@@ -83,7 +83,7 @@ pub fn tile(id: &str, name: &str, size: f32) -> impl IntoElement {
             .child(Icon::empty().path(path).size(px(size * 0.58))),
         None => base
             .bg(rgb(tone(name)))
-            .text_size(px(size * 0.5))
+            .text_size(theme::rem(size * 0.5))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(color(0xff_ff_ff))
             .child(

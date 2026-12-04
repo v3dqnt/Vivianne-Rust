@@ -2,21 +2,22 @@
 //! them. `all()` returns them for the dialog's sidebar.
 
 mod account;
-mod account_agents;
 mod account_profile;
-mod appearance;
+pub(crate) mod appearance;
 mod automations;
 mod browser;
 mod characters;
 mod components;
 mod computer;
+mod connection_cards;
 mod connections;
 mod diagnostics;
 mod file_access;
 mod layout;
 mod local;
 mod machines;
-mod memory;
+mod memory_upkeep;
+pub(crate) mod memory;
 mod mods;
 mod providers;
 mod reliability;
@@ -29,10 +30,11 @@ mod web;
 
 use gpui_kit::component::setting::SettingPage;
 
+use super::memory_port::Port;
 use super::values::Shared;
 
 /// The pages in sidebar order. Neighbours with the same section sit under one label; the first have none.
-pub fn all(values: &Shared) -> Vec<SettingPage> {
+pub fn all(values: &Shared, memory: &Port) -> Vec<SettingPage> {
     let mut pages = vec![
         account::page(values),
         appearance::page(values),
@@ -46,7 +48,7 @@ pub fn all(values: &Shared) -> Vec<SettingPage> {
                 providers::page(values),
                 local::page(values),
                 reliability::page(values),
-                memory::page(values),
+                memory::page(values, memory),
                 skills::page(values),
                 automations::page(values),
             ],

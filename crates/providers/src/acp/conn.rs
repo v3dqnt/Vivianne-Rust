@@ -13,10 +13,12 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, watch};
 
+use super::accounts;
 use super::info::{self, SessionInfo};
 use super::own_tools::{Bridge, Http, SERVER_NAME, serve};
 use super::permission::cancelled_outcome;
-use super::registry::{Harness, mark_ready, npx_cached_script};
+use super::local::NpxCache;
+use super::registry::{Harness, mark_ready};
 
 /// The newest version of the agent protocol Vivianne speaks: v2.
 const PROTOCOL_VERSION: u64 = 2;
@@ -163,12 +165,17 @@ fn kill_tree_now(pid: u32) {
         let _ = std::process::Command::new("taskkill")
             .args(["/PID", &pid.to_string(), "/F", "/T"])
             .creation_flags(0x0800_0000)
+            // A process that had already ended is no news: nothing is printed into the user's terminal.
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn();
     }
     #[cfg(not(windows))]
     {
         let _ = std::process::Command::new("kill")
             .args(["-KILL", &format!("-{pid}")])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn();
     }
 }
@@ -207,8 +214,12 @@ pub(super) struct Conn {
     pub seen: AtomicUsize,
     /// The session's running cost as it last reported it, to take a turn's share from.
     pub cost: Mutex<f64>,
+    /// What each mode option was, by session and option, before Vivianne first changed it.
+    pub modes_before: Mutex<HashMap<(String, String), String>>,
     /// What the agent has told us about the session: its commands, mode, options and title.
     pub info: Mutex<SessionInfo>,
+    /// The agent's id, for what it reports about its own account.
+    pub agent: OnceLock<String>,
     /// What the agent last said about being signed in (`auth/status_update`'s `state`), when it says.
     pub auth_state: Mutex<Option<String>>,
     /// The process, when there is one. A test agent has none.
@@ -476,7 +487,7 @@ fn launch_env(harness: &Harness) -> HashMap<String, String> {
 /// anything else through its launcher, found on the PATH (`npx.cmd` on Windows).
 fn command_for(harness: &Harness) -> Result<(PathBuf, Vec<String>), String> {
     let cached = if harness.launcher == "npx" {
-        harness.package().and_then(npx_cached_script)
+        harness.package().and_then(|p| NpxCache::here().script(p))
     } else {
         None
     };
@@ -569,6 +580,7 @@ pub(super) async fn spawn(harness: &Harness, cwd: &str) -> Result<Arc<Conn>, Str
         }
     });
 
+    let _ = conn.agent.set(harness.id.clone());
     handshake(&conn, harness).await?;
     mark_ready(&harness.id);
     Ok(conn)
@@ -597,7 +609,9 @@ pub(super) fn wire(
         caps: OnceLock::new(),
         seen: AtomicUsize::new(0),
         cost: Mutex::new(0.0),
+        modes_before: Mutex::default(),
         info: Mutex::new(SessionInfo::default()),
+        agent: OnceLock::new(),
         auth_state: Mutex::new(None),
         _child: tokio::sync::Mutex::new(child),
         tree,
@@ -660,6 +674,12 @@ async fn read_loop(
                     msg.get("params").cloned().unwrap_or(Value::Null),
                 )
                 .await
+            }
+            // A notification: the account the agent is signed in with.
+            (Some("_auth/status_update"), None) => {
+                if let Some(id) = conn.upgrade().and_then(|c| c.agent.get().cloned()) {
+                    accounts::note(&id, &msg["params"]);
+                }
             }
             // A notification: whether the agent is signed in.
             (Some("auth/status_update"), None) => {
@@ -953,6 +973,16 @@ pub(super) mod testing {
                 "expected session/new, got {msg}"
             );
             self.answer(&msg["id"], json!({ "sessionId": session }))
+                .await;
+            msg
+        }
+
+        /// [`Peer::open`] for a session that, as a real Claude one does, offers a mode: it is already in plan.
+        pub async fn open_planning(&mut self, session: &str) -> Value {
+            let msg = self.recv().await;
+            assert_eq!(msg["method"], "session/new", "expected session/new, got {msg}");
+            let modes = serde_json::json!([{ "configId": "mode", "category": "mode", "currentValue": "plan", "options": [{ "value": "plan" }] }]);
+            self.answer(&msg["id"], serde_json::json!({ "sessionId": session, "configOptions": modes }))
                 .await;
             msg
         }

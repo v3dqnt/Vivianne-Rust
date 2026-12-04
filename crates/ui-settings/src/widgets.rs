@@ -192,16 +192,16 @@ struct KeyedTextarea {
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn keyed_state(
-    key: &'static str,
+    key: impl Into<SharedString>,
     values: &Shared,
-    set: fn(&mut Values, String),
+    set: impl Fn(&mut Values, String) + 'static,
     value: String,
     placeholder: &'static str,
     masked: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<KeyedInput> {
-    window.use_keyed_state(SharedString::from(key), cx, {
+    window.use_keyed_state(key.into(), cx, {
         let value = value.clone();
         move |window: &mut Window, cx: &mut Context<KeyedInput>| {
             let input = cx.new(|cx| {
@@ -264,6 +264,18 @@ fn keyed_textarea_state(
     })
 }
 
+/// The text a Save button saves: what was typed in the box (even if the box was cleared), else the value as it is
+/// now. A box nobody has typed in has no draft, so Save must not treat "no draft" as "empty".
+#[must_use]
+pub fn typed_or(values: &Shared, key: &str, current: &str) -> String {
+    values
+        .borrow()
+        .key_drafts
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| current.to_owned())
+}
+
 /// An inline single-line input bound to a string in `Values`. Used inside
 /// custom render closures; mirrors Kit's own `StringField`, including syncing
 /// the displayed text when the value changes from elsewhere (a dialog save).
@@ -277,6 +289,19 @@ pub fn keyed_input(
     cx: &mut App,
 ) -> Input {
     let value = get(&values.borrow());
+    keyed_input_with(key, values, value, set, placeholder, window, cx)
+}
+
+/// [`keyed_input`] for a caller that already has the value (a row whose current value is passed in).
+pub fn keyed_input_with(
+    key: impl Into<SharedString>,
+    values: &Shared,
+    value: String,
+    set: impl Fn(&mut Values, String) + 'static,
+    placeholder: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Input {
     let state = keyed_state(
         key,
         values,
@@ -356,16 +381,20 @@ pub fn keyed_secret(
     cx: &mut App,
 ) -> Input {
     let value = get(&values.borrow());
-    let state = keyed_state(
-        key,
-        values,
-        set,
-        value.clone(),
-        placeholder,
-        true,
-        window,
-        cx,
-    );
+    keyed_secret_with(key, values, value, set, placeholder, window, cx)
+}
+
+/// [`keyed_secret`] for a caller that has the value and keys its own box (a row that has one box per field).
+pub fn keyed_secret_with(
+    key: impl Into<SharedString>,
+    values: &Shared,
+    value: String,
+    set: impl Fn(&mut Values, String) + 'static,
+    placeholder: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Input {
+    let state = keyed_state(key, values, set, value.clone(), placeholder, true, window, cx);
     sync_input(&state, &value, window, cx);
     Input::new(&state.read(cx).input).w_full().mask_toggle()
 }

@@ -202,7 +202,7 @@ impl Render for CommitBox {
                     .flex()
                     .justify_end()
                     .gap(px(8.0))
-                    .text_size(px(theme::TEXT_SM))
+                    .text_size(theme::rem(theme::TEXT_SM))
                     .child(
                         Button::new("commit-cancel")
                             .ghost()

@@ -16,7 +16,7 @@ pub struct ThreadControls {
     pub team: Option<bool>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct State {
     /// `(provider, model)` of the last model picked for a thread.
     #[serde(default)]
@@ -36,13 +36,16 @@ pub struct State {
     /// How diffs are shown.
     #[serde(default)]
     pub diff: crate::diff_prefs::DiffPrefs,
+    /// Settings, Appearance.
+    #[serde(default, deserialize_with = "crate::appearance::lenient")]
+    pub appearance: crate::appearance::Appearance,
 }
 
 fn file() -> std::path::PathBuf {
     vivianne_ai::paths::viv_home_path(&["agent", "viv-ui-state.json"])
 }
 
-fn read_at(path: &std::path::Path) -> State {
+pub(crate) fn read_at(path: &std::path::Path) -> State {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
@@ -83,6 +86,14 @@ pub fn save_model(provider: &str, model: &str) {
 
 pub fn save_diff(prefs: crate::diff_prefs::DiffPrefs) {
     update_at(&file(), |s| s.diff = prefs);
+}
+
+pub(crate) fn save_appearance_at(path: &std::path::Path, look: crate::appearance::Appearance) {
+    update_at(path, |s| s.appearance = look);
+}
+
+pub fn save_appearance(look: crate::appearance::Appearance) {
+    save_appearance_at(&file(), look);
 }
 
 fn set_banner_at(path: &std::path::Path, workspace: &str, picture: Option<&str>) {
@@ -156,6 +167,7 @@ mod tests {
                 threads: BTreeMap::new(),
                 banners: BTreeMap::new(),
                 diff: crate::diff_prefs::DiffPrefs::default(),
+                appearance: crate::appearance::Appearance::default(),
             }
         );
         std::fs::write(&path, "not json").expect("writes");

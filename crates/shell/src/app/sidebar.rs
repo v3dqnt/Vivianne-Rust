@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::Size;
-use gpui_kit::component::{Icon, IconName, Sizable as _};
+use gpui_kit::component::{Icon, IconName, Selectable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Div, SharedString, Stateful, div, px};
 use vivianne_runtime::store::Summary;
@@ -53,7 +53,7 @@ fn row(id: impl Into<SharedString>, selected: bool) -> Stateful<Div> {
         .min_h(px(30.0))
         .rounded(px(theme::RADIUS_CONTROL))
         .cursor_pointer()
-        .text_size(px(theme::TEXT_SM))
+        .text_size(theme::rem(theme::TEXT_SM))
         .text_color(color(if selected { p.ink } else { p.ink_muted }))
         .when(selected, |row| row.bg(color(p.surface_2)))
         .hover(move |style| style.bg(color(p.surface_2)))
@@ -77,7 +77,7 @@ fn note(text: impl Into<SharedString>) -> AnyElement {
     div()
         .px(px(8.0))
         .py(px(4.0))
-        .text_size(px(theme::TEXT_XS))
+        .text_size(theme::rem(theme::TEXT_XS))
         .text_color(color(theme::palette().ink_subtle))
         .child(text.into())
         .into_any_element()
@@ -106,7 +106,8 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         .flex()
         .flex_col()
         .bg(color(p.sidebar))
-        .border_r_1()
+        .when(app.sidebar_on_left(), |edge| edge.border_r_1())
+        .when(!app.sidebar_on_left(), |edge| edge.border_l_1())
         .border_color(color(p.hairline))
         .child(banner::render(app, cx))
         .child(below(app, cx))
@@ -137,11 +138,31 @@ fn below(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                 .children(saved)
                 .children(empty.then(|| note("No threads in this project yet. Start one from Home."))),
         )
+        .child(foot(app, cx))
+}
+
+/// Settings and Usage, as two icons at the foot.
+fn foot(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
+    div()
+        .flex()
+        .gap(px(2.0))
+        .pt(px(4.0))
         .child(
-            row("sidebar-settings", false)
-                .child(icon(IconName::Settings))
-                .child("Settings")
-                .on_click(cx.listener(|_, _, window, cx| settings::open(window, cx))),
+            Button::new("sidebar-settings")
+                .ghost()
+                .icon(IconName::Settings)
+                .tooltip("Settings")
+                .on_click(cx.listener(|app, _, window, cx| {
+                    settings::open(window, cx, vivianne_ui_chat::memory_settings::port(&app.workspace));
+                })),
+        )
+        .child(
+            Button::new("sidebar-usage")
+                .ghost()
+                .selected(app.page == Page::Usage)
+                .icon(Icon::empty().path("icons/chart-column.svg"))
+                .tooltip("Usage")
+                .on_click(cx.listener(|app, _, window, cx| app.go(Page::Usage, window, cx))),
         )
 }
 

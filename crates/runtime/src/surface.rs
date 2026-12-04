@@ -22,6 +22,7 @@ pub fn prepare(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolved) -> 
     toolbox.add(orchestration::WaitTasks);
     toolbox.add(orchestration::KillTask);
     toolbox.add(orchestration::ListSubagentProfiles);
+    orchestration::set_max_active(settings.max_active_subagents.value);
     prepare_child(toolbox, workspace, settings);
     let (mode, warning) = mode_from_setting(settings.sandbox.value.as_deref());
     toolbox.confinement().set(mode);
@@ -32,6 +33,7 @@ pub fn prepare(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolved) -> 
 /// sandbox mode is left alone: a subagent's is its parent's, not the setting's.
 pub fn prepare_child(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolved) {
     let folder = workspace.display().to_string();
+    toolbox.set_shell_timeout(settings.shell_timeout_secs.value as u64);
     toolbox.add(ListThreads::new(&folder));
     toolbox.add(ReadThread::new(&folder));
     toolbox.add(SearchThreads::new(&folder));

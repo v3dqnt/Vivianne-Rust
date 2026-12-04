@@ -120,7 +120,7 @@ impl Actions {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(theme::TEXT_SM))
+                    .text_size(vivianne_ui_base::theme::rem(theme::TEXT_SM))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(s(job, "name").to_owned()),
             )
@@ -145,12 +145,12 @@ impl Actions {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(theme::TEXT_SM))
+                                    .text_size(vivianne_ui_base::theme::rem(theme::TEXT_SM))
                                     .child(s(st, "name").to_owned()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(theme::TEXT_XS))
+                                    .text_size(vivianne_ui_base::theme::rem(theme::TEXT_XS))
                                     .text_color(color(theme::palette().ink_subtle))
                                     .child(time::duration(
                                         st.get("started_at").and_then(Value::as_str),
@@ -175,12 +175,12 @@ impl Actions {
                         .px(px(12.0))
                         .py(px(8.0))
                         .font_family(theme::MONO)
-                        .text_size(px(theme::TEXT_SM))
+                        .text_size(vivianne_ui_base::theme::rem(theme::TEXT_SM))
                         .children(cut.then(|| {
                             div()
                                 .id(("job-log-cut", usize::try_from(id).unwrap_or(0)))
                                 .pb(px(6.0))
-                                .text_size(px(theme::TEXT_XS))
+                                .text_size(vivianne_ui_base::theme::rem(theme::TEXT_XS))
                                 .text_color(color(theme::palette().accent_text))
                                 .cursor_pointer()
                                 .on_click(move |_e, _w, cx| cx.open_url(&page_url))
@@ -198,7 +198,7 @@ impl Actions {
                 Some(Load::Failed(e)) => div()
                     .px(px(12.0))
                     .pb(px(8.0))
-                    .text_size(px(theme::TEXT_XS))
+                    .text_size(vivianne_ui_base::theme::rem(theme::TEXT_XS))
                     .text_color(color(theme::palette().danger))
                     .child(e.clone())
                     .into_any_element(),

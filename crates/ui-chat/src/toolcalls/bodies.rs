@@ -45,7 +45,7 @@ fn panel(tool: &ToolItem, kind: &str) -> gpui_kit::Stateful<gpui_kit::Div> {
         .border_1()
         .border_color(color(theme::palette().hairline_strong))
         .bg(color(theme::palette().recess))
-        .text_size(px(12.0))
+        .text_size(theme::rem(12.0))
 }
 
 fn mono(text: impl Into<SharedString>) -> gpui_kit::Div {

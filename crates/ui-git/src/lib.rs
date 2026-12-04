@@ -377,7 +377,7 @@ impl GitView {
             .rounded(px(4.0))
             .border_1()
             .border_color(color(theme::palette().hairline_strong))
-            .text_size(px(theme::TEXT_XS))
+            .text_size(theme::rem(theme::TEXT_XS))
             .cursor_pointer()
             .hover(|style| style.bg(color(theme::palette().surface_2)))
             .active(crate::theme::pressed)
@@ -424,7 +424,7 @@ impl GitView {
             .children(note.map(|(text, bad)| {
                 // Wrapped to three lines, the whole of it on hover: the reason is in the end of a GitHub error.
                 let whole = gpui_kit::SharedString::from(text.clone());
-                div().id("git-note").max_w(px(360.0)).line_clamp(3).text_size(px(theme::TEXT_XS)).text_color(color(if bad { theme::palette().danger } else { theme::palette().ink_muted })).tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(whole.clone()).build(window, cx)).child(text)
+                div().id("git-note").max_w(px(360.0)).line_clamp(3).text_size(theme::rem(theme::TEXT_XS)).text_color(color(if bad { theme::palette().danger } else { theme::palette().ink_muted })).tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(whole.clone()).build(window, cx)).child(text)
             }))
             .children(sync.map(|(label, direction)| {
                 let text = format!("{label}{}{}", if s.ahead > 0 { format!(" ↑{}", s.ahead) } else { String::new() }, if s.behind > 0 { format!(" ↓{}", s.behind) } else { String::new() });
@@ -480,7 +480,7 @@ impl GitView {
             )
             .child(
                 div()
-                    .text_size(px(14.0))
+                    .text_size(theme::rem(14.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .truncate()
                     .child(folder),
@@ -513,7 +513,7 @@ impl GitView {
                     div()
                         .max_w(px(320.0))
                         .truncate()
-                        .text_size(px(theme::TEXT_XS))
+                        .text_size(theme::rem(theme::TEXT_XS))
                         .text_color(color(theme::palette().ink_muted))
                         .child(remote.url.clone())
                         .into_any_element(),
@@ -576,7 +576,7 @@ impl GitView {
                     .items_center()
                     .gap(px(4.0))
                     .cursor_pointer()
-                    .text_size(px(theme::TEXT_SM))
+                    .text_size(theme::rem(theme::TEXT_SM))
                     .font_weight(if selected {
                         FontWeight::SEMIBOLD
                     } else {
@@ -617,7 +617,7 @@ impl GitView {
                             } else {
                                 theme::palette().surface_2
                             }))
-                            .text_size(px(theme::TEXT_XS))
+                            .text_size(theme::rem(theme::TEXT_XS))
                             .text_color(color(if red {
                                 theme::palette().canvas
                             } else {

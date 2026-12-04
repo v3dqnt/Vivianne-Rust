@@ -3,6 +3,9 @@
 //! wrong has its block shown as the code it is.
 
 use serde::Deserialize;
+use vivianne_ui_base::appearance::Visuals;
+
+use super::chart::{self, Chart};
 
 /// What the model is told about the cards. It is on every request, so it is kept short.
 pub const GUIDE: &str = "
@@ -43,11 +46,12 @@ pub struct Recommendation {
     pub options: Vec<Choice>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Part {
     Text(String),
     Context(Context),
     Recommendation(Recommendation),
+    Chart(Chart),
 }
 
 /// The words for how sure a choice is.
@@ -65,18 +69,26 @@ fn card(kind: &str, json: &str) -> Option<Part> {
     match kind {
         "context" => serde_json::from_str::<Context>(json).ok().filter(|c| !c.chunks.is_empty()).map(Part::Context),
         "recommendation" => serde_json::from_str::<Recommendation>(json).ok().filter(|r| !r.options.is_empty()).map(Part::Recommendation),
+        "chart" => chart::parse(json).map(Part::Chart),
         _ => None,
     }
 }
 
-/// `reply` as text and cards, in order. A block still being written, or that does not parse, stays text.
+/// `reply` as text and cards, in order, with charts drawn as the default setting says. A block still being written, or
+/// that does not parse, stays text.
 #[must_use]
 pub fn parts(reply: &str) -> Vec<Part> {
+    parts_for(reply, Visuals::default())
+}
+
+/// `reply` as text and cards for the chosen visual setting. Under `Never` a chart block stays shown as the code it is.
+#[must_use]
+pub fn parts_for(reply: &str, visuals: Visuals) -> Vec<Part> {
     let mut found = Vec::new();
     let mut text = String::new();
     let mut lines = reply.split_inclusive('\n');
     while let Some(line) = lines.next() {
-        let Some(kind) = line.trim().strip_prefix("```").map(str::trim).filter(|k| matches!(*k, "context" | "recommendation")) else {
+        let Some(kind) = line.trim().strip_prefix("```").map(str::trim).filter(|k| matches!(*k, "context" | "recommendation" | "chart") && (visuals != Visuals::Never || *k != "chart")) else {
             text.push_str(line);
             continue;
         };
@@ -131,5 +143,23 @@ mod tests {
             assert_eq!(super::parts(broken), [Part::Text(broken.to_owned())]);
         }
         assert_eq!(confidence(9), "High confidence");
+    }
+
+    #[test]
+    fn a_chart_is_a_card_unless_the_setting_says_never() {
+        let reply = "Sales:\n```chart\n{\"kind\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Jan\"],\"values\":[3]}\n```\n";
+        let drawn = parts_for(reply, Visuals::Helps);
+        assert_eq!(drawn.len(), 2);
+        assert!(matches!(&drawn[1], Part::Chart(c) if c.values == [3.0] && c.title == "Sales"));
+        assert_eq!(parts_for(reply, Visuals::Always), drawn);
+        assert_eq!(parts_for(reply, Visuals::Never), [Part::Text(reply.to_owned())]);
+    }
+
+    #[test]
+    fn a_chart_still_being_written_or_not_drawable_stays_text() {
+        let open = "Partly:\n```chart\n{\"kind\":\"bar\",";
+        assert_eq!(parts_for(open, Visuals::Always), [Part::Text(open.to_owned())]);
+        let bad = "```chart\n{\"kind\":\"bar\",\"title\":\"t\",\"labels\":[\"a\"],\"values\":[1,2]}\n```\n";
+        assert_eq!(parts_for(bad, Visuals::Always), [Part::Text(bad.to_owned())]);
     }
 }

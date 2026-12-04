@@ -208,7 +208,7 @@ impl Render for CharacterView {
             }
             (None, Some(why)) => holder.child(
                 div()
-                    .text_size(px(10.0))
+                    .text_size(vivianne_ui_base::theme::rem(10.0))
                     .text_color(crate::theme::color(crate::theme::palette().danger))
                     .child(why.clone()),
             ),

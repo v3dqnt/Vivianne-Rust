@@ -2,6 +2,7 @@
 //! agent runs, so work continues when this app closes; this page saves the machines, shows how each connection is
 //! and reconnects it. Authentication stays with OpenSSH: no password is asked for or kept here.
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use gpui_kit::base::h_flex;
@@ -11,7 +12,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
 use gpui_kit::prelude::*;
 use gpui_kit::{SharedString, Styled, div};
-use vivianne_remote::catalog::Catalog;
+use vivianne_remote::catalog::{self, Catalog};
 use vivianne_remote::client::{Hub, View};
 
 use crate::values::Shared;
@@ -153,7 +154,7 @@ fn list() -> impl IntoElement {
 
 fn row(v: &View) -> impl IntoElement + use<> {
     let id = v.machine.id.clone();
-    let (reconnect_id, toggle_id, remove_id) = (id.clone(), id.clone(), id);
+    let (reconnect_id, change_id) = (id.clone(), id);
     let enabled = v.machine.enabled;
     let runs = v.runs.len();
     let summary = format!(
@@ -216,21 +217,55 @@ fn row(v: &View) -> impl IntoElement + use<> {
                         window.refresh();
                     }),
                 )
+                .child(change_buttons(change_id, enabled, catalog::path())),
+        )
+}
+
+/// Shows what a change left wrong. When it went through, the machines are synced and the page looks again soon.
+fn settle_change(result: Result<(), String>, cx: &mut gpui_kit::App) {
+    match result {
+        Ok(()) => {
+            set_problem(String::new());
+            crate::backend::sync_machines();
+            refresh_soon(cx);
+        }
+        Err(e) => set_problem(e),
+    }
+    cx.refresh_windows();
+}
+
+/// Turns a machine on or off, and removes it. Each change is made to the machines file at `file`.
+fn change_buttons(id: String, enabled: bool, file: PathBuf) -> impl IntoElement {
+    let (toggle_id, remove_id) = (id.clone(), id);
+    let (toggle_file, remove_file) = (file.clone(), file);
+    let (toggle_sel, remove_sel) = (
+        format!("machine-toggle-{toggle_id}"),
+        format!("machine-remove-{remove_id}"),
+    );
+    div()
+        .flex()
+        .gap_1()
+        .child(
+            div()
+                .debug_selector(move || toggle_sel.clone())
                 .child(
                     Button::new(SharedString::from(format!("machine-toggle-{toggle_id}")))
                         .outline()
                         .small()
                         .label(if enabled { "Turn off" } else { "Turn on" })
                         .on_click(move |_e, window, cx| {
-                            let _ = Catalog::load().and_then(|mut c| {
+                            let result = Catalog::load_from(&toggle_file).and_then(|mut c| {
                                 c.set_enabled(&toggle_id, !enabled)?;
-                                c.save()
+                                c.save_to(&toggle_file)
                             });
-                            crate::backend::sync_machines();
-                            refresh_soon(cx);
+                            settle_change(result, cx);
                             window.refresh();
                         }),
-                )
+                ),
+        )
+        .child(
+            div()
+                .debug_selector(move || remove_sel.clone())
                 .child(
                     Button::new(SharedString::from(format!("machine-remove-{remove_id}")))
                         .outline()
@@ -239,17 +274,20 @@ fn row(v: &View) -> impl IntoElement + use<> {
                         .label("Remove")
                         .on_click(move |_e, window, cx| {
                             // Only this app's link goes; what runs on the machine keeps running.
-                            let _ = Catalog::load().and_then(|mut c| {
+                            let result = Catalog::load_from(&remove_file).and_then(|mut c| {
                                 c.remove(&remove_id)?;
-                                c.save()
+                                c.save_to(&remove_file)
                             });
-                            crate::backend::sync_machines();
+                            settle_change(result, cx);
                             window.refresh();
-                            cx.refresh_windows();
                         }),
                 ),
         )
 }
+
+#[cfg(test)]
+#[path = "machines_tests.rs"]
+mod change_tests;
 
 #[cfg(test)]
 mod address_tests {

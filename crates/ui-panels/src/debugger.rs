@@ -84,7 +84,7 @@ impl DebuggerView {
 
 fn text(s: impl Into<SharedString>, size: f32, shade: u32) -> gpui_kit::Div {
     div()
-        .text_size(px(size))
+        .text_size(theme::rem(size))
         .text_color(color(shade))
         .child(s.into())
 }
@@ -115,7 +115,7 @@ fn variable_rows(vars: &[Value], depth: usize, out: &mut Vec<gpui_kit::AnyElemen
                 .gap(px(8.0))
                 .pl(px(12.0 * depth as f32))
                 .font_family(theme::MONO)
-                .text_size(px(11.5))
+                .text_size(theme::rem(11.5))
                 .child(
                     div()
                         .flex_none()
@@ -255,7 +255,7 @@ impl Render for DebuggerView {
                 .when(here, |d| d.bg(color(theme::palette().surface_2)))
                 .hover(|d| d.bg(color(theme::palette().surface_2)))
                 .active(crate::theme::pressed)
-                .text_size(px(12.0))
+                .text_size(theme::rem(12.0))
                 .child(
                     div()
                         .text_color(color(theme::palette().ink))
@@ -335,7 +335,7 @@ impl Render for DebuggerView {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(12.0))
+                        .text_size(theme::rem(12.0))
                         .text_color(color(theme::palette().ink))
                         .child(label),
                 )
@@ -413,7 +413,7 @@ impl Render for DebuggerView {
                             .child(
                                 div()
                                     .font_family(theme::MONO)
-                                    .text_size(px(11.5))
+                                    .text_size(theme::rem(11.5))
                                     .text_color(color(theme::palette().ink))
                                     .child(if output.is_empty() {
                                         "Nothing printed yet.".to_owned()

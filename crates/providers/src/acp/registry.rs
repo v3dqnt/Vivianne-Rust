@@ -1,8 +1,9 @@
 //! Which coding agents exist and how to start them, from the public Agent Client Protocol registry
-//! (cached for a day in `~/.viv/acp-registry.json`), with a built-in list for when it can't be fetched.
+//! (cached for a day in `~/.viv/acp-registry.json`), with a built-in list for when it can't be fetched. What of
+//! them is already on this computer is `local.rs`.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -11,6 +12,7 @@ use vivianne_ai::paths::{viv_home_path, write_json_atomic};
 
 use super::binary::{self, Download};
 use super::install::receipt_for;
+use super::local;
 
 const REGISTRY_URL: &str = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 const CACHE_FOR: Duration = Duration::from_hours(24);
@@ -46,7 +48,7 @@ pub struct Harness {
     pub icon: Option<String>,
     /// The launcher (`npx` or `uvx`, or `node` for an installed agent) is on this computer.
     pub available: bool,
-    /// Its package has been fetched and started here at least once, so a turn won't wait on a download.
+    /// What it runs is already on this computer, so a turn won't download anything.
     pub ready: bool,
     /// What starts it: `npx`, `uvx`, or `node` when it is installed under `~/.viv/agents`.
     pub launcher: String,
@@ -331,8 +333,9 @@ async fn build_list() -> Vec<Harness> {
     if list.is_empty() {
         list = fallback();
     }
-    let ready = ready_ids();
     let node = on_path("node");
+    let ready = ready_ids();
+    let npx = local::NpxCache::here();
     for harness in &mut list {
         harness.ready = ready.contains(&harness.id);
         if harness.download.is_some() {
@@ -346,22 +349,8 @@ async fn build_list() -> Vec<Harness> {
             if let Some(receipt) = program {
                 harness.launcher = receipt.script;
             }
-            continue;
-        }
-        // An agent installed under ~/.viv/agents starts as `node <script>`.
-        if let Some(receipt) = harness
-            .package
-            .as_deref()
-            .and_then(|package| receipt_for(&harness.id, package))
-            && node
-        {
-            "node".clone_into(&mut harness.launcher);
-            harness.args = std::iter::once(receipt.script)
-                .chain(harness.extra.iter().cloned())
-                .collect();
-            harness.available = true;
-            harness.ready = true;
-            harness.managed = true;
+        } else if let Some(package) = harness.package.clone() {
+            local::settle(harness, node, &local::Fetched::look(&harness.id, &package, &npx));
         }
     }
     list.sort_by_key(|h| {
@@ -397,66 +386,6 @@ pub async fn find(id: &str) -> Result<Harness, String> {
 #[must_use]
 pub fn is_usable(list: &[Harness], id: &str) -> bool {
     list.iter().any(|h| h.id == id && h.available)
-}
-
-// ── npx's cache ─────────────────────────────────────────────────────────────
-
-/// npx's cache folder: `npm_config_cache`, else the platform's usual place.
-fn npx_cache_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("npm_config_cache") {
-        return Some(PathBuf::from(dir));
-    }
-    if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("npm-cache"))
-    } else {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".npm"))
-    }
-}
-
-/// The script an npx package's bin points at, when npx has already fetched that exact `name@version` into its
-/// cache. Started as `node <script>` it skips npx's own launch, which on Windows runs the bin through a cmd
-/// shell that could fail to find it ("'claude-agent-acp' is not recognized") even though the package was in
-/// the cache.
-pub(super) fn npx_cached_script(package: &str) -> Option<PathBuf> {
-    npx_cached_script_in(&npx_cache_dir()?, package)
-}
-
-fn npx_cached_script_in(cache: &Path, package: &str) -> Option<PathBuf> {
-    let name = match package.rfind('@') {
-        Some(i) if i > 0 => &package[..i],
-        _ => package,
-    };
-    for entry in std::fs::read_dir(cache.join("_npx")).ok()?.flatten() {
-        let dir = entry.path();
-        let Ok(text) = std::fs::read_to_string(dir.join("package.json")) else {
-            continue;
-        };
-        let Ok(manifest) = serde_json::from_str::<Value>(&text) else {
-            continue;
-        };
-        let wanted = manifest
-            .pointer("/_npx/packages")
-            .and_then(Value::as_array)
-            .is_some_and(|packages| packages.iter().any(|v| v.as_str() == Some(package)));
-        if !wanted {
-            continue;
-        }
-        let package_dir = dir.join("node_modules").join(name);
-        let Ok(text) = std::fs::read_to_string(package_dir.join("package.json")) else {
-            continue;
-        };
-        let Ok(manifest) = serde_json::from_str::<Value>(&text) else {
-            continue;
-        };
-        let Some(bin) = super::install::bin_script(&manifest, name) else {
-            continue;
-        };
-        let script = package_dir.join(bin);
-        if script.is_file() {
-            return Some(script);
-        }
-    }
-    None
 }
 
 #[cfg(test)]
@@ -518,35 +447,6 @@ mod tests {
         );
         assert!(list.iter().all(Harness::needs_setup));
         assert!(list.iter().any(|h| h.id == "claude-acp"));
-    }
-
-    #[test]
-    fn the_cached_script_is_found_for_the_exact_version_only() {
-        let cache = std::env::temp_dir().join(format!("viv-npx-{}", std::process::id()));
-        let entry = cache.join("_npx").join("abc");
-        let package = entry.join("node_modules").join("@scope").join("agent");
-        std::fs::create_dir_all(package.join("dist")).unwrap_or_default();
-        std::fs::write(
-            entry.join("package.json"),
-            r#"{"_npx":{"packages":["@scope/agent@1.2.3"]}}"#,
-        )
-        .unwrap_or_default();
-        std::fs::write(
-            package.join("package.json"),
-            r#"{"bin":{"agent":"dist/index.js"}}"#,
-        )
-        .unwrap_or_default();
-        std::fs::write(package.join("dist").join("index.js"), "").unwrap_or_default();
-        assert_eq!(
-            npx_cached_script_in(&cache, "@scope/agent@1.2.3"),
-            Some(package.join("dist/index.js"))
-        );
-        assert_eq!(npx_cached_script_in(&cache, "@scope/agent@9.9.9"), None);
-        assert_eq!(
-            npx_cached_script_in(&cache.join("missing"), "@scope/agent@1.2.3"),
-            None
-        );
-        let _ = std::fs::remove_dir_all(cache);
     }
 
     #[test]

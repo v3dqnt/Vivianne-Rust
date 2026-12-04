@@ -19,6 +19,7 @@ use crate::{Sizable, StyleSized};
 use gpui_base::InputBase as BaseInput;
 use rust_i18n::t;
 
+use super::smooth_caret::SmoothCaret;
 use super::state::{TextInputState, sync_focused_input_registry};
 use super::{InputContentType, InputState, sync_native_content_type};
 use crate::ThemeStyled as _;
@@ -566,7 +567,14 @@ impl RenderOnce for Input {
                 background: cx.theme().editor_background(),
                 border: cx.theme().border,
                 selection: cx.theme().selection,
-                caret: cx.theme().caret,
+                // Code editors keep the engine's caret (they can have several). Elsewhere it is drawn
+                // too faint to see and `SmoothCaret` paints the one that shows. Not fully clear: the
+                // engine reads an alpha of zero as "no colour given" and paints the text colour.
+                caret: if state.presentation(cx).is_code_editor() {
+                    cx.theme().caret
+                } else {
+                    gpui::hsla(0., 0., 0., 0.001)
+                },
                 diagnostics: gpui_base::input::DiagnosticColors {
                     error: cx.theme().highlight_theme.style.status.error(cx),
                     warning: cx.theme().highlight_theme.style.status.warning(cx),
@@ -848,6 +856,9 @@ impl RenderOnce for Input {
                 )
             })
             .relative()
+            .when(!presentation.is_code_editor(), |this| {
+                this.child(SmoothCaret::new(state.clone(), cx.theme().caret))
+            })
             .children(overlays.floating)
             .when_some(paste_handler, |this, handler| {
                 this.capture_action(move |_: &gpui_base::input::Paste, window, cx| {

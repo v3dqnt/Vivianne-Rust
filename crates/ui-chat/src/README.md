@@ -13,6 +13,7 @@ unit tested.
 - `controls.rs`: file access, the plan chip and agent teamwork, with their confirmations (`controls_tests.rs`).
 - `working.rs`: the line above the message box that says what a run is doing and for how long, and the reasoning row.
 - `masked.rs`: a message with a credential in it, masked until shown.
+- `memory_settings.rs`: the project memory the Memory settings page reads and changes (`memory_settings_tests.rs`: the mapping from the store's state to the page, and dates).
 - `items.rs`: transcript items and how agent events change them (tested).
 - `transcript.rs`: draws one item: user bubble, assistant reply as markdown (Kit `TextView`, selectable,
   with code blocks), tool row with scrollable output, notice.

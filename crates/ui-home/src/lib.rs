@@ -281,12 +281,12 @@ impl HomeView {
                             .min_w_0()
                             .child(
                                 clipped("home-project-heading", heading)
-                                    .text_size(px(theme::TEXT_TITLE - 2.0))
+                                    .text_size(theme::rem(theme::TEXT_TITLE - 2.0))
                                     .font_weight(gpui_kit::FontWeight::SEMIBOLD),
                             )
                             .child(
                                 clipped("home-project-path", subtitle)
-                                    .text_size(px(12.0))
+                                    .text_size(theme::rem(12.0))
                                     .text_color(color(theme::palette().ink_muted)),
                             ),
                     )
@@ -355,7 +355,7 @@ impl HomeView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(12.0))
+                            .text_size(theme::rem(12.0))
                             .text_color(color(theme::palette().ink_muted))
                             .child(status),
                     )
@@ -364,7 +364,7 @@ impl HomeView {
                 div()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .text_size(px(12.0))
+                    .text_size(theme::rem(12.0))
                     .text_color(color(theme::palette().ink_subtle))
                     .child(more)
             }))

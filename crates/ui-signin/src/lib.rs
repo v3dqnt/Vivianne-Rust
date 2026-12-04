@@ -173,7 +173,7 @@ impl Render for LoginView {
             .p(px(14.0))
             .bg(color(theme::palette().canvas))
             .text_color(color(theme::palette().ink))
-            .text_size(px(13.0))
+            .text_size(theme::rem(13.0))
             .child(div().child(format!(
                 "Sign in to {}. Follow what it asks in the terminal below.",
                 self.name

@@ -148,6 +148,13 @@ async fn open_probe(conn: &Conn, harness: &Harness, cwd: &str) -> Result<String,
             Some(PROBE_TIMEOUT),
         )
         .await;
+    if let Ok(session) = &opened {
+        // Its modes: the question is asked in plan mode.
+        super::info::apply_opened(
+            &mut conn.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+            session,
+        );
+    }
     match opened {
         Ok(session) => session
             .get("sessionId")

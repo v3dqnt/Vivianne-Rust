@@ -4,6 +4,8 @@
 //! (`bash`, `powershell`, ...) once those are copied.
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -17,6 +19,10 @@ use crate::jobs::Jobs;
 
 mod background;
 mod patching;
+
+#[cfg(test)]
+#[path = "simple/timeout_tests.rs"]
+mod timeout_tests;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ToolError {
@@ -232,21 +238,41 @@ mod workspace_tests {
 
 // ── shell ────────────────────────────────────────────────────────────────
 
-const DEFAULT_TIMEOUT_SECS: u64 = 120;
+pub(crate) const DEFAULT_TIMEOUT_SECS: u64 = 120;
 const MAX_TIMEOUT_SECS: u64 = 600;
 const MAX_OUTPUT_BYTES: usize = 64 * 1024;
+
+/// The timeout of a shell call: the call's `timeout_secs`, or `default` when it gives none; never over the maximum.
+#[must_use]
+pub(crate) fn requested_secs(args: &Value, default: u64) -> u64 {
+    args["timeout_secs"].as_u64().unwrap_or(default).min(MAX_TIMEOUT_SECS)
+}
 
 #[derive(Debug)]
 pub struct Shell {
     workspace: Workspace,
     confinement: Confinement,
     jobs: Option<Jobs>,
+    /// The default timeout, in seconds; shared so the toolbox that owns this shell can change it.
+    default_secs: Arc<AtomicU64>,
 }
 
 impl Shell {
     #[must_use]
     pub fn new(workspace: Workspace) -> Self {
-        Self { workspace, confinement: Confinement::default(), jobs: None }
+        Self {
+            workspace,
+            confinement: Confinement::default(),
+            jobs: None,
+            default_secs: Arc::new(AtomicU64::new(DEFAULT_TIMEOUT_SECS)),
+        }
+    }
+
+    /// The default timeout is the one `secs` holds (the settings' `shellTimeoutSecs`).
+    #[must_use]
+    pub fn with_default_timeout(mut self, secs: Arc<AtomicU64>) -> Self {
+        self.default_secs = secs;
+        self
     }
 
     #[must_use]
@@ -271,10 +297,7 @@ impl SimpleTool for Shell {
 
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError> {
         let command = string_arg(args, "command")?;
-        let secs = args["timeout_secs"]
-            .as_u64()
-            .unwrap_or(DEFAULT_TIMEOUT_SECS)
-            .clamp(5, MAX_TIMEOUT_SECS);
+        let secs = requested_secs(args, self.default_secs.load(Ordering::Relaxed)).clamp(5, MAX_TIMEOUT_SECS);
         // Where the command starts: the working directory the toolbox gave it, if that is inside the project.
         let start = args["cwd"].as_str().and_then(|dir| self.workspace.resolve(dir).ok()).filter(|dir| dir.is_dir());
         let start = start.unwrap_or_else(|| self.workspace.root().to_path_buf());

@@ -113,7 +113,7 @@ pub fn chip(state: &FileState) -> Div {
         .rounded(px(theme::RADIUS_TAB))
         .border_1()
         .border_color(color(hue))
-        .text_size(px(theme::TEXT_XS))
+        .text_size(theme::rem(theme::TEXT_XS))
         .text_color(color(hue))
         .child(said)
 }

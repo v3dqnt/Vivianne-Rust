@@ -3,9 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
+use gpui_kit::component::button::{ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, Div, MouseButton, ObjectFit, PathPromptOptions, PromptLevel, Window,
+    App, Context, Div, MouseButton, ObjectFit, PathPromptOptions, PromptLevel, Window,
     WindowControlArea, div, hsla, img, linear_color_stop, linear_gradient, px,
 };
 
@@ -48,6 +49,23 @@ fn shade(alpha: f32) -> gpui_kit::Hsla {
     hsla(0.0, 0.0, 0.0, alpha)
 }
 
+/// Words and icons on the banner are light in either mode: what is behind them is always dark.
+fn light(alpha: f32) -> gpui_kit::Hsla {
+    hsla(0.0, 0.0, 1.0, alpha)
+}
+
+/// A button that sits on the banner.
+pub(super) fn on_banner(cx: &App) -> ButtonCustomVariant {
+    ButtonCustomVariant::new(cx)
+        .foreground(light(0.95))
+        .hover(shade(0.35))
+        .active(shade(0.5))
+}
+
+pub(super) fn chevron() -> gpui_kit::Hsla {
+    light(0.7)
+}
+
 fn backdrop(app: &AppView) -> Div {
     let full = div()
         .absolute()
@@ -71,6 +89,7 @@ fn backdrop(app: &AppView) -> Div {
 }
 
 pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
+    let variant = on_banner(cx);
     div()
         .relative()
         .h(px(HEIGHT))
@@ -94,7 +113,7 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
                         .ml(px(MAC_BUTTONS))
                         .rounded(px(theme::RADIUS_CONTROL))
                         .bg(shade(0.45))
-                        .child(collapse_button(cx)),
+                        .child(collapse_button(cx).custom(variant)),
                 )
                 .child(
                     div()

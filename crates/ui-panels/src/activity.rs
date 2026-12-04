@@ -191,7 +191,7 @@ impl Dock {
                     .max_h(px(180.0))
                     .overflow_y_scroll()
                     .font_family(theme::MONO)
-                    .text_size(px(theme::TEXT_XS))
+                    .text_size(theme::rem(theme::TEXT_XS))
                     .text_color(color(theme::palette().ink_muted))
                     .child(text)
             }))
@@ -256,7 +256,7 @@ fn row(title: String, mono: bool, under: String, actions: Div) -> Div {
         .truncate()
         .text_color(color(theme::palette().ink))
         .when(mono, |t| {
-            t.font_family(theme::MONO).text_size(px(theme::TEXT_SM))
+            t.font_family(theme::MONO).text_size(theme::rem(theme::TEXT_SM))
         })
         .child(title);
     div()
@@ -272,7 +272,7 @@ fn row(title: String, mono: bool, under: String, actions: Div) -> Div {
                 .child(title)
                 .child(actions),
         )
-        .child(muted(under).text_size(px(theme::TEXT_XS)))
+        .child(muted(under).text_size(theme::rem(theme::TEXT_XS)))
 }
 
 fn task_row(task: &TaskLine) -> AnyElement {

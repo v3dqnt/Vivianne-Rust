@@ -128,31 +128,23 @@ pub(super) async fn switch(conn: &Conn, session: &str, model_id: &str) -> Result
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner),
     );
-    let (method, params) = match option {
-        Some(config_id) => (
-            "session/set_config_option",
-            json!({ "sessionId": session, "configId": config_id, "value": model_id }),
-        ),
-        None => (
-            "session/set_model",
-            json!({ "sessionId": session, "modelId": model_id }),
-        ),
+    let switched = match option {
+        Some(key) => super::modes::set_option(conn, session, &key, model_id).await,
+        None => conn
+            .request(
+                "session/set_model",
+                json!({ "sessionId": session, "modelId": model_id }),
+                Some(std::time::Duration::from_secs(30)),
+            )
+            .await
+            .map(drop),
     };
-    conn.request(method, params, Some(std::time::Duration::from_secs(30)))
-        .await
-        .map_err(|e| format!("the agent would not switch to {model_id}: {e}"))?;
+    switched.map_err(|e| format!("the agent would not switch to {model_id}: {e}"))?;
     let mut info = conn
         .info
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     info.model_id = Some(model_id.to_owned());
-    for o in &mut info.config_options {
-        if o.get("id").and_then(serde_json::Value::as_str) == Some("model")
-            || o.get("category").and_then(serde_json::Value::as_str) == Some("model")
-        {
-            o["currentValue"] = json!(model_id);
-        }
-    }
     Ok(())
 }
 

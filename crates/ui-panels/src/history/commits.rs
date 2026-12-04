@@ -188,7 +188,7 @@ pub(super) fn counts(added: Option<u32>, removed: Option<u32>) -> Div {
         .flex()
         .gap(px(6.0))
         .font_family(theme::MONO)
-        .text_size(px(theme::TEXT_XS));
+        .text_size(theme::rem(theme::TEXT_XS));
     match (added, removed) {
         (Some(a), Some(d)) => row.child(added_removed(a, d)),
         _ => row
@@ -206,7 +206,7 @@ fn badge(text: String) -> Div {
         .rounded(px(4.0))
         .border_1()
         .border_color(color(p.hairline_strong))
-        .text_size(px(theme::TEXT_XS))
+        .text_size(theme::rem(theme::TEXT_XS))
         .text_color(color(p.ink_muted))
         .child(text)
 }
@@ -345,7 +345,7 @@ impl ChangesPage {
                                 div()
                                     .flex_none()
                                     .font_family(theme::MONO)
-                                    .text_size(px(theme::TEXT_XS))
+                                    .text_size(theme::rem(theme::TEXT_XS))
                                     .text_color(color(p.ink_muted))
                                     .child(commit.hash.chars().take(7).collect::<String>()),
                             )
@@ -365,7 +365,7 @@ impl ChangesPage {
                         div()
                             .flex()
                             .gap(px(6.0))
-                            .text_size(px(theme::TEXT_XS))
+                            .text_size(theme::rem(theme::TEXT_XS))
                             .text_color(color(p.ink_subtle))
                             .child(clipped(
                                 format!("commit-meta-{index}"),

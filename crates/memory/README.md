@@ -15,9 +15,10 @@ keyword index and optional embeddings) and per user (`~/.viv/user-memory`).
   true as it grows (reconcile on write, entities, beliefs with their evidence, project pages, links, answering with
   citations, listwise reranking).
 - `src/sleep.rs`: tidying while nothing is working (re-embed, episodes, dedupe, forget). `Working::begin()` marks a run.
+- `src/follow.rs`: indexes memory again when the embedding engine changes.
 - `src/hindsight.rs`: an optional connection to a Hindsight server (off by default).
 
-Not ported: the benchmark harness, and the Settings page's buttons (the page exists but is not connected to this crate).
+Not ported: the benchmark harness.
 
 ## Boundary and checks
 

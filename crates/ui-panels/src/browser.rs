@@ -87,7 +87,7 @@ fn file_mark(name: &str) -> AnyElement {
         .text_color(color(look.color))
         .font_family(theme::MONO)
         .font_weight(FontWeight::BOLD)
-        .text_size(px(if letters.len() > 2 { 7.5 } else { 9.0 }))
+        .text_size(theme::rem(if letters.len() > 2 { 7.5 } else { 9.0 }))
         .child(letters)
         .into_any_element()
 }
@@ -431,7 +431,7 @@ impl FilesView {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(theme::TEXT_XS))
+                    .text_size(theme::rem(theme::TEXT_XS))
                     .text_color(color(p.ink_subtle))
                     .child(preview.facts.clone()),
             )
@@ -534,7 +534,7 @@ impl Render for FilesView {
             .border_t_1()
             .border_color(color(theme::palette().hairline))
             .font_features(theme::tabular_figures())
-            .text_size(px(theme::TEXT_SM))
+            .text_size(theme::rem(theme::TEXT_SM))
             .child(
                 div()
                     .w(px(TREE_WIDTH))
@@ -567,7 +567,7 @@ fn change_mark(kind: ChangeKind) -> impl IntoElement {
     div()
         .w(px(14.0))
         .flex_none()
-        .text_size(px(11.0))
+        .text_size(theme::rem(11.0))
         .text_color(color(hex))
         .child(kind.letter())
 }

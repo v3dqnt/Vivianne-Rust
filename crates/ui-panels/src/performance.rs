@@ -121,7 +121,7 @@ impl Render for PerformanceView {
         let summary = summarise(&frames);
         let muted = |text: String| {
             div()
-                .text_size(px(12.0))
+                .text_size(theme::rem(12.0))
                 .text_color(color(theme::palette().ink_muted))
                 .child(text)
         };
@@ -162,7 +162,7 @@ impl Render for PerformanceView {
                 .flex()
                 .gap(px(8.0))
                 .font_family(theme::MONO)
-                .text_size(px(11.0))
+                .text_size(theme::rem(11.0))
                 .child(
                     div()
                         .flex_none()
@@ -197,7 +197,7 @@ impl Render for PerformanceView {
                     .flex()
                     .flex_col()
                     .gap(px(4.0))
-                    .child(div().text_size(px(26.0)).text_color(color(theme::palette().ink)).child(headline))
+                    .child(div().text_size(theme::rem(26.0)).text_color(color(theme::palette().ink)).child(headline))
                     .child(muted(detail))
                     .child(muted(budgets)),
             )

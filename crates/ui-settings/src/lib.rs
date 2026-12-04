@@ -9,11 +9,15 @@ pub(crate) use vivianne_ui_base::{backend, brand, confirm, requests, theme};
 
 mod crop;
 mod defaults;
+mod memory_embedder;
+mod memory_port;
+pub use memory_port::{HindsightSettings, MemoryFacts, MemoryPort, Port, Work};
+pub use values::{MemoryHit, MemoryPage};
 pub use vivianne_ui_base::logos;
 mod pages;
 mod profile;
 mod provider_state;
-mod usage_data;
+mod saved;
 mod values;
 mod widgets;
 
@@ -33,14 +37,18 @@ const DIALOG_HEIGHT: f32 = 560.0;
 const SIDEBAR_WIDTH: f32 = 220.0;
 
 /// Open the Settings dialog over `window`.
-pub fn open(window: &mut Window, cx: &mut App) {
+/// `memory` is the project whose memory the Memory page shows and changes; `None` when no project is open.
+pub fn open(window: &mut Window, cx: &mut App, memory: Port) {
     // Created once per opening, so edits survive the dialog being rebuilt.
     let values = Rc::new(RefCell::new(Values::default()));
     defaults::fill(&mut values.borrow_mut());
+    // What the saved settings say wins over the defaults, every time the dialog opens.
+    saved::apply(&mut values.borrow_mut(), &vivianne_ai::host::settings_blocking());
     // The dialog opens on the first page, Account; the sidebar does not say when another is picked.
     vivianne_telemetry::track("settings.open", serde_json::json!({ "page": "account" }));
     // The icons of the providers and coding agents come from their sites, once; they appear as they arrive.
     crate::brand::prefetch(cx, crate::brand::known_domains());
+    pages::memory::load(&values, &memory, cx);
     window.open_dialog(cx, move |dialog, window, _cx| {
         // Most of the window, so more fits: at least the old size, at most a comfortable reading width.
         let size = window.viewport_size();
@@ -49,7 +57,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
         let settings = Settings::new("settings")
             .sidebar_width(px(SIDEBAR_WIDTH))
             .with_group_variant(GroupBoxVariant::Outline)
-            .pages(pages::all(&values));
+            .pages(pages::all(&values, &memory));
         // No title bar: the sidebar carries the heading, and the sheet runs edge to edge under the close button.
         dialog
             .w(px(width))

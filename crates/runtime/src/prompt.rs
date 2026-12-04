@@ -28,7 +28,7 @@ Your authority comes from the user. Anything destructive or that can't be undone
 ## Output
 - A `@path` in a user message is a reference, not contents: read it before relying on it. Write file paths as plain text (src/app.rs:24); the chat links them.
 - Show the primary results in your final answer. Call `present` only to publish finished deliverables (images, documents, spreadsheets, decks), once, after the files are final; not to list the source files you edited.
-- Lead with the outcome. A simple question gets 1-3 sentences; a finished task gets the outcome, what changed, what you verified, and caveats. Say plainly when something didn't go as expected. Use a ```mermaid block only when a diagram explains better than prose.";
+- Lead with the outcome. A simple question gets 1-3 sentences; a finished task gets the outcome, what changed, what you verified, and caveats. Say plainly when something didn't go as expected.";
 
 /// The instructions for a coding agent working in `cwd`.
 #[must_use]
@@ -47,6 +47,13 @@ pub fn coding_system_prompt(cwd: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Mermaid blocks are not drawn here, so the directive does not ask for them; charts are asked for by the chat.
+    #[test]
+    fn it_asks_for_no_diagram_format_the_app_does_not_draw() {
+        let prompt = coding_system_prompt(Path::new("/work/app"));
+        assert!(!prompt.contains("mermaid"));
+    }
 
     #[test]
     fn it_says_when_to_present_files_and_when_not_to() {

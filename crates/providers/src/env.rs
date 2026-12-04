@@ -88,13 +88,42 @@ pub fn fallbacks() -> Vec<Selection> {
 
 /// Whether passing failures are retried (`autoRetryEnabled`, on unless the user turned it off).
 pub fn auto_retry() -> bool {
-    settings_blocking()
+    auto_retry_in(&settings_blocking())
+}
+
+/// [`auto_retry`] read from the given settings.
+#[must_use]
+pub fn auto_retry_in(settings: &Value) -> bool {
+    settings
         .get("autoRetryEnabled")
         .and_then(Value::as_bool)
         .unwrap_or(true)
 }
 
-fn fallbacks_from(settings: &Value) -> Vec<Selection> {
+/// Turns retrying on or off in the settings (`autoRetryEnabled`).
+pub fn set_auto_retry_in(settings: &mut Value, on: bool) {
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("autoRetryEnabled".to_owned(), Value::Bool(on));
+    }
+}
+
+/// Writes the fallback chain into the settings: `fallbackModels` holds exactly `models`, and the old single
+/// `fallbackModel` key is dropped, so a model that was removed does not come back.
+pub fn set_fallbacks_in(settings: &mut Value, models: &[Selection]) {
+    let Some(object) = settings.as_object_mut() else {
+        return;
+    };
+    object.remove("fallbackModel");
+    let list = models
+        .iter()
+        .map(|m| serde_json::json!({ "provider": m.provider, "id": m.model }))
+        .collect();
+    object.insert("fallbackModels".to_owned(), Value::Array(list));
+}
+
+/// The fallback chain as the settings hold it (no key check), in order, without repeats.
+#[must_use]
+pub fn fallbacks_from(settings: &Value) -> Vec<Selection> {
     let single = settings.get("fallbackModel").into_iter();
     let list = settings
         .get("fallbackModels")
@@ -208,6 +237,30 @@ mod tests {
             ]
         );
         assert!(fallbacks_from(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn retrying_is_on_unless_the_settings_turn_it_off() {
+        assert!(auto_retry_in(&json!({})));
+        assert!(auto_retry_in(&json!({"autoRetryEnabled": true})));
+        assert!(!auto_retry_in(&json!({"autoRetryEnabled": false})));
+        let mut s = json!({"defaultModel": "m"});
+        set_auto_retry_in(&mut s, false);
+        assert_eq!(s, json!({"defaultModel": "m", "autoRetryEnabled": false}));
+    }
+
+    #[test]
+    fn saving_the_fallbacks_writes_the_list_and_drops_the_single_entry() {
+        let mut s = json!({"fallbackModel": {"provider": "openai", "id": "a"}, "defaultModel": "m"});
+        set_fallbacks_in(&mut s, &[Selection { provider: "google".into(), model: "b/c".into() }]);
+        assert_eq!(s, json!({"defaultModel": "m", "fallbackModels": [{"provider": "google", "id": "b/c"}]}));
+    }
+
+    #[test]
+    fn a_fallback_removed_from_the_list_stays_removed() {
+        let mut s = json!({"fallbackModel": {"provider": "openai", "id": "a"}});
+        set_fallbacks_in(&mut s, &[]);
+        assert!(fallbacks_from(&s).is_empty());
     }
 
     #[test]

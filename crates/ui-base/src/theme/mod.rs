@@ -15,9 +15,24 @@ use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, FontFeatures, FontWeight, Hsla, Rgba, div, px, rgb};
+use gpui_kit::{
+    App, Div, FontFeatures, FontWeight, Hsla, Rems, Rgba, Window, WindowAppearance, div, px, rems,
+    rgb,
+};
 
 pub use derive::{Palette, Seed, derive};
+
+/// The ground a light theme is derived from.
+const LIGHT_BACKGROUND: u32 = 0xff_ff_ff;
+/// One rem at the normal interface size, and code's size beside it.
+const REM: f32 = 16.0;
+const MONO_SIZE: f32 = 13.0;
+
+/// A text size given in pixels at the normal interface size, so it grows and shrinks with that setting.
+#[must_use]
+pub fn rem(at_normal: f32) -> Rems {
+    rems(at_normal / REM)
+}
 
 /// Behind a dialog, whatever the theme.
 pub const SCRIM: u32 = 0x00_00_00;
@@ -69,7 +84,7 @@ fn hsla(hex: u32) -> Hsla {
 pub fn label(text: &str) -> Div {
     div()
         .font_family(crate::assets::ALTERNATE_FAMILY)
-        .text_size(px(11.0))
+        .text_size(crate::theme::rem(11.0))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(color(palette().ink_subtle))
         .child(text.to_uppercase())
@@ -88,9 +103,45 @@ fn soft(hex: u32, alpha: f32) -> Hsla {
     }
 }
 
+/// The colours a choice asks for, given what the system is set to.
+#[must_use]
+pub fn palette_for(look: crate::appearance::Appearance, system_dark: bool) -> Palette {
+    let seed = Seed::default();
+    if look.dark(system_dark) {
+        derive(seed)
+    } else {
+        derive(Seed {
+            background: LIGHT_BACKGROUND,
+            ..seed
+        })
+    }
+}
+
+/// The WCAG contrast ratio of two colours.
+#[must_use]
+pub fn contrast(a: u32, b: u32) -> f64 {
+    derive::contrast_ratio(a, b)
+}
+
 /// Gives Kit the palette.
 pub fn apply(cx: &mut App) {
-    let p = palette();
+    let look = crate::appearance::get();
+    let system_dark = matches!(
+        cx.window_appearance(),
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    );
+    let p = palette_for(look, system_dark);
+    *CURRENT.write().unwrap_or_else(PoisonError::into_inner) = p;
+    apply_palette(p, look, crate::diff_prefs::get().replaced(), cx);
+}
+
+/// The toolkit's side of [`apply`]: touches only this app's theme, and reads nothing.
+pub(crate) fn apply_palette(
+    p: Palette,
+    look: crate::appearance::Appearance,
+    diff_colors: Option<(u32, u32)>,
+    cx: &mut App,
+) {
     let mode = if p.dark {
         ThemeMode::Dark
     } else {
@@ -141,7 +192,7 @@ pub fn apply(cx: &mut App) {
         colors.button_danger_active = hsla(p.surface_3);
         colors.button_danger_foreground = hsla(p.danger);
         // The diff lines take the theme's two, so a chosen pair replaces them here.
-        let (added, removed) = crate::diff_prefs::get().replaced().unwrap_or((p.success, p.danger));
+        let (added, removed) = diff_colors.unwrap_or((p.success, p.danger));
         colors.danger = hsla(removed);
         colors.success = hsla(added);
         colors.overlay = soft(SCRIM, 0.55);
@@ -150,6 +201,9 @@ pub fn apply(cx: &mut App) {
         theme.radius = px(RADIUS_CONTROL);
         theme.radius_lg = px(RADIUS_SURFACE);
         theme.font_family = crate::assets::family().into();
+        // Rems follow this, and with them every text size and the toolkit's controls.
+        theme.font_size = px(REM * look.scale());
+        theme.mono_font_size = px(MONO_SIZE * look.scale());
         theme.mono_font_family = MONO.into();
         if p.dark
             && let Some(code) = syntax::dark()
@@ -157,6 +211,17 @@ pub fn apply(cx: &mut App) {
             theme.highlight_theme = code;
         }
     });
+}
+
+/// Redraws in the system's new colours when it changes them, for those who chose to match it.
+pub fn follow_system(window: &mut Window, cx: &mut App) {
+    window
+        .observe_window_appearance(|_, cx| {
+            apply(cx);
+            cx.refresh_windows();
+        })
+        .detach();
+    apply(cx);
 }
 
 /// How a row looks while it is pressed: one surface step deeper than under the pointer, so hover, press and rest each

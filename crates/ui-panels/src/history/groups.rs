@@ -183,7 +183,7 @@ impl ChangesPage {
                         div()
                             .flex()
                             .gap(px(6.0))
-                            .text_size(px(theme::TEXT_XS))
+                            .text_size(theme::rem(theme::TEXT_XS))
                             .text_color(color(p.ink_subtle))
                             .child(clipped(
                                 format!("pr-group-meta-{at}"),

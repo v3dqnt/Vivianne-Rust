@@ -209,7 +209,7 @@ impl Render for TerminalView {
             .rounded(px(theme::RADIUS_CONTROL))
             .bg(color(theme::palette().recess))
             .font_family(theme::MONO)
-            .text_size(px(12.0))
+            .text_size(theme::rem(12.0))
             .line_height(px(LINE_HEIGHT))
             .child(body)
             .children(self.ended.then(|| {

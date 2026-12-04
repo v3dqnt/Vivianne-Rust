@@ -127,7 +127,7 @@ impl Bridge {
             .collect()
     }
 
-    fn is_offered(&self, name: &str) -> bool {
+    pub(super) fn is_offered(&self, name: &str) -> bool {
         self.offered
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

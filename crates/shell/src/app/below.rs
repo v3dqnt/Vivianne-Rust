@@ -128,7 +128,7 @@ pub(super) fn terminal(app: &mut AppView, cx: &mut Context<AppView>) -> Option<A
         return None;
     }
     let shell = app.terminal_here(cx);
-    let beside = if app.sidebar_open {
+    let beside = if app.sidebar_beside_left() {
         super::sidebar::WIDTH
     } else {
         0.0

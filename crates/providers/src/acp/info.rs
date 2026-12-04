@@ -46,10 +46,15 @@ fn model_option(info: &SessionInfo) -> Option<&Value> {
     })
 }
 
+/// What an option is set by: `configId` in v2, `id` before it.
+pub(super) fn option_key(option: &Value) -> Option<&str> {
+    trimmed(option.get("configId")).or_else(|| trimmed(option.get("id")))
+}
+
 /// The id of the configuration option that picks the model, when the agent has one: switching goes through it.
 #[must_use]
 pub fn model_option_id(info: &SessionInfo) -> Option<String> {
-    trimmed(model_option(info)?.get("id")).map(str::to_owned)
+    option_key(model_option(info)?).map(str::to_owned)
 }
 
 /// Every model the agent offers, from its model option or its model list.

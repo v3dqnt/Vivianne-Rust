@@ -13,6 +13,7 @@ mod composer;
 mod controls;
 mod items;
 mod masked;
+pub mod memory_settings;
 mod menu;
 mod models;
 mod motion;
@@ -766,7 +767,7 @@ impl ChatView {
     }
 
     /// Stop the run in progress.
-    fn cancel(&mut self, cx: &mut Context<Self>) {
+    pub fn cancel(&mut self, cx: &mut Context<Self>) {
         if !self.running {
             return;
         }
@@ -1160,12 +1161,12 @@ impl ChatView {
     fn usage_line(&self) -> impl IntoElement {
         div()
             .w_full()
-            .max_w(px(theme::COLUMN_MAX))
+            .max_w(px(vivianne_ui_base::appearance::get().column_max()))
             .h(px(18.0))
             .flex()
             .justify_end()
             .px(px(4.0))
-            .text_size(px(theme::TEXT_XS))
+            .text_size(theme::rem(theme::TEXT_XS))
             .text_color(color(theme::palette().ink_subtle))
             .children(self.plan_line())
             .child(div().flex_1())
@@ -1189,7 +1190,7 @@ impl ChatView {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(theme::COLUMN_MAX))
+                    .max_w(px(vivianne_ui_base::appearance::get().column_max()))
                     .flex()
                     .flex_col()
                     .gap(px(18.0))
@@ -1201,7 +1202,7 @@ impl ChatView {
                             .px(px(4.0))
                             .child(
                                 div()
-                                    .text_size(px(theme::TEXT_TITLE))
+                                    .text_size(theme::rem(theme::TEXT_TITLE))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("What are we working on?"),
                             )
@@ -1226,7 +1227,7 @@ impl ChatView {
                                 .border_1()
                                 .border_color(color(theme::palette().hairline_strong))
                                 .cursor_pointer()
-                                .text_size(px(theme::TEXT_SM))
+                                .text_size(theme::rem(theme::TEXT_SM))
                                 .text_color(color(theme::palette().ink_muted))
                                 .hover(|chip| {
                                     chip.bg(color(theme::palette().surface_2))
@@ -1269,9 +1270,9 @@ impl ChatView {
     fn transcript(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let chat = cx.entity();
         let row = StyleRefinement::default()
-            .max_w(px(theme::COLUMN_MAX))
+            .max_w(px(vivianne_ui_base::appearance::get().column_max()))
             .mx_auto()
-            .pb(px(theme::GAP));
+            .pb(px(vivianne_ui_base::appearance::get().gap()));
         let list = StyleRefinement::default().px(px(theme::SIDE_PAD));
         div().id("transcript").flex_1().min_h_0().child(
             MessageScroller::new(
@@ -1312,8 +1313,8 @@ impl Render for ChatView {
             .flex_col()
             // No fill of its own: the app paints the page behind it, with the corner that curves into the rail.
             .text_color(color(theme::palette().ink))
-            .text_size(px(14.0))
-            .text_size(px(theme::TEXT_BASE))
+            .text_size(theme::rem(14.0))
+            .text_size(theme::rem(theme::TEXT_BASE))
             .map(|screen| {
                 if self.items.is_empty() {
                     screen.child(self.empty_state(window, cx))

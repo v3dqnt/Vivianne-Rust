@@ -34,7 +34,7 @@ fn from(hue: u32, icon: IconName, heading: String, body: AnyElement) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .text_size(px(theme::TEXT_SM))
+                .text_size(theme::rem(theme::TEXT_SM))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(color(hue))
                 .child(Icon::new(icon).size_4())
@@ -66,7 +66,7 @@ fn own(text: &str) -> AnyElement {
                         .pl(px(10.0))
                         .border_l_2()
                         .border_color(color(p.accent))
-                        .text_size(px(theme::TEXT_SM))
+                        .text_size(theme::rem(theme::TEXT_SM))
                         .text_color(color(p.ink_muted))
                         .max_h(px(72.0))
                         .overflow_hidden()
@@ -89,14 +89,14 @@ pub fn said(index: usize, text: &str, cx: &gpui_kit::App) -> AnyElement {
             typeset::markdown(format!("review-{index}"), text.split_once('\n').map_or("", |(_, rest)| rest), cx).into_any_element(),
         )
         .into_any_element(),
-        Voice::App(note) => from(p.ink_muted, IconName::Info, "Note to the agent".to_owned(), div().text_size(px(theme::TEXT_SM)).text_color(color(p.ink_muted)).child(note.to_owned()).into_any_element())
+        Voice::App(note) => from(p.ink_muted, IconName::Info, "Note to the agent".to_owned(), div().text_size(theme::rem(theme::TEXT_SM)).text_color(color(p.ink_muted)).child(note.to_owned()).into_any_element())
             .into_any_element(),
     }
 }
 
 /// A reply: its text and any cards it holds.
 pub fn reply(index: usize, text: &str, chat_cards: &std::collections::HashMap<String, cards::CardState>, cx: &mut Context<ChatView>) -> AnyElement {
-    let parts = cards::parse::parts(text);
+    let parts = cards::parse::parts_for(text, vivianne_ui_base::appearance::get().visuals);
     div()
         .w_full()
         .min_w_0()
@@ -110,6 +110,7 @@ pub fn reply(index: usize, text: &str, chat_cards: &std::collections::HashMap<St
                 Part::Text(words) => typeset::markdown(id, words, cx).into_any_element(),
                 Part::Context(found) => cards::passages(&id, found),
                 Part::Recommendation(found) => cards::recommendation(&id, found, chat_cards.get(&id).copied().unwrap_or_default(), cx),
+                Part::Chart(found) => cards::chart_card::draw(&id, found),
             }
         }))
         .into_any_element()
@@ -128,7 +129,7 @@ pub fn plan(body: AnyElement, cx: &mut Context<ChatView>) -> AnyElement {
                 .pt(px(4.0))
                 .child(Button::new("plan-approve").primary().small().label("Approve and carry it out").on_click(cx.listener(|chat, _e, window, cx| chat.approve_plan(window, cx))))
                 .child(Button::new("plan-more").ghost().small().label("Keep planning").on_click(cx.listener(|chat, _e, window, cx| chat.keep_planning(window, cx))))
-                .child(div().text_size(px(theme::TEXT_XS)).text_color(color(p.ink_subtle)).child("Nothing has been changed yet.")),
+                .child(div().text_size(theme::rem(theme::TEXT_XS)).text_color(color(p.ink_subtle)).child("Nothing has been changed yet.")),
         )
         .into_any_element()
 }

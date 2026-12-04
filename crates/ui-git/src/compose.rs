@@ -211,7 +211,7 @@ impl Render for Compose {
                     .child(
                         div()
                             .font_family(theme::MONO)
-                            .text_size(px(theme::TEXT_SM))
+                            .text_size(theme::rem(theme::TEXT_SM))
                             .child(self.branch.clone()),
                     )
                     .child(muted("into"))

@@ -12,17 +12,6 @@ use super::provider_state::ProviderState;
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Default)]
 pub struct Values {
-    // Account & usage — real data is read in as it is wired up.
-    pub usage_days: Vec<UsageDay>,
-    pub model_usage: Vec<ModelUsage>,
-    /// Heatmap view: 0 daily, 1 weekly, 2 cumulative.
-    pub usage_mode: u8,
-    /// Usage-by-model range: "7", "30" or "all".
-    pub usage_range: String,
-    /// The usage has been read from where it is kept.
-    pub usage_loaded: bool,
-    pub usage_loading: bool,
-
     // Providers: read from where the keys and settings live.
     pub providers: ProviderState,
 
@@ -51,7 +40,11 @@ pub struct Values {
     // Reliability.
     pub retry_transient: bool,
     pub fallbacks: Vec<FallbackModel>,
+    /// Why the last fallback was refused, under its box.
+    pub fallback_error: Option<String>,
     pub limits: Vec<Limit>,
+    /// Why the last change to `settings.json` was not saved; shown on the Reliability and File access groups.
+    pub save_error: Option<String>,
 
     // Mods.
     pub mods: Vec<ModEntry>,
@@ -89,6 +82,7 @@ pub struct Values {
     pub hs_address: String,
     pub hs_bank: String,
     pub hs_key: String,
+    pub hs_has_key: bool,
     pub hs_send: bool,
     pub hs_test: Option<String>,
     pub local_embedder: String,
@@ -99,6 +93,8 @@ pub struct Values {
     pub cloud_test: Option<String>,
     pub mem_query: String,
     pub mem_results: Vec<MemoryHit>,
+    pub mem_searched: bool,
+    pub mem_error: Option<String>,
     pub tidy_note: Option<String>,
 
     // Vault.
@@ -145,6 +141,8 @@ pub struct Values {
     pub shortcuts: Vec<Shortcut>,
     pub recording: Option<usize>,
     pub rec_warning: Option<String>,
+    /// Why a shortcut row or the sidebar side was refused, by row; shown under it.
+    pub shortcut_error: BTreeMap<String, String>,
 
     // Components.
     pub components: Vec<ComponentEntry>,
@@ -153,36 +151,6 @@ pub struct Values {
     pub update_status: UpdateStatus,
     pub install_progress: Option<f32>,
     pub releases: Vec<Release>,
-}
-
-/// One day of usage, counted from today back (`offset` days ago).
-#[derive(Debug, Clone)]
-pub struct UsageDay {
-    pub offset: u32,
-    pub requests: u32,
-    pub input: u64,
-    pub output: u64,
-    /// `None` when none of the day's requests could be priced: unknown, never $0.
-    pub cost: Option<f64>,
-    /// At least one request had no known price, so `cost` is only part of the spend.
-    pub unpriced: bool,
-}
-
-/// Tokens and spend attributed to one model over the selected range.
-#[derive(Debug, Clone)]
-pub struct ModelUsage {
-    pub model: String,
-    pub provider: String,
-    pub requests: u32,
-    pub input: u64,
-    pub output: u64,
-    pub cache_read: u64,
-    pub cache_write: u64,
-    /// What caching saved, over the requests whose model has known prices.
-    pub saved: f64,
-    pub cost: Option<f64>,
-    /// At least one request had no known price, so `cost` is only part of the spend.
-    pub unpriced: bool,
 }
 
 /// A model served by llama.cpp or mistral.rs on this machine.
@@ -245,8 +213,16 @@ pub struct ImageModel {
 /// A fallback model, tried in order after the selected one.
 #[derive(Debug, Clone)]
 pub struct FallbackModel {
+    pub provider: String,
     pub id: String,
-    pub label: String,
+}
+
+impl FallbackModel {
+    /// How the person typed it: `provider/model-id`.
+    #[must_use]
+    pub fn label(&self) -> String {
+        format!("{}/{}", self.provider, self.id)
+    }
 }
 
 /// A staged limit with a draft value and the built-in default.
@@ -299,8 +275,6 @@ pub struct AppEntry {
     pub connected: bool,
     pub pending: bool,
     pub desc: String,
-    /// What the one pasted field is called (token apps only), and how to get it.
-    pub field: String,
     pub help: String,
     pub help_url: String,
     /// The last thing that went wrong connecting it.
@@ -339,7 +313,7 @@ pub const BROWSER_NO_EXT: u8 = 1;
 pub const BROWSER_NOT_INSTALLED: u8 = 2;
 pub const BROWSER_NOT_OPEN: u8 = 3;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MemoryPage {
     pub name: String,
     pub question: String,
@@ -422,6 +396,8 @@ pub enum UpdateStatus {
     Checking,
     Available(String),
     Latest,
+    /// A check was asked for, and there is no update server to ask yet.
+    Unavailable,
 }
 
 #[derive(Debug, Clone)]

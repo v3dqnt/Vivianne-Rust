@@ -241,7 +241,7 @@ impl Prs {
     /// review is doing or found.
     pub(super) fn review_block(&self, number: i64, head: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let p = theme::palette();
-        let muted = |said: &str| div().text_size(px(theme::TEXT_SM)).text_color(color(p.ink_muted)).child(said.to_owned()).into_any_element();
+        let muted = |said: &str| div().text_size(theme::rem(theme::TEXT_SM)).text_color(color(p.ink_muted)).child(said.to_owned()).into_any_element();
         let pane = &self.review;
         if pane.number != number || !pane.ready {
             return Vec::new();

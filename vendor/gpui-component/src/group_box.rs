@@ -156,7 +156,7 @@ impl RenderOnce for GroupBox {
                 this.child(
                     div()
                         .text_color(cx.theme().foreground)
-                        .text_size(gpui::px(17.))
+                        .text_size(gpui::rems(17. / 16.))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .line_height(relative(1.25))
                         .refine_style(&self.title_style)

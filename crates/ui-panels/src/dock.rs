@@ -74,7 +74,7 @@ impl Dock {
                         .w(px(14.0))
                         .flex_none()
                         .font_family(theme::MONO)
-                        .text_size(px(theme::TEXT_XS))
+                        .text_size(theme::rem(theme::TEXT_XS))
                         .text_color(color(hex))
                         .child(status.to_string()),
                 )
@@ -147,7 +147,7 @@ impl Dock {
                             .w(px(64.0))
                             .flex_none()
                             .font_family(theme::MONO)
-                            .text_size(px(theme::TEXT_XS))
+                            .text_size(theme::rem(theme::TEXT_XS))
                             .child(counts),
                     )
                     .child(div().min_w_0().truncate().child(file.display.clone()))
@@ -218,7 +218,7 @@ impl Render for Dock {
         let open = self.open;
         let card = div()
             .w_full()
-            .max_w(px(theme::COLUMN_MAX))
+            .max_w(px(vivianne_ui_base::appearance::get().column_max()))
             .flex()
             .flex_col()
             .px(px(14.0))
@@ -227,7 +227,7 @@ impl Render for Dock {
             .border_1()
             .border_color(color(theme::palette().hairline))
             .bg(color(theme::palette().surface_1))
-            .text_size(px(theme::TEXT_SM))
+            .text_size(theme::rem(theme::TEXT_SM))
             .child(
                 div().flex().child(
                     Button::new("dock-toggle")

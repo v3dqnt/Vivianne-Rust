@@ -304,7 +304,7 @@ impl Render for Actions {
                         div()
                             .id(("repo-drop", i))
                             .w(px(16.0))
-                            .text_size(px(theme::TEXT_SM))
+                            .text_size(vivianne_ui_base::theme::rem(theme::TEXT_SM))
                             .text_color(color(theme::palette().ink_subtle))
                             .cursor_pointer()
                             .hover(|style| style.text_color(color(theme::palette().ink)))

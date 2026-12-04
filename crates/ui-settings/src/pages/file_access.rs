@@ -8,13 +8,17 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Entity, PromptLevel, SharedString, Window, div, px};
 use vivianne_tools::confinement::{self, SandboxMode};
 
+use crate::values::Shared;
 use crate::widgets::muted;
 
-pub fn group() -> SettingGroup {
+pub fn group(values: &Shared) -> SettingGroup {
+    let values = values.clone();
     SettingGroup::new()
         .title("File access")
         .description("What commands and edits may write in new conversations. A project's own setting, or VIV_SANDBOX, wins over this one.")
-        .item(SettingItem::render(|_options, window, cx| {
+        .item(crate::saved::error_item(&values))
+        .item(SettingItem::render(move |_options, window, cx| {
+            let values = values.clone();
             // Read once while the page is open, then kept with what is picked.
             let current = window.use_keyed_state("sandbox-default", cx, |_, _| {
                 let stored = vivianne_ai::host::settings_blocking();
@@ -28,10 +32,11 @@ pub fn group() -> SettingGroup {
                 .gap(px(6.0))
                 .child(div().flex().gap(px(6.0)).children(SandboxMode::ALL.into_iter().map(|mode| {
                     let current = current.clone();
+                    let values = values.clone();
                     let button = Button::new(SharedString::from(mode.as_str()))
                         .small()
                         .label(confinement::label(mode))
-                        .on_click(move |_, window, cx| pick(current.clone(), mode, window, cx));
+                        .on_click(move |_, window, cx| pick(current.clone(), values.clone(), mode, window, cx));
                     if mode == chosen { button.primary() } else { button.ghost() }
                 })))
                 .child(muted(confinement::hint(chosen)))
@@ -41,10 +46,10 @@ pub fn group() -> SettingGroup {
         }))
 }
 
-fn pick(current: Entity<SandboxMode>, mode: SandboxMode, window: &mut Window, cx: &mut App) {
+fn pick(current: Entity<SandboxMode>, values: Shared, mode: SandboxMode, window: &mut Window, cx: &mut App) {
     let from = *current.read(cx);
     if !crate::confirm::needs_risk_ok(from, mode) {
-        save(current, mode, cx);
+        save(current, &values, mode, cx);
         return;
     }
     let answer = window.prompt(
@@ -56,24 +61,22 @@ fn pick(current: Entity<SandboxMode>, mode: SandboxMode, window: &mut Window, cx
     );
     cx.spawn(async move |cx| {
         if answer.await == Ok(0) {
-            cx.update(|cx| save(current, mode, cx));
+            cx.update(|cx| save(current, &values, mode, cx));
         }
     })
     .detach();
 }
 
-fn save(current: Entity<SandboxMode>, mode: SandboxMode, cx: &mut App) {
-    crate::backend::run(
+/// Writes the mode; a failure is shown on the page (see `saved::error_item`), and the picked mode changes only when
+/// the write worked.
+fn save(current: Entity<SandboxMode>, values: &Shared, mode: SandboxMode, cx: &mut App) {
+    crate::saved::save_then(
         cx,
-        async move {
-            vivianne_ai::host::update_settings(move |s| s["sandbox"] = mode.as_str().into()).await
-        },
-        move |result, cx| match result {
-            Ok(()) => {
-                current.update(cx, |shown, _| *shown = mode);
-                cx.refresh_windows();
-            }
-            Err(why) => eprintln!("vivianne: could not save the file access setting: {why}"),
+        values,
+        move |s| s["sandbox"] = mode.as_str().into(),
+        move |cx| {
+            current.update(cx, |shown, _| *shown = mode);
+            cx.refresh_windows();
         },
     );
 }

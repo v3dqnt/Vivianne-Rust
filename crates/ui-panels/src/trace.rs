@@ -420,7 +420,7 @@ impl TraceView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(theme::TEXT_XS))
+                            .text_size(theme::rem(theme::TEXT_XS))
                             .text_color(color(theme::palette().ink_subtle))
                             .child(state),
                     )
@@ -490,7 +490,7 @@ impl TraceView {
                     .child(
                         div()
                             .font_family(theme::MONO)
-                            .text_size(px(theme::TEXT_XS))
+                            .text_size(theme::rem(theme::TEXT_XS))
                             .whitespace_normal()
                             .child(text.to_owned()),
                     )
@@ -587,7 +587,7 @@ impl Render for TraceView {
         page.child(self.toolbar(cx))
             .child(
                 div()
-                    .text_size(px(theme::TEXT_XS))
+                    .text_size(theme::rem(theme::TEXT_XS))
                     .text_color(color(theme::palette().ink_subtle))
                     .child(format!("Timing of turn {}", self.strip_turn())),
             )

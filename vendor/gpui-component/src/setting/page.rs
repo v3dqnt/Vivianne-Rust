@@ -266,7 +266,7 @@ impl SettingPage {
                     .child(
                         h_flex()
                             .gap_2()
-                            .text_size(px(15.))
+                            .text_size(gpui::rems(15. / 16.))
                             .child(
                                 div()
                                     .text_color(cx.theme().muted_foreground)

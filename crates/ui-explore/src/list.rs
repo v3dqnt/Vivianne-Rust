@@ -27,7 +27,7 @@ impl ExploreView {
             .gap(px(8.0))
             .child(
                 div()
-                    .text_size(px(theme::TEXT_TITLE))
+                    .text_size(theme::rem(theme::TEXT_TITLE))
                     .text_color(color(theme::palette().ink))
                     .child("Shared projects"),
             )
@@ -397,7 +397,7 @@ impl Render for ExploreView {
             .justify_center()
             .px(px(theme::SIDE_PAD))
             .py(px(theme::GAP))
-            .text_size(px(theme::TEXT_SM))
+            .text_size(theme::rem(theme::TEXT_SM))
             .child(body)
     }
 }

@@ -16,7 +16,7 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         .border_b_0()
         .bg(color(theme::palette().canvas));
     // Beside the sidebar there is nothing to keep clear of; without it, macOS's window buttons are here.
-    let bar = if app.sidebar_open {
+    let bar = if app.sidebar_beside_left() {
         bar.pl(px(12.0))
     } else {
         bar
@@ -36,7 +36,7 @@ pub fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
             .children(back_to_chat(app, cx))
             .children(app.page.named_above().map(|name| {
                 div()
-                    .text_size(px(theme::TEXT_SM))
+                    .text_size(theme::rem(theme::TEXT_SM))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color(theme::palette().ink_muted))
                     .child(name)

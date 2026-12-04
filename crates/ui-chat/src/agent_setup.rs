@@ -126,6 +126,7 @@ fn build_agent(
     let mut system = coding_system_prompt(workspace);
     // Only this chat draws cards, so only its agents are told of them.
     system.push_str(super::cards::parse::GUIDE);
+    system.push_str(super::cards::chart::guide(vivianne_ui_base::appearance::get().visuals));
     if vivianne_tools::computer::enabled() {
         system.push_str(
             "

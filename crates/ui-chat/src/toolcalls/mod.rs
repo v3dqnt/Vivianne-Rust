@@ -52,7 +52,7 @@ pub fn render(tool: &ToolItem, open: bool, moving: Option<bool>, cx: &mut Contex
         .hover(|style| style.bg(color(theme::palette().surface_2)))
         .active(theme::pressed)
         .reachable()
-        .text_size(px(theme::TEXT_SM))
+        .text_size(theme::rem(theme::TEXT_SM))
         .on_click(cx.listener(move |chat, _event, _window, cx| chat.toggle_tool(&id, cx)))
         .child(icon_slot(&header, running))
         .child(
@@ -63,7 +63,7 @@ pub fn render(tool: &ToolItem, open: bool, moving: Option<bool>, cx: &mut Contex
         .child(
             clipped(format!("tool-target-{}", tool.id), header.target)
                 .font_family(theme::MONO)
-                .text_size(px(12.0)),
+                .text_size(theme::rem(12.0)),
         )
         .children(chip(header.chip.as_ref(), running))
         .child(div().flex_1())
@@ -129,7 +129,7 @@ fn chip(chip: Option<&(String, Tone)>, running: bool) -> Option<AnyElement> {
             .py(px(1.0))
             .rounded_full()
             .bg(color(theme::palette().surface_3))
-            .text_size(px(11.0))
+            .text_size(theme::rem(11.0))
             .text_color(color(text_color))
             .child(text)
             .into_any_element(),

@@ -306,7 +306,7 @@ impl SidebarItem for SidebarMenuItem {
                     .py(gpui::px(6.))
                     .gap_x_2()
                     .rounded(cx.theme().radius_lg)
-                    .text_size(gpui::px(14.))
+                    .text_size(gpui::rems(14. / 16.))
                     .refine_style(&self.style)
                     .when(is_hoverable, |this| {
                         this.hover(|this| {

@@ -2,6 +2,7 @@
 
 mod banner;
 mod below;
+mod keys;
 mod page;
 mod pages;
 pub mod hub;
@@ -17,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, Focusable, Subscription, Window, div, px};
+use gpui_kit::{Context, Entity, Focusable, Subscription, Window, div};
 use tokio::runtime::Runtime;
 use vivianne_providers::env::Selection;
 
@@ -31,7 +32,6 @@ use crate::panels::dock::{Dock, DockEvent};
 use crate::panels::history::{ChangesEvent, ChangesPage};
 use crate::panels::terminal::TerminalView;
 use crate::theme::{self, color};
-use crate::{ToggleSidebar, ToggleTerminal};
 use page::Page;
 
 struct Thread {
@@ -48,6 +48,7 @@ struct Views {
     dev_command: Option<String>,
     git: Entity<GitView>,
     pair: Entity<PairView>,
+    usage: Entity<crate::usage::UsagePage>,
     /// Made when first opened.
     issues: Option<(Entity<Issues>, Subscription)>,
     reviews: Option<(Entity<Prs>, Subscription)>,
@@ -96,6 +97,8 @@ impl AppView {
         crate::perf::set_window_active(window.is_window_active());
         cx.observe_window_activation(window, |_app, window, cx| {
             crate::perf::set_window_active(window.is_window_active());
+            // The system setting may have been changed while the person was away.
+            vivianne_ui_base::motion::follow_system(cx);
             cx.notify();
         })
         .detach();
@@ -183,6 +186,7 @@ impl AppView {
             dev_command,
             git,
             pair,
+            usage: cx.new(crate::usage::UsagePage::new),
             issues: None,
             reviews: None,
             _events: [home_events, git_events, pair_events, changes_events],
@@ -499,28 +503,43 @@ impl Render for AppView {
         let sidebar = self
             .sidebar_open
             .then(|| sidebar::render(self, cx).into_any_element());
-        div()
-            .size_full()
+        // The pages size themselves to the space left, so they sit in a column of their own, under the strip.
+        let page = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .flex()
-            .text_color(color(theme::palette().ink))
-            .text_size(px(14.0))
-            .on_action(cx.listener(|app, _: &ToggleSidebar, _, cx| app.toggle_sidebar(cx)))
-            .on_action(cx.listener(|app, _: &ToggleTerminal, window, cx| {
-                app.toggle_terminal(window, cx);
-            }))
-            .children(sidebar)
-            // The pages size themselves to the space left, so they sit in a column of their own, under the strip.
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .bg(color(theme::palette().canvas))
-                    .child(titlebar::render(self, cx))
-                    .child(self.body())
-                    .children(terminal),
-            )
+            .flex_col()
+            .bg(color(theme::palette().canvas))
+            .child(titlebar::render(self, cx))
+            .child(self.body())
+            .children(terminal);
+        let root = keys::wire(
+            div()
+                .size_full()
+                .flex()
+                .text_color(color(theme::palette().ink))
+                .text_size(theme::rem(14.0)),
+            cx,
+        );
+        if self.sidebar_on_left() {
+            root.children(sidebar).child(page)
+        } else {
+            root.child(page).children(sidebar)
+        }
+    }
+}
+
+impl AppView {
+    /// Whether the sidebar is shown on the left: the side the Settings page chose, and open.
+    pub(super) fn sidebar_beside_left(&self) -> bool {
+        self.sidebar_open && self.sidebar_on_left()
+    }
+
+    /// Whether the sidebar is laid out on the left, whether or not it is open: the side the Settings page chose.
+    pub(super) fn sidebar_on_left(&self) -> bool {
+        vivianne_ui_base::layout_prefs::get()
+            .sidebar_side
+            .sidebar_first()
     }
 }

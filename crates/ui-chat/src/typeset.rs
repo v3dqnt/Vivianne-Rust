@@ -31,7 +31,7 @@ fn style(cx: &App) -> TextViewStyle {
         .bg(color(p.recess))
         .px(px(14.0))
         .py(px(12.0))
-        .text_size(px(13.0))
+        .text_size(theme::rem(13.0))
         .max_h(px(420.0));
     code.overflow.y = Some(Overflow::Scroll);
     // A narrow column scrolls a wide table instead of crushing it.
@@ -39,10 +39,12 @@ fn style(cx: &App) -> TextViewStyle {
     table.overflow.x = Some(Overflow::Scroll);
     let mut style = TextViewStyle::default()
         .paragraph_gap(rems(0.85))
-        .heading_font_size(|level, _| px(heading(level)))
+        .heading_font_size(|level, _| {
+            px(heading(level) * vivianne_ui_base::appearance::get().scale())
+        })
         .code_block(code)
         .table(table)
-        .table_head(StyleRefinement::default().bg(color(p.surface_2)).text_size(px(theme::TEXT_SM)))
+        .table_head(StyleRefinement::default().bg(color(p.surface_2)).text_size(theme::rem(theme::TEXT_SM)))
         .table_cell(StyleRefinement::default().px(px(10.0)).py(px(6.0)))
         // Inline code reads as a chip: its own fill, in the ink colour.
         .inline_code(HighlightStyle { background_color: Some(color(p.surface_3).into()), color: Some(color(p.ink).into()), ..HighlightStyle::default() });

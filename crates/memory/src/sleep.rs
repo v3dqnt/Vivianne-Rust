@@ -539,7 +539,21 @@ fn quiet_for_ms() -> Option<u64> {
 /// a changed embedding model reaches them all.
 pub fn start(app: vivianne_ai::events::Events, projects: Vec<String>) {
     static STARTED: std::sync::Once = std::sync::Once::new();
+    static KNOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    {
+        let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+        for path in &projects {
+            if !known.contains(path) {
+                known.push(path.clone());
+            }
+        }
+    }
     STARTED.call_once(|| {
+        let again = app.clone();
+        crate::follow::follow_reembed(&app, move || {
+            let projects = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            reembed_everywhere(again.clone(), projects);
+        });
         tokio::spawn(async move {
             let started = now_ms();
             for path in projects.iter().filter(|p| !p.trim().is_empty()) {

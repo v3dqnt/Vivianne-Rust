@@ -51,7 +51,29 @@ macro_rules! dispatch {
     };
 }
 
+/// What the smooth caret needs to know of an input this frame.
+pub(crate) struct CaretFacts {
+    pub focus: FocusHandle,
+    pub disabled: bool,
+    pub selected: bool,
+    /// Published by the text element while it lays out.
+    pub geometry: Option<gpui_base::input::PrepaintCaretGeometry>,
+}
+
 impl TextInputState {
+    pub(crate) fn caret_facts(&self, cx: &App) -> CaretFacts {
+        dispatch!(self, |state| {
+            let state = state.read(cx);
+            let presentation = state.presentation();
+            CaretFacts {
+                focus: presentation.focus_handle().clone(),
+                disabled: presentation.is_disabled(),
+                selected: !state.selected_range().is_empty(),
+                geometry: state.prepaint_caret_geometry(),
+            }
+        })
+    }
+
     pub(crate) fn has_selection_focus(&self, window: &Window, cx: &App) -> bool {
         dispatch!(self, |state| state.read(cx).has_selection_focus(window, cx))
     }

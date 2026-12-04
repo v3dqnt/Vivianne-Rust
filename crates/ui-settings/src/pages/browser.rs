@@ -14,7 +14,7 @@ use vivianne_tools::browser;
 use vivianne_tools::computer::Release;
 
 use crate::values::Shared;
-use crate::widgets::{keyed_input, muted, strong};
+use crate::widgets::{keyed_input_with, muted, strong, typed_or};
 
 const DOMAINS: &str = "browser-domains";
 
@@ -55,45 +55,18 @@ pub fn add_groups(page: SettingPage, values: &Shared) -> SettingPage {
                 .title("Allowed sites")
                 .description("Limit the browser to these sites, separated by commas (example.com, *.example.org). Empty means any site.")
                 .item(SettingItem::render(move |_o, window, cx| {
-                    let values = values.clone();
-                    let input = keyed_input(
-                        DOMAINS,
+                    let current = browser::setting().allowed_domains;
+                    domains_row(
                         &values,
-                        |v| {
-                            v.key_drafts
-                                .get(DOMAINS)
-                                .cloned()
-                                .unwrap_or_else(|| browser::setting().allowed_domains)
+                        current,
+                        |text, cx| {
+                            browser::update(|s| s.allowed_domains = text.to_owned());
+                            reconnect(cx);
                         },
-                        |v, x| {
-                            v.key_drafts.insert(DOMAINS.to_owned(), x);
-                        },
-                        "example.com, *.example.org",
                         window,
                         cx,
-                    );
-                    let saved = values.clone();
-                    h_flex()
-                        .gap_2()
-                        .child(input)
-                        .child(
-                            Button::new("browser-domains-save")
-                                .outline()
-                                .small()
-                                .label("Save")
-                                .on_click(move |_e, window, cx| {
-                                    let text = saved
-                                        .borrow()
-                                        .key_drafts
-                                        .get(DOMAINS)
-                                        .cloned()
-                                        .unwrap_or_default();
-                                    browser::update(|s| s.allowed_domains = text);
-                                    reconnect(cx);
-                                    window.refresh();
-                                }),
-                        )
-                        .into_any_element()
+                    )
+                    .into_any_element()
                 })),
         )
         .group(
@@ -110,6 +83,53 @@ pub fn add_groups(page: SettingPage, values: &Shared) -> SettingPage {
                         .child(muted("It will not type a key, token or password, run scripts on a page, upload files, or use your browser profile."))
                         .into_any_element()
                 })),
+        )
+}
+
+/// The "Allowed sites" box and its Save button. `current` is the limit as it is now (passed in, so a test can give a
+/// fake one); `save` stores the text that was asked to be saved.
+pub(super) fn domains_row(
+    values: &Shared,
+    current: String,
+    save: impl Fn(&str, &mut gpui_kit::App) + 'static,
+    window: &mut gpui_kit::Window,
+    cx: &mut gpui_kit::App,
+) -> impl IntoElement {
+    let shown = typed_or(values, DOMAINS, &current);
+    let input = keyed_input_with(
+        DOMAINS,
+        values,
+        shown,
+        |v, x| {
+            v.key_drafts.insert(DOMAINS.to_owned(), x);
+        },
+        "example.com, *.example.org",
+        window,
+        cx,
+    );
+    let pressed = values.clone();
+    h_flex()
+        .gap_2()
+        .child(
+            div()
+                .debug_selector(|| "browser-domains-input".to_owned())
+                .w_full()
+                .child(input),
+        )
+        .child(
+            div()
+                .debug_selector(|| "browser-domains-save".to_owned())
+                .child(
+                    Button::new("browser-domains-save-button")
+                        .outline()
+                        .small()
+                        .label("Save")
+                        .on_click(move |_e, window, cx| {
+                            let text = typed_or(&pressed, DOMAINS, &current);
+                            save(&text, cx);
+                            window.refresh();
+                        }),
+                ),
         )
 }
 
@@ -297,3 +317,7 @@ fn begin(message: &str) {
 fn set_message(message: String) {
     state().message = message;
 }
+
+#[cfg(test)]
+#[path = "browser_tests.rs"]
+mod tests;

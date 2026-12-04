@@ -91,7 +91,7 @@ async fn an_agent_that_opens_a_session_but_fails_the_question_is_not_signed_in()
         let conn = conn.clone();
         async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough, false).await }
     });
-    let open = agent.open("probe").await;
+    let open = agent.open_planning("probe").await;
     assert_eq!(open["method"], "session/new");
     let prompt = agent.prompt().await;
     agent
@@ -113,7 +113,7 @@ async fn an_agent_that_answers_the_question_is_signed_in() {
         let conn = conn.clone();
         async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough, false).await }
     });
-    agent.open("probe").await;
+    agent.open_planning("probe").await;
     let prompt = agent.prompt().await;
     assert_eq!(
         prompt["params"]["prompt"][0]["text"],
@@ -159,7 +159,7 @@ async fn an_agent_that_was_refused_is_asked_a_question_whatever_it_says_of_itsel
         async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Quick, true).await }
     });
     agent.send(json!({"jsonrpc": "2.0", "method": "auth/status_update", "params": {"state": "authenticated"}})).await;
-    agent.open("probe").await;
+    agent.open_planning("probe").await;
     let prompt = agent.prompt().await;
     agent
         .refuse(
@@ -194,7 +194,7 @@ async fn a_quick_check_believes_what_the_agent_says_without_asking_it_a_question
             async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Quick, false).await }
         });
         agent.send(json!({"jsonrpc": "2.0", "method": "auth/status_update", "params": {"state": state}})).await;
-        agent.open("probe").await;
+        agent.open_planning("probe").await;
         let result = asked.await.unwrap_or(AuthState::Failed(String::new()));
         if signed_in {
             assert_eq!(result, AuthState::SignedIn);

@@ -26,6 +26,7 @@ members = [
     "crates/ui-panels",
     "crates/ui-home",
     "crates/ui-git",
+    "crates/ui-usage",
     "crates/projects",
     "crates/hub",
     "crates/sandbox",
@@ -71,6 +72,7 @@ vivianne-ui-signin = { path = "crates/ui-signin" }
 vivianne-ui-panels = { path = "crates/ui-panels" }
 vivianne-ui-home = { path = "crates/ui-home" }
 vivianne-ui-git = { path = "crates/ui-git" }
+vivianne-ui-usage = { path = "crates/ui-usage" }
 
 # gpui-component's Settings dialog is restyled (a flat sidebar, a real page header, headings that read as headings).
 # Vendored from 0.9.1 with those changes only; see vendor/gpui-component/README.md.

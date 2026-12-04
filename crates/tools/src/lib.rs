@@ -80,6 +80,8 @@ pub struct Toolbox {
     confinement: confinement::Confinement,
     /// Background work started from this box; cancelled when the box goes.
     jobs: jobs::Jobs,
+    /// The shell command's default timeout in seconds, shared with the `shell` tool (see `set_shell_timeout`).
+    shell_timeout: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// Whether the tools of the connected MCP servers are part of this box. The box a `run_code` program calls into is
     /// without them: a program must not reach a tool the person would have been asked about.
     mcp: bool,
@@ -122,6 +124,7 @@ impl Toolbox {
             workdir: workdir::WorkingDirectory::new(cwd),
             confinement: confinement::Confinement::default(),
             jobs: jobs::Jobs::default(),
+            shell_timeout: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(simple::DEFAULT_TIMEOUT_SECS)),
             mcp: true,
         }
     }
@@ -139,6 +142,12 @@ impl Toolbox {
     #[must_use]
     pub fn working_directory(&self) -> &workdir::WorkingDirectory {
         &self.workdir
+    }
+
+    /// The default timeout of the `shell` tool, in seconds, for a call that gives none. The toolbox holds it, so the
+    /// tool sees the change without being rebuilt.
+    pub fn set_shell_timeout(&self, secs: u64) {
+        self.shell_timeout.store(secs, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// The standing file mode; set it to confine what commands and edits may write.
@@ -196,6 +205,7 @@ impl Toolbox {
         toolbox.add(lsp::nav::LspEditTool::new(cwd).confined(toolbox.confinement.clone()));
         toolbox.add(
             simple::Shell::new(workspace.clone())
+                .with_default_timeout(toolbox.shell_timeout.clone())
                 .confined(toolbox.confinement.clone())
                 .with_jobs(toolbox.jobs.clone()),
         );

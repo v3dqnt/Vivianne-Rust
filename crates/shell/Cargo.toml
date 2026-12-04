@@ -29,6 +29,7 @@ vivianne-ui-signin.workspace = true
 vivianne-ui-panels.workspace = true
 vivianne-ui-home.workspace = true
 vivianne-ui-git.workspace = true
+vivianne-ui-usage.workspace = true
 vivianne-multiplayer.workspace = true
 vivianne-hub-client.workspace = true
 vivianne-projects.workspace = true

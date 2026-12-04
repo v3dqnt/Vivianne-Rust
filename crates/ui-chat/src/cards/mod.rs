@@ -1,5 +1,7 @@
 //! The cards a reply can hold, drawn natively: passages it drew on, and a recommendation with its alternatives.
 
+pub mod chart;
+pub mod chart_card;
 pub mod parse;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -66,7 +68,7 @@ pub fn passages(id: &str, found: &Passages) -> AnyElement {
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .text_size(px(theme::TEXT_SM))
+                .text_size(theme::rem(theme::TEXT_SM))
                 .child(div().font_weight(FontWeight::SEMIBOLD).child(heading.to_owned()))
                 .child(div().px(px(6.0)).rounded(px(theme::RADIUS_TAB)).bg(color(p.surface_2)).text_color(color(p.ink_muted)).child(found.chunks.len().to_string())),
         )
@@ -81,11 +83,11 @@ pub fn passages(id: &str, found: &Passages) -> AnyElement {
                         .py(px(8.0))
                         .border_b_1()
                         .border_color(color(p.hairline))
-                        .text_size(px(theme::TEXT_SM))
+                        .text_size(theme::rem(theme::TEXT_SM))
                         .child(div().flex_1().min_w_0().child(vivianne_ui_base::tip::clipped(format!("{id}-title-{at}"), chunk.title.clone()).font_weight(FontWeight::MEDIUM)))
                         .child(div().flex_none().text_color(color(p.ink_subtle)).child(vivianne_ui_base::text::plural(chunk.body.chars().count() as u64, "character", "characters"))),
                 )
-                .child(div().px(px(12.0)).py(px(8.0)).text_size(px(theme::TEXT_SM)).line_height(gpui_kit::relative(1.6)).text_color(color(p.ink_muted)).child(chunk.body.clone()))
+                .child(div().px(px(12.0)).py(px(8.0)).text_size(theme::rem(theme::TEXT_SM)).line_height(gpui_kit::relative(1.6)).text_color(color(p.ink_muted)).child(chunk.body.clone()))
                 .when(!chunk.source.is_empty(), |c| {
                     c.child(
                         div().flex().px(px(12.0)).pb(px(10.0)).child(
@@ -97,7 +99,7 @@ pub fn passages(id: &str, found: &Passages) -> AnyElement {
                                 .py(px(3.0))
                                 .rounded_full()
                                 .bg(color(p.surface_2))
-                                .text_size(px(theme::TEXT_XS))
+                                .text_size(theme::rem(theme::TEXT_XS))
                                 .text_color(color(p.ink_muted))
                                 .child(Icon::new(IconName::File).size_3())
                                 .child(chunk.source.clone()),
@@ -135,7 +137,7 @@ pub fn recommendation(id: &str, found: &Recommendation, state: CardState, cx: &m
             }))
             .child(meter(option.confidence))
             .child(div().flex_1().min_w_0().truncate().child(option.short.clone()))
-            .child(div().flex_none().text_size(px(theme::TEXT_XS)).text_color(color(p.ink_subtle)).child(confidence(option.confidence)))
+            .child(div().flex_none().text_size(theme::rem(theme::TEXT_XS)).text_color(color(p.ink_subtle)).child(confidence(option.confidence)))
     });
     let drawer = div()
         .flex()
@@ -144,8 +146,8 @@ pub fn recommendation(id: &str, found: &Recommendation, state: CardState, cx: &m
         .py(px(6.0))
         .border_t_1()
         .border_color(color(p.hairline))
-        .text_size(px(theme::TEXT_SM))
-        .child(div().px(px(8.0)).pb(px(2.0)).text_size(px(theme::TEXT_XS)).text_color(color(p.ink_subtle)).child("Other options"))
+        .text_size(theme::rem(theme::TEXT_SM))
+        .child(div().px(px(8.0)).pb(px(2.0)).text_size(theme::rem(theme::TEXT_XS)).text_color(color(p.ink_subtle)).child("Other options"))
         .children(others);
     let toggle = id.to_owned();
     let accept = id.to_owned();
@@ -160,7 +162,7 @@ pub fn recommendation(id: &str, found: &Recommendation, state: CardState, cx: &m
                 .px(px(14.0))
                 .py(px(12.0))
                 .child(div().font_weight(FontWeight::MEDIUM).child(found.question.clone()))
-                .child(div().text_size(px(theme::TEXT_SM)).line_height(gpui_kit::relative(1.6)).text_color(color(p.ink_muted)).child(said)),
+                .child(div().text_size(theme::rem(theme::TEXT_SM)).line_height(gpui_kit::relative(1.6)).text_color(color(p.ink_muted)).child(said)),
         )
         .when(state.open && found.options.len() > 1, |c| c.child(reveal(format!("{id}-drawer"), drawer, f32::from(rows) * 40.0 + 40.0)))
         .child(
@@ -174,7 +176,7 @@ pub fn recommendation(id: &str, found: &Recommendation, state: CardState, cx: &m
                 .py(px(10.0))
                 .border_t_1()
                 .border_color(color(p.hairline))
-                .child(div().flex().items_center().gap(px(8.0)).text_size(px(theme::TEXT_SM)).text_color(color(p.ink_muted)).child(meter(active.confidence)).child(confidence(active.confidence)))
+                .child(div().flex().items_center().gap(px(8.0)).text_size(theme::rem(theme::TEXT_SM)).text_color(color(p.ink_muted)).child(meter(active.confidence)).child(confidence(active.confidence)))
                 .child(
                     div()
                         .flex()

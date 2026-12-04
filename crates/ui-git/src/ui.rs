@@ -36,7 +36,7 @@ pub fn list(v: &Value) -> &[Value] {
 
 pub fn muted(text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(theme::TEXT_SM))
+        .text_size(theme::rem(theme::TEXT_SM))
         .text_color(color(theme::palette().ink_muted))
         .child(text.into())
 }
@@ -58,7 +58,7 @@ pub fn cap_note(got: usize, per_page: usize) -> Option<Div> {
 
 pub fn faint(text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(theme::TEXT_XS))
+        .text_size(theme::rem(theme::TEXT_XS))
         .text_color(color(theme::palette().ink_subtle))
         .child(text.into())
 }
@@ -66,7 +66,7 @@ pub fn faint(text: impl Into<SharedString>) -> Div {
 pub fn mono(text: impl Into<SharedString>) -> Div {
     div()
         .font_family(theme::MONO)
-        .text_size(px(theme::TEXT_SM))
+        .text_size(theme::rem(theme::TEXT_SM))
         .child(text.into())
 }
 
@@ -108,7 +108,7 @@ fn glyph(text: &'static str, hex: u32) -> AnyElement {
         .flex_none()
         .flex()
         .justify_center()
-        .text_size(px(theme::TEXT_SM))
+        .text_size(theme::rem(theme::TEXT_SM))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(color(hex))
         .child(text)
@@ -143,7 +143,7 @@ pub fn pill(
         } else {
             theme::palette().surface_1
         }))
-        .text_size(px(theme::TEXT_XS))
+        .text_size(theme::rem(theme::TEXT_XS))
         .font_weight(if active {
             FontWeight::SEMIBOLD
         } else {
@@ -203,14 +203,14 @@ pub fn list_row(
                 .gap(px(3.0))
                 .child(
                     div()
-                        .text_size(px(13.0))
+                        .text_size(theme::rem(13.0))
                         .font_weight(FontWeight::MEDIUM)
                         .truncate()
                         .child(title.into()),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::TEXT_XS))
+                        .text_size(theme::rem(theme::TEXT_XS))
                         .text_color(color(theme::palette().ink_subtle))
                         .truncate()
                         .child(meta.into()),
@@ -272,7 +272,7 @@ pub fn detail_head(
         .border_color(color(theme::palette().hairline))
         .child(
             div()
-                .text_size(px(14.0))
+                .text_size(theme::rem(14.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title.into()),
         )
@@ -290,7 +290,7 @@ pub fn detail_head(
                         .items_center()
                         .gap(px(4.0))
                         .flex_wrap()
-                        .text_size(px(theme::TEXT_XS))
+                        .text_size(theme::rem(theme::TEXT_XS))
                         .text_color(color(theme::palette().ink_muted))
                         .child(sub),
                 )
@@ -308,7 +308,7 @@ pub fn detail_head(
 pub fn problem(error: &str) -> Div {
     div()
         .p(px(12.0))
-        .text_size(px(theme::TEXT_SM))
+        .text_size(theme::rem(theme::TEXT_SM))
         .text_color(color(theme::palette().danger))
         .child(error.to_owned())
 }
@@ -412,7 +412,7 @@ impl Act {
                 div()
                     .max_w(px(280.0))
                     .truncate()
-                    .text_size(px(theme::TEXT_XS))
+                    .text_size(theme::rem(theme::TEXT_XS))
                     .text_color(color(theme::palette().danger))
                     .child(e)
             }))

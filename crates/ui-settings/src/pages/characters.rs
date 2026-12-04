@@ -72,7 +72,7 @@ pub fn page(values: &Shared) -> SettingPage {
                         .child(view)
                         .child(
                             div()
-                                .text_size(px(theme::TEXT_XS))
+                                .text_size(theme::rem(theme::TEXT_XS))
                                 .text_color(color(theme::palette().ink_muted))
                                 .child((*name).to_owned()),
                         )

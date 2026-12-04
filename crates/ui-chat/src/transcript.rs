@@ -71,14 +71,14 @@ fn approval(id: &str, title: &str, answer: Option<bool>, cx: &mut Context<ChatVi
         .bg(color(theme::palette().surface_1))
         .child(
             div()
-                .text_size(px(theme::TEXT_XS))
+                .text_size(theme::rem(theme::TEXT_XS))
                 .text_color(color(theme::palette().warning))
                 .child("Needs your approval"),
         )
         .child(
             div()
                 .font_family(theme::MONO)
-                .text_size(px(theme::TEXT_SM))
+                .text_size(theme::rem(theme::TEXT_SM))
                 .child(title.to_owned()),
         );
     let card = card.border_color(color(if answer.is_none() {
@@ -158,7 +158,7 @@ fn notice(kind: NoticeKind, text: &str) -> AnyElement {
             .flex()
             .items_start()
             .gap(px(8.0))
-            .text_size(px(theme::TEXT_SM))
+            .text_size(theme::rem(theme::TEXT_SM))
             .line_height(relative(1.55))
             .text_color(color(hue))
             .children(icon.clone().map(|name| Icon::new(name).size(px(14.0)).flex_none().mt(px(3.0))))

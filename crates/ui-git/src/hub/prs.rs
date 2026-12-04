@@ -370,7 +370,7 @@ impl Render for Prs {
                         ),
                         Some(
                             ui::mono(at(p, &["head", "ref"]).to_owned())
-                                .text_size(px(11.0))
+                                .text_size(vivianne_ui_base::theme::rem(11.0))
                                 .text_color(color(theme::palette().ink_subtle))
                                 .truncate()
                                 .into_any_element(),

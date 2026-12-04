@@ -11,7 +11,7 @@ use gpui_kit::{App, SharedString, Styled, div};
 use serde_json::json;
 use vivianne_telemetry::{CrashRecord, Report, Summary};
 
-use super::account::civil;
+use vivianne_ui_base::dates::civil;
 use crate::backend;
 use crate::values::{Crash, Shared};
 use crate::widgets::{btn, confirm, keyed_textarea, mono, muted, note, strong};

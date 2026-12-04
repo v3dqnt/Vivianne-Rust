@@ -40,7 +40,7 @@ pub fn render(
     div()
         .id("composer")
         .w_full()
-        .max_w(px(theme::COLUMN_MAX))
+        .max_w(px(vivianne_ui_base::appearance::get().column_max()))
         .flex()
         .flex_col()
         .gap(px(4.0))
@@ -105,7 +105,7 @@ fn quote_cards(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement 
                             .min_w_0()
                             .max_h(px(54.0))
                             .overflow_hidden()
-                            .text_size(px(theme::TEXT_SM))
+                            .text_size(theme::rem(theme::TEXT_SM))
                             .text_color(color(theme::palette().ink_muted))
                             .child(text.clone()),
                     )
@@ -273,7 +273,7 @@ fn project_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement
             div()
                 .id("composer-branch")
                 .cursor_pointer()
-                .text_size(px(theme::TEXT_XS))
+                .text_size(theme::rem(theme::TEXT_XS))
                 .font_family(theme::MONO)
                 .text_color(color(theme::palette().ink_subtle))
                 .hover(|style| style.text_color(color(theme::palette().ink)))
@@ -392,6 +392,7 @@ fn agent_model_menu(chat: &ChatView, cx: &mut Context<ChatView>) -> Option<impl 
 }
 
 fn model_menu(chat: &ChatView) -> impl IntoElement {
+    let memory = crate::memory_settings::port(chat.workspace());
     let label = shorten(&chat.selection.model, MODEL_LABEL_CHARS);
     Combobox::new(&chat.picker)
         .placeholder(label.clone())
@@ -412,13 +413,16 @@ fn model_menu(chat: &ChatView) -> impl IntoElement {
                 .label(label.clone())
                 .tooltip("Model")
         })
-        .footer(|_window, _cx| {
+        .footer(move |_window, _cx| {
             Button::new("manage-models")
                 .ghost()
                 .small()
                 .icon(IconName::Settings)
                 .label("Manage models in Settings")
-                .on_click(|_event, window, app| settings::open(window, app))
+                .on_click({
+                    let memory = memory.clone();
+                    move |_event, window, app| settings::open(window, app, memory.clone())
+                })
         })
 }
 

@@ -114,13 +114,32 @@ static SETTINGS_WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(()
 /// else in the file is kept as it is. (The old app rewrote the whole file from a copy fetched
 /// earlier, so a change made in between was silently undone.)
 pub async fn update_settings(change: impl FnOnce(&mut Value) + Send) -> Result<(), String> {
-    let _guard = SETTINGS_WRITE.lock().await;
-    let mut settings = read_settings_json().await;
-    if !settings.is_object() {
-        settings = json!({});
+    update_settings_at(&settings_path()?, change).await
+}
+
+/// The settings at `path`: an empty object when there is no file. A file that exists but is not a JSON object is an
+/// error, so an update never replaces what the person wrote there with only the changed key.
+fn read_settings_file(path: &Path) -> Result<Value, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => match serde_json::from_str::<Value>(&text) {
+            Ok(settings) if settings.is_object() => Ok(settings),
+            Ok(_) => Err(format!("{} is not a JSON object, so it was left unchanged", path.display())),
+            Err(e) => Err(format!("{} cannot be read ({e}), so it was left unchanged", path.display())),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
+        Err(e) => Err(format!("{} cannot be read ({e}), so it was left unchanged", path.display())),
     }
+}
+
+/// [`update_settings`] for the file at `path`.
+pub async fn update_settings_at(path: &Path, change: impl FnOnce(&mut Value) + Send) -> Result<(), String> {
+    let _guard = SETTINGS_WRITE.lock().await;
+    let mut settings = read_settings_file(path)?;
     change(&mut settings);
-    save_settings_json(&settings).await
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || crate::paths::write_json_atomic(&path, &settings))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 // ── Provider keys ───────────────────────────────────────────────────────────
@@ -458,5 +477,44 @@ mod tests {
             ..ModelRef::default()
         };
         assert_eq!(background_model(&model).id, "m");
+    }
+
+    fn scratch_file(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("viv-host-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join(name)
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_settings_file_is_left_untouched() {
+        let path = scratch_file("unreadable-settings.json");
+        std::fs::write(&path, "{ \"sandbox\": ").unwrap();
+        let result = update_settings_at(&path, |s| s["autoRetryEnabled"] = json!(false)).await;
+        let kept = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(result.is_err());
+        assert_eq!(kept, "{ \"sandbox\": ");
+    }
+
+    #[tokio::test]
+    async fn a_missing_settings_file_is_created_with_the_change() {
+        let path = scratch_file("missing-settings.json");
+        let _ = std::fs::remove_file(&path);
+        let result = update_settings_at(&path, |s| s["autoRetryEnabled"] = json!(false)).await;
+        let written: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(result.is_ok());
+        assert_eq!(written, json!({"autoRetryEnabled": false}));
+    }
+
+    #[tokio::test]
+    async fn other_keys_survive_an_update() {
+        let path = scratch_file("kept-settings.json");
+        std::fs::write(&path, r#"{"sandbox": "read-only"}"#).unwrap();
+        let result = update_settings_at(&path, |s| s["shellTimeoutSecs"] = json!(30)).await;
+        let written: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(result.is_ok());
+        assert_eq!(written, json!({"sandbox": "read-only", "shellTimeoutSecs": 30}));
     }
 }

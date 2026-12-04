@@ -353,7 +353,7 @@ impl Render for CropView {
                                 div()
                                     .w(px(44.0))
                                     .text_center()
-                                    .text_size(px(theme::TEXT_SM))
+                                    .text_size(theme::rem(theme::TEXT_SM))
                                     .text_color(color(theme::palette().ink_muted))
                                     .child(zoom_text),
                             )
@@ -369,7 +369,7 @@ impl Render for CropView {
                             .child(
                                 div()
                                     .pl(px(8.0))
-                                    .text_size(px(theme::TEXT_SM))
+                                    .text_size(theme::rem(theme::TEXT_SM))
                                     .text_color(color(theme::palette().ink_muted))
                                     .child("Drag the frame, scroll to zoom"),
                             ),
@@ -398,7 +398,7 @@ impl Render for CropView {
             )
             .children(self.error.clone().map(|e| {
                 div()
-                    .text_size(px(theme::TEXT_SM))
+                    .text_size(theme::rem(theme::TEXT_SM))
                     .text_color(color(theme::palette().danger))
                     .child(e)
             }))

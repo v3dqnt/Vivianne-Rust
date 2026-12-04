@@ -38,7 +38,7 @@ fn fresh_id() -> String {
 
 fn muted(text: impl Into<SharedString>) -> impl IntoElement {
     div()
-        .text_size(px(12.0))
+        .text_size(theme::rem(12.0))
         .text_color(color(theme::palette().ink_muted))
         .child(text.into())
 }
@@ -216,7 +216,7 @@ impl HomeView {
                         div().flex_none().max_w(px(260.0)).child(clipped(
                             format!("machine-state-{id}-{}", t.id),
                             format!("{} · {state}", v.machine.label),
-                        ).text_size(px(12.0)).text_color(color(theme::palette().ink_muted))),
+                        ).text_size(theme::rem(12.0)).text_color(color(theme::palette().ink_muted))),
                     ),
             );
         }
@@ -325,7 +325,7 @@ impl HomeView {
             .child(
                 div()
                     .font_family(theme::MONO)
-                    .text_size(px(11.0))
+                    .text_size(theme::rem(11.0))
                     .child(text.to_owned()),
             );
         if let (Some((id, title)), false) = (ask, cached) {
@@ -428,7 +428,7 @@ impl HomeView {
         block = block.child(
             div()
                 .font_family(theme::MONO)
-                .text_size(px(11.0))
+                .text_size(theme::rem(11.0))
                 .bg(color(theme::palette().surface_1))
                 .rounded(px(theme::RADIUS_CONTROL))
                 .p(px(8.0))

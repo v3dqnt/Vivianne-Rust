@@ -210,14 +210,14 @@ fn row(values: &Shared, agent: &AgentInfo) -> impl IntoElement + use<> {
                                 .gap(px(2.0))
                                 .child(
                                     div()
-                                        .text_size(px(theme::TEXT_BASE))
+                                        .text_size(theme::rem(theme::TEXT_BASE))
                                         .font_weight(gpui_kit::FontWeight::MEDIUM)
                                         .text_color(theme::color(theme::palette().ink))
                                         .child(agent.name.clone()),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(theme::TEXT_SM))
+                                        .text_size(theme::rem(theme::TEXT_SM))
                                         .text_color(theme::color(theme::palette().ink_muted))
                                         .line_clamp(2)
                                         .child(agent.description.clone()),

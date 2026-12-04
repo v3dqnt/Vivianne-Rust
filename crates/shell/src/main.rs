@@ -6,6 +6,7 @@
 mod app;
 
 // What every screen stands on lives in its own crate; the names stay as they were, so `crate::theme` still reads.
+pub(crate) use vivianne_ui_usage as usage;
 pub(crate) use vivianne_ui_base::{assets, backend, brand, confirm, demo, diff_view, notify, pair, perf, requests, theme, ui_state};
 pub(crate) use vivianne_ui_git as git;
 pub(crate) use vivianne_ui_chat as chat;
@@ -19,37 +20,12 @@ pub(crate) use vivianne_ui_home as home;
 
 use std::sync::Arc;
 
-use gpui_kit::KeyBinding;
 use gpui_kit::component::TitleBar;
 use gpui_kit::prelude::*;
 use gpui_kit::{Bounds, WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size};
 use tokio::runtime::Runtime;
 
 use app::AppView;
-
-gpui_kit::actions!(vivianne, [ToggleSidebar, ToggleTerminal]);
-
-/// Shows or hides the sidebar: Cmd+B on macOS, Ctrl+B elsewhere.
-const SIDEBAR_KEY: &str = if cfg!(target_os = "macos") {
-    "cmd-b"
-} else {
-    "ctrl-b"
-};
-
-/// Shows or hides the terminal under the page: Cmd+J on macOS, Ctrl+J elsewhere.
-const TERMINAL_KEY: &str = if cfg!(target_os = "macos") {
-    "cmd-j"
-} else {
-    "ctrl-j"
-};
-
-/// The app's own shortcuts. A keystroke the platform cannot read panics here, so a test builds them.
-fn key_bindings() -> [KeyBinding; 2] {
-    [
-        KeyBinding::new(SIDEBAR_KEY, ToggleSidebar, None),
-        KeyBinding::new(TERMINAL_KEY, ToggleTerminal, None),
-    ]
-}
 
 fn main() {
     // Before anything else: a start as the sandbox runner does only that.
@@ -87,8 +63,14 @@ fn main() {
             vivianne_core::debuglog::log("app", format!("could not load the typeface: {why}"));
         }
         backend::flush_on_quit(cx);
+        // A few hundred bytes, read before the first paint so it is not drawn in colours the person turned off.
+        vivianne_ui_base::appearance::restore();
+        // The sidebar's side and the keys are read before the first paint, as the appearance is.
+        vivianne_ui_base::layout_prefs::restore();
         theme::apply(cx);
-        cx.bind_keys(key_bindings());
+        vivianne_ui_base::motion::follow_system(cx);
+        let layout = vivianne_ui_base::layout_prefs::get();
+        vivianne_ui_base::shortcuts::bind(cx, &vivianne_ui_base::layout_prefs::Layout::default(), &layout);
         let bounds = Bounds::centered(None, size(px(1100.0), px(680.0)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -96,6 +78,7 @@ fn main() {
             ..TitleBar::window_options()
         };
         let opened = gpui_kit::open_window(options, cx, |window, cx| {
+            theme::follow_system(window, cx);
             cx.new(|cx| AppView::new(runtime, workspace, window, cx))
         });
         if let Err(error) = opened {
@@ -109,8 +92,17 @@ fn main() {
 
 #[cfg(test)]
 mod key_tests {
+    /// Changed from counting two hard-coded bindings: the table is now the shared list, and every default in it must
+    /// read, since a keystroke the window cannot read is refused at startup instead.
     #[test]
     fn every_shortcut_can_be_read() {
-        assert_eq!(super::key_bindings().len(), 2);
+        for def in vivianne_ui_base::shortcuts::CATALOG {
+            assert!(
+                vivianne_ui_base::shortcuts::chord(def.default, "ctrl").is_ok(),
+                "{} default {}",
+                def.id,
+                def.default
+            );
+        }
     }
 }

@@ -97,14 +97,29 @@ fn write_in(dir: &Path, profile: &Profile) -> Result<(), String> {
     vivianne_ai::paths::write_json_atomic(&file(dir), &saved)
 }
 
-fn update(change: impl FnOnce(&mut Profile) -> Result<(), String>) -> Result<(), String> {
+fn update(change: impl FnOnce(&mut Profile) -> Option<PathBuf>) -> Result<(), String> {
     let mut cache = CACHE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut profile = cache.take().unwrap_or_else(|| read_in(&dir()));
-    let result = change(&mut profile).and_then(|()| write_in(&dir(), &profile));
-    *cache = Some(profile);
-    result
+    update_in(&mut cache, &dir(), change)
+}
+
+/// Applies `change` to the profile in `slot` (read from `dir` when nothing is cached yet), saves it, and removes the
+/// picture file `change` says it replaced. The cache only takes the change once the disk has it.
+fn update_in(
+    slot: &mut Option<Profile>,
+    dir: &Path,
+    change: impl FnOnce(&mut Profile) -> Option<PathBuf>,
+) -> Result<(), String> {
+    let mut profile = slot.clone().unwrap_or_else(|| read_in(dir));
+    let superseded = change(&mut profile);
+    write_in(dir, &profile)?;
+    *slot = Some(profile);
+    if let Some(old) = superseded {
+        // The old copy is ours to remove; if it is already gone, nothing is lost.
+        let _ = std::fs::remove_file(old);
+    }
+    Ok(())
 }
 
 /// Sets the display name. An empty name goes back to the default.
@@ -116,7 +131,7 @@ pub fn set_name(name: &str) -> Result<(), String> {
         } else {
             name
         };
-        Ok(())
+        None
     })
 }
 
@@ -155,18 +170,26 @@ pub fn set_image(kind: Kind, source: &Path) -> Result<(), String> {
     };
     let name = format!("{label}-{stamp}.{ext}");
     std::fs::copy(source, folder.join(&name)).map_err(|e| e.to_string())?;
-    update(|p| {
+    let saved = update(|p| {
         let slot = if kind == Kind::Avatar {
             &mut p.avatar
         } else {
             &mut p.banner
         };
-        if let Some(old) = slot.replace(folder.join(&name)) {
-            // The old copy is ours to remove; if it is already gone, nothing is lost.
-            let _ = std::fs::remove_file(old);
-        }
-        Ok(())
-    })
+        slot.replace(folder.join(&name))
+    });
+    if saved.is_err() {
+        // Nothing refers to the copy, so it is removed rather than left behind.
+        let _ = std::fs::remove_file(folder.join(&name));
+    }
+    saved
+}
+
+/// Goes back to no picture, for both the photo and the banner. The first failure is the one reported.
+pub fn clear_pictures() -> Result<(), String> {
+    let avatar = clear_image(Kind::Avatar);
+    let banner = clear_image(Kind::Banner);
+    avatar.and(banner)
 }
 
 /// Goes back to no picture.
@@ -177,10 +200,7 @@ pub fn clear_image(kind: Kind) -> Result<(), String> {
         } else {
             &mut p.banner
         };
-        if let Some(old) = slot.take() {
-            let _ = std::fs::remove_file(old);
-        }
-        Ok(())
+        slot.take()
     })
 }
 
@@ -189,6 +209,10 @@ pub fn clear_image(kind: Kind) -> Result<(), String> {
 pub fn initials(name: &str) -> String {
     vivianne_ui_base::text::initials(name)
 }
+
+#[cfg(test)]
+#[path = "profile_tests.rs"]
+mod saving_tests;
 
 #[cfg(test)]
 mod tests {

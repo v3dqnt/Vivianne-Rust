@@ -33,7 +33,7 @@ pub(crate) use profiles::REVIEWER;
 pub use profiles::{Profile, profiles};
 pub use spawner::Standard as StandardSpawner;
 pub(crate) use subagents::stop_all;
-pub use subagents::{Handle, Registry, Start, Status, start, start_coding};
+pub use subagents::{Handle, Registry, Start, Status, set_max_active, start, start_coding};
 pub use threads::{AskThread, MessageThread, SpawnThread};
 pub use tools::{KillTask, ListSubagentProfiles, Task, TaskOutput, WaitTasks};
 

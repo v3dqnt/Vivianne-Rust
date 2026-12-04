@@ -227,7 +227,7 @@ impl MenuBox {
                     div()
                         .px(px(8.0))
                         .pt(px(4.0))
-                        .text_size(px(theme::TEXT_XS))
+                        .text_size(theme::rem(theme::TEXT_XS))
                         .text_color(color(theme::palette().ink_subtle))
                         .child(pick.group.title())
                         .into_any_element(),
@@ -272,7 +272,7 @@ impl MenuBox {
             .pb(px(6.0))
             .border_b_1()
             .border_color(color(theme::palette().hairline))
-            .text_size(px(theme::TEXT_SM))
+            .text_size(theme::rem(theme::TEXT_SM))
             .children(rows)
     }
 }

@@ -10688,6 +10688,7 @@ dependencies = [
  "vivianne-ui-panels",
  "vivianne-ui-settings",
  "vivianne-ui-signin",
+ "vivianne-ui-usage",
  "windows 0.61.3",
 ]
 
@@ -10902,6 +10903,17 @@ dependencies = [
  "vivianne-providers",
  "vivianne-ui-base",
  "vivianne-ui-panels",
+]
+
+[[package]]
+name = "vivianne-ui-usage"
+version = "0.0.1"
+dependencies = [
+ "gpui-kit",
+ "gpui-pre",
+ "vivianne-ai",
+ "vivianne-providers",
+ "vivianne-ui-base",
 ]
 
 [[package]]

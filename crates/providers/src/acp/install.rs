@@ -82,9 +82,15 @@ pub fn bin_script(package_json: &Value, package_name: &str) -> Option<String> {
 /// fresh install) and its program is still there.
 #[must_use]
 pub fn receipt_for(id: &str, package: &str) -> Option<Receipt> {
+    installed_receipt(id, package).filter(|receipt| receipt.package == package)
+}
+
+/// The receipt for whatever version of `package` is installed for `id`, while its program is still there.
+pub(super) fn installed_receipt(id: &str, package: &str) -> Option<Receipt> {
     let text = std::fs::read_to_string(agent_dir(id).join("receipt.json")).ok()?;
     let receipt: Receipt = serde_json::from_str(&text).ok()?;
-    (receipt.package == package && Path::new(&receipt.script).is_file()).then_some(receipt)
+    let same = split_package(&receipt.package).0 == split_package(package).0;
+    (same && Path::new(&receipt.script).is_file()).then_some(receipt)
 }
 
 pub(super) fn write_receipt(id: &str, receipt: &Receipt) -> Result<(), String> {
@@ -407,6 +413,11 @@ mod tests {
             receipt_for(&id, "a@1.1.0").is_none(),
             "a newer registry version needs a fresh install"
         );
+        assert!(
+            installed_receipt(&id, "a@1.1.0").is_some(),
+            "but the version here still runs"
+        );
+        assert!(installed_receipt(&id, "b@1.0.0").is_none(), "another package");
         std::fs::remove_file(&script).unwrap_or_default();
         assert!(receipt_for(&id, "a@1.0.0").is_none(), "the program is gone");
         let _ = std::fs::remove_dir_all(&dir);

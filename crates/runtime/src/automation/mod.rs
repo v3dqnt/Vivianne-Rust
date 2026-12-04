@@ -199,13 +199,14 @@ fn read_keeping_a_bad_file(path: &std::path::Path) -> Vec<Automation> {
     }
 }
 
-fn change<R>(path: &std::path::Path, f: impl FnOnce(&mut Vec<Automation>) -> R) -> R {
+/// Changes the list at `path` under the lock and saves it. A list that cannot be saved is an error, so the caller can
+/// say so rather than act as if the change were kept.
+fn change<R>(path: &std::path::Path, f: impl FnOnce(&mut Vec<Automation>) -> R) -> Result<R, String> {
     let _one_at_a_time = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let mut items = read_keeping_a_bad_file(path);
     let result = f(&mut items);
-    // A list that cannot be written is the same as one that was not changed; the next look reads what is there.
-    let _ = vivianne_ai::paths::write_json_atomic(path, &items);
-    result
+    vivianne_ai::paths::write_json_atomic(path, &items)?;
+    Ok(result)
 }
 
 /// Every automation.
@@ -280,7 +281,7 @@ fn create_in(path: &std::path::Path, new: New) -> Result<Automation, String> {
             .filter(|g| !g.is_empty()),
         seen: None,
     };
-    change(path, |items| items.push(automation.clone()));
+    change(path, |items| items.push(automation.clone()))?;
     Ok(automation)
 }
 
@@ -290,7 +291,11 @@ fn create_in(path: &std::path::Path, new: New) -> Result<Automation, String> {
 /// # Errors
 /// There is no such automation.
 pub fn set_enabled(id: &str, enabled: bool) -> Result<Automation, String> {
-    change(&file(), |items| {
+    set_enabled_in(&file(), id, enabled)
+}
+
+fn set_enabled_in(path: &std::path::Path, id: &str, enabled: bool) -> Result<Automation, String> {
+    change(path, |items| {
         let a = items
             .iter_mut()
             .find(|a| a.id == id)
@@ -305,13 +310,19 @@ pub fn set_enabled(id: &str, enabled: bool) -> Result<Automation, String> {
             a.seen = None;
         }
         Ok(a.clone())
-    })
+    })?
 }
 
 /// Removes one. False when there was none.
-#[must_use]
-pub fn delete(id: &str) -> bool {
-    change(&file(), |items| {
+///
+/// # Errors
+/// The list could not be saved.
+pub fn delete(id: &str) -> Result<bool, String> {
+    delete_in(&file(), id)
+}
+
+fn delete_in(path: &std::path::Path, id: &str) -> Result<bool, String> {
+    change(path, |items| {
         let before = items.len();
         items.retain(|a| a.id != id);
         items.len() != before
@@ -333,7 +344,7 @@ pub fn run_now(id: &str) -> Result<Fired, String> {
             automation: a.clone(),
             file: None,
         })
-    })
+    })?
 }
 
 /// What is due at `now`: each enabled automation whose time has come, or whose folder has a new file (up to five a
@@ -373,7 +384,16 @@ fn due_in(path: &std::path::Path, now: u64) -> Vec<Fired> {
         }
         fired
     })
+    .unwrap_or_else(|why| {
+        // Nothing fires when its new clock cannot be saved: it would run again on the next look.
+        vivianne_core::debuglog::log("automation", format!("not run, the list could not be saved: {why}"));
+        Vec::new()
+    })
 }
+
+#[cfg(test)]
+#[path = "writes_tests.rs"]
+mod writes_tests;
 
 #[cfg(test)]
 mod tests {
@@ -504,7 +524,7 @@ mod tests {
         .expect("creates");
         assert!(due_in(&file, now_ms()).is_empty(), "not yet");
         // Its time arrives.
-        change(&file, |items| items[0].next_run = Some(1));
+        change(&file, |items| items[0].next_run = Some(1)).expect("saves");
         let fired = due_in(&file, now_ms());
         assert_eq!(
             fired

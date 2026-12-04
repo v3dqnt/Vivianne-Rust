@@ -114,6 +114,13 @@ impl AppView {
         cx.notify();
     }
 
+    /// What the agents and models have used, read afresh each time it is opened.
+    pub(super) fn show_usage(&mut self, cx: &mut Context<Self>) {
+        self.page = Page::Usage;
+        self.views.usage.update(cx, crate::usage::UsagePage::load);
+        cx.notify();
+    }
+
     pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.sidebar_open = !self.sidebar_open;
         cx.notify();

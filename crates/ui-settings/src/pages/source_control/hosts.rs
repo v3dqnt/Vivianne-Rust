@@ -92,7 +92,7 @@ fn installing(found: &Found, seen: &Entity<Detected>, cx: &App) -> (Option<AnyEl
                 .flex()
                 .flex_col()
                 .gap(px(6.0))
-                .child(div().text_size(px(theme::TEXT_SM)).font_family(theme::MONO).child(plan.command()))
+                .child(div().text_size(theme::rem(theme::TEXT_SM)).font_family(theme::MONO).child(plan.command()))
                 .child(muted(plan.terms()))
                 .child(
                     div()

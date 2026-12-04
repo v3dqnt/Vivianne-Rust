@@ -37,14 +37,24 @@ fn list(values: &Shared) -> SettingItem {
 
 fn row(values: &Shared, index: usize, entry: &ComponentEntry) -> impl IntoElement + use<> {
     let toggle = values.clone();
+    let (id, installed) = (entry.id.clone(), entry.installed);
     let label = if entry.installed { "Remove" } else { "Install" };
     let button = Button::new(("component", index))
         .label(label)
         .small()
         .on_click(move |_, _, cx| {
-            toggle_installed(&mut toggle.borrow_mut().components[index]);
+            toggle
+                .borrow_mut()
+                .key_drafts
+                .insert(note_key(&id), press_message(installed).to_owned());
             cx.refresh_windows();
         });
+    let message = values
+        .borrow()
+        .key_drafts
+        .get(&note_key(&entry.id))
+        .cloned();
+    let sel = format!("component-action-{index}");
     h_flex()
         .justify_between()
         .items_center()
@@ -62,43 +72,49 @@ fn row(values: &Shared, index: usize, entry: &ComponentEntry) -> impl IntoElemen
                         .child(pill(entry.size.clone())),
                 )
                 .child(muted(entry.desc.clone()))
-                .children(entry.note.clone().map(muted)),
+                .children(entry.note.clone().map(muted))
+                .children(message.map(muted)),
         )
         .child(
             h_flex()
                 .gap_2()
                 .items_center()
                 .children(entry.installed.then(|| pill("Installed")))
-                .child(button),
+                .child(div().debug_selector(move || sel.clone()).child(button)),
         )
 }
 
-/// Installing and removing flip the flag; a real install would run, report progress, then flip it.
-fn toggle_installed(entry: &mut ComponentEntry) {
-    entry.installed = !entry.installed;
-    entry.running = false;
-    entry.progress = None;
+/// Where a component's last answer is kept in the drafts.
+fn note_key(id: &str) -> String {
+    format!("component-msg-{id}")
 }
+
+/// What pressing a component's button says: installing and removing are not built yet, so neither changes anything.
+fn press_message(installed: bool) -> &'static str {
+    if installed {
+        "Removing from this page is not available yet."
+    } else {
+        "Installing from this page is not available yet."
+    }
+}
+
+#[cfg(test)]
+#[path = "components_tests.rs"]
+mod click_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn install_then_remove_round_trips() {
-        let mut entry = ComponentEntry {
-            id: "x".into(),
-            name: "X".into(),
-            size: "1 MB".into(),
-            desc: String::new(),
-            installed: false,
-            running: true,
-            progress: Some(0.4),
-            note: None,
-        };
-        toggle_installed(&mut entry);
-        assert!(entry.installed && !entry.running && entry.progress.is_none());
-        toggle_installed(&mut entry);
-        assert!(!entry.installed);
+    fn each_press_says_its_own_words() {
+        assert_eq!(
+            press_message(false),
+            "Installing from this page is not available yet."
+        );
+        assert_eq!(
+            press_message(true),
+            "Removing from this page is not available yet."
+        );
     }
 }

@@ -5,29 +5,41 @@
 //! (protocol v2, falling back to v1), `session/new` or a resume once per thread, then `session/prompt` per turn
 //! while it streams `session/update` notifications back. [`Acp::run_turn`] turns those into [`AcpEvent`]s.
 //!
-//! - `registry.rs`: which agents exist and how to start them (and npx's cache, so an agent already fetched
-//!   starts straight from it).
+//! - `registry.rs`: which agents exist and how to start them.
+//! - `local.rs`: what of them is already here (installed, or in npx's cache), so a turn downloads nothing.
 //! - `install.rs`: installing an agent under `~/.viv/agents` so it starts with no `npx` and no network.
 //! - `auth.rs`: telling whether an agent is signed in, and signing it in, before it is used.
 //! - `conn.rs`: a running agent, the handshake and the trace of its traffic.
 //! - `session.rs`: opening, reopening and signing in to a session; telling the agent what it missed.
+//! - `startup.rs`: opening the session and starting the turn, stoppable all the way.
+//! - `modes.rs`: putting the agent in the thread's mode (Plan, Ask or Auto) before each prompt.
 //! - `turn.rs`: one turn, how it ends, and stopping it.
 //! - `permission.rs`: what the agent may do without asking.
 //! - `info.rs`: what the agent says about its session; `stderr.rs`: what it said on the way out.
 
+mod accounts;
 mod auth;
 mod binary;
 mod conn;
+mod diffs;
 mod gates;
 mod info;
 mod install;
 mod limits;
+mod local;
 mod models;
+mod modes;
+#[cfg(test)]
+mod modes_tests;
 mod own_tools;
 mod permission;
 mod pipes;
 mod registry;
+mod reply;
+#[cfg(test)]
+mod rows_tests;
 mod session;
+mod startup;
 mod stderr;
 mod turn;
 
@@ -39,6 +51,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+pub use accounts::{Account, accounts};
 pub use auth::{
     AuthKind, AuthMethod, AuthState, Depth, check as check_auth, options as sign_in_options,
     remembered as remembered_sign_in, says_sign_in, sign_in, usable,
@@ -47,7 +60,7 @@ pub use conn::trace_lines;
 use conn::{Conn, quiet, spawn, trace};
 pub use info::{AgentCommand, AgentModel, SessionInfo, context_usage, current_model_id, models_of};
 pub use install::InstallProgress;
-pub use limits::{Limit, limit_line, limits};
+pub use limits::{Limit, limit_line, limit_name, limits, reported_limits, time_left};
 pub use models::{known_commands, known_models, preferred_model};
 pub use own_tools::{CallFn, McpServerSpec, OfferedTool, OwnTools, ToolOutput};
 pub use pipes::{DELEGATED, run_over};
@@ -111,7 +124,11 @@ impl Acp {
             ));
         }
         trace(&harness.name, format!("turn: connecting (thread {thread})"));
-        let conn = self.connection(thread, &harness, cwd).await?;
+        let starting = self.connection(thread, &harness, cwd);
+        let Some(conn) = startup::unless_stopped(cancel, starting).await else {
+            return Ok(startup::stopped_before_starting());
+        };
+        let conn = conn?;
         // What the agent is handed at session start: the user's MCP servers, and Vivianne's own tools beside them.
         let mut servers = own_tools::servers_json(
             request.mcp_servers,
@@ -123,8 +140,11 @@ impl Acp {
             conn.mcp.offer(own.tools.clone());
             servers.extend(conn.own_mcp_server().await);
         }
-        let session = match session::open_session(&conn, &harness, thread, cwd, &servers).await {
-            Ok(session) => session,
+        let ran = startup::open_and_run(
+            &conn, &harness, thread, cwd, &servers, request, events, cancel,
+        );
+        let end = match ran.await {
+            Ok(end) => end,
             Err(why) => {
                 if auth::turn_ended(&harness.id, &Outcome::Failed(why.clone())) {
                     self.forget(thread, &harness.id);
@@ -132,7 +152,6 @@ impl Acp {
                 return Err(why);
             }
         };
-        let end = turn::run(&conn, &harness, &session, thread, request, events, cancel).await;
         let signed_out = auth::turn_ended(&harness.id, &end.outcome);
         models::remember_commands(&conn, &harness.id);
         if signed_out || !conn.is_alive() {
@@ -374,7 +393,7 @@ pub async fn debug(id: &str, prompt: Option<String>) -> Result<DebugReport, Stri
         let detail = if harness.managed {
             "installed under ~/.viv/agents"
         } else if harness.ready {
-            "started through npx before"
+            "already in npx's cache"
         } else {
             "not installed: use Set up first (it downloads the agent once)"
         };

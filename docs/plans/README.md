@@ -17,3 +17,4 @@ Written plans for work not yet (or only partly) built: shared projects (`project
 `source-control-settings.md` is the source control settings (all projects or one) and removing agent credits when merging: what was checked, built and left.
 
 `acp-and-usage.md` is the work on coding agents (speed, their commands, Cursor) and on usage tracking: what was found, in the order to build it.
+- `settings-missing-features.md`: Settings controls with no engine yet, and what must be decided to build them.

@@ -35,7 +35,7 @@ fn counts(added: i64, removed: i64) -> Div {
     let line = |n: i64| u64::try_from(n).unwrap_or(0);
     vivianne_ui_base::counts::added_removed(line(added), line(removed))
         .font_family(theme::MONO)
-        .text_size(px(theme::TEXT_XS))
+        .text_size(vivianne_ui_base::theme::rem(theme::TEXT_XS))
 }
 
 fn branch(name: &str) -> Div {
@@ -226,7 +226,7 @@ impl Prs {
                     .items_center()
                     .gap(px(8.0))
                     .px(px(12.0))
-                    .text_size(px(theme::TEXT_SM))
+                    .text_size(vivianne_ui_base::theme::rem(theme::TEXT_SM))
                     .child(page::avatar(who))
                     .child(who.to_owned())
                     .child(muted(when))
@@ -321,7 +321,7 @@ impl Prs {
                     .min_w_0()
                     .truncate()
                     .font_family(theme::MONO)
-                    .text_size(px(theme::TEXT_SM))
+                    .text_size(vivianne_ui_base::theme::rem(theme::TEXT_SM))
                     .child(name),
             )
             .children(
@@ -390,7 +390,7 @@ impl Prs {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(theme::TEXT_SM))
+                            .text_size(vivianne_ui_base::theme::rem(theme::TEXT_SM))
                             .child(s(c, "name").to_owned()),
                     )
                     .child(muted(time::duration(

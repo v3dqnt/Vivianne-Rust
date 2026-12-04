@@ -33,17 +33,16 @@ fn view(values: &Shared, window: &mut Window, cx: &mut App) -> impl IntoElement 
         Pane::Cloud(id) => Some(id.clone()),
         _ => None,
     };
-    let rows: Vec<_> = CLOUD_PROVIDERS
-        .iter()
-        .map(|(id, name)| row(values, id, name, open.as_deref() == Some(*id)))
-        .collect();
-    let editor = open.map(|id| editor(values, &id, window, cx));
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .children(rows)
-        .children(editor)
+    let mut list = div().flex().flex_col().gap_2();
+    for (id, name) in CLOUD_PROVIDERS {
+        let asked = open.as_deref() == Some(id);
+        list = list.child(row(values, id, name, asked));
+        // Right under the row that was clicked: at the end of the list it opens out of sight.
+        if asked {
+            list = list.child(editor(values, id, window, cx));
+        }
+    }
+    list
 }
 
 fn source_label(source: Option<KeySource>) -> &'static str {
@@ -69,6 +68,7 @@ fn row(
     };
     let toggle = values.clone();
     h_flex()
+        .debug_selector(move || format!("provider-row-{id}"))
         .justify_between()
         .items_center()
         .gap_4()
@@ -81,7 +81,7 @@ fn row(
                 .child(crate::brand::tile(id, name, 32.0))
                 .child(
                     div()
-                        .text_size(px(theme::TEXT_BASE))
+                        .text_size(theme::rem(theme::TEXT_BASE))
                         .font_weight(gpui_kit::FontWeight::MEDIUM)
                         .text_color(theme::color(theme::palette().ink))
                         .child(name),
@@ -103,7 +103,7 @@ fn row(
                         }))
                         .child(
                             div()
-                                .text_size(px(theme::TEXT_SM))
+                                .text_size(theme::rem(theme::TEXT_SM))
                                 .text_color(theme::color(if connected {
                                     theme::palette().ink
                                 } else {
@@ -190,6 +190,7 @@ fn editor(
     }
     let pool = connected.then(|| pool(values, id, window, cx));
     div()
+        .debug_selector(|| "key-editor".into())
         .flex()
         .flex_col()
         .gap_2()
@@ -495,3 +496,7 @@ pub(super) fn reload_sources(values: &Shared, cx: &mut App) {
         },
     );
 }
+
+#[cfg(test)]
+#[path = "keys_tests.rs"]
+mod tests;

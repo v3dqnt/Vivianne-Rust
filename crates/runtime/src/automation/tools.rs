@@ -158,10 +158,10 @@ impl Tool for DeleteAutomation {
         let Some(id) = text(args, "id") else {
             return ToolResult::failure("'id' is required.");
         };
-        if super::delete(id) {
-            ToolResult::ok(format!("Deleted automation {id}."))
-        } else {
-            ToolResult::failure(format!("no automation with id {id}."))
+        match super::delete(id) {
+            Ok(true) => ToolResult::ok(format!("Deleted automation {id}.")),
+            Ok(false) => ToolResult::failure(format!("no automation with id {id}.")),
+            Err(why) => ToolResult::failure(format!("couldn't delete automation {id}: {why}")),
         }
     }
 }

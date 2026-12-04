@@ -1,7 +1,7 @@
 //! Source control: what this computer has, and how commits and pull requests are written, merged and reviewed, for all
 //! projects or for one (`vivianne_runtime::source_control`).
 
-use gpui_kit::component::Sizable as _;
+use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
@@ -263,6 +263,7 @@ fn diff_group() -> SettingGroup {
 
 pub fn page() -> SettingPage {
     SettingPage::new("Source control")
+        .icon(Icon::empty().path("icons/git-pull-request.svg"))
         .description("Version control, code hosts, and how commits and pull requests are made.")
         .group(scope_group())
         .group(hosts::version_control())

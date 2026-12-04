@@ -34,7 +34,7 @@ pub fn label(name: &str, hex: &str) -> Div {
         .px(px(7.0))
         .rounded_full()
         .bg(tint(hue, 0.16))
-        .text_size(px(11.0))
+        .text_size(theme::rem(11.0))
         .text_color(color(theme::palette().ink_muted))
         .child(div().size(px(6.0)).rounded_full().bg(color(hue)))
         .child(name.to_owned())
@@ -51,7 +51,7 @@ pub fn state(said: &'static str, icon: &'static str, hue: u32) -> Div {
         .py(px(2.0))
         .rounded_full()
         .bg(tint(hue, 0.16))
-        .text_size(px(theme::TEXT_XS))
+        .text_size(theme::rem(theme::TEXT_XS))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(color(hue))
         .child(
@@ -74,7 +74,7 @@ pub fn avatar(name: &str) -> Div {
         .justify_center()
         .rounded_full()
         .bg(color(theme::palette().surface_3))
-        .text_size(px(10.0))
+        .text_size(theme::rem(10.0))
         .font_weight(FontWeight::BOLD)
         .child(letter)
 }
@@ -125,7 +125,7 @@ pub fn list_head(
                         }))
                         .children(lookup_error.map(|why| {
                             div()
-                                .text_size(px(theme::TEXT_SM))
+                                .text_size(theme::rem(theme::TEXT_SM))
                                 .text_color(color(theme::palette().danger))
                                 .child(format!("Error: {why}"))
                         })),
@@ -166,7 +166,7 @@ pub fn empty(icon: &'static str, said: impl Into<SharedString>) -> AnyElement {
         )
         .child(
             div()
-                .text_size(px(theme::TEXT_SM))
+                .text_size(theme::rem(theme::TEXT_SM))
                 .text_color(color(theme::palette().ink_muted))
                 .child(said.into()),
         )
@@ -192,7 +192,7 @@ pub fn card(head: impl IntoElement, body: impl IntoElement) -> Div {
                 .bg(color(theme::palette().surface_1))
                 .border_b_1()
                 .border_color(color(theme::palette().hairline))
-                .text_size(px(theme::TEXT_SM))
+                .text_size(theme::rem(theme::TEXT_SM))
                 .child(head),
         )
         .child(div().px(px(12.0)).py(px(10.0)).child(body))
@@ -207,7 +207,7 @@ pub fn comment(id: impl Into<SharedString>, who: &str, when: &str, text: &str) -
             .into_any_element()
     } else {
         div()
-            .text_size(px(13.0))
+            .text_size(theme::rem(13.0))
             .child(TextView::markdown(id.into(), text.to_owned()).selectable(true))
             .into_any_element()
     };
@@ -253,7 +253,7 @@ pub fn title(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(theme::TEXT_LG))
+                        .text_size(theme::rem(theme::TEXT_LG))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(format!("{name}  #{number}")),
                 )
@@ -274,7 +274,7 @@ pub fn title(
                 .flex_wrap()
                 .items_center()
                 .gap(px(8.0))
-                .text_size(px(theme::TEXT_SM))
+                .text_size(theme::rem(theme::TEXT_SM))
                 .text_color(color(theme::palette().ink_muted))
                 .children(facts),
         )

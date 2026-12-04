@@ -2,8 +2,10 @@
 //! asking the agent ("every weekday at nine, summarise what changed in the repo"); this page shows them and switches
 //! them on and off.
 
+use std::rc::Rc;
+
 use chrono::{DateTime, Local};
-use gpui_kit::component::IconName;
+use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
@@ -13,19 +15,42 @@ use vivianne_runtime::automation::{self, Automation};
 
 use super::tasks::TasksView;
 use crate::values::Shared;
-use crate::widgets::{mono, muted, strong};
+use crate::widgets::{confirm, error_text, mono, muted, strong};
 
-pub fn page(_values: &Shared) -> SettingPage {
+/// What the Turn on/off and Delete buttons do. They are passed in, so a test can give fake ones and see what is asked.
+pub(super) struct Actions {
+    pub set_enabled: Rc<dyn Fn(&str, bool) -> Result<(), String>>,
+    pub delete: Rc<dyn Fn(&str) -> Result<(), String>>,
+}
+
+fn actions() -> Actions {
+    Actions {
+        set_enabled: Rc::new(|id, on| automation::set_enabled(id, on).map(|_| ())),
+        delete: Rc::new(|id| automation::delete(id).map(|_| ())),
+    }
+}
+
+/// Why the last Turn on/off or Delete of an automation failed, kept in the drafts under its id.
+fn problem_key(id: &str) -> String {
+    format!("automation-error-{id}")
+}
+
+pub fn page(values: &Shared) -> SettingPage {
+    let values = values.clone();
     SettingPage::new("Automations")
         .icon(IconName::Calendar)
         .description("Prompts that run on their own. Ask the agent to make one, for example: \"every weekday at 9, summarise what changed in this repo\".")
         .group(
-            SettingGroup::new().title("Scheduled").item(SettingItem::render(|_options, _window, _cx| {
+            SettingGroup::new().title("Scheduled").item(SettingItem::render(move |_options, _window, _cx| {
                 let items = automation::list();
                 if items.is_empty() {
                     return muted("No automations yet.").into_any_element();
                 }
-                div().flex().flex_col().gap_4().children(items.iter().map(row)).into_any_element()
+                let (values, actions) = (values.clone(), actions());
+                v_flex()
+                    .gap_4()
+                    .children(items.iter().map(|a| row(a, &values, &actions)))
+                    .into_any_element()
             })),
         )
         .group(
@@ -51,7 +76,20 @@ fn when(ms: Option<u64>) -> String {
         )
 }
 
-fn row(a: &Automation) -> impl IntoElement + use<> {
+/// Keeps what a change said: nothing when it worked, else the reason, shown under the automation.
+fn note(values: &Shared, id: &str, result: Result<(), String>) {
+    let mut v = values.borrow_mut();
+    match result {
+        Ok(()) => {
+            v.key_drafts.remove(&problem_key(id));
+        }
+        Err(why) => {
+            v.key_drafts.insert(problem_key(id), why);
+        }
+    }
+}
+
+fn row(a: &Automation, values: &Shared, actions: &Actions) -> impl IntoElement + use<> {
     let trigger = a.folder.as_ref().map_or_else(
         || {
             format!(
@@ -74,17 +112,22 @@ fn row(a: &Automation) -> impl IntoElement + use<> {
             )
         },
     );
-    let (toggle_id, delete_id) = (a.id.clone(), a.id.clone());
+    let problem = values
+        .borrow()
+        .key_drafts
+        .get(&problem_key(&a.id))
+        .cloned()
+        .filter(|why| !why.is_empty());
     let enabled = a.enabled;
-    div()
-        .flex()
+    let (id, toggle, delete) = (a.id.clone(), actions.set_enabled.clone(), actions.delete.clone());
+    let (toggle_values, delete_values) = (values.clone(), values.clone());
+    let (toggle_id, delete_id) = (id.clone(), id.clone());
+    let row = h_flex()
         .items_start()
         .justify_between()
         .gap_3()
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .gap_1()
                 .min_w_0()
                 .child(strong(a.name.clone()))
@@ -93,32 +136,65 @@ fn row(a: &Automation) -> impl IntoElement + use<> {
                 .child(muted(format!("last run {}", when(a.last_run)))),
         )
         .child(
-            div()
-                .flex()
+            h_flex()
                 .gap_1()
                 .flex_none()
                 .child(
-                    Button::new(SharedString::from(format!("automation-toggle-{}", a.id)))
-                        .outline()
-                        .small()
-                        .label(if enabled { "Turn off" } else { "Turn on" })
-                        .on_click(move |_event, window, cx| {
-                            let _ = automation::set_enabled(&toggle_id, !enabled);
-                            window.refresh();
-                            cx.refresh_windows();
-                        }),
+                    div()
+                        .debug_selector(|| "automation-toggle".to_owned())
+                        .child(
+                            Button::new(SharedString::from(format!("automation-toggle-{}", a.id)))
+                                .outline()
+                                .small()
+                                .label(if enabled { "Turn off" } else { "Turn on" })
+                                .on_click(move |_event, window, cx| {
+                                    let result = toggle(&toggle_id, !enabled);
+                                    note(&toggle_values, &toggle_id, result);
+                                    window.refresh();
+                                    cx.refresh_windows();
+                                }),
+                        ),
                 )
                 .child(
-                    Button::new(SharedString::from(format!("automation-delete-{}", a.id)))
-                        .outline()
-                        .danger()
-                        .small()
-                        .label("Delete")
-                        .on_click(move |_event, window, cx| {
-                            let _ = automation::delete(&delete_id);
-                            window.refresh();
-                            cx.refresh_windows();
-                        }),
+                    div()
+                        .debug_selector(|| "automation-delete".to_owned())
+                        .child(
+                            Button::new(SharedString::from(format!("automation-delete-{}", a.id)))
+                                .outline()
+                                .danger()
+                                .small()
+                                .label("Delete")
+                                .on_click(move |_event, window, cx| {
+                                    let (values, delete, id) = (delete_values.clone(), delete.clone(), delete_id.clone());
+                                    confirm(
+                                        window,
+                                        cx,
+                                        "Delete this automation?",
+                                        "It is removed and will not run again. Its past runs stay in the conversations they made.",
+                                        "Delete",
+                                        true,
+                                        move |window, cx| {
+                                            let result = delete(&id);
+                                            note(&values, &id, result);
+                                            window.refresh();
+                                            cx.refresh_windows();
+                                        },
+                                    );
+                                }),
+                        ),
                 ),
-        )
+        );
+    v_flex()
+        .gap_1()
+        .child(row)
+        .children(problem.map(|why| {
+            div()
+                .debug_selector(|| "automation-error".to_owned())
+                .child(error_text(why))
+        }))
+        .debug_selector(move || format!("automation-row-{id}"))
 }
+
+#[cfg(test)]
+#[path = "automations_tests.rs"]
+mod tests;

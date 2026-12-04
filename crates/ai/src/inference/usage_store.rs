@@ -7,7 +7,7 @@
 //!   thread ever, so it keeps a rolling [`BY_SOURCE_RETENTION_DAYS`] days and no more.
 //! - `usage_by_model.json`: day -> `"<provider>/<model id>"` -> totals. It has its own retention: **everything
 //!   is kept**. A day holds one entry per model used, so it grows by a few lines a day, and the "All time"
-//!   view of Settings, Account must really be all time (the old app pruned it with the by-source file, so
+//!   view of the Usage page must really be all time (the old app pruned it with the by-source file, so
 //!   "All" silently meant 90 days).
 //!
 //! Who records: the chat session, once per model call, from the usage the turn reports (the provider layer
@@ -427,6 +427,17 @@ pub async fn read_usage_by_model(since_day: Option<&str>) -> BTreeMap<String, Da
     let state = USAGE_BUFFER.lock().await;
     merge_nested(&mut disk, &state.by_model);
     fold_by_model(&disk, since_day)
+}
+
+/// Everything kept per day and model: day -> `"<provider>/<model id>"` -> totals, with what is still buffered.
+pub async fn read_history_by_model() -> BTreeMap<String, BTreeMap<String, DayUsage>> {
+    let mut disk = match Files::standard() {
+        Ok(files) => read_all_by_source_from(&files.by_model).await,
+        Err(_) => BTreeMap::new(),
+    };
+    let state = USAGE_BUFFER.lock().await;
+    merge_nested(&mut disk, &state.by_model);
+    disk
 }
 
 /// The per-day per-model history folded to one total per model, from
