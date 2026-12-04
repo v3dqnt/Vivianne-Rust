@@ -4,10 +4,22 @@ import { settings } from '../../bridge'
 import { IconButton } from '../../ui/button'
 import { Text } from '../../ui/text'
 import { ThemeProvider, radius, useLook } from '../../ui/theme'
+import { Chat } from '../chat/Chat'
 import { titleOf } from './page'
 import type { Session } from './session'
 import { Sidebar } from './Sidebar'
-import { useShell } from './useShell'
+import { useShell, type Shell } from './useShell'
+
+function Body({ shell }: { shell: Shell }) {
+  const thread = shell.page.name === 'thread' ? shell.session.thread(shell.page.id) : null
+  if (thread && shell.page.name === 'thread') return <Chat key={shell.page.id} store={thread} />
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+      <Text testId="page-title" size="lg" weight={600}>{titleOf(shell.page)}</Text>
+      <Text tone="subtle">This screen is not built yet.</Text>
+    </div>
+  )
+}
 
 function Window({ session }: { session: Session }) {
   const { colors, font } = useLook()
@@ -26,10 +38,7 @@ function Window({ session }: { session: Session }) {
             <IconButton icon="close" label="Dismiss" onPress={shell.dismiss} />
           </div>
         )}
-        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-          <Text testId="page-title" size="lg" weight={600}>{titleOf(shell.page)}</Text>
-          <Text tone="subtle">This screen is not built yet.</Text>
-        </div>
+        <Body shell={shell} />
       </div>
       {!onLeft && side}
     </div>

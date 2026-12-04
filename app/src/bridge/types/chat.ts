@@ -5,6 +5,17 @@ export type NoticeKind = 'error' | 'warning' | 'info'
 export type Mode = 'ask' | 'auto' | 'plan'
 export type Thinking = 'off' | 'low' | 'medium' | 'high'
 
+export type ToolSymbol =
+  | 'bot' | 'dashboard' | 'file' | 'file_text' | 'folder_open' | 'github' | 'network' | 'replace' | 'search'
+  | 'terminal' | 'warning'
+
+export interface ToolHeader {
+  symbol: ToolSymbol
+  verb: string
+  target: string
+  chip: [string, 'plain' | 'good' | 'bad'] | null
+}
+
 export interface ToolItem {
   id: string
   name: string
@@ -12,6 +23,7 @@ export interface ToolItem {
   output: string | null
   is_error: boolean
   details: unknown
+  header: ToolHeader
 }
 
 export type Item =

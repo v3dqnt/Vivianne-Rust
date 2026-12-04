@@ -38,6 +38,31 @@ export function IconButton({ icon, label, onPress, selected, testId }: {
   )
 }
 
+/** A button with words. */
+export function PressButton({ children, onPress, kind = 'secondary', selected, testId }: {
+  children: string
+  onPress: () => void
+  kind?: 'primary' | 'secondary' | 'quiet'
+  selected?: boolean
+  testId?: string
+}) {
+  const { colors, scale } = useLook()
+  const fill = kind === 'primary' ? colors.primary : kind === 'secondary' || selected ? colors.surface2 : 'transparent'
+  const over = kind === 'primary' ? colors.primaryHover : colors.surface3
+  const pressed = kind === 'primary' ? colors.primaryPressed : colors.surface3
+  return (
+    <Button
+      testId={testId}
+      aria-label={children}
+      aria-selected={selected}
+      onClick={onPress}
+      style={{ display: 'flex', flexShrink: 0, paddingLeft: kind === 'quiet' ? 10 : 14, paddingRight: kind === 'quiet' ? 10 : 14, paddingTop: 6, paddingBottom: 6, borderRadius: radius.control, cursor: 'pointer', backgroundColor: fill, hover: { backgroundColor: over }, active: { backgroundColor: pressed }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+    >
+      <text style={{ fontSize: 13 * scale, fontWeight: 500, color: kind === 'primary' ? colors.onPrimary : colors.ink }}>{children}</text>
+    </Button>
+  )
+}
+
 /** One line of a list. `end` sits beside the part that is pressed, never inside it: a press reaches every clickable
  * element under it. */
 export function Row({ label, onPress, selected, children, end, testId }: {

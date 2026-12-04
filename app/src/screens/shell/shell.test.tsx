@@ -31,7 +31,7 @@ test('the sidebar names the project, opens a thread, closes it and goes to a pag
   const [thread] = (await session.app.sidebar()).open
   expect(thread).toBeDefined()
   await shown(thread!.title)
-  expect(await window.getByTestId('page-title').textContent()).toBe('Thread')
+  expect(await window.getByTestId('composer').count()).toBe(1)
 
   await window.getByTestId(`close-${thread!.id}`).click()
   await shown('No threads in this project yet.')

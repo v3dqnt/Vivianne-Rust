@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::Value;
 use vivianne_runtime::AgentEvent;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ToolItem {
     pub id: String,
     pub name: String,
@@ -15,6 +15,32 @@ pub struct ToolItem {
     pub is_error: bool,
     /// What the tool reported beyond its text (the original tools' `details`).
     pub details: Option<Value>,
+}
+
+/// An interface is sent the call together with what its row says.
+impl Serialize for ToolItem {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Sent<'a> {
+            id: &'a str,
+            name: &'a str,
+            args: &'a Value,
+            output: Option<&'a str>,
+            is_error: bool,
+            details: Option<&'a Value>,
+            header: super::headers::Header,
+        }
+        Sent {
+            id: &self.id,
+            name: &self.name,
+            args: &self.args,
+            output: self.output.as_deref(),
+            is_error: self.is_error,
+            details: self.details.as_ref(),
+            header: super::headers::header_of(self),
+        }
+        .serialize(to)
+    }
 }
 
 /// How serious a notice is. The transcript says it with an icon and a word, not with colour alone.

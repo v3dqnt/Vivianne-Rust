@@ -5,6 +5,7 @@ pub mod cards;
 pub mod controller;
 pub mod demo;
 mod harness;
+pub mod headers;
 pub mod items;
 pub mod models;
 mod own_tools;

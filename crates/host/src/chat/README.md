@@ -9,5 +9,5 @@ A conversation with whatever answers it, with nothing drawn.
 - `models.rs`: the models and coding agents to pick from.
 - `attachments.rs`: files sent with a message.
 - `setup.rs`: builds the agent a thread talks to. `demo.rs`: an offline provider with a canned reply.
-- `items.rs`: what the transcript shows and how events change it. `toolcalls.rs`: tool output read into shapes.
+- `items.rs`: what the transcript shows and how events change it. `toolcalls.rs`: tool output read into shapes. `headers.rs`: what a tool call's row says.
 - `cards/`: the fenced blocks drawn as cards. `usage.rs`: the thread's usage line. `text.rs`: small shared wording.

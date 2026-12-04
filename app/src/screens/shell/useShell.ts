@@ -41,6 +41,7 @@ export function useShell(session: Session) {
   }
 
   return {
+    session,
     sidebar,
     page,
     problem,
@@ -54,7 +55,7 @@ export function useShell(session: Session) {
       }),
     closeThread: (id: string) =>
       attempt(() => {
-        app.close(id)
+        session.close(id)
         setPage(current => (current.name === 'thread' && current.id === id ? { name: 'home' } : current))
       }),
     showFolder: (folder: string) =>

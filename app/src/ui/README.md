@@ -6,5 +6,5 @@ Controls and the look, shared by every screen. Colours come from Rust (`DESIGN.m
 | --- | --- |
 | `theme.tsx` | the look, and the corner radii |
 | `text.tsx` | text in the type scale |
-| `button.tsx` | icon buttons and list rows |
+| `button.tsx` | icon buttons, buttons with words and list rows |
 | `icon.tsx` | the icons, from `icons/` |

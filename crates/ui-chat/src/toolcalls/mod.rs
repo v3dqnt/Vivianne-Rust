@@ -2,6 +2,7 @@
 //! and, below it, a view made for that tool's output. Click the header to fold it.
 
 mod bodies;
+use vivianne_host::chat::headers::{Header, Symbol, Tone, header_of};
 use vivianne_host::chat::toolcalls as parse;
 
 use gpui_kit::component::Size;
@@ -17,22 +18,22 @@ use vivianne_ui_base::focus::Reachable as _;
 /// About how tall an open result is: the bodies hold themselves to 260 pixels and a line or two of their own.
 const BODY_HEIGHT: f32 = 320.0;
 use crate::theme::{self, color};
-use vivianne_ui_base::text::{bytes, plural};
 use vivianne_ui_base::tip::clipped;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tone {
-    Plain,
-    Good,
-    Bad,
-}
-
-struct Header {
-    icon: IconName,
-    verb: &'static str,
-    /// What it ran on: a path, a pattern, a command.
-    target: String,
-    chip: Option<(String, Tone)>,
+fn icon_of(symbol: Symbol) -> IconName {
+    match symbol {
+        Symbol::Bot => IconName::Bot,
+        Symbol::Dashboard => IconName::LayoutDashboard,
+        Symbol::File => IconName::File,
+        Symbol::FileText => IconName::FileText,
+        Symbol::FolderOpen => IconName::FolderOpen,
+        Symbol::Github => IconName::Github,
+        Symbol::Network => IconName::Network,
+        Symbol::Replace => IconName::Replace,
+        Symbol::Search => IconName::Search,
+        Symbol::Terminal => IconName::SquareTerminal,
+        Symbol::Warning => IconName::TriangleAlert,
+    }
 }
 
 /// One call. `open` shows its result; `moving` is set while it is opening (`true`) or closing.
@@ -105,7 +106,7 @@ fn icon_slot(header: &Header, running: bool) -> AnyElement {
     if running {
         return vivianne_ui_base::motion::spinner(Size::Small, Some(Hsla::from(rgb(theme::palette().accent_text))));
     }
-    Icon::new(header.icon.clone())
+    Icon::new(icon_of(header.symbol))
         .size_4()
         .text_color(color(theme::palette().ink_muted))
         .into_any_element()
@@ -140,269 +141,6 @@ fn arg<'a>(tool: &'a ToolItem, key: &str) -> Option<&'a str> {
     tool.args[key].as_str().filter(|s| !s.is_empty())
 }
 
-fn detail_u64(tool: &ToolItem, key: &str) -> Option<u64> {
-    tool.details.as_ref()?[key].as_u64()
-}
-
 fn detail_str<'a>(tool: &'a ToolItem, key: &str) -> Option<&'a str> {
-    tool.details.as_ref()?[key]
-        .as_str()
-        .filter(|s| !s.is_empty())
-}
-
-
-/// The desktop tools in the words a person would use: "Clicked @s1:e5", "Looked at Notepad". What a tool returned is
-/// never shown here (it is private, and the transcript folds it); only whether it worked.
-fn desktop_header(tool: &ToolItem) -> Header {
-    let name = tool
-        .name
-        .strip_prefix(vivianne_core::COMPUTER_PREFIX)
-        .unwrap_or(&tool.name);
-    let app = arg(tool, "app")
-        .or_else(|| arg(tool, "title"))
-        .map(str::to_owned);
-    let target_ref = arg(tool, "ref_id").map(str::to_owned);
-    let (verb, target) = match name {
-        "snapshot" => ("Looked at", app.unwrap_or_else(|| "the desktop".to_owned())),
-        "find" => ("Searched", app.unwrap_or_else(|| "an app".to_owned())),
-        "get" | "is" => ("Read", target_ref.unwrap_or_default()),
-        "screenshot" => (
-            "Screenshot of",
-            app.unwrap_or_else(|| "the screen".to_owned()),
-        ),
-        "click" => ("Clicked", target_ref.unwrap_or_default()),
-        "right_click" => ("Right-clicked", target_ref.unwrap_or_default()),
-        "type" => ("Typed into", target_ref.unwrap_or_default()),
-        "set_value" | "clear" => ("Changed", target_ref.unwrap_or_default()),
-        "press" => ("Pressed", arg(tool, "combo").unwrap_or_default().to_owned()),
-        "launch" => ("Opened", app.unwrap_or_default()),
-        "close_app" => ("Closed", app.unwrap_or_default()),
-        "list_windows" | "list_apps" => ("Listed", "windows and apps".to_owned()),
-        "focus_window" => ("Focused", app.unwrap_or_default()),
-        "wait" => ("Waited", app.unwrap_or_default()),
-        other => ("Desktop", other.replace('_', " ")),
-    };
-    let ok = tool
-        .output
-        .as_deref()
-        .and_then(|o| serde_json::from_str::<serde_json::Value>(o).ok())
-        .map(|j| j["ok"] == true);
-    Header {
-        icon: IconName::Bot,
-        verb,
-        target,
-        chip: ok
-            .map(|good| {
-                if good {
-                    ("Worked".to_owned(), Tone::Good)
-                } else {
-                    ("Didn't work".to_owned(), Tone::Bad)
-                }
-            })
-            .or(Some(("Desktop".to_owned(), Tone::Plain))),
-    }
-}
-
-/// The site of a web address, for a row that says where the agent went: `https://a.test/x?y` is `a.test`.
-fn site(url: &str) -> String {
-    let rest = url.split_once("://").map_or(url, |(_, r)| r);
-    rest.split(['/', '?', '#'])
-        .next()
-        .unwrap_or(rest)
-        .to_owned()
-}
-
-/// The browser tools in the words a person would use: "Opened a.test", "Clicked @e3". The page's own words are never
-/// shown here; only where the agent went and what it did to the page.
-fn browser_header(tool: &ToolItem) -> Header {
-    let name = tool
-        .name
-        .strip_prefix(vivianne_core::BROWSER_PREFIX)
-        .unwrap_or(&tool.name);
-    let selector = arg(tool, "selector").unwrap_or_default().to_owned();
-    let (verb, target) = match name {
-        "open" => ("Opened", site(arg(tool, "url").unwrap_or_default())),
-        "read" => ("Read", site(arg(tool, "url").unwrap_or_default())),
-        "snapshot" => ("Looked at", "the page".to_owned()),
-        "click" => ("Clicked", selector),
-        "fill" | "type" => ("Typed into", selector),
-        "press" => ("Pressed", arg(tool, "key").unwrap_or_default().to_owned()),
-        "select" | "check" | "uncheck" => ("Changed", selector),
-        "scroll" => ("Scrolled", "the page".to_owned()),
-        "back" | "forward" | "reload" => ("Went", name.to_owned()),
-        "find" => ("Searched", arg(tool, "text").unwrap_or_default().to_owned()),
-        "close" => ("Closed", "the browser".to_owned()),
-        other => ("Browser", other.replace('_', " ")),
-    };
-    Header {
-        icon: IconName::Bot,
-        verb,
-        target,
-        chip: Some(("Browser".to_owned(), Tone::Plain)),
-    }
-}
-
-/// A flat match: one arm per tool, so it stays one long function.
-#[allow(clippy::too_many_lines)]
-fn header_of(tool: &ToolItem) -> Header {
-    let path = arg(tool, "path").unwrap_or(".").to_owned();
-    let plain = |chip: Option<String>| chip.map(|c| (c, Tone::Plain));
-    let mut header = match tool.name.as_str() {
-        "read" => {
-            let (lines, shown) = (detail_u64(tool, "lines"), detail_u64(tool, "shown"));
-            let chip = match (lines, shown) {
-                (Some(l), Some(s)) if s < l => Some(format!("{s} of {l} lines")),
-                (Some(l), _) => Some(plural(l, "line", "lines")),
-                _ => None,
-            };
-            Header {
-                icon: IconName::FileText,
-                verb: "Read",
-                target: path,
-                chip: plain(chip),
-            }
-        }
-        "ls" => Header {
-            icon: IconName::FolderOpen,
-            verb: "Listed",
-            target: path,
-            chip: plain(detail_u64(tool, "entries").map(|n| plural(n, "entry", "entries"))),
-        },
-        "grep" => {
-            let partial = tool
-                .details
-                .as_ref()
-                .is_some_and(|d| d["scan_capped"] == true);
-            let chip = detail_u64(tool, "matches").map(|n| {
-                format!(
-                    "{}{}",
-                    plural(n, "match", "matches"),
-                    if partial { ", partial" } else { "" }
-                )
-            });
-            let pattern = arg(tool, "pattern").unwrap_or_default();
-            Header {
-                icon: IconName::Search,
-                verb: "Searched",
-                target: format!("/{pattern}/"),
-                chip: plain(chip),
-            }
-        }
-        "glob" => {
-            let count = tool
-                .output
-                .as_deref()
-                .and_then(parse::glob)
-                .map(|g| g.paths.len() as u64);
-            Header {
-                icon: IconName::Search,
-                verb: "Found files",
-                target: arg(tool, "pattern").unwrap_or_default().to_owned(),
-                chip: plain(count.map(|n| plural(n, "file", "files"))),
-            }
-        }
-        "code_search" => {
-            let mode = if tool.details.as_ref().is_some_and(|d| d["semantic"] == true) {
-                "semantic"
-            } else {
-                "keyword"
-            };
-            Header {
-                icon: IconName::Search,
-                verb: "Searched code",
-                target: arg(tool, "query").unwrap_or_default().to_owned(),
-                chip: plain(
-                    detail_u64(tool, "results")
-                        .map(|n| format!("{}, {mode}", plural(n, "result", "results"))),
-                ),
-            }
-        }
-        "repo_clone" => Header {
-            icon: IconName::Github,
-            verb: "Repository",
-            target: detail_str(tool, "repository")
-                .or(arg(tool, "repository"))
-                .unwrap_or_default()
-                .to_owned(),
-            chip: plain(detail_str(tool, "status").map(str::to_owned)),
-        },
-        "repo_overview" => Header {
-            icon: IconName::LayoutDashboard,
-            verb: "Overview",
-            target: detail_str(tool, "repository").map_or(path, str::to_owned),
-            chip: plain(detail_str(tool, "packageManager").map(str::to_owned)),
-        },
-        "diagnostics" => {
-            let chip = tool.output.as_deref().map(|o| match parse::diagnostics(o) {
-                parse::Problems::Clean(_) => ("No problems".to_owned(), Tone::Good),
-                parse::Problems::Unchecked(_) => ("Not checked".to_owned(), Tone::Plain),
-                parse::Problems::Found(lines) => {
-                    (plural(lines.len() as u64, "line", "lines"), Tone::Bad)
-                }
-            });
-            Header {
-                icon: IconName::TriangleAlert,
-                verb: "Checked",
-                target: path,
-                chip,
-            }
-        }
-        "lsp" => {
-            let operation = arg(tool, "operation").unwrap_or("query");
-            let at = arg(tool, "path").map(|p| {
-                format!(
-                    " {p}{}",
-                    tool.args["line"]
-                        .as_u64()
-                        .map_or(String::new(), |l| format!(":{l}"))
-                )
-            });
-            Header {
-                icon: IconName::Network,
-                verb: "Language server",
-                target: format!("{operation}{}", at.unwrap_or_default()),
-                chip: None,
-            }
-        }
-        // A coding agent connected over ACP has its commands called "bash".
-        "shell" | "bash" => {
-            let code = tool.details.as_ref().and_then(|d| d["exit_code"].as_i64());
-            let chip = code.map(|c| {
-                (
-                    format!("exit {c}"),
-                    if c == 0 { Tone::Good } else { Tone::Bad },
-                )
-            });
-            Header {
-                icon: IconName::SquareTerminal,
-                verb: "Ran",
-                target: arg(tool, "command").unwrap_or_default().to_owned(),
-                chip,
-            }
-        }
-        "write" => Header {
-            icon: IconName::File,
-            verb: "Wrote",
-            target: path,
-            chip: plain(detail_u64(tool, "bytes").map(|n| bytes(n))),
-        },
-        "edit" => Header {
-            icon: IconName::Replace,
-            verb: "Edited",
-            target: path,
-            chip: None,
-        },
-        other if other.starts_with(vivianne_core::COMPUTER_PREFIX) => desktop_header(tool),
-        other if other.starts_with(vivianne_core::BROWSER_PREFIX) => browser_header(tool),
-        other => Header {
-            icon: IconName::Bot,
-            verb: "Used",
-            target: other.to_owned(),
-            chip: None,
-        },
-    };
-    if tool.is_error {
-        header.chip = Some(("Failed".to_owned(), Tone::Bad));
-    }
-    header
+    tool.details.as_ref()?[key].as_str().filter(|s| !s.is_empty())
 }

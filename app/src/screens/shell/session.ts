@@ -1,13 +1,30 @@
 // The app Rust holds, and who is told when it changes.
 import { openApp, type AppUpdate } from '../../bridge'
+import { createThreadStore, type ThreadStore } from '../chat/store'
 
 export function createSession(workspace: string) {
   const listeners = new Set<(update: AppUpdate) => void>()
   const app = openApp(workspace, batch => {
     for (const update of batch) for (const listener of listeners) listener(update)
   })
+  const threads = new Map<string, ThreadStore>()
   return {
     app,
+    /** An open thread's state, followed from the first time it is asked for. `null` if it is not open. */
+    thread(id: string): ThreadStore | null {
+      const known = threads.get(id)
+      if (known) return known
+      const chat = app.thread(id)
+      if (!chat) return null
+      const store = createThreadStore(chat)
+      app.listen(id, store.apply)
+      threads.set(id, store)
+      return store
+    },
+    close(id: string) {
+      app.close(id)
+      threads.delete(id)
+    },
     /** Returns how to stop listening. */
     onUpdate(listener: (update: AppUpdate) => void): () => void {
       listeners.add(listener)

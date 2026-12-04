@@ -12,4 +12,5 @@ process.on('exit', () => shutdown())
 
 const session = createSession(resolve(process.argv[2] ?? join(import.meta.dir, '..', '..')))
 session.app.start()
-render(<App session={session} />, { title: 'Vivianne', width: 1200, height: 800 })
+// `GPUIX_BACKGROUND=1` opens the window behind the one in front, for checking that it starts.
+render(<App session={session} />, { title: 'Vivianne', width: 1200, height: 800, focus: process.env.GPUIX_BACKGROUND !== '1' })
