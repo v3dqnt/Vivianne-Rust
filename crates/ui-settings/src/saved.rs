@@ -31,19 +31,7 @@ pub fn apply(v: &mut Values, settings: &Value) {
         .collect();
 }
 
-/// A fallback typed as `provider/model-id`, split at the first slash (model ids may contain slashes). Both parts
-/// must be there.
-pub fn parse_fallback(text: &str) -> Result<FallbackModel, String> {
-    let (provider, id) = text.trim().split_once('/').unwrap_or(("", ""));
-    let (provider, id) = (provider.trim(), id.trim());
-    if provider.is_empty() || id.is_empty() {
-        return Err("Write it as provider/model-id, for example openai/gpt-5-nano.".to_owned());
-    }
-    Ok(FallbackModel {
-        provider: provider.to_owned(),
-        id: id.to_owned(),
-    })
-}
+pub use vivianne_ui_base::settings::reliability::{parse_fallback, write_limit};
 
 /// Writes one change to `settings.json` in the background. A failure is kept in `Values::save_error`, which the page
 /// shows; a success clears it.
@@ -88,11 +76,6 @@ pub fn error_item(values: &Shared) -> SettingItem {
 #[cfg(test)]
 #[path = "saved_tests.rs"]
 mod tests;
-
-/// Writes a limit as a whole number under `key` in the settings.
-pub fn write_limit(settings: &mut Value, key: &str, value: f64) {
-    settings[key] = Value::from(value.round().max(0.0) as u64);
-}
 
 /// Saves a limit's value under its settings key, in the background.
 pub fn save_limit(cx: &mut App, values: &Shared, key: String, value: f64) {

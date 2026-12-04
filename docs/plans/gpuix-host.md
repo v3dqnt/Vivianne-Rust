@@ -307,6 +307,11 @@ key goes to that connection only), answer a waiting run, and open, type into and
 projects are `App::thread_rows` and `App::folders`. The old Machines tab now calls the same functions. One change: a
 thread or pane id is random rather than made from the clock.
 
+## Plan 2, first part: reliability, file access, appearance, layout (done)
+
+`vivianne_host::settings` and `saved::shortcuts`; the old pages call the same rules. Bound as `settings` in `app/`.
+One change: a fallback is added to the list as it is on disk, not as the open page last showed it.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

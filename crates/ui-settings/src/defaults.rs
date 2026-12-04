@@ -2,10 +2,6 @@
 //! components, coding agents, starter models). Nothing here pretends to be the user's data; what
 //! the user has (keys, memory, skills...) is read from where it is kept, and is empty until then.
 
-use vivianne_runtime::config::stored::{
-    DEFAULT_MAX_ACTIVE_SUBAGENTS, DEFAULT_SHELL_TIMEOUT_SECS, MAX_ACTIVE_RANGE, SHELL_TIMEOUT_RANGE,
-};
-
 use super::values::*;
 
 /// Fill `values` with the defaults. Called once when Settings opens.
@@ -27,34 +23,9 @@ pub fn fill(v: &mut Values) {
 
 fn reliability(v: &mut Values) {
     v.retry_transient = true;
-    v.limits = vec![
-        Limit {
-            id: "shellTimeoutSecs".into(),
-            label: "Shell command timeout".into(),
-            unit: "seconds".into(),
-            min: SHELL_TIMEOUT_RANGE.0 as f64,
-            max: SHELL_TIMEOUT_RANGE.1 as f64,
-            default: DEFAULT_SHELL_TIMEOUT_SECS as f64,
-            value: DEFAULT_SHELL_TIMEOUT_SECS as f64,
-            hint: String::new(),
-        },
-        Limit {
-            id: "maxActiveSubagents".into(),
-            label: "Subagents at once".into(),
-            unit: "agents".into(),
-            min: MAX_ACTIVE_RANGE.0 as f64,
-            max: MAX_ACTIVE_RANGE.1 as f64,
-            default: DEFAULT_MAX_ACTIVE_SUBAGENTS as f64,
-            value: DEFAULT_MAX_ACTIVE_SUBAGENTS as f64,
-            hint: "How many subagents may work at the same time. Each is a full agent \
-                   run, so more of them use more of your plan and your machine."
-                .into(),
-        },
-    ];
+    v.limits = vivianne_ui_base::settings::reliability::limits_in(&serde_json::Value::Null);
 }
 
-/// The sidebar's side and the shortcut rows as the person left them; the list of rows is the shell's own, in
-/// `vivianne_ui_base::shortcuts`.
 fn layout(v: &mut Values) {
     let saved = vivianne_ui_base::layout_prefs::get();
     v.sidebar_side = match saved.sidebar_side {

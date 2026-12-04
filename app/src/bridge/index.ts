@@ -1,11 +1,13 @@
 // The one place the interface meets the Rust add-on: loading it, and JSON in and out.
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
+import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
 import type { Asked, ChatUpdate, Controls, Item, Mode, ModelChoice, Sent, Step, Suggestion, Thinking } from './types/chat'
 
 export type * from './types/app'
 export type * from './types/chat'
 export type * from './types/machines'
+export type * from './types/settings'
 
 interface NativeChat {
   send(json: string): void
@@ -60,6 +62,19 @@ const native = require('../../native/vivianne.node') as {
   shutdown(): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
   openApp(workspace: string, onUpdates: (json: string) => void): NativeApp
+  reliabilityPage(): string
+  setAutoRetry(on: boolean): Promise<string>
+  addFallback(text: string): Promise<string>
+  removeFallback(index: number): Promise<string>
+  setLimit(key: string, value: number): Promise<string>
+  fileAccessPage(): string
+  setDefaultSandbox(mode: string): Promise<string>
+  appearancePage(): string
+  setAppearance(look: string): void
+  layoutPage(): string
+  setSidebarSide(side: string): void
+  setShortcut(id: string, keys: string): void
+  resetShortcut(id: string): void
   machinesList(): string
   machinesOnScreen(on: boolean): void
   machineRun(machine: string, workspace: string, prompt: string): string
@@ -147,4 +162,20 @@ export const machines = {
   openPane: native.machineOpenPane,
   type: native.machineType,
   closePane: native.machineClosePane,
+}
+
+export const settings = {
+  reliability: (): Reliability => JSON.parse(native.reliabilityPage()),
+  setAutoRetry: async (on: boolean) => void (await native.setAutoRetry(on)),
+  addFallback: async (text: string) => void (await native.addFallback(text)),
+  removeFallback: async (index: number) => void (await native.removeFallback(index)),
+  setLimit: async (key: string, value: number) => void (await native.setLimit(key, value)),
+  fileAccess: (): FileAccess => JSON.parse(native.fileAccessPage()),
+  setDefaultSandbox: async (mode: string) => void (await native.setDefaultSandbox(mode)),
+  appearance: (): Appearance => JSON.parse(native.appearancePage()),
+  setAppearance: (look: Appearance) => native.setAppearance(JSON.stringify(look)),
+  layout: (): LayoutPage => JSON.parse(native.layoutPage()),
+  setSidebarSide: native.setSidebarSide,
+  setShortcut: native.setShortcut,
+  resetShortcut: native.resetShortcut,
 }

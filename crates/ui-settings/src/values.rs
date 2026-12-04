@@ -210,33 +210,9 @@ pub struct ImageModel {
     pub owned: bool,
 }
 
-/// A fallback model, tried in order after the selected one.
-#[derive(Debug, Clone)]
-pub struct FallbackModel {
-    pub provider: String,
-    pub id: String,
-}
+pub use vivianne_ui_base::settings::reliability::FallbackModel;
 
-impl FallbackModel {
-    /// How the person typed it: `provider/model-id`.
-    #[must_use]
-    pub fn label(&self) -> String {
-        format!("{}/{}", self.provider, self.id)
-    }
-}
-
-/// A staged limit with a draft value and the built-in default.
-#[derive(Debug, Clone)]
-pub struct Limit {
-    pub id: String,
-    pub label: String,
-    pub unit: String,
-    pub min: f64,
-    pub max: f64,
-    pub default: f64,
-    pub value: f64,
-    pub hint: String,
-}
+pub use vivianne_ui_base::settings::reliability::Limit;
 
 #[derive(Debug, Clone)]
 pub struct ModEntry {

@@ -7,5 +7,6 @@ pub mod notify;
 pub mod pairing;
 pub mod saved;
 pub mod services;
+pub mod settings;
 pub mod text;
 pub mod worst;

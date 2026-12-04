@@ -9,6 +9,7 @@ mod chat;
 mod controls;
 mod job;
 mod machines;
+mod settings;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -35,6 +36,8 @@ pub fn start(helper_path: String) -> Result<()> {
     let runtime = runtime()?;
     vivianne_host::services::use_sandbox_helper(PathBuf::from(helper_path));
     vivianne_host::services::init(&runtime);
+    vivianne_host::saved::appearance::restore();
+    vivianne_host::saved::layout_prefs::restore();
     Ok(())
 }
 

@@ -9,7 +9,6 @@ use gpui_kit::component::setting::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Styled, Window, div};
-use vivianne_providers::env::Selection;
 
 use crate::saved;
 use crate::values::{FallbackModel, Shared};
@@ -175,15 +174,9 @@ pub(super) fn fallback_add_row(
 
 /// Writes the whole fallback list to `settings.json`: `fallbackModels`, with the old single entry removed.
 fn save_fallbacks(values: &Shared, models: &[FallbackModel], cx: &mut App) {
-    let chosen: Vec<Selection> = models
-        .iter()
-        .map(|m| Selection {
-            provider: m.provider.clone(),
-            model: m.id.clone(),
-        })
-        .collect();
+    let chosen = models.to_vec();
     saved::save(cx, values, move |s| {
-        vivianne_providers::env::set_fallbacks_in(s, &chosen);
+        vivianne_ui_base::settings::reliability::set_fallbacks_in(s, &chosen);
     });
 }
 
