@@ -47,6 +47,16 @@ export function useShell(session: Session) {
     problem,
     dismiss: () => setProblem(null),
     report: setProblem,
+    /** Keeps this picture as the project's banner, or takes it away. Why it was refused, if it was. */
+    keepBanner: (picture: string | null): string | null => {
+      try {
+        app.setBanner(picture)
+        read()
+        return null
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error)
+      }
+    },
     go: setPage,
     newThread: () => attempt(() => setPage({ name: 'thread', id: app.newThread() })),
     openThread: (id: string, open: boolean) =>

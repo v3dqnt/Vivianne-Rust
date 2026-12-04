@@ -24,7 +24,7 @@ test('the sidebar names the project, opens a thread, closes it and goes to a pag
     }
   }
   await shown(basename(workspace))
-  await shown('No threads in this project yet.')
+  await shown('No threads in this project yet. Start one from Home.')
 
   await window.getByTestId('new-thread').click()
   renderer.flush()
@@ -34,7 +34,7 @@ test('the sidebar names the project, opens a thread, closes it and goes to a pag
   expect(await window.getByTestId('composer').count()).toBe(1)
 
   await window.getByTestId(`close-${thread!.id}`).click()
-  await shown('No threads in this project yet.')
+  await shown('No threads in this project yet. Start one from Home.')
   expect(await window.getByTestId('home-projects').count()).toBe(1)
   // The press went to the button alone, not also to the row it sits on.
   expect(await window.getByTestId('problem').count()).toBe(0)
@@ -45,7 +45,7 @@ test('the sidebar names the project, opens a thread, closes it and goes to a pag
 
   // Every page that asks nothing of the keychain or the network opens without a problem.
   await window.getByTestId('page-usage').click()
-  await window.getByTestId('page-home').click()
+  await window.getByTestId('workspace-search').click()
   await window.getByTestId('page-changes').click()
   await window.getByTestId('side-panel').click()
   renderer.flush()

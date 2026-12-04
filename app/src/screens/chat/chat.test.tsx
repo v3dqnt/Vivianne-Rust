@@ -22,7 +22,7 @@ test('a typed message is sent, answered and kept when the thread is left and ope
     }
   }
 
-  await until(() => renderer.getAllText().includes('No threads in this project yet.'))
+  await until(() => renderer.getAllText().includes('No threads in this project yet. Start one from Home.'))
   await window.getByTestId('new-thread').click()
   renderer.flush()
   const [row] = (await session.app.sidebar()).open

@@ -6,8 +6,10 @@ import { radius, useLook } from './theme'
 
 export type MenuEntry = { id: string; label: string; checked?: boolean; onPress: () => void } | 'separator'
 
-export function Menu({ entries, trigger }: {
+export function Menu({ entries, trigger, grow }: {
   entries: MenuEntry[]
+  /** Takes the room left beside it, and gives all of it to the button. */
+  grow?: boolean
   /** The button that opens it: give it `press`. */
   trigger: (press: () => void, open: boolean) => ReactNode
 }) {
@@ -20,7 +22,7 @@ export function Menu({ entries, trigger }: {
     justClosed.current = false
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', alignItems: 'start' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', alignItems: grow ? 'stretch' : 'start', flexGrow: grow ? 1 : 0, minWidth: 0 }}>
       {trigger(press, open)}
       {open && (
         <DismissableLayer onEscapeKeyDown={() => setOpen(false)}>

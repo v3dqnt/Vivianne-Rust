@@ -4,7 +4,7 @@ import { linearIssues, pairing, repository, suggestMessage, trace, usage, watchP
 import { Text } from '../../ui/text'
 import { Changes } from '../changes/Changes'
 import { Chat } from '../chat/Chat'
-import { Explore } from '../explore/Explore'
+import { Explore, type ExploreCalls } from '../explore/Explore'
 import { Git } from '../git/Git'
 import { Home } from '../home/Home'
 import { Inbox } from '../inbox/Inbox'
@@ -36,7 +36,7 @@ function FolderPair({ folder }: { folder: string }) {
   return <Pair calls={calls} watch={watchPairing} />
 }
 
-export function Body({ shell }: { shell: Shell }) {
+export function Body({ shell, shared }: { shell: Shell; shared?: ExploreCalls }) {
   const { page, sidebar } = shell
   const folder = sidebar?.workspace
   if (page.name === 'thread') {
@@ -51,7 +51,7 @@ export function Body({ shell }: { shell: Shell }) {
     )
   }
   if (page.name === 'inbox') return <Inbox />
-  if (page.name === 'explore') return <Explore />
+  if (page.name === 'explore') return <Explore key={page.project ?? ''} calls={shared} at={page.project} />
   if (page.name === 'usage') return <Usage calls={usage} />
   if (!sidebar || !folder) return <Text tone="subtle">Reading…</Text>
   if (page.name === 'home') return <Home sidebar={sidebar} onNewThread={shell.newThread} onOpenThread={shell.openThread} onProject={shell.showFolder} />

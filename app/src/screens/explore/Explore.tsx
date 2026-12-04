@@ -20,7 +20,12 @@ export interface Shared {
   act: (action: ProjectAction) => void
 }
 
-export function Explore({ calls, browse = openAddress }: { calls?: ExploreCalls; browse?: (address: string) => void }) {
+export function Explore({ calls, browse = openAddress, at }: {
+  calls?: ExploreCalls
+  browse?: (address: string) => void
+  /** The project to open at. */
+  at?: string
+}) {
   const [held] = useState(() => calls ?? explore())
   const [page, setPage] = useState(() => held.page())
   const [busy, setBusy] = useState(false)
@@ -47,7 +52,7 @@ export function Explore({ calls, browse = openAddress }: { calls?: ExploreCalls;
 
   useEffect(() => {
     alive.current = true
-    void send({ call: 'open' })
+    void send({ call: 'open' }).then(() => (at && alive.current ? send({ call: 'show', id: at }) : null))
     return () => {
       alive.current = false
     }

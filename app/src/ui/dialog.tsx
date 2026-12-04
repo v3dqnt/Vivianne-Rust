@@ -1,6 +1,7 @@
 // A box over the window. The page behind cannot be used until it closes; Escape and a press outside close it.
 import type { ReactNode } from 'react'
 import { Dialog, DialogBackdrop, DialogPopup, DialogPortal } from '@gpuix/react'
+import { PressButton } from './button'
 import { Text } from './text'
 import { radius, useLook } from './theme'
 
@@ -32,4 +33,16 @@ export function Box({ title, onClose, children, width = 440, testId }: {
 /** The row of a box's buttons, the one that goes ahead last. */
 export function BoxButtons({ children }: { children: ReactNode }) {
   return <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'end', gap: 8 }}>{children}</div>
+}
+
+/** Something to be told, with only OK to answer. */
+export function Notice({ title, detail, onClose }: { title: string; detail: string; onClose: () => void }) {
+  return (
+    <Box title={title} onClose={onClose}>
+      <Text tone="muted">{detail}</Text>
+      <BoxButtons>
+        <PressButton testId="notice-ok" kind="primary" onPress={onClose}>OK</PressButton>
+      </BoxButtons>
+    </Box>
+  )
 }

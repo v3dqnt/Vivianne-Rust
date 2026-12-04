@@ -1,7 +1,7 @@
 // Starts the app: `bun run start [folder]`.
 import { join, resolve } from 'node:path'
 import { render } from '@gpuix/react'
-import { shutdown, start } from './bridge'
+import { explore, shutdown, start } from './bridge'
 import { App } from './screens/shell/App'
 import { createSession } from './screens/shell/session'
 
@@ -13,4 +13,4 @@ process.on('exit', () => shutdown())
 const session = createSession(resolve(process.argv[2] ?? join(import.meta.dir, '..', '..')))
 session.app.start()
 // `GPUIX_BACKGROUND=1` opens the window behind the one in front, for checking that it starts.
-render(<App session={session} />, { title: 'Vivianne', width: 1200, height: 800, focus: process.env.GPUIX_BACKGROUND !== '1' })
+render(<App session={session} shared={explore()} />, { title: 'Vivianne', width: 1100, height: 680, focus: process.env.GPUIX_BACKGROUND !== '1' })

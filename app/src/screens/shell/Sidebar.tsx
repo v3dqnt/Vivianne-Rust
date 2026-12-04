@@ -6,22 +6,19 @@ import { useLook } from '../../ui/theme'
 import { LISTED } from './page'
 import { Threads } from './Threads'
 import type { Shell } from './useShell'
-import { Workspace } from './Workspace'
+import { Banner, type Member, type PickPicture } from './Banner'
 
 export const SIDEBAR_WIDTH = 248
 
 const PAGE_ICONS: Record<(typeof LISTED)[number]['name'], IconName> = {
-  home: 'home',
   inbox: 'inbox',
   issues: 'issues',
   reviews: 'reviews',
   changes: 'changes',
-  git: 'git',
   pair: 'pair',
-  explore: 'explore',
 }
 
-export function Sidebar({ shell, onLeft, onCollapse, panel, onPanel }: { shell: Shell; onLeft: boolean; onCollapse: () => void; panel: boolean; onPanel: () => void }) {
+export function Sidebar({ shell, onLeft, onCollapse, members, pickPicture, panel, onPanel }: { shell: Shell; onLeft: boolean; onCollapse: () => void; members: Member[]; pickPicture: PickPicture; panel: boolean; onPanel: () => void }) {
   const { colors } = useLook()
   const sidebar = shell.sidebar
   return (
@@ -42,7 +39,7 @@ export function Sidebar({ shell, onLeft, onCollapse, panel, onPanel }: { shell: 
     >
       {sidebar && (
         <>
-          <Workspace sidebar={sidebar} shell={shell} onCollapse={onCollapse} />
+          <Banner sidebar={sidebar} shell={shell} members={members} pickPicture={pickPicture} onCollapse={onCollapse} />
           <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, padding: 8 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 1, flexShrink: 0 }}>
               {LISTED.map(listed => (

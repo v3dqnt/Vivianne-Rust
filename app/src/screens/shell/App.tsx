@@ -6,7 +6,9 @@ import { IconButton } from '../../ui/button'
 import { Text } from '../../ui/text'
 import { Surface, ThemeProvider, radius, useLook } from '../../ui/theme'
 import { keptShells } from '../panels/keptShells'
+import type { ExploreCalls } from '../explore/Explore'
 import { SidePanel } from '../panels/SidePanel'
+import type { PickPicture } from './Banner'
 import { Body } from './Body'
 import type { PickFolder } from './ConversationMenu'
 import type { DevCalls } from './DevServerControl'
@@ -14,6 +16,7 @@ import type { Session } from './session'
 import { Sidebar, SIDEBAR_WIDTH } from './Sidebar'
 import { TitleStrip } from './TitleStrip'
 import { UnderTerminal } from './UnderTerminal'
+import { useMembers } from './useMembers'
 import { useShell } from './useShell'
 
 interface Props {
@@ -22,15 +25,21 @@ interface Props {
   pickFolder?: PickFolder
   devServer?: DevCalls
   openAddress?: (address: string) => void
+  pickPicture?: PickPicture
+  /** Shared projects. Without it the sidebar's menu lists none, and nothing is asked of the service until their page
+   * is opened. */
+  shared?: ExploreCalls
 }
 
-function Window({ session, pickFolder, devServer = bridgeDevServer, openAddress = bridgeOpenAddress }: Props) {
+function Window({ session, pickFolder, pickPicture, shared, devServer = bridgeDevServer, openAddress = bridgeOpenAddress }: Props) {
   const { colors } = useLook()
   const { renderer } = useGpuix()
   const pick: PickFolder = pickFolder ?? (async () => (await renderer?.promptForPaths?.({ files: false, directories: true, prompt: 'Export here' }))?.[0] ?? null)
   const shell = useShell(session)
+  const members = useMembers(shared, shell.page.name)
   // Read again on another page, so a change made in Settings is followed.
   const onLeft = useMemo(() => settings.layout().sidebarSide !== 'right', [shell.page.name])
+  const picture: PickPicture = pickPicture ?? (async () => (await renderer?.promptForPaths?.({ files: true, prompt: 'Use as banner' }))?.[0] ?? null)
   const [panel, setPanel] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const toggleSidebar = () => setSidebarOpen(open => !open)
@@ -41,7 +50,7 @@ function Window({ session, pickFolder, devServer = bridgeDevServer, openAddress 
   const thread = shell.page.name === 'thread' ? shell.page.id : null
   const folder = shell.sidebar?.workspace
   const activity = useMemo(() => (thread ? session.app.thread(thread) : null), [thread, session])
-  const side = sidebarOpen && <Sidebar shell={shell} onLeft={onLeft} onCollapse={toggleSidebar} panel={panel} onPanel={() => setPanel(open => !open)} />
+  const side = sidebarOpen && <Sidebar shell={shell} onLeft={onLeft} onCollapse={toggleSidebar} members={members} pickPicture={picture} panel={panel} onPanel={() => setPanel(open => !open)} />
   return (
     <Surface>
       {onLeft && side}
@@ -56,7 +65,7 @@ function Window({ session, pickFolder, devServer = bridgeDevServer, openAddress 
           </div>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
-          <Body shell={shell} />
+          <Body shell={shell} shared={shared} />
         </div>
         {terminalOpen && folder && <UnderTerminal folder={folder} open={shells.open} beside={sidebarOpen ? SIDEBAR_WIDTH : 0} onClose={toggleTerminal} />}
       </div>

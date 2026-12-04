@@ -4,7 +4,9 @@ import { Button } from '@gpuix/react'
 import { Icon, type IconName } from './icon'
 import { radius, useLook } from './theme'
 
-export function IconButton({ icon, label, onPress, selected, testId }: {
+export function IconButton({ icon, label, onPress, selected, testId, color }: {
+  /** Instead of the theme's muted ink. */
+  color?: string
   icon: IconName
   /** What a screen reader says. */
   label: string
@@ -33,7 +35,7 @@ export function IconButton({ icon, label, onPress, selected, testId }: {
         focusVisible: { outlineWidth: 1, outlineColor: colors.accentText },
       }}
     >
-      <Icon name={icon} color={colors.inkMuted} />
+      <Icon name={icon} color={color ?? colors.inkMuted} />
     </Button>
   )
 }
