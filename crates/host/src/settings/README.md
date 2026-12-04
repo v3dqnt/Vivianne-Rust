@@ -11,4 +11,5 @@ What the Settings pages show and change, with no screen.
 | `memory/` | a project's memory, Hindsight and the search engine |
 | `automations.rs` | listing automations, on and off, delete |
 | `tasks/`, `schedules.rs` | scheduled tasks and their form, on a given store and on the app's own |
+| `operate/` | the agent's browser and computer use |
 | `providers/` | keys, custom providers, routing and coding agents |

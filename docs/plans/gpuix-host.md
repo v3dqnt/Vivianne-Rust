@@ -333,6 +333,13 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
   typed, what it was filled with, which copy of the task) so a task changed elsewhere is never written over.
 - The old Skills page has nothing behind it (nothing reads or installs a skill), so there is no backend to move.
 
+## Plan 2, fifth part: the agent's browser and computer use
+
+- `host::settings::operate`: switches, allowed sites, finding, installing and checking. An install names the version
+  that was shown, so nothing else is downloaded.
+- The old Web search settings are a sketch: nothing saves the provider or keys, the test says it is not available and
+  the browser list is not read from anywhere. There is no backend to move.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

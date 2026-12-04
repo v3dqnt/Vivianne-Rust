@@ -2,6 +2,7 @@
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
+import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
 import type { AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
 import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
@@ -11,6 +12,7 @@ export type * from './types/app'
 export type * from './types/automations'
 export type * from './types/chat'
 export type * from './types/machines'
+export type * from './types/operate'
 export type * from './types/memory'
 export type * from './types/providers'
 export type * from './types/settings'
@@ -106,6 +108,20 @@ const native = require('../../native/vivianne.node') as {
   runTask(id: string): void
   deleteTask(id: string): void
   clearEndedTasks(): number
+  browserPage(): string
+  setBrowser(on: boolean): Promise<string>
+  setBrowserAuto(on: boolean): void
+  setBrowserHeaded(on: boolean): Promise<string>
+  setBrowserDomains(domains: string): Promise<string>
+  findBrowserRelease(): Promise<string>
+  installBrowser(version: string): Promise<string>
+  checkBrowser(): Promise<string>
+  computerPage(): string
+  setComputer(on: boolean): Promise<string>
+  setComputerAuto(on: boolean): void
+  findComputerRelease(): Promise<string>
+  installComputer(version: string): Promise<string>
+  checkComputer(): Promise<string>
   providersPage(): Promise<string>
   saveProviderKey(provider: string, key: string): Promise<string>
   deleteProviderKey(provider: string): Promise<string>
@@ -304,4 +320,24 @@ export const tasks = {
   runNow: native.runTask,
   delete: native.deleteTask,
   clearEnded: (): number => native.clearEndedTasks(),
+}
+
+export const agentBrowser = {
+  read: (): BrowserPage => JSON.parse(native.browserPage()),
+  setEnabled: async (on: boolean) => void (await native.setBrowser(on)),
+  setAuto: native.setBrowserAuto,
+  setHeaded: async (on: boolean) => void (await native.setBrowserHeaded(on)),
+  setAllowedDomains: async (domains: string) => void (await native.setBrowserDomains(domains)),
+  findRelease: async (): Promise<FoundRelease> => JSON.parse(await native.findBrowserRelease()),
+  install: (version: string): Promise<string> => native.installBrowser(version),
+  check: (): Promise<string> => native.checkBrowser(),
+}
+
+export const computerUse = {
+  read: (): ComputerPage => JSON.parse(native.computerPage()),
+  setEnabled: async (on: boolean) => void (await native.setComputer(on)),
+  setAuto: native.setComputerAuto,
+  findRelease: async (): Promise<FoundRelease> => JSON.parse(await native.findComputerRelease()),
+  install: (version: string): Promise<string> => native.installComputer(version),
+  check: (): Promise<string> => native.checkComputer(),
 }

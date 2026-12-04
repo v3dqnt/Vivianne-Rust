@@ -11,6 +11,7 @@ mod controls;
 mod job;
 mod machines;
 mod memory;
+mod operate;
 mod providers;
 mod settings;
 
