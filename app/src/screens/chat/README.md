@@ -10,6 +10,7 @@ A thread.
 | `standIn.ts` | a conversation for tests that only writes down what it is asked |
 | `Entry.tsx`, `Said.tsx`, `Reply.tsx`, `Tool.tsx` | what the transcript shows |
 | `ToolView.tsx` | what is under a tool call's row, one view per tool |
+| `Notices.tsx` | notes, warnings, errors and asking to be allowed |
 | `QuoteCards.tsx` | the passages the next message replies to |
 | `Planned.tsx` | the frame and approval of a finished plan |
 | `Thought.tsx` | the model's reasoning, folded |
