@@ -20,3 +20,5 @@ Written plans for work not yet (or only partly) built: shared projects (`project
 - `settings-missing-features.md`: Settings controls with no engine yet, and what must be decided to build them.
 
 `gpuix-ui.md` is the draft plan for rewriting the interface in TypeScript on GPUIX, over the Rust core, with the trial's results; `gpuix-host.md` is the implementation plan for its phase 2, the Rust host crate.
+
+`gpuix-parity.md` lists where the GPUIX interface differs from the GPUI Kit one, screen by screen, with an id per gap.
