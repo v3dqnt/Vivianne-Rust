@@ -1,25 +1,30 @@
 // The window: the sidebar beside the page.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useGpuix } from '@gpuix/react'
-import { settings } from '../../bridge'
+import { devServer as bridgeDevServer, openAddress as bridgeOpenAddress, settings, terminal } from '../../bridge'
 import { IconButton } from '../../ui/button'
 import { Text } from '../../ui/text'
 import { Surface, ThemeProvider, radius, useLook } from '../../ui/theme'
+import { keptShells } from '../panels/keptShells'
 import { SidePanel } from '../panels/SidePanel'
 import { Body } from './Body'
 import type { PickFolder } from './ConversationMenu'
+import type { DevCalls } from './DevServerControl'
 import type { Session } from './session'
-import { Sidebar } from './Sidebar'
+import { Sidebar, SIDEBAR_WIDTH } from './Sidebar'
 import { TitleStrip } from './TitleStrip'
+import { UnderTerminal } from './UnderTerminal'
 import { useShell } from './useShell'
 
 interface Props {
   session: Session
   /** How a folder is asked for; the platform's own dialog unless a test says otherwise. */
   pickFolder?: PickFolder
+  devServer?: DevCalls
+  openAddress?: (address: string) => void
 }
 
-function Window({ session, pickFolder }: Props) {
+function Window({ session, pickFolder, devServer = bridgeDevServer, openAddress = bridgeOpenAddress }: Props) {
   const { colors } = useLook()
   const { renderer } = useGpuix()
   const pick: PickFolder = pickFolder ?? (async () => (await renderer?.promptForPaths?.({ files: false, directories: true, prompt: 'Export here' }))?.[0] ?? null)
@@ -29,6 +34,10 @@ function Window({ session, pickFolder }: Props) {
   const [panel, setPanel] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const toggleSidebar = () => setSidebarOpen(open => !open)
+  const [terminalOpen, setTerminalOpen] = useState(false)
+  const toggleTerminal = () => setTerminalOpen(open => !open)
+  const [shells] = useState(() => keptShells(terminal))
+  useEffect(() => () => shells.closeAll(), [shells])
   const thread = shell.page.name === 'thread' ? shell.page.id : null
   const folder = shell.sidebar?.workspace
   const activity = useMemo(() => (thread ? session.app.thread(thread) : null), [thread, session])
@@ -37,7 +46,7 @@ function Window({ session, pickFolder }: Props) {
     <Surface>
       {onLeft && side}
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, height: '100%' }}>
-        <TitleStrip shell={shell} sidebarOpen={sidebarOpen} onSidebar={toggleSidebar} pickFolder={pick} />
+        <TitleStrip shell={shell} sidebarOpen={sidebarOpen} onSidebar={toggleSidebar} pickFolder={pick} terminalOpen={terminalOpen} onTerminal={toggleTerminal} devServer={devServer} openAddress={openAddress} />
         {shell.problem && (
           <div role="alert" aria-label={shell.problem} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, margin: 8, padding: 8, borderRadius: radius.control, backgroundColor: colors.surface1 }}>
             <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
@@ -46,7 +55,10 @@ function Window({ session, pickFolder }: Props) {
             <IconButton icon="close" label="Dismiss" onPress={shell.dismiss} />
           </div>
         )}
-        <Body shell={shell} />
+        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
+          <Body shell={shell} />
+        </div>
+        {terminalOpen && folder && <UnderTerminal folder={folder} open={shells.open} beside={sidebarOpen ? SIDEBAR_WIDTH : 0} onClose={toggleTerminal} />}
       </div>
       {panel && folder && <SidePanel folder={folder} thread={thread} activity={activity} onClose={() => setPanel(false)} />}
       {!onLeft && side}

@@ -27,15 +27,31 @@ pub struct TreeRow {
     pub mark: Option<&'static str>,
 }
 
-/// Opens a web page in the default browser. Only `https`: the address comes from a service.
+/// Opens a web page in the default browser. Only `https`, since the address comes from a service, or plain `http` on
+/// this computer, where a dev server says it is.
 ///
 /// # Errors
 /// Any other kind of address, or no browser could be started.
 pub fn open_address(address: &str) -> Result<(), String> {
-    if !address.starts_with("https://") {
-        return Err("Only https addresses are opened.".to_owned());
+    if !openable(address) {
+        return Err("Only https addresses, and this computer's own, are opened.".to_owned());
     }
     open_apps::open_url(address)
+}
+
+fn openable(address: &str) -> bool {
+    if address.starts_with("https://") {
+        return true;
+    }
+    let Some(rest) = address.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].iter().any(|host| {
+        authority.strip_prefix(host).is_some_and(|port| {
+            port.is_empty() || port.strip_prefix(':').is_some_and(|n| n.bytes().all(|c| c.is_ascii_digit()))
+        })
+    })
 }
 
 /// The rows to show under `root` with the folders in `expanded` open.
@@ -155,5 +171,15 @@ mod tests {
         assert_eq!(open(&dir.join("gone.txt")).kind, "unavailable");
         assert!(open_in("relative", "reveal").is_err());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_https_and_this_computers_own_server_are_opened() {
+        for yes in ["https://example.com/a", "http://localhost:5173", "http://127.0.0.1:3000/x", "http://[::1]:8080", "http://0.0.0.0:4000", "http://localhost"] {
+            assert!(openable(yes), "{yes}");
+        }
+        for no in ["http://example.com", "http://localhost.example.com", "http://localhost@example.com", "http://localhost:80@example.com", "file:///C:/x", "localhost:5173"] {
+            assert!(!openable(no), "{no}");
+        }
     }
 }

@@ -1,5 +1,5 @@
-// A shell in the folder. Press in it to type; Rust keeps the screen and turns keys into what the shell reads. The
-// shell ends when the panel closes.
+// A shell in the folder. Press in it to type; Rust keeps the screen and turns keys into what the shell reads. `open`
+// says whether the shell ends when this goes away.
 import { useEffect, useRef, useState } from 'react'
 import type { terminal, TerminalRun } from '../../bridge'
 import { PressButton } from '../../ui/button'
@@ -12,7 +12,7 @@ const LINES = 32
 
 type Shell = ReturnType<typeof terminal>
 
-export function TerminalPanel({ folder, open, command }: { folder: string; open: typeof terminal; command?: string }) {
+export function TerminalPanel({ folder, open, command, columns = COLUMNS, lines: rows = LINES }: { folder: string; open: typeof terminal; command?: string; columns?: number; lines?: number }) {
   const { colors } = useLook()
   const shell = useRef<Shell | null>(null)
   const [lines, setLines] = useState<TerminalRun[][]>([])
@@ -30,7 +30,7 @@ export function TerminalPanel({ folder, open, command }: { folder: string; open:
     try {
       setProblem(null)
       setEnded(false)
-      live = open(folder, COLUMNS, LINES, draw, command ?? null)
+      live = open(folder, columns, rows, draw, command ?? null)
       shell.current = live
       draw()
     } catch (error) {
@@ -43,6 +43,8 @@ export function TerminalPanel({ folder, open, command }: { folder: string; open:
       closing?.close()
     }
   }, [folder, open, command, round])
+
+  useEffect(() => shell.current?.resize(columns, rows), [columns, rows])
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, gap: 6, padding: 8 }}>
