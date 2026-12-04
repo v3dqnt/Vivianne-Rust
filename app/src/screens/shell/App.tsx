@@ -1,18 +1,28 @@
 // The window: the sidebar beside the page.
 import { useState } from 'react'
-import { settings } from '../../bridge'
+import { repository, settings } from '../../bridge'
 import { IconButton } from '../../ui/button'
 import { Text } from '../../ui/text'
-import { ThemeProvider, radius, useLook } from '../../ui/theme'
+import { Surface, ThemeProvider, radius, useLook } from '../../ui/theme'
+import { Changes } from '../changes/Changes'
 import { Chat } from '../chat/Chat'
+import { Reviews } from '../reviews/Reviews'
 import { titleOf } from './page'
 import type { Session } from './session'
 import { Sidebar } from './Sidebar'
 import { useShell, type Shell } from './useShell'
 
+function FolderReviews({ folder, at, shell }: { folder: string; at?: number; shell: Shell }) {
+  const [repo] = useState(() => repository(folder))
+  return <Reviews repository={repo} at={at} deliver={(thread, text) => shell.session.app.handOver(thread, text)} />
+}
+
 function Body({ shell }: { shell: Shell }) {
   const thread = shell.page.name === 'thread' ? shell.session.thread(shell.page.id) : null
-  if (thread && shell.page.name === 'thread') return <Chat key={shell.page.id} store={thread} />
+  if (thread && shell.page.name === 'thread') return <Chat key={shell.page.id} store={thread} onNewThread={shell.newThread} />
+  const folder = shell.sidebar?.workspace
+  if (shell.page.name === 'changes' && folder) return <Changes key={folder} root={folder} onOpenPull={pull => shell.go({ name: 'reviews', pull })} />
+  if (shell.page.name === 'reviews' && folder) return <FolderReviews key={folder} folder={folder} at={shell.page.pull} shell={shell} />
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
       <Text testId="page-title" size="lg" weight={600}>{titleOf(shell.page)}</Text>
@@ -22,12 +32,12 @@ function Body({ shell }: { shell: Shell }) {
 }
 
 function Window({ session }: { session: Session }) {
-  const { colors, font } = useLook()
+  const { colors } = useLook()
   const shell = useShell(session)
   const [onLeft] = useState(() => settings.layout().sidebarSide !== 'right')
   const side = <Sidebar shell={shell} onLeft={onLeft} />
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', width: '100%', height: '100%', backgroundColor: colors.canvas, fontFamily: font }}>
+    <Surface>
       {onLeft && side}
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, height: '100%' }}>
         {shell.problem && (
@@ -41,7 +51,7 @@ function Window({ session }: { session: Session }) {
         <Body shell={shell} />
       </div>
       {!onLeft && side}
-    </div>
+    </Surface>
   )
 }
 

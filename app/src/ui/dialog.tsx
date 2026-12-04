@@ -1,0 +1,35 @@
+// A box over the window. The page behind cannot be used until it closes; Escape and a press outside close it.
+import type { ReactNode } from 'react'
+import { Dialog, DialogBackdrop, DialogPopup, DialogPortal } from '@gpuix/react'
+import { Text } from './text'
+import { radius, useLook } from './theme'
+
+export function Box({ title, onClose, children, width = 440, testId }: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  width?: number
+  testId?: string
+}) {
+  const { colors, font } = useLook()
+  return (
+    <Dialog open onOpenChange={open => !open && onClose()}>
+      <DialogPortal>
+        <DialogBackdrop style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', backgroundColor: '#00000080' }} />
+        <DialogPopup
+          testId={testId}
+          aria-label={title}
+          style={{ display: 'flex', flexDirection: 'column', gap: 12, width, padding: 16, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: colors.surface1, fontFamily: font }}
+        >
+          <Text size="base" weight={600}>{title}</Text>
+          {children}
+        </DialogPopup>
+      </DialogPortal>
+    </Dialog>
+  )
+}
+
+/** The row of a box's buttons, the one that goes ahead last. */
+export function BoxButtons({ children }: { children: ReactNode }) {
+  return <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'end', gap: 8 }}>{children}</div>
+}

@@ -1,7 +1,8 @@
 // The pages the window can show.
 
 export type Page =
-  | { name: 'home' | 'inbox' | 'issues' | 'reviews' | 'changes' | 'pair' | 'usage' | 'settings' }
+  /** `pull` is the pull request Reviews opens at. */
+  | { name: 'home' | 'inbox' | 'issues' | 'reviews' | 'changes' | 'pair' | 'usage' | 'settings'; pull?: number }
   | { name: 'thread'; id: string }
 
 /** The pages the sidebar lists, in its order. */

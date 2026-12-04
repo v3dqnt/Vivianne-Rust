@@ -1,26 +1,52 @@
 // One open thread as the screen sees it. Rust sends what changed; this keeps it, so a thread that is not on screen
 // misses nothing.
-import type { openApp, ChatUpdate, Controls, Item } from '../../bridge'
+import type { openApp, Asked, ChatUpdate, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
+import { createState } from '../../ui/state'
 
-type Calls = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
+type Bridged = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
+
+/** What a thread's screen asks of the conversation. */
+export type Calls = Pick<
+  Bridged,
+  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn'
+>
 
 export interface ThreadState {
   items: Item[]
   running: boolean
   controls: Controls
   model: string | null
+  thinking: Thinking
   /** What is in the message box. */
   draft: string
+  /** The files that go with the next message. */
+  attachments: string[]
+  /** What `@` or `/` offers for what is typed, and which one Enter takes. */
+  offered: Suggestion[]
+  at: number
+  /** The model box, while it is open. */
+  picker: { choices: ModelChoice[] } | null
+  figures: Figures | null
+  undoable: boolean
+  signIn: { agent: string; name: string; command: string } | null
+  /** The question that is open. */
+  asking: 'undo' | 'full_access' | null
   problem: string | null
 }
 
+/** How often, and for how long, the model box looks for the providers' answers. */
+const LOOK = 300
+const LOOKS = 100
+
 export function createThreadStore(chat: Calls) {
-  let state: ThreadState = { items: chat.items(), running: false, controls: chat.controls(), model: null, draft: '', problem: null }
-  const listeners = new Set<() => void>()
-  const change = (next: Partial<ThreadState>) => {
-    state = { ...state, ...next }
-    for (const listener of listeners) listener()
-  }
+  const state = createState<ThreadState>({
+    items: chat.items(), running: false, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [],
+    offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
+  })
+  const { get, change } = state
+  let typed = 0
+  let looking: ReturnType<typeof setInterval> | null = null
+
   const attempt = (work: () => void) => {
     try {
       change({ problem: null })
@@ -34,7 +60,7 @@ export function createThreadStore(chat: Calls) {
 
   /** The stream starts at the thread's first update, so it rebuilds the transcript on top of nothing it repeats. */
   function apply(batch: ChatUpdate[]) {
-    let items = state.items
+    let items = get().items
     const next: Partial<ThreadState> = {}
     for (const update of batch) {
       if (update.kind === 'reset') items = update.value
@@ -44,27 +70,106 @@ export function createThreadStore(chat: Calls) {
       else if (update.kind === 'controls') next.controls = update.value
       else if (update.kind === 'model') next.model = update.value.model
       else if (update.kind === 'draft') next.draft = update.value
+      else if (update.kind === 'figures') next.figures = update.value
+      else if (update.kind === 'changes') next.undoable = update.value.undoable
+      else if (update.kind === 'sign_in') next.signIn = update.value
     }
     change({ ...next, items })
   }
 
+  /** Looks again for what `@` or `/` offers. An answer to older text says nothing. */
+  async function offer(text: string) {
+    const mine = ++typed
+    if (!/(^|\s)[@/]\S*$/.test(text)) return change({ offered: [], at: 0 })
+    try {
+      // The library does not say where the caret is, so what is offered is for the end of the text.
+      const offered = await chat.suggest(text, text.length)
+      if (mine === typed) change({ offered, at: 0 })
+    } catch (error) {
+      if (mine === typed) change({ offered: [], problem: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  function closePicker() {
+    if (looking) clearInterval(looking)
+    looking = null
+    change({ picker: null })
+  }
+
   return {
     apply,
-    snapshot: () => state,
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
+    snapshot: state.snapshot,
+    subscribe: state.subscribe,
+    setDraft(draft: string) {
+      if (draft === get().draft) return
+      change({ draft })
+      void offer(draft)
     },
-    setDraft: (draft: string) => change({ draft }),
+    move(by: number) {
+      const count = get().offered.length
+      if (count) change({ at: (get().at + by + count) % count })
+    },
+    dismiss() {
+      typed++
+      change({ offered: [], at: 0 })
+    },
+    /** Takes one of what is offered. What a command leaves for the screen to do comes back. */
+    accept(at = get().at): Asked | null {
+      const picked = get().offered[at]
+      if (!picked) return null
+      typed++
+      change({ draft: picked.text, offered: [], at: 0 })
+      let asked: Asked | null = null
+      attempt(() => {
+        if (picked.command) asked = chat.command(picked.command)
+      })
+      const left = asked as Asked | null
+      if (left?.kind === 'thinking') change({ thinking: left.value })
+      else if (left?.kind === 'confirm_full_access') change({ asking: 'full_access' })
+      else if (left?.kind === 'export') change({ problem: 'Exporting a thread is not in this interface yet.' })
+      return left
+    },
     /** Sends what is typed. It stays in the box if it is refused. */
     send() {
-      const text = state.draft.trim()
+      const { draft, attachments, thinking } = get()
+      const text = draft.trim()
       if (!text) return
-      if (attempt(() => chat.send({ text, quotes: [], attachments: [], thinking: 'medium' }))) change({ draft: '' })
+      if (attempt(() => chat.send({ text, quotes: [], attachments, thinking }))) change({ draft: '', attachments: [], offered: [] })
     },
     stop: () => attempt(() => chat.cancel()),
     answer: (id: string, allow: boolean) => attempt(() => void chat.answer(id, allow)),
     setMode: (mode: Controls['mode']) => attempt(() => chat.setMode(mode)),
+    setThinking: (thinking: Thinking) => change({ thinking }),
+    addAttachments: (paths: string[]) => change({ attachments: [...new Set([...get().attachments, ...paths])] }),
+    detach: (path: string) => change({ attachments: get().attachments.filter(other => other !== path) }),
+    openPicker() {
+      if (!attempt(() => chat.lookUpModels())) return
+      change({ picker: { choices: chat.models() } })
+      let looks = 0
+      looking = setInterval(() => {
+        const choices = chat.models()
+        const known = get().picker?.choices
+        if (known && JSON.stringify(known) !== JSON.stringify(choices)) change({ picker: { choices } })
+        if (++looks >= LOOKS && looking) clearInterval(looking)
+      }, LOOK)
+    },
+    closePicker,
+    selectModel(provider: string, id: string) {
+      closePicker()
+      attempt(() => chat.selectModel(provider, id))
+    },
+    askUndo: () => change({ asking: 'undo' }),
+    answerQuestion(yes: boolean) {
+      const asking = get().asking
+      change({ asking: null })
+      if (!yes) return
+      if (asking === 'undo') attempt(() => chat.undoLastRun())
+      else if (asking === 'full_access') attempt(() => chat.setSandbox('danger-full-access'))
+    },
+    signedIn() {
+      const signIn = get().signIn
+      if (signIn && attempt(() => chat.signedIn(signIn.name))) change({ signIn: null })
+    },
   }
 }
 

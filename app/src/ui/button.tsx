@@ -39,26 +39,29 @@ export function IconButton({ icon, label, onPress, selected, testId }: {
 }
 
 /** A button with words. */
-export function PressButton({ children, onPress, kind = 'secondary', selected, testId }: {
+export function PressButton({ children, onPress, kind = 'secondary', selected, testId, label }: {
   children: string
   onPress: () => void
-  kind?: 'primary' | 'secondary' | 'quiet'
+  kind?: 'primary' | 'secondary' | 'quiet' | 'danger'
+  /** What a screen reader says, when the words alone do not say which thing is meant. */
+  label?: string
   selected?: boolean
   testId?: string
 }) {
   const { colors, scale } = useLook()
-  const fill = kind === 'primary' ? colors.primary : kind === 'secondary' || selected ? colors.surface2 : 'transparent'
+  const fill = kind === 'primary' ? colors.primary : kind === 'quiet' && !selected ? 'transparent' : colors.surface2
   const over = kind === 'primary' ? colors.primaryHover : colors.surface3
   const pressed = kind === 'primary' ? colors.primaryPressed : colors.surface3
+  const ink = kind === 'primary' ? colors.onPrimary : kind === 'danger' ? colors.danger : colors.ink
   return (
     <Button
       testId={testId}
-      aria-label={children}
+      aria-label={label ?? children}
       aria-selected={selected}
       onClick={onPress}
       style={{ display: 'flex', flexShrink: 0, paddingLeft: kind === 'quiet' ? 10 : 14, paddingRight: kind === 'quiet' ? 10 : 14, paddingTop: 6, paddingBottom: 6, borderRadius: radius.control, cursor: 'pointer', backgroundColor: fill, hover: { backgroundColor: over }, active: { backgroundColor: pressed }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
     >
-      <text style={{ fontSize: 13 * scale, fontWeight: 500, color: kind === 'primary' ? colors.onPrimary : colors.ink }}>{children}</text>
+      <text style={{ fontSize: 13 * scale, fontWeight: 500, color: ink }}>{children}</text>
     </Button>
   )
 }

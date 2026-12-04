@@ -1,8 +1,12 @@
-// The message box: Enter sends, Shift+Enter starts a line. Under it, the approval mode and the model.
-import type { Mode } from '../../bridge'
+// The message box: Enter sends or takes what is offered, Shift+Enter starts a line. Over it, what `@` and `/` offer and
+// the files that go along; under it, the approval mode, the model and Send.
+import { useGpuixRequired } from '@gpuix/react'
+import type { Asked, Mode } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
+import { Attachments } from './Attachments'
+import { Offered } from './Offered'
 import type { ThreadState, ThreadStore } from './store'
 
 const MODES: { mode: Mode; label: string }[] = [
@@ -11,35 +15,59 @@ const MODES: { mode: Mode; label: string }[] = [
   { mode: 'plan', label: 'Plan' },
 ]
 
-export function Composer({ state, store }: { state: ThreadState; store: ThreadStore }) {
+export function Composer({ state, store, onNewThread }: { state: ThreadState; store: ThreadStore; onNewThread?: () => void }) {
   const { colors, scale, font } = useLook()
+  const renderer = useGpuixRequired()
+
+  const attach = async () => {
+    const paths = await renderer.promptForPaths?.({ files: true, multiple: true })
+    if (paths) store.addAttachments(paths)
+  }
+  const done = (asked: Asked | null) => {
+    if (asked?.kind === 'pick_files') void attach()
+    else if (asked?.kind === 'new_thread') onNewThread?.()
+  }
+  const take = (at?: number) => done(store.accept(at))
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: radius.composer, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface1 }}>
-      {state.problem && <Text testId="composer-problem" tone="danger">{state.problem}</Text>}
-      <textarea
-        testId="composer"
-        aria-label="Message"
-        value={state.draft}
-        placeholder="Ask anything"
-        minRows={1}
-        maxRows={8}
-        onChange={event => store.setDraft(event.value ?? '')}
-        onSubmit={store.send}
-        theme={{ caret: colors.accentText }}
-        style={{ color: colors.ink, fontFamily: font, fontSize: 15 * scale, lineHeight: 22 * scale }}
-      />
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        {MODES.map(({ mode, label }) => (
-          <PressButton key={mode} testId={`mode-${mode}`} kind="quiet" selected={state.controls.mode === mode} onPress={() => store.setMode(mode)}>{label}</PressButton>
-        ))}
-        <div style={{ display: 'flex', flexGrow: 1, minWidth: 0, justifyContent: 'end' }}>
-          {state.model && <Text size="xs" tone="subtle" oneLine>{state.model}</Text>}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {state.offered.length > 0 && <Offered state={state} onTake={take} />}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: radius.composer, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface1 }}>
+        {state.problem && <Text testId="composer-problem" tone="danger">{state.problem}</Text>}
+        {state.attachments.length > 0 && <Attachments paths={state.attachments} onRemove={store.detach} />}
+        <textarea
+          testId="composer"
+          aria-label="Message"
+          value={state.draft}
+          placeholder="Ask anything"
+          minRows={1}
+          maxRows={8}
+          onChange={event => store.setDraft(event.value ?? '')}
+          onSubmit={() => (state.offered.length > 0 ? take() : store.send())}
+          onKeyDown={event => {
+            if (store.snapshot().offered.length === 0) return
+            if (event.key === 'down') store.move(1)
+            else if (event.key === 'up') store.move(-1)
+            else if (event.key === 'escape') store.dismiss()
+          }}
+          theme={{ caret: colors.accentText }}
+          style={{ color: colors.ink, fontFamily: font, fontSize: 15 * scale, lineHeight: 22 * scale }}
+        />
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          {MODES.map(({ mode, label }) => (
+            <PressButton key={mode} testId={`mode-${mode}`} kind="quiet" selected={state.controls.mode === mode} onPress={() => store.setMode(mode)}>{label}</PressButton>
+          ))}
+          <PressButton testId="attach" kind="quiet" label="Attach files" onPress={() => void attach()}>Attach</PressButton>
+          <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }} />
+          <PressButton testId="model" kind="quiet" label="Choose the model and how hard it thinks" onPress={store.openPicker}>
+            {`${state.model ?? 'Model'} · thinking ${state.thinking}`}
+          </PressButton>
+          {state.running ? (
+            <PressButton testId="stop" onPress={store.stop}>Stop</PressButton>
+          ) : (
+            <PressButton testId="send" kind="primary" onPress={store.send}>Send</PressButton>
+          )}
         </div>
-        {state.running ? (
-          <PressButton testId="stop" onPress={store.stop}>Stop</PressButton>
-        ) : (
-          <PressButton testId="send" kind="primary" onPress={store.send}>Send</PressButton>
-        )}
       </div>
     </div>
   )

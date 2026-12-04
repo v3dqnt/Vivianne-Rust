@@ -23,5 +23,11 @@ export function useLook(): Look {
   return look
 }
 
+/** The ground a window is drawn on. */
+export function Surface({ children }: { children: ReactNode }) {
+  const { colors, font } = useLook()
+  return <div style={{ display: 'flex', flexDirection: 'row', width: '100%', height: '100%', backgroundColor: colors.canvas, fontFamily: font }}>{children}</div>
+}
+
 /** Corner radii (`DESIGN.md`, `rounded`). */
 export const radius = { tab: 6, control: 8, surface: 12, composer: 16 } as const

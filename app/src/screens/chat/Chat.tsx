@@ -1,17 +1,19 @@
 // A thread: its transcript, following what is new, over the message box.
 import { useSyncExternalStore } from 'react'
 import { useLook } from '../../ui/theme'
+import { ModelBox, Question } from './boxes'
 import { Composer } from './Composer'
 import { Entry } from './Entry'
+import { Standing } from './Standing'
 import type { ThreadStore } from './store'
 
 /** The widest a line of conversation is, by the person's choice. */
 const COLUMN = { narrow: 640, normal: 720, wide: 880 } as const
 
-export function Chat({ store }: { store: ThreadStore }) {
+export function Chat({ store, onNewThread }: { store: ThreadStore; onNewThread?: () => void }) {
   const { colors, width, density } = useLook()
   const state = useSyncExternalStore(store.subscribe, store.snapshot)
-  const column = { display: 'flex', flexDirection: 'column', width: '100%', maxWidth: COLUMN[width] } as const
+  const column = { display: 'flex', flexDirection: 'column', gap: 6, width: '100%', maxWidth: COLUMN[width] } as const
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexGrow: 1, minHeight: 0, paddingLeft: 32, paddingRight: 32, paddingBottom: 16, gap: 8 }}>
       <virtual-list alignment="bottom" followTail estimatedItemHeight={80} style={{ width: '100%', flexGrow: 1, minHeight: 0, scrollbarColor: colors.hairlineStrong }}>
@@ -25,8 +27,11 @@ export function Chat({ store }: { store: ThreadStore }) {
         ))}
       </virtual-list>
       <div testId="composer-column" style={column}>
-        <Composer state={state} store={store} />
+        <Standing state={state} store={store} />
+        <Composer state={state} store={store} onNewThread={onNewThread} />
       </div>
+      {state.picker && <ModelBox state={state} store={store} />}
+      {state.asking && <Question asking={state.asking} store={store} />}
     </div>
   )
 }
