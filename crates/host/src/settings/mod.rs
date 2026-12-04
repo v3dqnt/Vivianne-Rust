@@ -1,11 +1,14 @@
 //! What the Settings pages show and change, a module per page. A change writes only its own keys, and says why when
 //! it was not saved.
 
+pub mod automations;
 pub mod file_access;
 pub mod layout;
 pub mod memory;
 pub mod providers;
 pub mod reliability;
+pub mod schedules;
+pub mod tasks;
 
 use serde_json::Value;
 

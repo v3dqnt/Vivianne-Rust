@@ -2,11 +2,13 @@
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
+import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
 import type { AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
 import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
 import type { Asked, ChatUpdate, Controls, Item, Mode, ModelChoice, Sent, Step, Suggestion, Thinking } from './types/chat'
 
 export type * from './types/app'
+export type * from './types/automations'
 export type * from './types/chat'
 export type * from './types/machines'
 export type * from './types/memory'
@@ -91,6 +93,19 @@ const native = require('../../native/vivianne.node') as {
   enginePage(): string
   saveEngine(prefer: string, provider: string, model: string): Promise<string>
   testEngine(): Promise<string>
+  automationsPage(): string
+  setAutomation(id: string, on: boolean): void
+  deleteAutomation(id: string): void
+  tasksPage(state: string | undefined, query: string): string
+  taskChoices(): string
+  openTask(id?: string): string
+  taskSavable(form: string): boolean
+  saveTask(form: string): string
+  reviewTask(form: string): string
+  setTaskActive(id: string, active: boolean, seen: number): void
+  runTask(id: string): void
+  deleteTask(id: string): void
+  clearEndedTasks(): number
   providersPage(): Promise<string>
   saveProviderKey(provider: string, key: string): Promise<string>
   deleteProviderKey(provider: string): Promise<string>
@@ -270,4 +285,23 @@ export const memory = {
   engine: (): Engine => JSON.parse(native.enginePage()),
   saveEngine: (prefer: string, provider: string, model: string): Promise<string> => native.saveEngine(prefer, provider, model),
   testEngine: (): Promise<string> => native.testEngine(),
+}
+
+export const automations = {
+  list: (): AutomationRow[] => JSON.parse(native.automationsPage()),
+  setEnabled: native.setAutomation,
+  delete: native.deleteAutomation,
+}
+
+export const tasks = {
+  list: (state: TaskState | undefined, query: string): TaskList => JSON.parse(native.tasksPage(state, query)),
+  choices: (): TaskChoices => JSON.parse(native.taskChoices()),
+  open: (id?: string): TaskForm => JSON.parse(native.openTask(id)),
+  savable: (form: TaskForm): boolean => native.taskSavable(JSON.stringify(form)),
+  save: (form: TaskForm): TaskForm => JSON.parse(native.saveTask(JSON.stringify(form))),
+  review: (form: TaskForm): TaskForm => JSON.parse(native.reviewTask(JSON.stringify(form))),
+  setActive: native.setTaskActive,
+  runNow: native.runTask,
+  delete: native.deleteTask,
+  clearEnded: (): number => native.clearEndedTasks(),
 }

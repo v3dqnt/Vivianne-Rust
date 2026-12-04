@@ -327,6 +327,12 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
   the search engine (`engine.rs`). The old page's port in ui-chat and its engine fields now stand on these.
 - Searching, saving an engine and Hindsight are not covered from TypeScript: they load a model or ask the key store.
 
+## Plan 2, fourth part: Automations and tasks
+
+- `host::settings::automations`, and `host::settings::tasks` with its form: the interface holds the form (what is
+  typed, what it was filled with, which copy of the task) so a task changed elsewhere is never written over.
+- The old Skills page has nothing behind it (nothing reads or installs a skill), so there is no backend to move.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

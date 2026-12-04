@@ -9,4 +9,6 @@ What the Settings pages show and change, with no screen.
 | `file_access.rs` | the file access mode new conversations start in |
 | `layout.rs` | the sidebar's side and the shortcut table |
 | `memory/` | a project's memory, Hindsight and the search engine |
+| `automations.rs` | listing automations, on and off, delete |
+| `tasks/`, `schedules.rs` | scheduled tasks and their form, on a given store and on the app's own |
 | `providers/` | keys, custom providers, routing and coding agents |

@@ -5,6 +5,7 @@
 #![allow(unsafe_code)]
 
 mod app;
+mod automations;
 mod chat;
 mod controls;
 mod job;
