@@ -1,6 +1,7 @@
 //! Above the message box: the conversation's background work (jobs, subagents, the task board) and what the newest
 //! run changed, with Undo. Nothing is drawn while there is neither.
 
+use vivianne_ui_base::appearance::AppearanceLayout as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::prelude::*;

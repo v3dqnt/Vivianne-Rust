@@ -1,4 +1,5 @@
 //! The app's logic, with no drawing code. The old screens and the TypeScript interface both stand on it.
 
 pub mod pairing;
+pub mod saved;
 pub mod services;

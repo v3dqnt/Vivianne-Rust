@@ -1,5 +1,6 @@
 //! Draws the composer card. All state lives on `ChatView` / `Composer`.
 
+use vivianne_ui_base::appearance::AppearanceLayout as _;
 use gpui_kit::base::Disableable as _;
 use gpui_kit::component::attachment::{
     Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia,

@@ -50,14 +50,14 @@ pub fn get() -> DiffPrefs {
     if let Some(held) = *HELD.read().unwrap_or_else(PoisonError::into_inner) {
         return held;
     }
-    let read = crate::ui_state::load().diff;
+    let read = crate::saved::ui_state::load().diff;
     *HELD.write().unwrap_or_else(PoisonError::into_inner) = Some(read);
     read
 }
 
 pub fn set(prefs: DiffPrefs) {
     *HELD.write().unwrap_or_else(PoisonError::into_inner) = Some(prefs);
-    crate::ui_state::save_diff(prefs);
+    crate::saved::ui_state::save_diff(prefs);
 }
 
 fn bare(line: &str) -> String {

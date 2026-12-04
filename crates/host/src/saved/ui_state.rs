@@ -35,17 +35,18 @@ pub struct State {
     pub banners: BTreeMap<String, String>,
     /// How diffs are shown.
     #[serde(default)]
-    pub diff: crate::diff_prefs::DiffPrefs,
+    pub diff: crate::saved::diff_prefs::DiffPrefs,
     /// Settings, Appearance.
-    #[serde(default, deserialize_with = "crate::appearance::lenient")]
-    pub appearance: crate::appearance::Appearance,
+    #[serde(default, deserialize_with = "crate::saved::appearance::lenient")]
+    pub appearance: crate::saved::appearance::Appearance,
 }
 
 fn file() -> std::path::PathBuf {
     vivianne_ai::paths::viv_home_path(&["agent", "viv-ui-state.json"])
 }
 
-pub(crate) fn read_at(path: &std::path::Path) -> State {
+#[must_use]
+pub fn read_at(path: &std::path::Path) -> State {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
@@ -84,15 +85,15 @@ pub fn save_model(provider: &str, model: &str) {
     });
 }
 
-pub fn save_diff(prefs: crate::diff_prefs::DiffPrefs) {
+pub fn save_diff(prefs: crate::saved::diff_prefs::DiffPrefs) {
     update_at(&file(), |s| s.diff = prefs);
 }
 
-pub(crate) fn save_appearance_at(path: &std::path::Path, look: crate::appearance::Appearance) {
+pub fn save_appearance_at(path: &std::path::Path, look: crate::saved::appearance::Appearance) {
     update_at(path, |s| s.appearance = look);
 }
 
-pub fn save_appearance(look: crate::appearance::Appearance) {
+pub fn save_appearance(look: crate::saved::appearance::Appearance) {
     save_appearance_at(&file(), look);
 }
 
@@ -113,6 +114,18 @@ pub fn save_banner(workspace: &str, picture: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_or_older_file_reads_as_defaults() {
+        let path = std::env::temp_dir().join(format!("viv-ui-damaged-{}.json", std::process::id()));
+        std::fs::write(&path, "{ not json").expect("writes");
+        assert_eq!(read_at(&path), State::default());
+        std::fs::write(&path, r#"{"model":["a","b"],"appearance":{"visuals":"no-such"},"unknown":1}"#).expect("writes");
+        let state = read_at(&path);
+        assert_eq!(state.model, Some(("a".to_owned(), "b".to_owned())));
+        assert_eq!(state.appearance, crate::saved::appearance::Appearance::default());
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn a_threads_controls_come_back_and_a_garbled_mode_restricts() {
@@ -166,8 +179,8 @@ mod tests {
                 rail_collapsed: Vec::new(),
                 threads: BTreeMap::new(),
                 banners: BTreeMap::new(),
-                diff: crate::diff_prefs::DiffPrefs::default(),
-                appearance: crate::appearance::Appearance::default(),
+                diff: crate::saved::diff_prefs::DiffPrefs::default(),
+                appearance: crate::saved::appearance::Appearance::default(),
             }
         );
         std::fs::write(&path, "not json").expect("writes");

@@ -30,6 +30,7 @@ mod working;
 
 pub use controls::{confirm, needs_risk_ok};
 
+use vivianne_ui_base::appearance::AppearanceLayout as _;
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;

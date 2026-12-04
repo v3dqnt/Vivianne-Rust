@@ -1,6 +1,7 @@
 //! What a run is doing right now: a line above the message box that says it in words with the time it has
 //! taken, and the row that shows the model's reasoning as it comes.
 
+use vivianne_ui_base::appearance::AppearanceLayout as _;
 use std::collections::HashSet;
 use std::time::Instant;
 

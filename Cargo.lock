@@ -10471,6 +10471,8 @@ dependencies = [
 name = "vivianne-host"
 version = "0.0.1"
 dependencies = [
+ "serde",
+ "serde_json",
  "tokio",
  "vivianne-ai",
  "vivianne-core",
