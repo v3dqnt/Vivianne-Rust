@@ -6,8 +6,9 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::setting::{SettingGroup, SettingItem};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, SharedString, Styled, Window, div, px};
-use vivianne_ai::ai::auth::{CredentialStatus, PoolEntryInfo, RotationStrategy};
+use vivianne_ai::ai::auth::{PoolEntryInfo, RotationStrategy};
 use vivianne_ai::providers::KeySource;
+use vivianne_ui_base::settings::providers::keys::{STRATEGIES, source_label, status_text};
 
 use crate::backend;
 use crate::provider_state::{CLOUD_PROVIDERS, Pane, provider_name};
@@ -43,14 +44,6 @@ fn view(values: &Shared, window: &mut Window, cx: &mut App) -> impl IntoElement 
         }
     }
     list
-}
-
-fn source_label(source: Option<KeySource>) -> &'static str {
-    match source {
-        Some(KeySource::Saved) => "Key saved",
-        Some(KeySource::Environment) => "From an environment variable",
-        _ => "No key",
-    }
 }
 
 fn row(
@@ -307,21 +300,6 @@ fn pool_row(values: &Shared, provider: &str, entry: &PoolEntryInfo) -> impl Into
     row
 }
 
-fn status_text(entry: &PoolEntryInfo) -> String {
-    if !entry.in_cooldown {
-        return if entry.request_count > 0 {
-            format!("{} requests", entry.request_count)
-        } else {
-            "Ready".to_owned()
-        };
-    }
-    match entry.status {
-        CredentialStatus::QuotaOrBilling => "Out of credit, cooling down".to_owned(),
-        CredentialStatus::Retryable => "Rate limited, cooling down".to_owned(),
-        _ => "Failed, cooling down".to_owned(),
-    }
-}
-
 /// Which extra key is used first. Only matters with more than one key.
 fn strategy_row(
     values: &Shared,
@@ -329,13 +307,7 @@ fn strategy_row(
     current: RotationStrategy,
     enabled: bool,
 ) -> impl IntoElement + use<> {
-    const ORDER: [(RotationStrategy, &str); 4] = [
-        (RotationStrategy::FillFirst, "Use one until it fails"),
-        (RotationStrategy::RoundRobin, "Take turns"),
-        (RotationStrategy::LeastUsed, "Prefer the idlest"),
-        (RotationStrategy::Random, "Random"),
-    ];
-    let buttons = ORDER.iter().map(|(strategy, label)| {
+    let buttons = STRATEGIES.iter().map(|(strategy, _, label)| {
         let (values, provider, strategy) = (values.clone(), provider.to_owned(), *strategy);
         let selected = strategy == current;
         let mut button = Button::new(SharedString::from(format!("strategy-{label}")))

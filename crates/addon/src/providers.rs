@@ -1,0 +1,162 @@
+//! The Providers page. Keys go in through here and never come back out.
+
+use napi::bindgen_prelude::AsyncTask;
+use napi::Result;
+use napi_derive::napi;
+use serde::Serialize;
+use vivianne_host::services::{self, Services};
+use vivianne_host::settings::providers::{self, agents, custom, keys, routing};
+
+use crate::chat::{failed, json};
+use crate::job::Job;
+use crate::settings::change;
+
+fn open() -> std::result::Result<&'static Services, String> {
+    services::get().ok_or_else(|| "The key store could not be opened.".to_owned())
+}
+
+/// Something read off the drawing thread, as JSON.
+fn read<T, F>(work: impl FnOnce() -> F + Send + 'static) -> AsyncTask<Job>
+where
+    T: Serialize,
+    F: std::future::Future<Output = std::result::Result<T, String>>,
+{
+    Job::task(move || json(&crate::runtime()?.block_on(work()).map_err(failed)?))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn providers_page() -> AsyncTask<Job> {
+    read(|| async { Ok(providers::page(&open()?.hub).await) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn save_provider_key(provider: String, key: String) -> AsyncTask<Job> {
+    change(move || async move { keys::save(&open()?.hub, &provider, &key).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn delete_provider_key(provider: String) -> AsyncTask<Job> {
+    change(move || async move { keys::delete(&open()?.hub, &provider).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn key_pool(provider: String) -> AsyncTask<Job> {
+    read(move || async move { Ok(keys::pool(&open()?.hub, &provider).await) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn add_extra_key(provider: String, label: String, key: String) -> AsyncTask<Job> {
+    change(move || async move { keys::add_extra(&open()?.hub, &provider, &label, &key).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn remove_extra_key(provider: String, key_id: String) -> AsyncTask<Job> {
+    change(move || async move { keys::remove_extra(&open()?.hub, &provider, &key_id).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_key_order(provider: String, order: String) -> AsyncTask<Job> {
+    change(move || async move { keys::set_strategy(&open()?.hub, &provider, &order).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn reset_key_cooldowns(provider: String) -> AsyncTask<Job> {
+    change(move || async move { keys::reset_cooldowns(&open()?.hub, &provider).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn custom_providers() -> AsyncTask<Job> {
+    read(|| async { Ok(custom::list().await) })
+}
+
+#[napi(catch_unwind)]
+pub fn custom_formats() -> Result<String> {
+    json(&custom::formats())
+}
+
+/// The promise gives the saved provider's id.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn save_custom_provider(form: String) -> AsyncTask<Job> {
+    Job::task(move || {
+        let form: custom::Form = serde_json::from_str(&form).map_err(|_| failed("That is not a provider form."))?;
+        let hub = services::get().map(|s| &*s.hub);
+        crate::runtime()?.block_on(custom::save(hub, form)).map_err(failed)
+    })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn add_custom_model(provider: String, model: String, context: Option<u32>) -> AsyncTask<Job> {
+    change(move || async move { custom::add_model(&provider, &model, context.map(u64::from)).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn remove_custom_model(provider: String, model: String) -> AsyncTask<Job> {
+    change(move || async move { custom::remove_model(&provider, &model).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn remove_custom_provider(provider: String) -> AsyncTask<Job> {
+    change(move || async move { custom::remove(&open()?.hub, &provider).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn routing_page() -> AsyncTask<Job> {
+    read(|| async { Ok(routing::read().await) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn routing_models() -> AsyncTask<Job> {
+    read(|| async { Ok(routing::models().await) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_routing_switch(which: String, on: bool) -> AsyncTask<Job> {
+    change(move || async move { routing::set_switch(&which, on).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_routing_model(slot: String, model: Option<String>) -> AsyncTask<Job> {
+    change(move || async move { routing::set_model(&slot, model.as_deref()).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn coding_agents() -> AsyncTask<Job> {
+    read(|| async { Ok(agents::list().await) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn check_agent(id: String, thorough: bool) -> AsyncTask<Job> {
+    read(move || async move { Ok(agents::check(&id, thorough).await) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn sign_in_agent(id: String, method: String) -> AsyncTask<Job> {
+    read(move || async move { Ok(agents::sign_in(&id, &method).await) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_up_agent(id: String) -> AsyncTask<Job> {
+    change(move || async move { agents::set_up(&id).await })
+}
+
+#[napi(catch_unwind)]
+pub fn agent_progress(id: String) -> Option<String> {
+    agents::progress(&id)
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn test_agent(id: String) -> AsyncTask<Job> {
+    read(move || async move { agents::test(&id).await })
+}
+
+#[napi(catch_unwind)]
+pub fn agent_log() -> Result<String> {
+    json(&agents::log())
+}
+
+/// How many were running.
+#[napi(catch_unwind)]
+pub fn stop_agents() -> Result<u32> {
+    let running = agents::stop_running(&open().map_err(failed)?.acp);
+    Ok(u32::try_from(running).unwrap_or(u32::MAX))
+}

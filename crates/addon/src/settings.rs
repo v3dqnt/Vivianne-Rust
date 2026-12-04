@@ -10,7 +10,7 @@ use crate::chat::{failed, json};
 use crate::job::Job;
 
 /// A change that writes the disk, off the drawing thread. The promise is refused with why it was not saved.
-fn change<F>(work: impl FnOnce() -> F + Send + 'static) -> AsyncTask<Job>
+pub(crate) fn change<F>(work: impl FnOnce() -> F + Send + 'static) -> AsyncTask<Job>
 where
     F: std::future::Future<Output = std::result::Result<(), String>>,
 {

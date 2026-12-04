@@ -6,7 +6,8 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::setting::{SettingGroup, SettingItem};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, SharedString, Styled, Window, div};
-use vivianne_ai::custom_providers::{self, ApiFormat, CustomModel, CustomProvider};
+use vivianne_ai::custom_providers::{self, ApiFormat, CustomProvider};
+use vivianne_ui_base::settings::providers::custom as host;
 
 use super::keys::reload_sources;
 use crate::backend;
@@ -20,7 +21,6 @@ const URL: &str = "custom-url";
 const KEY: &str = "custom-key";
 const MODEL: &str = "custom-model";
 const CONTEXT: &str = "custom-context";
-const DEFAULT_CONTEXT: u64 = 200_000;
 
 pub fn group(values: &Shared) -> SettingGroup {
     let values = values.clone();
@@ -227,7 +227,7 @@ fn form(
             "Add provider"
         },
         move |_, _, cx| {
-            save_provider(&save, existing_for_save.clone(), cx);
+            save_provider(&save, existing_for_save.as_ref().map(|p| p.id.clone()), cx);
         },
     ));
     if let Some(p) = &existing {
@@ -354,15 +354,9 @@ fn add_model_to(values: &Shared, existing: Option<CustomProvider>, cx: &mut App)
             v.providers.draft(CONTEXT),
         )
     };
-    if id.is_empty() {
+    let Some(model) = host::model_of(&id, context.trim().parse().ok()) else {
         return;
-    }
-    let context = context
-        .trim()
-        .parse::<u64>()
-        .ok()
-        .filter(|n| *n > 0)
-        .unwrap_or(DEFAULT_CONTEXT);
+    };
     {
         let mut v = values.borrow_mut();
         v.providers.clear_draft(MODEL);
@@ -370,18 +364,13 @@ fn add_model_to(values: &Shared, existing: Option<CustomProvider>, cx: &mut App)
     }
     match existing {
         Some(mut provider) => {
-            provider.models.retain(|m| m.id != id);
-            provider.models.push(CustomModel {
-                id,
-                context_window: context,
-                max_output_tokens: None,
-            });
+            host::put_model(&mut provider, model);
             store(values, provider, cx);
         }
         None => {
             let mut v = values.borrow_mut();
-            v.providers.new_models.retain(|(m, _)| *m != id);
-            v.providers.new_models.push((id, context));
+            v.providers.new_models.retain(|(m, _)| *m != model.id);
+            v.providers.new_models.push((model.id, model.context_window));
             drop(v);
             cx.refresh_windows();
         }
@@ -410,47 +399,30 @@ fn store(values: &Shared, provider: CustomProvider, cx: &mut App) {
     );
 }
 
-fn save_provider(values: &Shared, existing: Option<CustomProvider>, cx: &mut App) {
-    let (name, url, key, format, models) = {
+fn save_provider(values: &Shared, existing: Option<String>, cx: &mut App) {
+    let (form, key, saved) = {
         let v = values.borrow();
         let p = &v.providers;
-        (
-            p.draft(NAME).trim().to_owned(),
-            p.draft(URL).trim().to_owned(),
-            p.draft(KEY),
-            p.new_format,
-            p.new_models.clone(),
-        )
+        let form = host::Form {
+            id: existing,
+            name: p.draft(NAME),
+            base_url: p.draft(URL),
+            format: p.new_format.map(|f| f.name().to_owned()),
+            key: String::new(),
+            models: p
+                .new_models
+                .iter()
+                .map(|(id, context)| host::FormModel { id: id.clone(), context_window: Some(*context) })
+                .collect(),
+        };
+        (form, p.draft(KEY), p.custom.clone())
     };
-    if name.is_empty() || url.is_empty() {
-        values.borrow_mut().providers.error =
-            Some("A provider needs a name and a base URL.".to_owned());
-        cx.refresh_windows();
-        return;
-    }
-    let provider = match existing {
-        Some(mut p) => {
-            p.name = name;
-            p.base_url = url;
-            p
-        }
-        None => {
-            let format = format.unwrap_or(ApiFormat::OpenAiChat);
-            let models = models
-                .into_iter()
-                .map(|(id, context_window)| CustomModel {
-                    id,
-                    context_window,
-                    max_output_tokens: None,
-                })
-                .collect();
-            CustomProvider {
-                id: custom_providers::new_id(format),
-                name,
-                base_url: url,
-                api_format: format,
-                models,
-            }
+    let provider = match host::build(&form, &saved) {
+        Ok(provider) => provider,
+        Err(why) => {
+            values.borrow_mut().providers.error = Some(why);
+            cx.refresh_windows();
+            return;
         }
     };
     let Some(hub) = backend::get().map(|b| b.hub.clone()) else {

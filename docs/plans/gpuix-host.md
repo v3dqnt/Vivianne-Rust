@@ -312,6 +312,15 @@ thread or pane id is random rather than made from the clock.
 `vivianne_host::settings` and `saved::shortcuts`; the old pages call the same rules. Bound as `settings` in `app/`.
 One change: a fallback is added to the list as it is on disk, not as the open page last showed it.
 
+## Plan 2, second part: Providers
+
+- `host::settings::providers`: the catalog and the page (`mod.rs`), keys and the extra-key pool (`keys.rs`), custom
+  providers (`custom.rs`), routing (`routing.rs`) and coding agents (`agents.rs`).
+- Nothing read from it carries a key. The new screen shows "Key saved" and takes a replacement; it does not show the
+  old one, which the old editor does.
+- Routing can pick from the models the saved keys list. The old routing pickers never had any: nothing filled them.
+- Tests do not ask the key store, so saving and removing a real key is not covered by a test.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

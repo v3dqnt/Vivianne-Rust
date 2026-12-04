@@ -8,6 +8,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::setting::{SettingGroup, SettingItem};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, SharedString, Styled, div, px};
+use vivianne_ui_base::settings::providers::agents::status;
 use vivianne_providers::acp::{self, AuthKind, AuthMethod, AuthState};
 
 use crate::backend;
@@ -109,16 +110,6 @@ fn view(values: &Shared) -> impl IntoElement + use<> {
         .child(buttons)
         .children(log.map(|lines| log_box(&lines)))
         .into_any_element()
-}
-
-fn status(agent: &AgentInfo) -> &'static str {
-    if !agent.available {
-        "Not installed"
-    } else if agent.ready {
-        "Ready"
-    } else {
-        "Needs setup"
-    }
 }
 
 /// What the row says about signing in: what was just found out, else what is remembered.
@@ -229,7 +220,7 @@ fn row(values: &Shared, agent: &AgentInfo) -> impl IntoElement + use<> {
                         .flex_none()
                         .gap_2()
                         .items_center()
-                        .child(pill(status(agent)))
+                        .child(pill(status(agent.available, agent.ready)))
                         .child(actions),
                 ),
         )
@@ -579,12 +570,5 @@ mod tests {
             shown_auth(&known, Some(AgentAuth::Checking)),
             Some(AgentAuth::Checking)
         ));
-    }
-
-    #[test]
-    fn an_agent_is_missing_until_its_launcher_is_here_then_needs_setup_until_it_has_run() {
-        assert_eq!(status(&agent(false, false)), "Not installed");
-        assert_eq!(status(&agent(true, false)), "Needs setup");
-        assert_eq!(status(&agent(true, true)), "Ready");
     }
 }

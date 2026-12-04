@@ -2,11 +2,13 @@
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
+import type { AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
 import type { Asked, ChatUpdate, Controls, Item, Mode, ModelChoice, Sent, Step, Suggestion, Thinking } from './types/chat'
 
 export type * from './types/app'
 export type * from './types/chat'
 export type * from './types/machines'
+export type * from './types/providers'
 export type * from './types/settings'
 
 interface NativeChat {
@@ -75,6 +77,32 @@ const native = require('../../native/vivianne.node') as {
   setSidebarSide(side: string): void
   setShortcut(id: string, keys: string): void
   resetShortcut(id: string): void
+  providersPage(): Promise<string>
+  saveProviderKey(provider: string, key: string): Promise<string>
+  deleteProviderKey(provider: string): Promise<string>
+  keyPool(provider: string): Promise<string>
+  addExtraKey(provider: string, label: string, key: string): Promise<string>
+  removeExtraKey(provider: string, keyId: string): Promise<string>
+  setKeyOrder(provider: string, order: string): Promise<string>
+  resetKeyCooldowns(provider: string): Promise<string>
+  customProviders(): Promise<string>
+  customFormats(): string
+  saveCustomProvider(form: string): Promise<string>
+  addCustomModel(provider: string, model: string, context?: number): Promise<string>
+  removeCustomModel(provider: string, model: string): Promise<string>
+  removeCustomProvider(provider: string): Promise<string>
+  routingPage(): Promise<string>
+  routingModels(): Promise<string>
+  setRoutingSwitch(which: string, on: boolean): Promise<string>
+  setRoutingModel(slot: string, model?: string): Promise<string>
+  codingAgents(): Promise<string>
+  checkAgent(id: string, thorough: boolean): Promise<string>
+  signInAgent(id: string, method: string): Promise<string>
+  setUpAgent(id: string): Promise<string>
+  agentProgress(id: string): string | null
+  testAgent(id: string): Promise<string>
+  agentLog(): string
+  stopAgents(): number
   machinesList(): string
   machinesOnScreen(on: boolean): void
   machineRun(machine: string, workspace: string, prompt: string): string
@@ -178,4 +206,36 @@ export const settings = {
   setSidebarSide: native.setSidebarSide,
   setShortcut: native.setShortcut,
   resetShortcut: native.resetShortcut,
+}
+
+export const providers = {
+  page: async (): Promise<Providers> => JSON.parse(await native.providersPage()),
+  saveKey: async (provider: string, key: string) => void (await native.saveProviderKey(provider, key)),
+  deleteKey: async (provider: string) => void (await native.deleteProviderKey(provider)),
+  keyPool: async (provider: string): Promise<KeyPool> => JSON.parse(await native.keyPool(provider)),
+  addExtraKey: async (provider: string, label: string, key: string) => void (await native.addExtraKey(provider, label, key)),
+  removeExtraKey: async (provider: string, keyId: string) => void (await native.removeExtraKey(provider, keyId)),
+  setKeyOrder: async (provider: string, order: string) => void (await native.setKeyOrder(provider, order)),
+  resetCooldowns: async (provider: string) => void (await native.resetKeyCooldowns(provider)),
+  custom: async (): Promise<CustomProvider[]> => JSON.parse(await native.customProviders()),
+  formats: (): { id: string; label: string }[] => JSON.parse(native.customFormats()),
+  saveCustom: (form: ProviderForm): Promise<string> => native.saveCustomProvider(JSON.stringify(form)),
+  addModel: async (provider: string, model: string, context?: number) => void (await native.addCustomModel(provider, model, context)),
+  removeModel: async (provider: string, model: string) => void (await native.removeCustomModel(provider, model)),
+  removeCustom: async (provider: string) => void (await native.removeCustomProvider(provider)),
+  routing: async (): Promise<Routing> => JSON.parse(await native.routingPage()),
+  routingModels: async (): Promise<{ value: string; label: string }[]> => JSON.parse(await native.routingModels()),
+  setRoutingSwitch: async (which: 'enabled' | 'auto', on: boolean) => void (await native.setRoutingSwitch(which, on)),
+  setRoutingModel: async (slot: string, model?: string) => void (await native.setRoutingModel(slot, model)),
+}
+
+export const codingAgents = {
+  list: async (): Promise<CodingAgent[]> => JSON.parse(await native.codingAgents()),
+  check: async (id: string, thorough: boolean): Promise<AgentAuth> => JSON.parse(await native.checkAgent(id, thorough)),
+  signIn: async (id: string, method: string): Promise<AgentAuth> => JSON.parse(await native.signInAgent(id, method)),
+  setUp: async (id: string) => void (await native.setUpAgent(id)),
+  progress: (id: string): string | null => native.agentProgress(id) ?? null,
+  test: async (id: string): Promise<AgentReport> => JSON.parse(await native.testAgent(id)),
+  log: (): string[] => JSON.parse(native.agentLog()),
+  stop: (): number => native.stopAgents(),
 }

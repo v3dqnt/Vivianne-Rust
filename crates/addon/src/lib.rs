@@ -9,6 +9,7 @@ mod chat;
 mod controls;
 mod job;
 mod machines;
+mod providers;
 mod settings;
 
 use std::path::PathBuf;

@@ -3,6 +3,7 @@
 
 pub mod file_access;
 pub mod layout;
+pub mod providers;
 pub mod reliability;
 
 use serde_json::Value;

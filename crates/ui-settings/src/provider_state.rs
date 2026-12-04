@@ -10,24 +10,7 @@ use vivianne_ai::inference::difficulty::Verdict;
 use vivianne_ai::inference::routing::Config as RoutingConfig;
 use vivianne_ai::providers::KeySource;
 
-/// The providers that take one API key, as (id, name): the ids of the old provider registry.
-pub const CLOUD_PROVIDERS: [(&str, &str); 15] = [
-    ("anthropic", "Anthropic"),
-    ("openai", "OpenAI"),
-    ("google", "Google"),
-    ("groq", "Groq"),
-    ("xai", "xAI"),
-    ("deepseek", "DeepSeek"),
-    ("mistral", "Mistral"),
-    ("together", "Together AI"),
-    ("fireworks", "Fireworks AI"),
-    ("openrouter", "OpenRouter"),
-    ("cerebras", "Cerebras"),
-    ("nvidia-nim", "NVIDIA NIM"),
-    ("nebius", "Nebius Token Factory"),
-    ("huggingface", "Hugging Face"),
-    ("cloudflare-workers-ai", "Cloudflare Workers AI"),
-];
+pub use vivianne_ui_base::settings::providers::{CLOUD_PROVIDERS, provider_name};
 
 /// What is open on the right of the page.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -166,28 +149,9 @@ impl ProviderState {
     }
 }
 
-/// The name shown for a provider id.
-#[must_use]
-pub fn provider_name(id: &str) -> String {
-    CLOUD_PROVIDERS
-        .iter()
-        .find(|(p, _)| *p == id)
-        .map_or_else(|| id.to_owned(), |(_, name)| (*name).to_owned())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_catalog_matches_the_old_apps_provider_ids() {
-        for (id, _) in CLOUD_PROVIDERS {
-            assert!(
-                vivianne_ai::ai::provider_registry::provider_spec(id).is_some(),
-                "{id} is not a known provider"
-            );
-        }
-    }
 
     #[test]
     fn busy_names_come_and_go_and_starting_clears_the_last_error() {

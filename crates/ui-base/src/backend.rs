@@ -51,16 +51,4 @@ pub fn spawn<T: Send + 'static>(
     Some(rx)
 }
 
-/// Notes how a coding agent's sign-in ended: which agent and the outcome, nothing else.
-pub fn note_sign_in(agent: &str, result: &Result<vivianne_providers::acp::AuthState, String>) {
-    use vivianne_providers::acp::AuthState;
-    let outcome = match result {
-        Ok(AuthState::SignedIn) => "signed_in",
-        Ok(AuthState::NeedsSignIn(_)) => "needs_sign_in",
-        Ok(AuthState::Failed(_)) | Err(_) => "failed",
-    };
-    vivianne_telemetry::track(
-        "agent.sign_in",
-        serde_json::json!({ "agent": agent, "outcome": outcome }),
-    );
-}
+pub use vivianne_host::settings::providers::agents::note_sign_in;

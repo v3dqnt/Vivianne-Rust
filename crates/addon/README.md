@@ -5,3 +5,4 @@ The `napi-rs` add-on the TypeScript interface loads. No logic of its own. Build 
 
 - `src/lib.rs`: the add-on's runtime, start and shutdown. `src/app.rs`: projects and threads. `src/chat.rs`, `src/controls.rs`: a
   conversation. `src/job.rs`: work done off the drawing thread.
+- `src/settings.rs`, `src/providers.rs`: the Settings pages. `src/machines.rs`: other machines.
