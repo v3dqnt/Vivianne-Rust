@@ -16,7 +16,7 @@ fn open() -> std::result::Result<&'static Services, String> {
 }
 
 /// Something read off the drawing thread, as JSON.
-fn read<T, F>(work: impl FnOnce() -> F + Send + 'static) -> AsyncTask<Job>
+pub(crate) fn read<T, F>(work: impl FnOnce() -> F + Send + 'static) -> AsyncTask<Job>
 where
     T: Serialize,
     F: std::future::Future<Output = std::result::Result<T, String>>,

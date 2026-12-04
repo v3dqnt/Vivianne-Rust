@@ -3,6 +3,7 @@
 
 pub mod file_access;
 pub mod layout;
+pub mod memory;
 pub mod providers;
 pub mod reliability;
 

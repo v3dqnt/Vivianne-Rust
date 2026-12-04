@@ -289,17 +289,7 @@ pub const BROWSER_NO_EXT: u8 = 1;
 pub const BROWSER_NOT_INSTALLED: u8 = 2;
 pub const BROWSER_NOT_OPEN: u8 = 3;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct MemoryPage {
-    pub name: String,
-    pub question: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct MemoryHit {
-    pub text: String,
-    pub date: String,
-}
+pub use vivianne_ui_base::settings::memory::{MemoryHit, MemoryPage};
 
 /// A saved secret. The value itself is never kept here.
 #[derive(Debug, Clone)]

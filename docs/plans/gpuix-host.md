@@ -321,6 +321,12 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
 - Routing can pick from the models the saved keys list. The old routing pickers never had any: nothing filled them.
 - Tests do not ask the key store, so saving and removing a real key is not covered by a test.
 
+## Plan 2, third part: Memory
+
+- `host::settings::memory`: facts, switches, pages, search, tidy and erase (`mod.rs`), Hindsight (`hindsight.rs`) and
+  the search engine (`engine.rs`). The old page's port in ui-chat and its engine fields now stand on these.
+- Searching, saving an engine and Hindsight are not covered from TypeScript: they load a model or ask the key store.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

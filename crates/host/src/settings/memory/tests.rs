@@ -4,7 +4,7 @@
 use vivianne_memory::pages::PageDef;
 use vivianne_memory::{MemoryState, MemoryStatus};
 
-use super::facts_from_status;
+use super::{describe_tidy, facts_from_status, utc_date};
 
 fn status(state: MemoryState, entries: usize, tokens: usize, bytes: usize) -> MemoryStatus {
     MemoryStatus {
@@ -67,7 +67,6 @@ fn the_pages_are_listed_as_they_are_saved() {
 
 #[test]
 fn dates_are_utc_calendar_days() {
-    use super::utc_date;
     assert_eq!(utc_date(0), "1970-01-01");
     assert_eq!(utc_date(1_700_000_000_000), "2023-11-14");
     assert_eq!(utc_date(1_709_164_800_000), "2024-02-29");
@@ -75,7 +74,6 @@ fn dates_are_utc_calendar_days() {
 
 #[test]
 fn a_tidy_up_says_what_it_did() {
-    use super::describe_tidy;
     use vivianne_memory::sleep::SleepReport;
     assert_eq!(describe_tidy(&SleepReport::default()), "Already tidy.");
     let report = SleepReport {

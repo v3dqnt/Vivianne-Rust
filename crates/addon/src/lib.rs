@@ -9,6 +9,7 @@ mod chat;
 mod controls;
 mod job;
 mod machines;
+mod memory;
 mod providers;
 mod settings;
 

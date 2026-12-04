@@ -3,11 +3,13 @@ import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
 import type { AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
+import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
 import type { Asked, ChatUpdate, Controls, Item, Mode, ModelChoice, Sent, Step, Suggestion, Thinking } from './types/chat'
 
 export type * from './types/app'
 export type * from './types/chat'
 export type * from './types/machines'
+export type * from './types/memory'
 export type * from './types/providers'
 export type * from './types/settings'
 
@@ -77,6 +79,18 @@ const native = require('../../native/vivianne.node') as {
   setSidebarSide(side: string): void
   setShortcut(id: string, keys: string): void
   resetShortcut(id: string): void
+  memoryFacts(root: string): Promise<string>
+  setMemorySwitch(root: string, which: string, on: boolean): Promise<string>
+  saveMemoryPages(root: string, pages: string): Promise<string>
+  searchMemory(root: string, query: string): Promise<string>
+  tidyMemory(root: string): Promise<string>
+  eraseMemory(root: string): Promise<string>
+  hindsightPage(): Promise<string>
+  saveHindsight(settings: string, key: string): Promise<string>
+  testHindsight(settings: string): Promise<string>
+  enginePage(): string
+  saveEngine(prefer: string, provider: string, model: string): Promise<string>
+  testEngine(): Promise<string>
   providersPage(): Promise<string>
   saveProviderKey(provider: string, key: string): Promise<string>
   deleteProviderKey(provider: string): Promise<string>
@@ -238,4 +252,22 @@ export const codingAgents = {
   test: async (id: string): Promise<AgentReport> => JSON.parse(await native.testAgent(id)),
   log: (): string[] => JSON.parse(native.agentLog()),
   stop: (): number => native.stopAgents(),
+}
+
+export const memory = {
+  facts: async (root: string): Promise<MemoryFacts> => JSON.parse(await native.memoryFacts(root)),
+  setSwitch: async (root: string, which: 'remember' | 'tidy' | 'extract' | 'refuseSecrets', on: boolean) =>
+    void (await native.setMemorySwitch(root, which, on)),
+  savePages: async (root: string, pages: MemoryPage[]): Promise<MemoryPage[]> =>
+    JSON.parse(await native.saveMemoryPages(root, JSON.stringify(pages))),
+  search: async (root: string, query: string): Promise<MemoryHit[]> => JSON.parse(await native.searchMemory(root, query)),
+  tidy: async (root: string): Promise<string> => JSON.parse(await native.tidyMemory(root)),
+  erase: async (root: string) => void (await native.eraseMemory(root)),
+  hindsight: async (): Promise<Hindsight> => JSON.parse(await native.hindsightPage()),
+  saveHindsight: async (settings: Hindsight, key: string): Promise<Hindsight> =>
+    JSON.parse(await native.saveHindsight(JSON.stringify(settings), key)),
+  testHindsight: async (settings: Hindsight): Promise<string> => JSON.parse(await native.testHindsight(JSON.stringify(settings))),
+  engine: (): Engine => JSON.parse(native.enginePage()),
+  saveEngine: (prefer: string, provider: string, model: string): Promise<string> => native.saveEngine(prefer, provider, model),
+  testEngine: (): Promise<string> => native.testEngine(),
 }

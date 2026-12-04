@@ -10,7 +10,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Styled, div};
 
 use crate::backend;
-use crate::memory_embedder::{describe_test, embedder_value, write_engine};
+use vivianne_ui_base::settings::memory::engine;
 use crate::memory_port::{HindsightSettings, MemoryFacts, MemoryPort, Port, hindsight_key_change};
 use crate::pages::memory_upkeep::{pages_editor, upkeep_row};
 use crate::values::{Shared, Values};
@@ -278,61 +278,29 @@ fn embedder_group(values: &Shared) -> SettingGroup {
                     save_engine(&save, cx);
                 }))
                 .child(btn("embedder-test", "Test it", move |_, _, cx| {
-                    let Some(events) = backend::get().map(|b| b.events.clone()) else {
-                        values.borrow_mut().cloud_test =
-                            Some("The services are not running yet.".to_owned());
-                        return;
-                    };
                     let done = values.clone();
-                    backend::run(
-                        cx,
-                        async move { vivianne_ai::ai::embedding::test_embedder(events).await },
-                        move |result, cx| {
-                            done.borrow_mut().cloud_test = Some(match result {
-                                Ok(report) => describe_test(&report),
-                                Err(why) => why,
-                            });
-                            cx.refresh_windows();
-                        },
-                    );
+                    backend::run(cx, async { engine::test().await }, move |result, cx| {
+                        done.borrow_mut().cloud_test = Some(result.unwrap_or_else(|why| why));
+                        cx.refresh_windows();
+                    });
                 }))
                 .children(result.map(muted))
                 .into_any_element()
         }))
 }
 
-/// Writes the cloud engine the page holds and tells the memory store to use it. What is wrong with it, or that it was
-/// saved, is said beside the button.
+/// Saves the cloud engine the page holds. What is wrong with it, or that it was saved, is said beside the button.
 fn save_engine(values: &Shared, cx: &mut App) {
-    let value = {
+    let (prefer, provider, model) = {
         let v = values.borrow();
-        embedder_value(&v.cloud_prefer, &v.cloud_provider, &v.cloud_model)
-    };
-    let value = match value {
-        Ok(value) => value,
-        Err(why) => {
-            values.borrow_mut().cloud_test = Some(why);
-            cx.refresh_windows();
-            return;
-        }
+        (v.cloud_prefer.clone(), v.cloud_provider.clone(), v.cloud_model.clone())
     };
     let done = values.clone();
-    let events = backend::get().map(|b| b.events.clone());
     backend::run(
         cx,
-        async move {
-            vivianne_ai::host::update_settings(move |s| write_engine(s, value)).await?;
-            let model = vivianne_ai::ai::embedding::embedder_refresh().await?;
-            if let Some(events) = events {
-                vivianne_ai::host::reembed_everywhere(&events);
-            }
-            Ok::<_, String>(model)
-        },
+        async move { engine::save(&prefer, &provider, &model).await },
         move |result, cx| {
-            done.borrow_mut().cloud_test = Some(match result {
-                Ok(model) => format!("Saved. Memory is searched with {model}."),
-                Err(why) => format!("The engine was not saved: {why}"),
-            });
+            done.borrow_mut().cloud_test = Some(result.unwrap_or_else(|why| why));
             cx.refresh_windows();
         },
     );
