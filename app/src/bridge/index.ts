@@ -3,6 +3,7 @@ import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
+import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
 import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
@@ -15,6 +16,7 @@ export type * from './types/app'
 export type * from './types/automations'
 export type * from './types/chat'
 export type * from './types/connections'
+export type * from './types/diagnostics'
 export type * from './types/machines'
 export type * from './types/operate'
 export type * from './types/memory'
@@ -155,6 +157,17 @@ const native = require('../../native/vivianne.node') as {
   setMachineEnabled(id: string, on: boolean): void
   removeMachine(id: string): void
   reconnectMachine(id: string): void
+  sharingPage(): Promise<string>
+  setSharing(on: boolean): Promise<string>
+  setReportAddress(address: string): Promise<string>
+  recordedPage(): Promise<string>
+  clearRecorded(): Promise<string>
+  sendReport(text: string, attach: boolean): Promise<string>
+  profilePage(): string
+  setProfileName(name: string): void
+  clearProfilePictures(): void
+  checkPicture(which: string, path: string): string
+  keepPicture(which: string, path: string, zoom: number, x: number, y: number): Promise<string>
   providersPage(): Promise<string>
   saveProviderKey(provider: string, key: string): Promise<string>
   deleteProviderKey(provider: string): Promise<string>
@@ -412,4 +425,23 @@ export const savedMachines = {
   setEnabled: (id: string, on: boolean) => native.setMachineEnabled(id, on),
   remove: (id: string) => native.removeMachine(id),
   reconnect: (id: string) => native.reconnectMachine(id),
+}
+
+export const diagnostics = {
+  sharing: async (): Promise<Sharing> => JSON.parse(await native.sharingPage()),
+  setSharing: async (on: boolean) => void (await native.setSharing(on)),
+  setAddress: async (address: string) => void (await native.setReportAddress(address)),
+  recorded: async (): Promise<Recorded> => JSON.parse(await native.recordedPage()),
+  clear: async () => void (await native.clearRecorded()),
+  send: (text: string, attach: boolean): Promise<string> => native.sendReport(text, attach),
+}
+
+export const profile = {
+  page: (): Profile => JSON.parse(native.profilePage()),
+  setName: (name: string) => native.setProfileName(name),
+  clearPictures: () => native.clearProfilePictures(),
+  check: (which: PictureKind, path: string): Picture => JSON.parse(native.checkPicture(which, path)),
+  // `zoom` is how many times smaller than the biggest frame that fits; `x` and `y` are its centre in picture pixels.
+  keep: async (which: PictureKind, path: string, zoom: number, x: number, y: number) =>
+    void (await native.keepPicture(which, path, zoom, x, y)),
 }

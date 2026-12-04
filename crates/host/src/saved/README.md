@@ -6,4 +6,6 @@ What the app remembers between launches. Each file is read once or on demand and
 - `appearance.rs`: mode, interface size, density, width and visual replies.
 - `diff_prefs.rs`: how diffs are shown, and hiding whitespace-only edits.
 - `layout_prefs.rs`: the sidebar's side and changed shortcuts (`layout_prefs_tests.rs`).
+- `profile.rs`: the person's name, photo and banner (`profile_tests.rs`).
+- `picture.rs`: choosing and cutting the part of a picture to use.
 - `shortcuts.rs`: the shortcut list, how typed keys are read and refused (`shortcuts_tests.rs`).

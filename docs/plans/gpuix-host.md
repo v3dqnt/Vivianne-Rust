@@ -354,6 +354,13 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
   store.
 - Mods and tools, and Vault, have nothing saved behind them in the old window, so no backend moved for them.
 
+## Plan 2, eighth part: Diagnostics and the profile
+
+- `host::settings::diagnostics`, `host::saved::profile` and `host::saved::picture` (choosing and cutting the part of a
+  picture). `dates` moved to host.
+- Components, Updates and Local models have nothing behind them in the old window, so no backend moved for them. The
+  Characters page only draws; the characters come with step 8.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

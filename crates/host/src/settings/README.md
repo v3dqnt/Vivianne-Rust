@@ -15,4 +15,5 @@ What the Settings pages show and change, with no screen.
 | `connections.rs` | apps to sign in to and MCP servers |
 | `machines.rs` | the saved machines |
 | `source_control/` | writing and review settings, command-line tools, Linear |
+| `diagnostics.rs` | sharing, what was recorded, crashes and reports |
 | `providers/` | keys, custom providers, routing and coding agents |

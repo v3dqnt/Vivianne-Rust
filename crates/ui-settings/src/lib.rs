@@ -15,7 +15,7 @@ pub use memory_port::{HindsightSettings, MemoryFacts, MemoryPort, Port, Work};
 pub use values::{MemoryHit, MemoryPage};
 pub use vivianne_ui_base::logos;
 mod pages;
-mod profile;
+use vivianne_ui_base::profile;
 mod provider_state;
 mod saved;
 mod values;

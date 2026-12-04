@@ -3,6 +3,7 @@
 
 pub mod automations;
 pub mod connections;
+pub mod diagnostics;
 pub mod file_access;
 pub mod layout;
 pub mod machines;

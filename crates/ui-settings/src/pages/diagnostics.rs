@@ -1,5 +1,5 @@
-//! Diagnostics: sharing usage data, what was recorded, crash reports, and sending a report. The numbers come
-//! from `vivianne_telemetry` and the sharing settings from the settings file; nothing here is invented.
+//! Diagnostics: sharing usage data, what was recorded, crash reports, and sending a report. The numbers and
+//! the settings come from `vivianne_host::settings::diagnostics`.
 
 use gpui_kit::base::h_flex;
 use gpui_kit::component::IconName;
@@ -8,16 +8,11 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, SharedString, Styled, div};
-use serde_json::json;
-use vivianne_telemetry::{CrashRecord, Report, Summary};
 
-use vivianne_ui_base::dates::civil;
+use vivianne_ui_base::settings::diagnostics::{self, Recorded};
 use crate::backend;
 use crate::values::{Crash, Shared};
 use crate::widgets::{btn, confirm, keyed_textarea, mono, muted, note, strong};
-
-/// Longest stack trace shown, in lines.
-const TRACE_LINES: usize = 60;
 
 pub fn page(values: &Shared) -> SettingPage {
     start_loading(values);
@@ -61,26 +56,13 @@ fn load(values: &Shared, cx: &mut App) {
     let values = values.clone();
     backend::run(
         cx,
-        async {
-            let settings = vivianne_ai::host::read_settings_json().await;
-            let summary = tokio::task::spawn_blocking(vivianne_telemetry::summary)
-                .await
-                .unwrap_or_default();
-            (settings, summary)
-        },
-        move |(settings, summary), cx| {
+        async { (diagnostics::sharing().await, diagnostics::recorded().await) },
+        move |(sharing, recorded), cx| {
             {
                 let mut v = values.borrow_mut();
-                v.share_diagnostics = settings
-                    .get("telemetryEnabled")
-                    .and_then(|s| s.as_bool())
-                    .unwrap_or(false);
-                v.share_endpoint = settings
-                    .get("telemetryEndpoint")
-                    .and_then(|s| s.as_str())
-                    .unwrap_or_default()
-                    .to_owned();
-                show_summary(&mut v, &summary);
+                v.share_diagnostics = sharing.share;
+                v.share_endpoint = sharing.endpoint;
+                show_summary(&mut v, recorded);
                 v.diag_loaded = true;
                 v.diag_loading = false;
             }
@@ -89,73 +71,34 @@ fn load(values: &Shared, cx: &mut App) {
     );
 }
 
-fn show_summary(v: &mut crate::values::Values, summary: &Summary) {
-    v.diag_events = u32::try_from(summary.event_count).unwrap_or(u32::MAX);
-    v.diag_since = summary.first_event_ts.map(time_text).unwrap_or_default();
-    v.diag_kinds = summary
-        .kinds
-        .iter()
-        .map(|(kind, count)| (kind.clone(), u32::try_from(*count).unwrap_or(u32::MAX)))
+fn show_summary(v: &mut crate::values::Values, recorded: Recorded) {
+    v.diag_events = recorded.events;
+    v.diag_since = recorded.since;
+    v.diag_kinds = recorded.kinds.into_iter().map(|k| (k.name, k.count)).collect();
+    v.crashes = recorded
+        .crashes
+        .into_iter()
+        .map(|c| Crash { time: c.time, kind: c.message, trace: c.trace })
         .collect();
-    v.crashes = summary.crashes.iter().map(crash_row).collect();
     v.open_crash = None;
-}
-
-/// `YYYY-MM-DD HH:MM` (UTC) for a time in Unix milliseconds.
-fn time_text(ms: u64) -> String {
-    let secs = ms / 1000;
-    let (y, m, d) = civil(i64::try_from(secs / 86_400).unwrap_or(0));
-    let minute_of_day = (secs % 86_400) / 60;
-    format!(
-        "{y:04}-{m:02}-{d:02} {:02}:{:02} UTC",
-        minute_of_day / 60,
-        minute_of_day % 60
-    )
-}
-
-fn crash_row(crash: &CrashRecord) -> Crash {
-    let mut trace = vec![
-        format!("at {}", crash.location),
-        format!("version {} on {}", crash.app_version, crash.os),
-    ];
-    trace.extend(crash.backtrace.lines().take(TRACE_LINES).map(str::to_owned));
-    Crash {
-        time: time_text(crash.ts),
-        kind: crash.message.clone(),
-        trace,
-    }
 }
 
 /// Reads what is recorded again (after Clear).
 fn reload_summary(values: &Shared, cx: &mut App) {
     let values = values.clone();
-    backend::run(
-        cx,
-        async {
-            tokio::task::spawn_blocking(vivianne_telemetry::summary)
-                .await
-                .unwrap_or_default()
-        },
-        move |summary, cx| {
-            show_summary(&mut values.borrow_mut(), &summary);
-            cx.refresh_windows();
-        },
-    );
+    backend::run(cx, diagnostics::recorded(), move |recorded, cx| {
+        show_summary(&mut values.borrow_mut(), recorded);
+        cx.refresh_windows();
+    });
 }
 
 // ---------------------------------------------------------------- sharing ---
 
-/// Saves one sharing setting, leaving the rest of the settings file as it is.
-fn save_setting(key: &'static str, value: serde_json::Value, cx: &mut App) {
-    backend::run(
-        cx,
-        async move { vivianne_ai::host::update_settings(move |s| s[key] = value).await },
-        |result, _cx| {
-            if let Err(why) = result {
-                eprintln!("vivianne: could not save the setting: {why}");
-            }
-        },
-    );
+/// Says in the log when a sharing setting could not be saved.
+fn saved(result: Result<(), String>, _cx: &mut App) {
+    if let Err(why) = result {
+        eprintln!("vivianne: could not save the setting: {why}");
+    }
 }
 
 fn sharing_group(values: &Shared) -> SettingGroup {
@@ -169,16 +112,16 @@ fn sharing_group(values: &Shared) -> SettingGroup {
         move |_| switch_read.borrow().share_diagnostics,
         move |on, cx| {
             switch_write.borrow_mut().share_diagnostics = on;
-            save_setting("telemetryEnabled", json!(on), cx);
+            backend::run(cx, diagnostics::set_sharing(on), saved);
             cx.refresh_windows();
         },
     );
     let endpoint = SettingField::input(
         move |_| SharedString::from(input_read.borrow().share_endpoint.clone()),
         move |value, cx| {
-            let text = value.trim().to_owned();
+            let text = value.to_string();
             input_write.borrow_mut().share_endpoint = value.to_string();
-            save_setting("telemetryEndpoint", json!(text), cx);
+            backend::run(cx, async move { diagnostics::set_endpoint(&text).await }, saved);
             cx.refresh_windows();
         },
     );
@@ -227,7 +170,7 @@ fn recorded_group(values: &Shared) -> SettingGroup {
                     true,
                     move |_window, cx| {
                         let values = clearer.clone();
-                        backend::run(cx, async { tokio::task::spawn_blocking(vivianne_telemetry::clear).await.unwrap_or_else(|e| Err(e.to_string())) }, move |result, cx| {
+                        backend::run(cx, diagnostics::clear(), move |result, cx| {
                             if let Err(why) = result {
                                 values.borrow_mut().report_result = Some(format!("Could not delete: {why}"));
                             }
@@ -344,65 +287,16 @@ fn send_report(values: &Shared, cx: &mut App) {
     let values = values.clone();
     backend::run(
         cx,
-        async move { vivianne_telemetry::submit_report(&text, attach).await },
+        async move { diagnostics::send(&text, attach).await },
         move |result, cx| {
             {
                 let mut v = values.borrow_mut();
                 v.report_sending = false;
-                v.report_result = Some(report_outcome(&result));
+                v.report_result = Some(result.unwrap_or_else(|why| why));
             }
             cx.refresh_windows();
         },
     );
-}
-
-/// What Send says: where the report was saved, and whether it was uploaded.
-fn report_outcome(result: &Result<Report, String>) -> String {
-    match result {
-        Err(why) => why.clone(),
-        Ok(report) => {
-            let saved = format!("Saved to {}.", report.path.display());
-            match (&report.upload_error, report.uploaded) {
-                (_, true) => format!("{saved} Uploaded."),
-                (Some(why), false) => format!("{saved} Not uploaded: {why}."),
-                (None, false) => {
-                    format!("{saved} Not uploaded: sharing is off or no https:// address is set.")
-                }
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use super::*;
-
-    fn report(uploaded: bool, error: Option<&str>) -> Result<Report, String> {
-        Ok(Report {
-            path: PathBuf::from("r.json"),
-            uploaded,
-            upload_error: error.map(str::to_owned),
-        })
-    }
-
-    #[test]
-    fn send_says_where_the_report_went_and_whether_it_was_uploaded() {
-        assert!(report_outcome(&report(true, None)).ends_with("Uploaded."));
-        assert!(
-            report_outcome(&report(false, Some("no route"))).contains("Not uploaded: no route")
-        );
-        assert!(report_outcome(&report(false, None)).contains("sharing is off"));
-        assert!(report_outcome(&report(false, None)).starts_with("Saved to r.json"));
-        assert_eq!(report_outcome(&Err("boom".to_owned())), "boom");
-    }
-
-    #[test]
-    fn a_time_is_shown_as_a_utc_date_and_minute() {
-        assert_eq!(time_text(0), "1970-01-01 00:00 UTC");
-        assert_eq!(time_text(1_763_600_000_000), "2025-11-20 00:53 UTC");
-    }
 }
 
 /// Frame pace of the whole window and the app's log, shown live.

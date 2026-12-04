@@ -36,9 +36,7 @@ const PICTURE_ERROR_KEY: &str = "profile-picture-error";
 /// Whether a picture the person chose can be used; one that cannot is refused and the reason is kept for the page.
 /// Returns whether the picture can be cropped.
 fn choose_picture(values: &Shared, path: &std::path::Path) -> bool {
-    let checked = profile::check_image(path).and_then(|_| {
-        image::image_dimensions(path).map_err(|why| format!("That picture could not be read: {why}"))
-    });
+    let checked = vivianne_ui_base::picture::size(path);
     let mut v = values.borrow_mut();
     match checked {
         Ok(_) => {

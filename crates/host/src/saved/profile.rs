@@ -23,7 +23,7 @@ struct Saved {
 }
 
 /// What the Account page shows.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Profile {
     pub name: String,
     pub avatar: Option<PathBuf>,
@@ -207,7 +207,7 @@ pub fn clear_image(kind: Kind) -> Result<(), String> {
 /// Up to two capital letters for a name with no photo (whole characters, so an emoji or an accent is not cut).
 #[must_use]
 pub fn initials(name: &str) -> String {
-    vivianne_ui_base::text::initials(name)
+    crate::text::initials(name)
 }
 
 #[cfg(test)]
