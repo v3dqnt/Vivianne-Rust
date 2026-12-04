@@ -18,6 +18,7 @@ export function standIn() {
     command: name => (asked.push(['command', name]), null),
     undoLastRun: () => void asked.push(['undoLastRun']),
     signedIn: name => void asked.push(['signedIn', name]),
+    rewind: index => void asked.push(['rewind', index]),
   }
   return { chat, asked }
 }

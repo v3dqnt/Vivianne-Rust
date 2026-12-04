@@ -78,6 +78,18 @@ export type ChatUpdate =
   | { kind: 'notify'; value: Note }
   | { kind: 'front' }
 
+/** A message as it is to be drawn (`chat/shown.rs`). */
+export interface Shown {
+  voice: 'you' | 'review' | 'app'
+  heading: string | null
+  quotes: string[]
+  body: string
+  /** It holds something that is masked until asked for. */
+  secret: boolean
+  /** What a copy or a quote of it holds. */
+  copy: string
+}
+
 export interface Sent {
   text: string
   quotes: string[]

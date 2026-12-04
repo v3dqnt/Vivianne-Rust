@@ -8,7 +8,7 @@ type Bridged = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
 /** What a thread's screen asks of the conversation. */
 export type Calls = Pick<
   Bridged,
-  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn'
+  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind'
 >
 
 export interface ThreadState {
@@ -25,6 +25,10 @@ export interface ThreadState {
   draft: string
   /** The files that go with the next message. */
   attachments: string[]
+  /** The passages the next message replies to. */
+  quotes: string[]
+  /** The messages whose masked credential is being shown. */
+  revealed: number[]
   /** What `@` or `/` offers for what is typed, and which one Enter takes. */
   offered: Suggestion[]
   at: number
@@ -34,7 +38,9 @@ export interface ThreadState {
   undoable: boolean
   signIn: { agent: string; name: string; command: string } | null
   /** The question that is open. */
-  asking: 'undo' | 'full_access' | null
+  asking: 'undo' | 'full_access' | 'rewind' | null
+  /** The message that going back was asked for. */
+  back: number
   problem: string | null
 }
 
@@ -42,9 +48,9 @@ export interface ThreadState {
 const LOOK = 300
 const LOOKS = 100
 
-export function createThreadStore(chat: Calls) {
+export function createThreadStore(chat: Calls, copy: (text: string) => Promise<void>) {
   const state = createState<ThreadState>({
-    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [],
+    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [], quotes: [], revealed: [], back: 0,
     offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
   })
   const { get, change } = state
@@ -62,6 +68,9 @@ export function createThreadStore(chat: Calls) {
     }
   }
 
+  const put = (text: string) =>
+    void copy(text).catch(error => change({ problem: error instanceof Error ? error.message : String(error) }))
+
   /** The stream starts at the thread's first update, so it rebuilds the transcript on top of nothing it repeats. */
   function apply(batch: ChatUpdate[]) {
     let items = get().items
@@ -78,6 +87,7 @@ export function createThreadStore(chat: Calls) {
       else if (update.kind === 'controls') next.controls = update.value
       else if (update.kind === 'model') next.model = update.value.model
       else if (update.kind === 'draft') next.draft = update.value
+      else if (update.kind === 'copy') put(update.value)
       else if (update.kind === 'figures') next.figures = update.value
       else if (update.kind === 'changes') next.undoable = update.value.undoable
       else if (update.kind === 'sign_in') next.signIn = update.value
@@ -139,10 +149,10 @@ export function createThreadStore(chat: Calls) {
     },
     /** Sends what is typed. It stays in the box if it is refused. */
     send() {
-      const { draft, attachments, thinking } = get()
+      const { draft, attachments, quotes, thinking } = get()
       const text = draft.trim()
       if (!text) return
-      if (attempt(() => chat.send({ text, quotes: [], attachments, thinking }))) change({ draft: '', attachments: [], offered: [] })
+      if (attempt(() => chat.send({ text, quotes, attachments, thinking }))) change({ draft: '', attachments: [], quotes: [], offered: [] })
     },
     stop: () => attempt(() => chat.cancel()),
     answer: (id: string, allow: boolean) => attempt(() => void chat.answer(id, allow)),
@@ -150,6 +160,17 @@ export function createThreadStore(chat: Calls) {
     setThinking: (thinking: Thinking) => change({ thinking }),
     addAttachments: (paths: string[]) => change({ attachments: [...new Set([...get().attachments, ...paths])] }),
     detach: (path: string) => change({ attachments: get().attachments.filter(other => other !== path) }),
+    copy: put,
+    quote(text: string) {
+      const passage = text.trim()
+      if (passage && !get().quotes.includes(passage)) change({ quotes: [...get().quotes, passage] })
+    },
+    unquote: (at: number) => change({ quotes: get().quotes.filter((_, index) => index !== at) }),
+    reveal(index: number) {
+      const open = get().revealed
+      change({ revealed: open.includes(index) ? open.filter(other => other !== index) : [...open, index] })
+    },
+    askRewind: (index: number) => change({ asking: 'rewind', back: index }),
     openPicker() {
       if (!attempt(() => chat.lookUpModels())) return
       change({ picker: { choices: chat.models() } })
@@ -172,6 +193,7 @@ export function createThreadStore(chat: Calls) {
       change({ asking: null })
       if (!yes) return
       if (asking === 'undo') attempt(() => chat.undoLastRun())
+      else if (asking === 'rewind') attempt(() => chat.rewind(get().back))
       else if (asking === 'full_access') attempt(() => chat.setSandbox('danger-full-access'))
     },
     signedIn() {

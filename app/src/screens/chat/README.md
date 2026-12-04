@@ -8,7 +8,8 @@ A thread.
 | `store.ts` | one open thread's state, kept while it is not on screen |
 | `Empty.tsx`, `Working.tsx` | a thread nothing has been said in, and what a run is doing |
 | `standIn.ts` | a conversation for tests that only writes down what it is asked |
-| `Entry.tsx`, `Reply.tsx`, `Tool.tsx` | what the transcript shows |
+| `Entry.tsx`, `Said.tsx`, `Reply.tsx`, `Tool.tsx` | what the transcript shows |
+| `QuoteCards.tsx` | the passages the next message replies to |
 | `Composer.tsx` | the message box |
 | `Offered.tsx`, `Attachments.tsx` | what `@` and `/` offer, and the files that go along |
 | `Standing.tsx` | a waited-for sign-in, undoing the newest run, the thread's figures |

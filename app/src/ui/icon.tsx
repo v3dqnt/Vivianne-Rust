@@ -20,8 +20,13 @@ import panelLeft from './icons/panel-left.svg' with { type: 'text' }
 import terminal from './icons/square-terminal.svg' with { type: 'text' }
 import more from './icons/ellipsis.svg' with { type: 'text' }
 import newChat from './icons/square-pen.svg' with { type: 'text' }
+import copy from './icons/copy.svg' with { type: 'text' }
+import eye from './icons/eye.svg' with { type: 'text' }
+import info from './icons/info.svg' with { type: 'text' }
+import quote from './icons/undo-2.svg' with { type: 'text' }
+import rewind from './icons/undo.svg' with { type: 'text' }
 
-const ICONS = { back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
+const ICONS = { copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
 
 export type IconName = keyof typeof ICONS
 

@@ -1,7 +1,8 @@
 // Controls that are pressed. Built on the library's button, so Tab reaches them and Enter and Space press them.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button, useGpuixRequired } from '@gpuix/react'
 import { Icon, type IconName } from './icon'
+import { Tip } from './text'
 import { radius, useLook } from './theme'
 
 export function IconButton({ icon, label, onPress, selected, testId, color }: {
@@ -15,7 +16,10 @@ export function IconButton({ icon, label, onPress, selected, testId, color }: {
   testId?: string
 }) {
   const { colors } = useLook()
+  const [over, setOver] = useState(false)
   return (
+    <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
+    {over && <Tip>{label}</Tip>}
     <Button
       testId={testId}
       aria-label={label}
@@ -37,6 +41,7 @@ export function IconButton({ icon, label, onPress, selected, testId, color }: {
     >
       <Icon name={icon} color={color ?? colors.inkMuted} />
     </Button>
+    </div>
   )
 }
 

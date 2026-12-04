@@ -9,7 +9,7 @@ import { createThreadStore } from './store'
 
 test('a command, a model, a thinking level and a file are chosen, and the newest run is undone', async () => {
   const { chat, asked } = standIn()
-  const store = createThreadStore(chat)
+  const store = createThreadStore(chat, async () => {})
   const { render, renderer, unmount } = createTestRoot({ width: 900, height: 700 })
   render(
     <ThemeProvider>

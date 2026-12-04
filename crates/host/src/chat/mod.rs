@@ -11,6 +11,7 @@ pub mod models;
 mod own_tools;
 pub mod session;
 pub mod setup;
+pub mod shown;
 pub mod text;
 pub mod toolcalls;
 mod turn;

@@ -3,23 +3,16 @@ import type { Item } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
-import { Reply } from './Reply'
+import { Said } from './Said'
 import type { ThreadStore } from './store'
 import { Tool } from './Tool'
 
-export function Entry({ item, store }: { item: Item; store: ThreadStore }) {
+export function Entry({ item, index, revealed, store }: { item: Item; index: number; revealed: boolean; store: ThreadStore }) {
   const { colors } = useLook()
   switch (item.kind) {
     case 'user':
-      return (
-        <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'end' }}>
-          <div style={{ display: 'flex', maxWidth: '85%', paddingLeft: 12, paddingRight: 12, paddingTop: 8, paddingBottom: 8, borderRadius: radius.surface, backgroundColor: colors.surface2 }}>
-            <Text size="base">{item.value}</Text>
-          </div>
-        </div>
-      )
     case 'assistant':
-      return <Reply source={item.value} />
+      return <Said text={item.value} mine={item.kind === 'user'} index={index} revealed={revealed} store={store} />
     case 'thought':
       return <Text tone="subtle">{item.value}</Text>
     case 'notice':

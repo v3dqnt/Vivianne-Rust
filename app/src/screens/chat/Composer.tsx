@@ -9,6 +9,7 @@ import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Attachments } from './Attachments'
 import { Offered } from './Offered'
+import { QuoteCards } from './QuoteCards'
 import type { ThreadState, ThreadStore } from './store'
 
 const MODES: { mode: Mode; label: string }[] = [
@@ -42,6 +43,13 @@ export function Composer({ state, store, onNewThread, under }: {
     }
   }, [box, renderer])
 
+  // Quoting leaves the caret in the box, to answer under it.
+  const quoted = useRef(state.quotes.length)
+  useEffect(() => {
+    if (state.quotes.length > quoted.current && input.current) renderer.focusElement?.(input.current.id)
+    quoted.current = state.quotes.length
+  }, [state.quotes.length, renderer])
+
   const attach = async () => {
     const paths = await renderer.promptForPaths?.({ files: true, multiple: true })
     if (paths) store.addAttachments(paths)
@@ -61,6 +69,7 @@ export function Composer({ state, store, onNewThread, under }: {
       {state.offered.length > 0 && <Offered state={state} onTake={take} />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: radius.composer, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface1 }}>
         {state.problem && <Text testId="composer-problem" tone="danger">{state.problem}</Text>}
+        {state.quotes.length > 0 && <QuoteCards quotes={state.quotes} onRemove={store.unquote} />}
         {state.attachments.length > 0 && <Attachments paths={state.attachments} onRemove={store.detach} />}
         <textarea
           ref={input}

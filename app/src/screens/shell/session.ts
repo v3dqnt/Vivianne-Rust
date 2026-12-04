@@ -1,5 +1,5 @@
 // The app Rust holds, and who is told when it changes.
-import { openApp, type AppUpdate } from '../../bridge'
+import { copyText, openApp, type AppUpdate } from '../../bridge'
 import { createThreadStore, type ThreadStore } from '../chat/store'
 import type { Page } from './page'
 import { createKeys } from './keys'
@@ -20,7 +20,7 @@ export function createSession(workspace: string) {
       if (known) return known
       const chat = app.thread(id)
       if (!chat) return null
-      const store = createThreadStore(chat)
+      const store = createThreadStore(chat, copyText)
       app.listen(id, store.apply)
       threads.set(id, store)
       return store
