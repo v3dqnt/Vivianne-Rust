@@ -10468,6 +10468,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "vivianne-host"
+version = "0.0.1"
+dependencies = [
+ "tokio",
+ "vivianne-ai",
+ "vivianne-core",
+ "vivianne-memory",
+ "vivianne-multiplayer",
+ "vivianne-providers",
+ "vivianne-remote",
+ "vivianne-runtime",
+ "vivianne-tools",
+]
+
+[[package]]
 name = "vivianne-hub"
 version = "0.0.1"
 dependencies = [
@@ -10755,6 +10770,7 @@ dependencies = [
  "unicode-segmentation",
  "vivianne-ai",
  "vivianne-core",
+ "vivianne-host",
  "vivianne-hub",
  "vivianne-memory",
  "vivianne-multiplayer",
