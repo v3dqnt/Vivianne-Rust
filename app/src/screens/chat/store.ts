@@ -38,6 +38,8 @@ export interface ThreadState {
   quotes: string[]
   /** The messages whose masked credential is being shown. */
   revealed: number[]
+  /** The folded parts of the transcript the person has flipped. */
+  flipped: string[]
   /** What was done with each recommendation card, by its id. */
   cards: Record<string, CardState>
   /** What `@` or `/` offers for what is typed, and which one Enter takes. */
@@ -63,7 +65,7 @@ const LOOKS = 100
 
 export function createThreadStore(chat: Calls, copy: (text: string) => Promise<void>) {
   const state = createState<ThreadState>({
-    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [], quotes: [], revealed: [], cards: {}, back: 0, focus: 0,
+    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [], quotes: [], revealed: [], flipped: [], cards: {}, back: 0, focus: 0,
     offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
   })
   const { get, change } = state
@@ -201,6 +203,11 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     reveal(index: number) {
       const open = get().revealed
       change({ revealed: open.includes(index) ? open.filter(other => other !== index) : [...open, index] })
+    },
+    /** Opens or closes a folded part of the transcript. */
+    unfold(key: string) {
+      const flipped = get().flipped
+      change({ flipped: flipped.includes(key) ? flipped.filter(other => other !== key) : [...flipped, key] })
     },
     askRewind: (index: number) => change({ asking: 'rewind', back: index }),
     openPicker() {

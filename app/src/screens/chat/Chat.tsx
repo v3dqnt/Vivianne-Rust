@@ -49,7 +49,7 @@ export function Chat({ store, onNewThread, folder, project }: {
           // An entry never moves: the transcript only grows or is replaced.
           <div key={index} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', paddingTop: density === 'compact' ? 10 : 16 }}>
             <div testId={`entry-${index}`} style={column}>
-              <Entry item={item} index={index} revealed={state.revealed.includes(index)} cards={state.cards} plan={index === plan} store={store} />
+              <Entry item={item} index={index} revealed={state.revealed.includes(index)} cards={state.cards} plan={index === plan} flipped={state.flipped} live={state.running && index === state.items.length - 1} store={store} />
             </div>
           </div>
         ))}

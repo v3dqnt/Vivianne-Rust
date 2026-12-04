@@ -4,17 +4,28 @@ import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Said } from './Said'
+import { Thought } from './Thought'
 import type { ThreadState, ThreadStore } from './store'
 import { Tool } from './Tool'
 
-export function Entry({ item, index, revealed, cards, plan, store }: { item: Item; index: number; revealed: boolean; cards: ThreadState['cards']; plan: boolean; store: ThreadStore }) {
+export function Entry({ item, index, revealed, cards, plan, flipped, live, store }: {
+  item: Item
+  index: number
+  revealed: boolean
+  cards: ThreadState['cards']
+  plan: boolean
+  flipped: string[]
+  /** The newest entry of a run that is working. */
+  live: boolean
+  store: ThreadStore
+}) {
   const { colors } = useLook()
   switch (item.kind) {
     case 'user':
     case 'assistant':
       return <Said text={item.value} mine={item.kind === 'user'} index={index} revealed={revealed} cards={cards} plan={plan} store={store} />
     case 'thought':
-      return <Text tone="subtle">{item.value}</Text>
+      return <Thought text={item.value} index={index} live={live} open={flipped.includes(`thought-${index}`)} store={store} />
     case 'notice':
       return <Text size="xs" tone="subtle">{item.value}</Text>
     case 'alert': {
