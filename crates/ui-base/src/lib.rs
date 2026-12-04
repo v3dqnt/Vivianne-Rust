@@ -29,3 +29,4 @@ pub use vivianne_host::text;
 pub mod tip;
 pub mod theme;
 pub use vivianne_host::worst;
+pub use vivianne_host::machines;

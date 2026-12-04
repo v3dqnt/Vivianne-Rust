@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod chat;
+pub mod machines;
 pub mod notify;
 pub mod pairing;
 pub mod saved;

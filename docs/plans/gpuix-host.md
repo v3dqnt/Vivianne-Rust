@@ -300,6 +300,13 @@ Differences from the old window: a saved thread opens in the folder it was writt
 shown; a waiting message looks again every quarter second instead of on the window's tick. The old window keeps its
 own copy of the thread lifecycle until the switch; it shares the list, banner and export helpers.
 
+## Plan 1, second half: Home and machines (done)
+
+`vivianne_host::machines` is what Home shows of a saved machine and what can be done on one: run a prompt (the model
+key goes to that connection only), answer a waiting run, and open, type into and close a terminal. Home's threads and
+projects are `App::thread_rows` and `App::folders`. The old Machines tab now calls the same functions. One change: a
+thread or pane id is random rather than made from the clock.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

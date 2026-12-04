@@ -12,9 +12,10 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, SharedString, Window, div, px};
-use vivianne_remote::client::{Hub, View};
-use vivianne_remote::protocol::{AgentState, ClientMessage, WireEvent};
+use vivianne_remote::client::View;
+use vivianne_remote::protocol::AgentState;
 
+use vivianne_ui_base::machines;
 use vivianne_ui_base::tip::clipped;
 
 use super::HomeView;
@@ -28,49 +29,11 @@ pub struct MachineUi {
     line: Entity<InputState>,
 }
 
-/// An id that is not guessable and does not repeat, for a thread or a pane. Not a secret.
-fn fresh_id() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    format!("{nanos:x}-{:x}", std::process::id())
-}
-
 fn muted(text: impl Into<SharedString>) -> impl IntoElement {
     div()
         .text_size(theme::rem(12.0))
         .text_color(color(theme::palette().ink_muted))
         .child(text.into())
-}
-
-/// The latest run of a thread on a machine, as text: what it said and, if it is waiting, what it asks.
-fn run_text(view: &View, thread_id: &str) -> (String, Option<(String, String)>) {
-    let mut text = String::new();
-    let mut ask = None;
-    for (id, event) in &view.activity {
-        if id != thread_id {
-            continue;
-        }
-        match event {
-            WireEvent::Text { text: piece } => text.push_str(piece),
-            WireEvent::Approval { id, title } => ask = Some((id.clone(), title.clone())),
-            WireEvent::ToolStart { name, summary } => {
-                text.push_str(&format!("\n[{name}] {summary}\n"));
-                ask = None;
-            }
-            WireEvent::Done | WireEvent::Stopped | WireEvent::Failed { .. } => ask = None,
-            _ => {}
-        }
-    }
-    let tail: String = text
-        .chars()
-        .rev()
-        .take(1200)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-    (tail, ask)
 }
 
 impl HomeView {
@@ -187,21 +150,8 @@ impl HomeView {
                     })),
             );
         }
-        for t in v.threads.iter().take(30) {
-            let state = v
-                .runs
-                .iter()
-                .find(|r| r.thread_id == t.id)
-                .map_or("Saved", |r| match r.state {
-                    AgentState::Working => "Working",
-                    AgentState::Blocked => "Waiting for you",
-                    AgentState::Idle | AgentState::Unknown => "Idle",
-                });
-            let state = if cached {
-                format!("{state} · last seen")
-            } else {
-                state.to_owned()
-            };
+        let shown = machines::shown(v);
+        for t in &shown.threads {
             block = block.child(
                 div()
                     .flex()
@@ -215,24 +165,15 @@ impl HomeView {
                     .child(
                         div().flex_none().max_w(px(260.0)).child(clipped(
                             format!("machine-state-{id}-{}", t.id),
-                            format!("{} · {state}", v.machine.label),
+                            format!("{} · {}", v.machine.label, t.state),
                         ).text_size(theme::rem(12.0)).text_color(color(theme::palette().ink_muted))),
                     ),
             );
         }
         // What the machine's runs have said lately, and the approval one of them is waiting for.
-        let mut seen = Vec::new();
-        for (thread_id, _) in v.activity.iter().rev() {
-            if !seen.contains(thread_id) {
-                seen.push(thread_id.clone());
-            }
-            if seen.len() == 2 {
-                break;
-            }
-        }
-        for thread_id in seen {
-            let (text, ask) = run_text(v, &thread_id);
-            block = block.child(self.run_view(&v.machine.id, &thread_id, &text, ask, cached, cx));
+        for run in shown.runs {
+            let ask = run.waiting.map(|waiting| (waiting.id, waiting.title));
+            block = block.child(self.run_view(&v.machine.id, &run.thread_id, &run.text, ask, cached, cx));
         }
         for pane in &v.panes {
             block = block.child(self.pane_view(v, &pane.id, cached, cx));
@@ -275,7 +216,7 @@ impl HomeView {
                             if text.trim().is_empty() {
                                 return;
                             }
-                            run_prompt_on(&run_machine, ws.trim(), text.trim());
+                            say_if_refused(machines::run_prompt(&run_machine, &ws, &text).map(drop));
                             run_prompt.update(cx, |input, cx| input.set_value("", window, cx));
                         })),
                 ),
@@ -288,17 +229,7 @@ impl HomeView {
                         .on_click(cx.listener(move |_home, _e, _w, cx| {
                             let ws = pane_ws.read(cx).value().to_string();
                             let cmd = pane_cmd.read(cx).value().to_string();
-                            Hub::global().send(
-                                &pane_machine,
-                                ClientMessage::PaneOpen {
-                                    pane: format!("p{}", fresh_id()),
-                                    workspace: ws.trim().to_owned(),
-                                    command: (!cmd.trim().is_empty())
-                                        .then(|| cmd.trim().to_owned()),
-                                    cols: 100,
-                                    rows: 24,
-                                },
-                            );
+                            say_if_refused(machines::open_pane(&pane_machine, &ws, &cmd).map(drop));
                         })),
                 ),
             )
@@ -339,14 +270,7 @@ impl HomeView {
                     .outline()
                     .label(label)
                     .on_click(cx.listener(move |_h, _e, _w, _cx| {
-                        Hub::global().send(
-                            &machine,
-                            ClientMessage::ApprovalAnswer {
-                                thread_id: thread_id.clone(),
-                                id: id.clone(),
-                                allow,
-                            },
-                        );
+                        say_if_refused(machines::answer(&machine, &thread_id, &id, allow));
                     }))
             };
             block = block
@@ -416,12 +340,7 @@ impl HomeView {
                             .label("Close")
                             .disabled(cached)
                             .on_click(cx.listener(move |_h, _e, _w, _cx| {
-                                Hub::global().send(
-                                    &machine,
-                                    ClientMessage::PaneClose {
-                                        pane: close_pane.clone(),
-                                    },
-                                );
+                                say_if_refused(machines::close_pane(&machine, &close_pane));
                             })),
                     ),
             );
@@ -446,13 +365,7 @@ impl HomeView {
                         .label("Send")
                         .on_click(cx.listener(move |_h, _e, window, cx| {
                             let text = line.read(cx).value().to_string();
-                            Hub::global().send(
-                                &send_machine,
-                                ClientMessage::PaneInput {
-                                    pane: send_pane.clone(),
-                                    data: format!("{text}\r"),
-                                },
-                            );
+                            say_if_refused(machines::type_into(&send_machine, &send_pane, &text));
                             line.update(cx, |input, cx| input.set_value("", window, cx));
                         })),
                 ),
@@ -462,36 +375,10 @@ impl HomeView {
     }
 }
 
-/// Starts a prompt on a machine: the model key for this connection, then the run. A thread has a fresh id.
-fn run_prompt_on(machine: &str, workspace: &str, prompt: &str) {
-    let Ok(selection) = vivianne_providers::env::selection() else {
-        vivianne_core::debuglog::log(
-            "remote",
-            "no model is chosen, so nothing was run on the machine",
-        );
-        return;
-    };
-    let hub = Hub::global();
-    if let Some(key) = vivianne_providers::env::key_for(&selection.provider) {
-        hub.send(
-            machine,
-            ClientMessage::SessionCredential {
-                provider: selection.provider.clone(),
-                key,
-            },
-        );
+fn say_if_refused(done: Result<(), String>) {
+    if let Err(why) = done {
+        vivianne_core::debuglog::log("remote", why);
     }
-    hub.send(
-        machine,
-        ClientMessage::RunPrompt {
-            thread_id: fresh_id(),
-            workspace: workspace.to_owned(),
-            prompt: prompt.to_owned(),
-            provider: selection.provider,
-            model: selection.model,
-            mode: "ask".to_owned(),
-        },
-    );
 }
 
 /// The inputs kept per machine, by machine id.

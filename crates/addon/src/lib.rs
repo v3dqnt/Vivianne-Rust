@@ -8,6 +8,7 @@ mod app;
 mod chat;
 mod controls;
 mod job;
+mod machines;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};

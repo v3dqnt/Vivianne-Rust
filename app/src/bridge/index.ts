@@ -1,9 +1,11 @@
 // The one place the interface meets the Rust add-on: loading it, and JSON in and out.
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
+import type { Machine } from './types/machines'
 import type { Asked, ChatUpdate, Controls, Item, Mode, ModelChoice, Sent, Step, Suggestion, Thinking } from './types/chat'
 
 export type * from './types/app'
 export type * from './types/chat'
+export type * from './types/machines'
 
 interface NativeChat {
   send(json: string): void
@@ -58,6 +60,13 @@ const native = require('../../native/vivianne.node') as {
   shutdown(): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
   openApp(workspace: string, onUpdates: (json: string) => void): NativeApp
+  machinesList(): string
+  machinesOnScreen(on: boolean): void
+  machineRun(machine: string, workspace: string, prompt: string): string
+  machineAnswer(machine: string, thread: string, id: string, allow: boolean): void
+  machineOpenPane(machine: string, workspace: string, command: string): string
+  machineType(machine: string, pane: string, line: string): void
+  machineClosePane(machine: string, pane: string): void
 }
 
 export const start = native.start
@@ -128,4 +137,14 @@ export function openApp(workspace: string, onUpdates: (batch: AppUpdate[]) => vo
       await app.export(id, path, zip)
     },
   }
+}
+
+export const machines = {
+  list: (): Machine[] => JSON.parse(native.machinesList()),
+  onScreen: native.machinesOnScreen,
+  run: native.machineRun,
+  answer: native.machineAnswer,
+  openPane: native.machineOpenPane,
+  type: native.machineType,
+  closePane: native.machineClosePane,
 }
