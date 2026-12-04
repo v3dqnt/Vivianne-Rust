@@ -15,6 +15,4 @@ The parts drawn on pages and under them: Changes and Files, the dock, Trace and 
 - `debugger.rs`: the debug session view. Not shown anywhere.
 - `changes.rs`: the open file's standing in git (merged, not merged, not committed) and its diff against the last
   commit or the main branch.
-- `files.rs`: the tree and the file reader/classifier. No UI types, so it is unit tested.
-- `git.rs`: `git status`, parsed, for the tree's marks. No UI types.
-- `file_icons.rs`: the icon and colour of each file and folder, by extension or name.
+- The tree and file reader, `git status` marks, file icons and a file's standing are `vivianne_host::panels`.

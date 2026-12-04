@@ -4,6 +4,7 @@ import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
+import type { FileStanding, OpenApp, OpenedFile, TreeRow } from './types/panels'
 import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
@@ -20,6 +21,7 @@ export type * from './types/diagnostics'
 export type * from './types/machines'
 export type * from './types/operate'
 export type * from './types/memory'
+export type * from './types/panels'
 export type * from './types/providers'
 export type * from './types/savedMachines'
 export type * from './types/settings'
@@ -168,6 +170,11 @@ const native = require('../../native/vivianne.node') as {
   clearProfilePictures(): void
   checkPicture(which: string, path: string): string
   keepPicture(which: string, path: string, zoom: number, x: number, y: number): Promise<string>
+  fileTree(root: string, expanded: string[]): Promise<string>
+  openFile(path: string): Promise<string>
+  fileState(path: string): Promise<string>
+  openApps(): Promise<string>
+  openInApp(path: string, app: string): void
   providersPage(): Promise<string>
   saveProviderKey(provider: string, key: string): Promise<string>
   deleteProviderKey(provider: string): Promise<string>
@@ -444,4 +451,12 @@ export const profile = {
   // `zoom` is how many times smaller than the biggest frame that fits; `x` and `y` are its centre in picture pixels.
   keep: async (which: PictureKind, path: string, zoom: number, x: number, y: number) =>
     void (await native.keepPicture(which, path, zoom, x, y)),
+}
+
+export const files = {
+  tree: async (root: string, expanded: string[] = []): Promise<TreeRow[]> => JSON.parse(await native.fileTree(root, expanded)),
+  open: async (path: string): Promise<OpenedFile> => JSON.parse(await native.openFile(path)),
+  standing: async (path: string): Promise<FileStanding> => JSON.parse(await native.fileState(path)),
+  apps: async (): Promise<OpenApp[]> => JSON.parse(await native.openApps()),
+  openIn: (path: string, app: string) => native.openInApp(path, app),
 }

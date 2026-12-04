@@ -6,6 +6,7 @@ pub mod dates;
 pub mod machines;
 pub mod notify;
 pub mod pairing;
+pub mod panels;
 pub mod saved;
 pub mod services;
 pub mod settings;

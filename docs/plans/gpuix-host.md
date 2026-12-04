@@ -361,6 +361,11 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
 - Components, Updates and Local models have nothing behind them in the old window, so no backend moved for them. The
   Characters page only draws; the characters come with step 8.
 
+## Plan 3, first part: the Files page
+
+- `host::panels`: the tree and file reader, git's marks, file icons and a file's standing moved from ui-panels;
+  `browse.rs` is the interface's view of them.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

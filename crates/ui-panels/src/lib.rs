@@ -3,6 +3,7 @@
 
 // What every screen stands on is in `ui-base`; the names stay as they were, so `crate::theme` still reads.
 pub(crate) use vivianne_ui_base::{backend, diff_view, perf, theme};
+use vivianne_ui_base::panels::{file_icons, files, git};
 
 mod activity;
 pub mod browser;
@@ -11,9 +12,6 @@ mod changes;
 #[allow(dead_code)]
 mod debugger;
 pub mod dock;
-mod file_icons;
-mod files;
-mod git;
 pub mod history;
 pub mod performance;
 pub mod terminal;

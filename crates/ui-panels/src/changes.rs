@@ -8,11 +8,11 @@ use gpui_kit::component::diff::DiffState;
 use gpui_kit::component::{Selectable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, Entity, SharedString, div, px};
-use vivianne_tools::git::diff::{self, Kind};
-use vivianne_tools::git::file::{FileState, Standing};
+use vivianne_tools::git::file::FileState;
 use vivianne_tools::open_apps::OpenApp;
 
 use super::git::Snapshot;
+use vivianne_ui_base::panels::standing::{Tone, branch_adds, counts};
 use crate::diff_view::diff_view;
 use crate::theme::{self, color};
 
@@ -65,33 +65,17 @@ pub fn find_apps<V: 'static>(
     );
 }
 
-/// Lines added and removed by a unified diff.
-pub fn counts(patch: &str) -> (usize, usize) {
-    diff::parse(patch)
-        .iter()
-        .fold((0, 0), |(added, removed), line| match line.kind {
-            Kind::Add => (added + 1, removed),
-            Kind::Del => (added, removed + 1),
-            Kind::Ctx | Kind::Hunk => (added, removed),
-        })
-}
-
 /// What is said of the file, and the colour it is said in.
 pub fn standing(state: &FileState) -> (String, u32) {
     let p = theme::palette();
-    let main = state
-        .main
-        .as_deref()
-        .map_or("main", |m| m.trim_start_matches("origin/"));
-    let main = if main == "HEAD" { "main" } else { main };
-    match state.standing {
-        Standing::Untracked => ("Not in git".to_owned(), p.ink_subtle),
-        Standing::New => ("New, not committed".to_owned(), p.warning),
-        Standing::Uncommitted => ("Not committed".to_owned(), p.warning),
-        Standing::Unmerged => (format!("Not merged into {main}"), p.accent_text),
-        Standing::Merged if state.main.is_some() => (format!("Merged into {main}"), p.success),
-        Standing::Merged => ("Committed".to_owned(), p.success),
-    }
+    let (said, tone) = vivianne_ui_base::panels::standing::standing(state);
+    let hue = match tone {
+        Tone::Subtle => p.ink_subtle,
+        Tone::Warning => p.warning,
+        Tone::Accent => p.accent_text,
+        Tone::Success => p.success,
+    };
+    (said, hue)
 }
 
 /// The diff to draw for a view, when there is one the Kit can read.
@@ -141,8 +125,7 @@ pub fn switch<V: 'static>(
             Shown::Changes,
         ));
     }
-    // The same as Changes when nothing has been committed on this branch.
-    if !state.branch.is_empty() && state.branch != state.uncommitted {
+    if branch_adds(state) {
         tabs.push(tab(
             "shown-branch",
             "Branch",
@@ -169,17 +152,4 @@ pub fn switch<V: 'static>(
             }))
             .into_any_element(),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::counts;
-
-    #[test]
-    fn a_diffs_added_and_removed_lines_are_counted_without_its_headers() {
-        let patch =
-            "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n+three\n";
-        assert_eq!(counts(patch), (2, 1));
-        assert_eq!(counts(""), (0, 0));
-    }
 }

@@ -6,6 +6,7 @@
 
 mod app;
 mod automations;
+mod browse;
 mod chat;
 mod connections;
 mod diagnostics;

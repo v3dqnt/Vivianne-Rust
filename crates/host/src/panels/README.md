@@ -1,0 +1,11 @@
+# panels
+
+What the parts beside and under a conversation show and do.
+
+| File | Holds |
+| --- | --- |
+| `browse.rs` | the Files page as an interface asks for it: tree, one file, where it stands, Open in |
+| `files.rs` | the tree and the file reader |
+| `file_icons.rs` | the icon, colour and language of a file or folder |
+| `git.rs` | `git status`, parsed, for the tree's marks |
+| `standing.rs` | where a file stands in git, in words, and the size of a diff |
