@@ -14,6 +14,10 @@ export type Calls = Pick<
 export interface ThreadState {
   items: Item[]
   running: boolean
+  /** When the run that is working was first seen to. */
+  since: number | null
+  /** The model is being asked again: which try, of how many. */
+  retry: [number, number] | null
   controls: Controls
   model: string | null
   thinking: Thinking
@@ -40,7 +44,7 @@ const LOOKS = 100
 
 export function createThreadStore(chat: Calls) {
   const state = createState<ThreadState>({
-    items: chat.items(), running: false, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [],
+    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [],
     offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
   })
   const { get, change } = state
@@ -66,7 +70,11 @@ export function createThreadStore(chat: Calls) {
       if (update.kind === 'reset') items = update.value
       else if (update.kind === 'appended') items = [...items, update.value]
       else if (update.kind === 'updated') items = items.map((item, index) => (index === update.value.index ? update.value.item : item))
-      else if (update.kind === 'running') next.running = update.value
+      else if (update.kind === 'running') {
+        next.running = update.value
+        next.since = update.value ? (get().since ?? Date.now()) : null
+        next.retry = null
+      } else if (update.kind === 'retry') next.retry = update.value
       else if (update.kind === 'controls') next.controls = update.value
       else if (update.kind === 'model') next.model = update.value.model
       else if (update.kind === 'draft') next.draft = update.value

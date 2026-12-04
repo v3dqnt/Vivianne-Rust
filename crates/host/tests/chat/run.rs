@@ -107,3 +107,45 @@ fn a_stopped_run_says_so_and_stays_stopped() {
     assert_eq!(w.chat.items().last(), Some(&Item::Notice("Stopped.".to_owned())));
     assert!(!w.chat.is_running());
 }
+
+/// Refuses once for asking too often, then answers.
+#[derive(Debug, Default)]
+struct BusyOnce(std::sync::atomic::AtomicU32);
+
+#[async_trait::async_trait]
+impl vivianne_providers::Provider for BusyOnce {
+    fn id(&self) -> &'static str {
+        "demo"
+    }
+
+    async fn stream(
+        &self,
+        request: &vivianne_providers::ChatRequest,
+    ) -> Result<vivianne_providers::EventStream, vivianne_providers::ProviderError> {
+        // The thread's name is asked for beside the run, without tools: only the run's own call is refused.
+        if !request.tools.is_empty() && self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            return Err(vivianne_providers::ProviderError::Failed("429 Too Many Requests: rate limit exceeded".into()));
+        }
+        let events = [Ok(vivianne_providers::ChatEvent::Text("There now.".into())), Ok(vivianne_providers::ChatEvent::Done)];
+        Ok(Box::pin(futures::stream::iter(events)))
+    }
+}
+
+#[test]
+fn a_wait_to_try_the_model_again_is_told_and_then_taken_back() {
+    if !in_own_home() {
+        return;
+    }
+    let mut w = world(Arc::new(BusyOnce::default()));
+    w.chat.send(text("hello"));
+    let told: Vec<Option<(u32, u32)>> = finished(&mut w.updates)
+        .into_iter()
+        .filter_map(|update| match update {
+            ChatUpdate::Retry(retry) => Some(retry),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(matches!(told[0], Some((1, of)) if of > 1), "{told:?}");
+    assert_eq!(told[1], None);
+}

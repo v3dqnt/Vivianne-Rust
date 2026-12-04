@@ -43,7 +43,7 @@ export function Body({ shell, shared }: { shell: Shell; shared?: ExploreCalls })
   const folder = sidebar?.workspace
   if (page.name === 'thread') {
     const thread = shell.session.thread(page.id)
-    return thread ? <Chat key={page.id} store={thread} folder={folder} onNewThread={shell.newThread} /> : <Text tone="subtle">This thread is not open.</Text>
+    return thread ? <Chat key={page.id} store={thread} folder={folder} project={sidebar?.name} onNewThread={shell.newThread} /> : <Text tone="subtle">This thread is not open.</Text>
   }
   if (page.name === 'trace') {
     return (

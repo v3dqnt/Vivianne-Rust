@@ -6,6 +6,8 @@ A thread.
 | --- | --- |
 | `Chat.tsx` | the transcript over the message box |
 | `store.ts` | one open thread's state, kept while it is not on screen |
+| `Empty.tsx`, `Working.tsx` | a thread nothing has been said in, and what a run is doing |
+| `standIn.ts` | a conversation for tests that only writes down what it is asked |
 | `Entry.tsx`, `Reply.tsx`, `Tool.tsx` | what the transcript shows |
 | `Composer.tsx` | the message box |
 | `Offered.tsx`, `Attachments.tsx` | what `@` and `/` offer, and the files that go along |

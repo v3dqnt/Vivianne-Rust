@@ -65,6 +65,8 @@ export type ChatUpdate =
   | { kind: 'appended'; value: Item }
   | { kind: 'updated'; value: { index: number; item: Item } }
   | { kind: 'running'; value: boolean }
+  /** The model is being asked again: which try, of how many. */
+  | { kind: 'retry'; value: [number, number] | null }
   | { kind: 'title'; value: string }
   | { kind: 'draft' | 'copy'; value: string }
   | { kind: 'controls'; value: Controls }

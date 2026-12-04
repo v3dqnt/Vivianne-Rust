@@ -1,6 +1,6 @@
 // The message box: Enter sends or takes what is offered, Shift+Enter starts a line. Over it, what `@` and `/` offer and
 // the files that go along; under it, the approval mode, the model and Send.
-import { useContext, useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef, type ReactNode } from 'react'
 import { useGpuixRequired, type PublicInstance } from '@gpuix/react'
 import type { Asked, Mode } from '../../bridge'
 import { PressButton } from '../../ui/button'
@@ -17,7 +17,13 @@ const MODES: { mode: Mode; label: string }[] = [
   { mode: 'plan', label: 'Plan' },
 ]
 
-export function Composer({ state, store, onNewThread }: { state: ThreadState; store: ThreadStore; onNewThread?: () => void }) {
+export function Composer({ state, store, onNewThread, under }: {
+  state: ThreadState
+  store: ThreadStore
+  onNewThread?: () => void
+  /** Drawn under the box. `fill` puts words in it and leaves the caret there. */
+  under?: (fill: (text: string) => void) => ReactNode
+}) {
   const { colors, scale, font } = useLook()
   const renderer = useGpuixRequired()
   const input = useRef<PublicInstance>(null)
@@ -45,6 +51,10 @@ export function Composer({ state, store, onNewThread }: { state: ThreadState; st
     else if (asked?.kind === 'new_thread') onNewThread?.()
   }
   const take = (at?: number) => done(store.accept(at))
+  const fill = (text: string) => {
+    store.setDraft(text)
+    if (input.current) renderer.focusElement?.(input.current.id)
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -87,6 +97,7 @@ export function Composer({ state, store, onNewThread }: { state: ThreadState; st
           )}
         </div>
       </div>
+      {under?.(fill)}
     </div>
   )
 }

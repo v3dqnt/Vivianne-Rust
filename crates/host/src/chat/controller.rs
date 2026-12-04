@@ -56,6 +56,8 @@ pub enum ChatUpdate {
     Appended(Item),
     Updated { index: usize, item: Item },
     Running(bool),
+    /// The model did not answer and is being asked again: which try, of how many. `None` once it is heard from.
+    Retry(Option<(u32, u32)>),
     Title(String),
     /// What the newest run changed, per file, and whether it can be undone.
     Changes { undoable: bool, summary: Option<ChangesSummary> },
@@ -285,6 +287,7 @@ impl Chat {
     async fn follow(self: Arc<Self>, run: Run, number: u64) {
         let Run { mut events, done } = run;
         let mut recorded = vivianne_ai::inference::usage_store::version();
+        let mut waiting = None;
         while let Some(first) = events.recv().await {
             let mut batch = vec![first];
             while let Ok(more) = events.try_recv() {
@@ -296,6 +299,14 @@ impl Chat {
                     return;
                 }
                 for event in &batch {
+                    let retry = match event {
+                        AgentEvent::Retrying { attempt, max_attempts, .. } => Some((*attempt, *max_attempts)),
+                        _ => None,
+                    };
+                    if retry != waiting {
+                        waiting = retry;
+                        self.tell(ChatUpdate::Retry(retry));
+                    }
                     if let AgentEvent::Approval { id, title } = event {
                         self.ask_outside(&state, id, title);
                     }
