@@ -103,19 +103,6 @@ fn browsing_then_asking_to_join_shows_the_request_waiting(cx: &mut TestAppContex
     );
 }
 
-#[test]
-fn how_to_join_is_said_for_every_policy() {
-    use vivianne_projects::model::JoinPolicy;
-    for policy in [
-        JoinPolicy::Open,
-        JoinPolicy::Approval,
-        JoinPolicy::InviteOnly,
-        JoinPolicy::Closed,
-    ] {
-        assert!(!detail::joining(policy).is_empty());
-    }
-}
-
 #[gpui::test]
 fn a_token_that_ran_out_leaves_the_page_browsing(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
@@ -184,5 +171,5 @@ fn signed_out_the_page_offers_the_services_sign_in_and_names_its_host(cx: &mut T
             .expect("offered")
             .authorize_endpoint
     });
-    assert_eq!(connect::host_of(&page), "id.test");
+    assert_eq!(vivianne_ui_base::explore::host_of(&page), "id.test");
 }

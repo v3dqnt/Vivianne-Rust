@@ -12,6 +12,7 @@ pub mod confirm;
 pub mod counts;
 pub use vivianne_host::saved::{diff_prefs, layout_prefs, picture, profile, ui_state};
 pub use vivianne_host::dates;
+pub use vivianne_host::explore;
 pub use vivianne_host::chat::demo;
 pub mod diff_view;
 pub mod error;

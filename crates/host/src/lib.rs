@@ -3,6 +3,7 @@
 pub mod app;
 pub mod chat;
 pub mod dates;
+pub mod explore;
 pub mod machines;
 pub mod notify;
 pub mod pairing;

@@ -1,0 +1,447 @@
+//! Shared projects: finding them, joining them, making your own and running it. The calls are
+//! `vivianne_hub_client`'s; the service decides who may do what.
+//!
+//! "Project" here is a shared project on the service, not the folder the app works in. Its text is written by
+//! strangers: an interface draws it as plain text, with no links or pictures, and it is never put in front of a
+//! model.
+
+mod actions;
+mod command;
+mod connect;
+mod page;
+mod words;
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde::{Deserialize, Serialize};
+use vivianne_hub_client::{Client, Error, Transport};
+use vivianne_projects::model::{Project, ProjectId};
+use vivianne_projects::wire::{Audit, Listing, Members, Mine, Requests, Seen, SignInSettings, Standing};
+
+pub use actions::{Action, Draft, Question};
+pub use command::Command;
+pub use page::{
+    Account, Activity, Asked, Button, Card, Chip, FormStart, Front as FrontPage, Member, Membership, Page, People,
+    Policy, ProjectPage, Setting, Tab, Text, Waiting, Yours,
+};
+pub use words::{allowed, host_of, joining, person, role_choices, slug_of, tags_of};
+
+/// What the service returns in one page of the directory.
+const PAGE: usize = 50;
+
+pub type Service = Client<Arc<dyn Transport>>;
+
+/// The two lists of the front page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Front {
+    #[default]
+    Discover,
+    Yours,
+}
+
+/// The parts of one project's page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Section {
+    Overview,
+    Requests,
+    People,
+    Settings,
+    Activity,
+}
+
+/// A project opened from a list.
+#[derive(Debug, Clone)]
+struct Open {
+    listing: Listing,
+    /// The whole record, which only an active member is given.
+    record: Option<Box<Project>>,
+    /// Unknown while signed out or loading.
+    standing: Option<Standing>,
+    /// One key per press of "ask to join", kept until it succeeds so a retry asks once.
+    key: Option<String>,
+    section: Section,
+    requests: Option<Requests>,
+    members: Option<Members>,
+    audit: Option<Audit>,
+}
+
+impl Open {
+    fn new(listing: Listing) -> Self {
+        Self {
+            listing,
+            record: None,
+            standing: None,
+            key: None,
+            section: Section::Overview,
+            requests: None,
+            members: None,
+            audit: None,
+        }
+    }
+}
+
+#[derive(Default)]
+struct State {
+    service: Option<Service>,
+    /// Which service this is, so an answer from one left behind is dropped.
+    generation: u64,
+    address: Option<String>,
+    /// The signed-in person's id, and their name where the service has one.
+    user: Option<String>,
+    name: Option<String>,
+    listings: Vec<Listing>,
+    more: bool,
+    mine: Mine,
+    search: String,
+    category: String,
+    front: Front,
+    open: Option<Open>,
+    form: Option<actions::Form>,
+    /// How to sign in here, when the service offers it.
+    sign_in: Option<SignInSettings>,
+    waiting: Option<connect::Waiting>,
+    /// The panel for using another service is showing.
+    connecting: bool,
+    /// The search last answered; behind `asked` while one is running.
+    answered: u64,
+    asked: u64,
+    /// What went wrong, and what just worked.
+    problem: Option<String>,
+    notice: Option<String>,
+}
+
+impl State {
+    /// Says what went wrong. A token the service no longer accepts is put down, so the page goes on browsing
+    /// instead of failing on every open.
+    fn failed(&mut self, error: &Error) {
+        self.notice = None;
+        let had_token = self.service.as_ref().is_some_and(Service::signed_in);
+        if *error == Error::SignedOut && had_token {
+            self.service = self.service.as_ref().map(Service::signed_out);
+            self.user = None;
+            self.name = None;
+            self.mine = Mine::default();
+            self.problem = Some("The service no longer accepts your sign-in. You're browsing; sign in again.".to_owned());
+            return;
+        }
+        self.problem = Some(error.to_string());
+    }
+
+    fn clear_messages(&mut self) {
+        self.problem = None;
+        self.notice = None;
+    }
+
+    /// The open project, if it is still the one asked about on the same service.
+    fn open_at(&mut self, generation: u64, id: &ProjectId) -> Option<&mut Open> {
+        if self.generation != generation {
+            return None;
+        }
+        self.open.as_mut().filter(|o| o.listing.id == *id)
+    }
+}
+
+/// The shared projects page, without a screen. Each call does its work and the caller then reads [`Explore::page`].
+#[derive(Default)]
+pub struct Explore {
+    state: Mutex<State>,
+}
+
+impl std::fmt::Debug for Explore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The service holds a token.
+        f.debug_struct("Explore").finish_non_exhaustive()
+    }
+}
+
+impl Explore {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A page over a service already made, such as a stand-in.
+    #[must_use]
+    pub fn with_service(service: Service) -> Self {
+        let explore = Self::new();
+        explore.state().service = Some(service);
+        explore
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn service(&self) -> Option<(Service, u64)> {
+        let state = self.state();
+        state.service.clone().map(|s| (s, state.generation))
+    }
+
+    #[must_use]
+    pub fn page(&self) -> Page {
+        page::of(&self.state())
+    }
+
+    /// The projects you belong to, as listed.
+    #[must_use]
+    pub fn memberships(&self) -> Vec<Listing> {
+        self.state().mine.projects.iter().map(|entry| entry.project.clone()).collect()
+    }
+
+    /// Reads the front page again and, when signed in, what is mine.
+    pub async fn refresh(&self) {
+        let open = {
+            let mut state = self.state();
+            if state.service.is_none() {
+                return;
+            }
+            state.clear_messages();
+            state.open.as_ref().map(|o| o.listing.id.clone())
+        };
+        futures::join!(self.load_page(None), self.load_mine(), self.load_sign_in(), async {
+            if let Some(id) = open {
+                self.load_project(id).await;
+            }
+        });
+    }
+
+    /// Searches the directory, which is also how a category is chosen.
+    pub async fn search(&self, text: &str, category: &str) {
+        {
+            let mut state = self.state();
+            text.clone_into(&mut state.search);
+            category.clone_into(&mut state.category);
+            state.open = None;
+            state.front = Front::Discover;
+        }
+        self.load_page(None).await;
+    }
+
+    /// The next page of the directory.
+    pub async fn more(&self) {
+        let after = {
+            let state = self.state();
+            state.listings.last().filter(|_| state.more).map(|l| l.slug.clone())
+        };
+        if let Some(after) = after {
+            self.load_page(Some(after)).await;
+        }
+    }
+
+    pub fn set_front(&self, front: Front) {
+        self.state().front = front;
+    }
+
+    pub fn toggle_connecting(&self) {
+        let mut state = self.state();
+        state.connecting = !state.connecting;
+    }
+
+    /// Opens a project's page: one from a list, or one you belong to or asked to join.
+    pub async fn show(&self, id: &str) {
+        let found = {
+            let state = self.state();
+            let mine = state.mine.projects.iter().map(|e| &e.project);
+            let asked = state.mine.requests.iter().filter_map(|r| r.project.as_ref());
+            let open = state.open.as_ref().map(|o| &o.listing);
+            state.listings.iter().chain(mine).chain(asked).chain(open).find(|l| l.id.0 == id).cloned()
+        };
+        if let Some(listing) = found {
+            self.show_listing(listing).await;
+        }
+    }
+
+    async fn show_listing(&self, listing: Listing) {
+        let id = listing.id.clone();
+        {
+            let mut state = self.state();
+            state.clear_messages();
+            state.form = None;
+            state.open = Some(Open::new(listing));
+        }
+        self.load_project(id).await;
+    }
+
+    pub fn back(&self) {
+        let mut state = self.state();
+        state.open = None;
+        state.form = None;
+        state.clear_messages();
+    }
+
+    async fn load_page(&self, after: Option<String>) {
+        let Some((service, generation)) = self.service() else {
+            return;
+        };
+        let (asked, text, category) = {
+            let mut state = self.state();
+            state.asked += 1;
+            (state.asked, state.search.clone(), state.category.clone())
+        };
+        let found = service.directory(&text, &category, after.as_deref()).await;
+        let mut state = self.state();
+        if state.asked != asked || state.generation != generation {
+            return;
+        }
+        state.answered = asked;
+        match found {
+            Ok(found) => {
+                state.more = found.projects.len() >= PAGE;
+                if after.is_none() {
+                    state.listings = found.projects;
+                } else {
+                    state.listings.extend(found.projects);
+                }
+            }
+            // The directory is always there on a real service.
+            Err(Error::NotFound) => {
+                state.problem = Some("No shared-projects service answers at this address yet.".to_owned());
+            }
+            Err(error) => state.failed(&error),
+        }
+    }
+
+    async fn load_mine(&self) {
+        let Some((service, generation)) = self.service().filter(|(s, _)| s.signed_in()) else {
+            let mut state = self.state();
+            state.mine = Mine::default();
+            state.user = None;
+            state.name = None;
+            return;
+        };
+        let found = async {
+            let me = service.me().await?;
+            Ok::<_, Error>((me, service.mine().await?))
+        }
+        .await;
+        let mut state = self.state();
+        if state.generation != generation {
+            return;
+        }
+        match found {
+            Ok((me, mine)) => {
+                state.user = Some(me.user);
+                // An interface is never given an address (R4.8).
+                state.name = me.name.filter(|name| !name.contains('@'));
+                state.mine = mine;
+            }
+            Err(error) => state.failed(&error),
+        }
+    }
+
+    /// Reads the open project and where you stand with it.
+    async fn load_project(&self, id: ProjectId) {
+        let Some((service, generation)) = self.service().filter(|(s, _)| s.signed_in()) else {
+            return;
+        };
+        let found: Result<(Standing, Seen), Error> = async {
+            let standing = service.standing(&id).await?;
+            Ok((standing, service.project(&id).await?))
+        }
+        .await;
+        let section = {
+            let mut state = self.state();
+            // The person may have gone back or opened another.
+            if state.open_at(generation, &id).is_none() {
+                return;
+            }
+            match found {
+                Ok((standing, seen)) => {
+                    let Some(open) = state.open_at(generation, &id) else {
+                        return;
+                    };
+                    open.standing = Some(standing);
+                    open.listing = seen.listing();
+                    open.record = match seen {
+                        Seen::Record(record) => Some(record),
+                        Seen::Listing(_) => None,
+                    };
+                    open.section
+                }
+                Err(error) => {
+                    state.failed(&error);
+                    return;
+                }
+            }
+        };
+        self.load_section(section).await;
+    }
+
+    pub async fn pick_section(&self, section: Section) {
+        {
+            let mut state = self.state();
+            if let Some(open) = state.open.as_mut() {
+                open.section = section;
+            }
+            state.clear_messages();
+        }
+        self.load_section(section).await;
+    }
+
+    /// Reads what a tab shows.
+    async fn load_section(&self, section: Section) {
+        let Some((service, generation)) = self.service() else {
+            return;
+        };
+        let Some(id) = self.state().open.as_ref().map(|o| o.listing.id.clone()) else {
+            return;
+        };
+        match section {
+            Section::Requests => {
+                let found = service.waiting(&id).await;
+                let mut state = self.state();
+                match found {
+                    Ok(found) => {
+                        if let Some(open) = state.open_at(generation, &id) {
+                            open.requests = Some(found);
+                        }
+                    }
+                    Err(error) => state.failed(&error),
+                }
+            }
+            Section::People => {
+                let found = service.members(&id).await;
+                let mut state = self.state();
+                match found {
+                    Ok(found) => {
+                        if let Some(open) = state.open_at(generation, &id) {
+                            open.members = Some(found);
+                        }
+                    }
+                    Err(error) => state.failed(&error),
+                }
+            }
+            // The activity names people, so the members are read with it.
+            Section::Activity => {
+                let found = async {
+                    let audit = service.audit(&id).await?;
+                    Ok::<_, Error>((audit, service.members(&id).await?))
+                }
+                .await;
+                let mut state = self.state();
+                match found {
+                    Ok((audit, members)) => {
+                        if let Some(open) = state.open_at(generation, &id) {
+                            open.audit = Some(audit);
+                            open.members = Some(members);
+                        }
+                    }
+                    Err(error) => state.failed(&error),
+                }
+            }
+            Section::Overview | Section::Settings => {}
+        }
+    }
+
+    /// After a change: the page, the lists and what is mine are read again.
+    async fn changed(&self) {
+        let open = self.state().open.as_ref().map(|o| o.listing.id.clone());
+        if let Some(id) = open {
+            self.load_project(id).await;
+        }
+        self.load_page(None).await;
+        self.load_mine().await;
+    }
+}

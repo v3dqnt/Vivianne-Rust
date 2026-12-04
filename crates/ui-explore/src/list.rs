@@ -10,12 +10,12 @@ use vivianne_projects::about::CATEGORIES;
 use vivianne_projects::membership::Status;
 use vivianne_projects::wire::Listing;
 
-use super::connect::host_of;
 use super::ui::{
-    avatar, card, chip, done, label, loading, muted, nothing, person, problem, row, title,
+    avatar, card, chip, done, label, loading, muted, nothing, problem, row, title,
     warning_chip,
 };
 use super::{ExploreView, Front};
+use vivianne_ui_base::explore::{host_of, person};
 use crate::theme::{self, color};
 
 impl ExploreView {

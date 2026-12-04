@@ -8,6 +8,7 @@ import type { BackgroundWork, DevServer, FrameSummary, LogLine, TraceAsk, TraceD
 import type { ActionRun, Handover, IssueDetail, IssueRow, LinearAssigned, Listing, MergeMessage, PullDetail, PullDraft, PullRow, Release, RepositoryOverview, ReviewPane, RunDetail, RunMove, SyncMove } from './types/repository'
 import type { SavedMachine } from './types/savedMachines'
 import type { UsageAsk, UsagePage } from './types/usage'
+import type { ExploreCommand, ExplorePage, ProjectAction, ProjectQuestion } from './types/explore'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
@@ -30,6 +31,7 @@ export type * from './types/savedMachines'
 export type * from './types/settings'
 export type * from './types/sourceControl'
 export type * from './types/usage'
+export type * from './types/explore'
 
 interface NativeChat {
   send(json: string): void
@@ -226,6 +228,7 @@ const native = require('../../native/vivianne.node') as {
   linearConnected(): Promise<string>
   linearAssigned(): Promise<string>
   usagePage(ask: string): Promise<string>
+  NativeExplore: new () => { page(): string; run(command: string): Promise<string>; question(action: string): string }
   usageVersion(): number
   openTrace(thread: string): {
     refresh(running: boolean): Promise<string>
@@ -598,6 +601,17 @@ export const repository = (root: string) => {
 export const linearIssues = {
   connected: async (): Promise<boolean> => JSON.parse(await native.linearConnected()),
   assigned: async (): Promise<LinearAssigned> => JSON.parse(await native.linearAssigned()),
+}
+
+// Shared projects. `run` does one thing and gives the page; a sign-in is `beginSignIn`, the page's `waiting`
+// address opened in a browser, then `finishSignIn`.
+export const explore = () => {
+  const held = new native.NativeExplore()
+  return {
+    page: (): ExplorePage => JSON.parse(held.page()),
+    run: async (command: ExploreCommand): Promise<ExplorePage> => JSON.parse(await held.run(JSON.stringify(command))),
+    question: (action: ProjectAction): ProjectQuestion | null => JSON.parse(held.question(JSON.stringify(action))),
+  }
 }
 
 // The Usage page. Read it again when `version` changes.

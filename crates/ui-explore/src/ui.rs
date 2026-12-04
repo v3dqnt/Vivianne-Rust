@@ -105,17 +105,3 @@ pub fn title(text: impl Into<SharedString>) -> Div {
         .text_color(color(theme::palette().ink))
         .child(text.into())
 }
-
-/// A person by name where one is known. Names are not unique, so the end of the id is always beside it.
-pub fn person(user: &str, name: Option<&str>) -> String {
-    let tail: String = {
-        let mut end: Vec<char> = user.chars().rev().take(6).collect();
-        end.reverse();
-        end.into_iter().collect()
-    };
-    match name {
-        Some(name) => format!("{name} · …{tail}"),
-        None if user.chars().count() > 16 => format!("member …{tail}"),
-        None => user.to_owned(),
-    }
-}

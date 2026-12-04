@@ -11,22 +11,15 @@ use vivianne_projects::audit::Actor;
 use vivianne_projects::membership::{self, Membership, Status};
 use vivianne_projects::model::UserId;
 use vivianne_projects::permission::{Permission, Role};
+use vivianne_ui_base::explore::{person, role_choices};
 
 use super::detail::allowed;
-use super::ui::{avatar, card, chip, label, loading, muted, nothing, person, row, warning_chip};
+use super::ui::{avatar, card, chip, label, loading, muted, nothing, row, warning_chip};
 use super::{ExploreView, Open};
 use crate::theme::{self, color};
 
 /// People listed before "N more".
 const MEMBERS_LISTED: usize = 100;
-
-/// The roles you could give `target`, by the same rules the service applies.
-pub fn role_choices(me: &Membership, target: &Membership) -> Vec<Role> {
-    Role::ALL
-        .into_iter()
-        .filter(|&to| to != target.role && membership::check_role_change(me, target, to).is_ok())
-        .collect()
-}
 
 impl ExploreView {
     /// Your own membership in the open project, as the rules need it.
@@ -287,29 +280,4 @@ pub enum MemberAction {
     Remove,
     Block,
     Own,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use vivianne_projects::model::ProjectId;
-
-    #[test]
-    fn the_roles_offered_are_the_ones_the_rules_allow() {
-        let member =
-            |user: &str, role| Membership::active(ProjectId("p".into()), UserId(user.into()), role);
-        let owner = member("o", Role::Owner);
-        let admin = member("a", Role::Admin);
-        let other = member("c", Role::Contributor);
-        assert_eq!(
-            role_choices(&owner, &other),
-            [Role::Viewer, Role::Maintainer, Role::Admin],
-            "never owner, never the one held"
-        );
-        assert_eq!(
-            role_choices(&admin, &other),
-            [Role::Viewer, Role::Maintainer]
-        );
-        assert!(role_choices(&admin, &owner).is_empty() && role_choices(&owner, &owner).is_empty());
-    }
 }

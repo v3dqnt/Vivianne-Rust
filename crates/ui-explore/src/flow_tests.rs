@@ -248,16 +248,3 @@ fn an_address_with_no_service_says_so(cx: &mut TestAppContext) {
         Some("No shared-projects service answers at this address yet.")
     );
 }
-
-#[test]
-fn the_sign_in_host_and_a_persons_name_are_shown_plainly() {
-    assert_eq!(
-        connect::host_of("https://id.test/oauth/authorize"),
-        "id.test"
-    );
-    assert_eq!(
-        ui::person("user_2abcdefghijklmnop", Some("Ann")),
-        "Ann · …klmnop"
-    );
-    assert_eq!(ui::person("owner", None), "owner");
-}

@@ -14,12 +14,6 @@ use vivianne_hub_client::{Client, Error, Http, Transport, config};
 use super::ui::{card, muted, title};
 use super::{ExploreView, Runner, Service};
 
-/// The host a sign-in page is on, to be shown before it is opened.
-pub fn host_of(address: &str) -> &str {
-    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
-    rest.split(['/', '?', '#']).next().unwrap_or(rest)
-}
-
 fn service(address: &str, token: Option<String>) -> Result<Service, String> {
     let http: Arc<dyn Transport> = Arc::new(Http::new(address)?);
     Ok(Client::new(http, token))

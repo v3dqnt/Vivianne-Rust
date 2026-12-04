@@ -9,22 +9,13 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, div, px};
 use vivianne_projects::membership::Status;
 use vivianne_projects::model::{JoinPolicy, Lifecycle, Visibility};
-use vivianne_projects::permission::{Permission, Role, can};
+use vivianne_projects::permission::{Permission, Role};
 use vivianne_projects::repository;
+use vivianne_ui_base::explore::{self as shared, joining};
 
 use super::ui::{card, chip, field, loading, muted, title, warning_chip};
 use super::{ExploreView, Open, Section};
 use crate::theme::{self, color};
-
-/// What joining takes, said plainly.
-pub fn joining(policy: JoinPolicy) -> &'static str {
-    match policy {
-        JoinPolicy::Open => "Anyone signed in may join.",
-        JoinPolicy::Approval => "A maintainer approves each request.",
-        JoinPolicy::InviteOnly => "By invitation only.",
-        JoinPolicy::Closed => "Not taking new members.",
-    }
-}
 
 /// The record's repository, only when it is a name this app would have made: what a service sends is checked before
 /// it is shown or used.
@@ -49,13 +40,7 @@ fn section(name: &'static str, text: &str) -> Option<AnyElement> {
 
 /// Whether your standing in the open project allows `permission`.
 pub fn allowed(open: &Open, permission: Permission) -> bool {
-    let (Some(record), Some(standing)) = (&open.record, &open.standing) else {
-        return false;
-    };
-    match (standing.role, standing.status) {
-        (Some(role), Some(status)) => can(record, role, status, permission),
-        _ => false,
-    }
+    shared::allowed(open.record.as_deref(), open.standing.as_ref(), permission)
 }
 
 /// The tabs worth showing you.

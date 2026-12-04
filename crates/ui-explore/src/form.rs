@@ -9,39 +9,10 @@ use vivianne_projects::About;
 use vivianne_projects::about::CATEGORIES;
 use vivianne_projects::model::{JoinPolicy, ProjectId, Visibility};
 use vivianne_projects::wire::{Create, EditListing, Listing};
+use vivianne_ui_base::explore::{joining, slug_of, tags_of};
 
 use super::ExploreView;
-use super::detail::joining;
 use super::ui::{card, field, muted, title};
-
-/// A link name from what the project is called: lower-case words joined by hyphens, 3 to 48 long.
-pub fn slug_of(name: &str) -> String {
-    let words: Vec<String> = name
-        .to_lowercase()
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_owned)
-        .collect();
-    let mut slug: String = words.join("-").chars().take(48).collect();
-    slug = slug.trim_matches('-').to_owned();
-    if slug.len() < 3 {
-        format!("project-{slug}")
-            .trim_matches('-')
-            .clone_into(&mut slug);
-    }
-    slug
-}
-
-/// Tags as typed: separated by commas or spaces, lower-cased, without repeats.
-pub fn tags_of(text: &str) -> Vec<String> {
-    let mut tags: Vec<String> = Vec::new();
-    for tag in text.split([',', ' ']).map(|t| t.trim().to_lowercase()) {
-        if !tag.is_empty() && !tags.contains(&tag) {
-            tags.push(tag);
-        }
-    }
-    tags
-}
 
 pub struct Form {
     /// The project being edited and the revision it was read at; `None` makes a new one.
@@ -297,31 +268,5 @@ impl ExploreView {
                             })),
                     ),
             )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_link_name_is_made_from_any_name_and_is_always_accepted() {
-        for name in [
-            "Chart Maker!",
-            "  ",
-            "a",
-            "Ünïcode ☃ thing",
-            "x".repeat(90).as_str(),
-            "--a--b--",
-        ] {
-            let slug = slug_of(name);
-            assert_eq!(
-                vivianne_projects::model::check_listing(&slug, "Name", ""),
-                Ok(()),
-                "{name:?} -> {slug}"
-            );
-        }
-        assert_eq!(slug_of("Chart Maker!"), "chart-maker");
-        assert_eq!(tags_of("Rust, cli  rust,"), ["rust", "cli"]);
     }
 }

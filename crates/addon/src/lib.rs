@@ -8,6 +8,7 @@ mod app;
 mod automations;
 mod browse;
 mod chat;
+mod explore;
 mod connections;
 mod diagnostics;
 mod history;

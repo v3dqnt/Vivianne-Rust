@@ -405,6 +405,13 @@ days, series, tables and agent cards. TypeScript has `usage.page` and `usage.ver
 agent's account, email, organization or plan (the rule above), only whether and how it is signed in. The old page
 still shows them. Whether the new page should is the owner's call.
 
+## Plan 6: shared projects
+
+`host/src/explore` is the shared projects page without a screen: one object holding the page, with every change as a
+value that says whether it asks first. The words and the which-controls-to-show rules moved from `ui-explore`, whose
+old screen keeps its own flow until the switch. TypeScript has `explore()`. The token goes in and never comes out,
+and a name that looks like an address is not passed on (R4.8).
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

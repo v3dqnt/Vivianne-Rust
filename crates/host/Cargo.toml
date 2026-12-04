@@ -9,7 +9,9 @@ rust-version.workspace = true
 [dependencies]
 vivianne-ai.workspace = true
 vivianne-core.workspace = true
+vivianne-hub-client.workspace = true
 vivianne-memory.workspace = true
+vivianne-projects.workspace = true
 vivianne-multiplayer.workspace = true
 vivianne-providers.workspace = true
 vivianne-remote.workspace = true
@@ -31,6 +33,10 @@ uuid = { version = "1", features = ["v4"] }
 [target.'cfg(windows)'.dependencies]
 # Native notifications.
 windows = { version = "0.61.3", features = ["Foundation", "Foundation_Collections", "UI_Notifications", "Data_Xml_Dom"] }
+
+[dev-dependencies]
+# The real API with a database in memory, for the shared projects tests.
+vivianne-hub = { path = "../hub" }
 
 [lints]
 workspace = true
