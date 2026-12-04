@@ -12,4 +12,5 @@ What the Settings pages show and change, with no screen.
 | `automations.rs` | listing automations, on and off, delete |
 | `tasks/`, `schedules.rs` | scheduled tasks and their form, on a given store and on the app's own |
 | `operate/` | the agent's browser and computer use |
+| `connections.rs` | apps to sign in to and MCP servers |
 | `providers/` | keys, custom providers, routing and coding agents |

@@ -340,6 +340,12 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
 - The old Web search settings are a sketch: nothing saves the provider or keys, the test says it is not available and
   the browser list is not read from anywhere. There is no backend to move.
 
+## Plan 2, sixth part: Connections
+
+- `host::settings::connections`: the apps, signing in and out, and MCP servers. The old page's reading of a typed
+  server moved here.
+- Signing an app in is not covered by a test: it opens a browser and writes to the key store.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

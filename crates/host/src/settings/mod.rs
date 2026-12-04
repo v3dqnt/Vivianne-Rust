@@ -2,6 +2,7 @@
 //! it was not saved.
 
 pub mod automations;
+pub mod connections;
 pub mod file_access;
 pub mod layout;
 pub mod memory;

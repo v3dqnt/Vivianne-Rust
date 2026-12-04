@@ -2,6 +2,7 @@
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
+import type { ConnectionApp, McpServer } from './types/connections'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
 import type { AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
@@ -11,6 +12,7 @@ import type { Asked, ChatUpdate, Controls, Item, Mode, ModelChoice, Sent, Step, 
 export type * from './types/app'
 export type * from './types/automations'
 export type * from './types/chat'
+export type * from './types/connections'
 export type * from './types/machines'
 export type * from './types/operate'
 export type * from './types/memory'
@@ -122,6 +124,14 @@ const native = require('../../native/vivianne.node') as {
   findComputerRelease(): Promise<string>
   installComputer(version: string): Promise<string>
   checkComputer(): Promise<string>
+  connectionsPage(): Promise<string>
+  connectApp(id: string, fields: string): Promise<string>
+  cancelConnect(): Promise<string>
+  disconnectApp(id: string): Promise<string>
+  appIcon(domain: string): Promise<string>
+  mcpServers(): Promise<string>
+  addMcpServer(typed: string): Promise<string>
+  removeMcpServer(name: string): Promise<string>
   providersPage(): Promise<string>
   saveProviderKey(provider: string, key: string): Promise<string>
   deleteProviderKey(provider: string): Promise<string>
@@ -340,4 +350,16 @@ export const computerUse = {
   findRelease: async (): Promise<FoundRelease> => JSON.parse(await native.findComputerRelease()),
   install: (version: string): Promise<string> => native.installComputer(version),
   check: (): Promise<string> => native.checkComputer(),
+}
+
+export const connections = {
+  apps: async (): Promise<ConnectionApp[]> => JSON.parse(await native.connectionsPage()),
+  connect: async (id: string, fields: Record<string, string> = {}): Promise<{ tools: number; account: string | null }> =>
+    JSON.parse(await native.connectApp(id, JSON.stringify(fields))),
+  cancel: async () => void (await native.cancelConnect()),
+  disconnect: async (id: string) => void (await native.disconnectApp(id)),
+  icon: (domain: string): Promise<string> => native.appIcon(domain),
+  servers: async (): Promise<McpServer[]> => JSON.parse(await native.mcpServers()),
+  addServer: async (typed: string): Promise<number> => JSON.parse(await native.addMcpServer(typed)),
+  removeServer: async (name: string) => void (await native.removeMcpServer(name)),
 }

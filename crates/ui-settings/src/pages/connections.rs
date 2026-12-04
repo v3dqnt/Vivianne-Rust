@@ -15,7 +15,8 @@ use crate::widgets::{btn, keyed_input, mono, muted, pill, strong};
 use super::connection_cards::{Connect, app_card, start_connect};
 use std::collections::HashMap;
 use std::rc::Rc;
-use vivianne_tools::mcp::{self, McpServerConfig, McpTransportConfig};
+use vivianne_tools::mcp::{self, McpServerConfig};
+use vivianne_ui_base::settings::connections::{server_from, server_view};
 
 const MCP_ADD: &str = "mcp-add";
 const MCP_ERROR: &str = "mcp-error";
@@ -209,24 +210,13 @@ fn sync_servers(values: &Shared, cx: &mut gpui_kit::App) {
             values.borrow_mut().mcp = servers
                 .into_iter()
                 .map(|(config, tools)| {
-                    let (kind, detail) = match &config.transport {
-                        McpTransportConfig::Stdio { command, args, .. } => (
-                            "Program".to_owned(),
-                            format!("{command} {}", args.join(" ")).trim().to_owned(),
-                        ),
-                        McpTransportConfig::Http { url, .. } => {
-                            ("Web address".to_owned(), url.clone())
-                        }
-                        McpTransportConfig::Native { connector } => {
-                            ("Built in".to_owned(), connector.clone())
-                        }
-                    };
+                    let shown = server_view(&config, tools);
                     McpServer {
-                        id: config.name.clone(),
-                        name: config.name,
-                        kind,
-                        detail,
-                        tools: u32::try_from(tools).unwrap_or(u32::MAX),
+                        id: shown.name.clone(),
+                        name: shown.name,
+                        kind: shown.kind,
+                        detail: shown.detail,
+                        tools: shown.tools,
                         env: String::new(),
                     }
                 })
@@ -234,65 +224,6 @@ fn sync_servers(values: &Shared, cx: &mut gpui_kit::App) {
             cx.refresh_windows();
         });
     }
-}
-
-/// What was typed as a server: a web address, or a program with its arguments. The name comes from it.
-fn server_from(text: &str) -> Option<McpServerConfig> {
-    let text = text.trim();
-    let transport = if text.starts_with("http://") || text.starts_with("https://") {
-        McpTransportConfig::Http {
-            url: text.to_owned(),
-            headers: std::collections::HashMap::new(),
-        }
-    } else {
-        let mut parts = text.split_whitespace();
-        let command = parts.next()?.to_owned();
-        McpTransportConfig::Stdio {
-            command,
-            args: parts.map(str::to_owned).collect(),
-            env: std::collections::HashMap::new(),
-        }
-    };
-    let name = match &transport {
-        McpTransportConfig::Http { url, .. } => url
-            .split("//")
-            .nth(1)
-            .and_then(|rest| rest.split(['/', ':']).next())
-            .unwrap_or("server")
-            .replace('.', "-"),
-        McpTransportConfig::Native { connector } => connector.clone(),
-        McpTransportConfig::Stdio { command, args, .. } => {
-            // `npx -y @scope/server-name` is named for the package, not for npx.
-            let named = args
-                .iter()
-                .rev()
-                .find(|a| !a.starts_with('-'))
-                .map_or(command.as_str(), String::as_str);
-            named
-                .rsplit(['/', '\\'])
-                .next()
-                .unwrap_or(named)
-                .trim_start_matches('@')
-                .to_owned()
-        }
-    };
-    let name: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    (!name.is_empty()).then_some(McpServerConfig {
-        name,
-        transport,
-        timeout_ms: None,
-        auth: None,
-        allowed_tools: None,
-    })
 }
 
 /// Starts adding a server. The answer comes back to the page on its own.
@@ -426,19 +357,6 @@ mod tests {
             error: String::new(),
             domain: String::new(),
         }
-    }
-
-    #[test]
-    fn a_typed_server_is_a_web_address_or_a_program_named_for_what_it_runs() {
-        let web = server_from("https://mcp.example.com/mcp").expect("a server");
-        assert!(matches!(web.transport, McpTransportConfig::Http { .. }));
-        assert_eq!(web.name, "mcp-example-com");
-        let program = server_from("npx -y @modelcontextprotocol/server-memory").expect("a server");
-        assert_eq!(program.name, "server-memory");
-        assert!(
-            matches!(&program.transport, McpTransportConfig::Stdio { command, args, .. } if command == "npx" && args.len() == 2)
-        );
-        assert!(server_from("   ").is_none());
     }
 
     #[test]

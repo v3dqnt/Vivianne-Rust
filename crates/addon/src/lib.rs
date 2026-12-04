@@ -7,6 +7,7 @@
 mod app;
 mod automations;
 mod chat;
+mod connections;
 mod controls;
 mod job;
 mod machines;
