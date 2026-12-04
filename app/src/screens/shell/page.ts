@@ -3,7 +3,8 @@
 export type Page =
   /** `pull` is the pull request Reviews opens at. */
   | { name: 'home' | 'inbox' | 'issues' | 'reviews' | 'changes' | 'git' | 'pair' | 'explore' | 'usage' | 'settings'; pull?: number }
-  | { name: 'thread'; id: string }
+  /** A thread, or its trace. */
+  | { name: 'thread' | 'trace'; id: string }
 
 /** The pages the sidebar lists, in its order. */
 export const LISTED = [
@@ -20,10 +21,10 @@ export const LISTED = [
 /** What the strip over the page calls it. Home, a thread, Git and Shared projects name themselves, and so do Pair and
  * Usage. */
 export function namedAbove(page: Page): string | undefined {
-  return ['inbox', 'issues', 'reviews', 'changes'].includes(page.name) ? titleOf(page) : undefined
+  return ['inbox', 'issues', 'reviews', 'changes', 'trace'].includes(page.name) ? titleOf(page) : undefined
 }
 
-const TITLES: Record<string, string> = { usage: 'Usage', settings: 'Settings' }
+const TITLES: Record<string, string> = { usage: 'Usage', settings: 'Settings', trace: 'Trace' }
 
 export function titleOf(page: Page): string {
   return LISTED.find(listed => listed.name === page.name)?.title ?? TITLES[page.name] ?? 'Thread'

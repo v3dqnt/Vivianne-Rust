@@ -1,6 +1,6 @@
 // The page that shows. A page that holds something for a folder is made again when the folder changes.
 import { useState } from 'react'
-import { linearIssues, pairing, repository, suggestMessage, usage, watchPairing } from '../../bridge'
+import { linearIssues, pairing, repository, suggestMessage, trace, usage, watchPairing } from '../../bridge'
 import { Text } from '../../ui/text'
 import { Changes } from '../changes/Changes'
 import { Chat } from '../chat/Chat'
@@ -10,6 +10,7 @@ import { Home } from '../home/Home'
 import { Inbox } from '../inbox/Inbox'
 import { Issues } from '../issues/Issues'
 import { Pair } from '../pair/Pair'
+import { TracePanel } from '../panels/TracePanel'
 import { Reviews } from '../reviews/Reviews'
 import { Settings } from '../settings/Settings'
 import { Usage } from '../usage/Usage'
@@ -41,6 +42,13 @@ export function Body({ shell }: { shell: Shell }) {
   if (page.name === 'thread') {
     const thread = shell.session.thread(page.id)
     return thread ? <Chat key={page.id} store={thread} folder={folder} onNewThread={shell.newThread} /> : <Text tone="subtle">This thread is not open.</Text>
+  }
+  if (page.name === 'trace') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
+        <TracePanel key={page.id} thread={page.id} open={trace} />
+      </div>
+    )
   }
   if (page.name === 'inbox') return <Inbox />
   if (page.name === 'explore') return <Explore />

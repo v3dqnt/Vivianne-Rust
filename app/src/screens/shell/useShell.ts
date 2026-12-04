@@ -46,6 +46,7 @@ export function useShell(session: Session) {
     page,
     problem,
     dismiss: () => setProblem(null),
+    report: setProblem,
     go: setPage,
     newThread: () => attempt(() => setPage({ name: 'thread', id: app.newThread() })),
     openThread: (id: string, open: boolean) =>

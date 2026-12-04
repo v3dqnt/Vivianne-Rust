@@ -1,18 +1,28 @@
 // The window: the sidebar beside the page.
 import { useMemo, useState } from 'react'
+import { useGpuix } from '@gpuix/react'
 import { settings } from '../../bridge'
 import { IconButton } from '../../ui/button'
 import { Text } from '../../ui/text'
 import { Surface, ThemeProvider, radius, useLook } from '../../ui/theme'
 import { SidePanel } from '../panels/SidePanel'
 import { Body } from './Body'
+import type { PickFolder } from './ConversationMenu'
 import type { Session } from './session'
 import { Sidebar } from './Sidebar'
 import { TitleStrip } from './TitleStrip'
 import { useShell } from './useShell'
 
-function Window({ session }: { session: Session }) {
+interface Props {
+  session: Session
+  /** How a folder is asked for; the platform's own dialog unless a test says otherwise. */
+  pickFolder?: PickFolder
+}
+
+function Window({ session, pickFolder }: Props) {
   const { colors } = useLook()
+  const { renderer } = useGpuix()
+  const pick: PickFolder = pickFolder ?? (async () => (await renderer?.promptForPaths?.({ files: false, directories: true, prompt: 'Export here' }))?.[0] ?? null)
   const shell = useShell(session)
   // Read again on another page, so a change made in Settings is followed.
   const onLeft = useMemo(() => settings.layout().sidebarSide !== 'right', [shell.page.name])
@@ -27,7 +37,7 @@ function Window({ session }: { session: Session }) {
     <Surface>
       {onLeft && side}
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, height: '100%' }}>
-        <TitleStrip page={shell.page} sidebarOpen={sidebarOpen} onSidebar={toggleSidebar} />
+        <TitleStrip shell={shell} sidebarOpen={sidebarOpen} onSidebar={toggleSidebar} pickFolder={pick} />
         {shell.problem && (
           <div role="alert" aria-label={shell.problem} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, margin: 8, padding: 8, borderRadius: radius.control, backgroundColor: colors.surface1 }}>
             <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
@@ -44,10 +54,10 @@ function Window({ session }: { session: Session }) {
   )
 }
 
-export function App({ session }: { session: Session }) {
+export function App(props: Props) {
   return (
     <ThemeProvider>
-      <Window session={session} />
+      <Window {...props} />
     </ThemeProvider>
   )
 }
