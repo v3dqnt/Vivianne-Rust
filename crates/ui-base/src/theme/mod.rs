@@ -8,7 +8,6 @@
 // Colours are written as the usual six-digit hex, not 0x0011_1214.
 #![allow(clippy::unreadable_literal)]
 
-mod derive;
 mod syntax;
 
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
@@ -20,10 +19,8 @@ use gpui_kit::{
     rgb,
 };
 
-pub use derive::{Palette, Seed, derive};
+pub use vivianne_host::theme::{Palette, Seed, derive, palette_for};
 
-/// The ground a light theme is derived from.
-const LIGHT_BACKGROUND: u32 = 0xff_ff_ff;
 /// One rem at the normal interface size, and code's size beside it.
 const REM: f32 = 16.0;
 const MONO_SIZE: f32 = 13.0;
@@ -103,24 +100,10 @@ fn soft(hex: u32, alpha: f32) -> Hsla {
     }
 }
 
-/// The colours a choice asks for, given what the system is set to.
-#[must_use]
-pub fn palette_for(look: crate::appearance::Appearance, system_dark: bool) -> Palette {
-    let seed = Seed::default();
-    if look.dark(system_dark) {
-        derive(seed)
-    } else {
-        derive(Seed {
-            background: LIGHT_BACKGROUND,
-            ..seed
-        })
-    }
-}
-
 /// The WCAG contrast ratio of two colours.
 #[must_use]
 pub fn contrast(a: u32, b: u32) -> f64 {
-    derive::contrast_ratio(a, b)
+    vivianne_host::theme::contrast_ratio(a, b)
 }
 
 /// Gives Kit the palette.

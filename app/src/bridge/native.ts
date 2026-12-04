@@ -55,6 +55,8 @@ export interface NativeApp {
 }
 
 export const native = require('../../native/vivianne.node') as {
+  themeLook(systemDark: boolean): string
+  fontFiles(): Buffer[]
   start(helperPath: string): void
   shutdown(): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat

@@ -18,7 +18,7 @@ test("a project's memory switches and pages are saved", async () => {
   const facts = await memory.facts(root)
   expect(facts.remember && facts.refuseSecrets).toBe(true)
   expect(facts.pages).toEqual(pages)
-  expect(memory.setSwitch(root, 'forget', true)).rejects.toThrow('no memory switch')
+  expect(memory.setSwitch(root, 'forget' as never, true)).rejects.toThrow('no memory switch')
   await memory.erase(root)
 })
 

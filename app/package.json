@@ -4,6 +4,16 @@
   "type": "module",
   "scripts": {
     "addon": "bun scripts/addon.ts",
+    "start": "bun scripts/addon.ts && bun src/main.tsx",
     "test": "bun scripts/test.ts"
+  },
+  "dependencies": {
+    "@gpuix/native": "0.11.0",
+    "@gpuix/react": "0.11.0",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "typescript": "7.0.2"
   }
 }

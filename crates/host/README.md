@@ -8,5 +8,6 @@ toolkit and on nothing that binds it to JavaScript.
 - `src/app/`: the projects and threads around the conversations. `src/machines.rs`: other machines.
 - `src/settings/`: what the Settings pages show and change.
 - `src/saved/`: what the app remembers between launches.
+- `src/theme/`: the colours, size and typefaces an interface draws with.
 - `src/text.rs`: small words every interface says the same way. `tests/`: whole conversations.
 - `src/pairing.rs`: which projects are paired, as multiplayer asks.

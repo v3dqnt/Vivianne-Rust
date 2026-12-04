@@ -1,3 +1,3 @@
-# ui-characters/assets
+# host/assets
 
-Files compiled into the app by `src/lib.rs`: `characters/` (3D mini characters).
+Files compiled into the app: `characters/` (3D mini characters, for `src/characters`) and `fonts/` (for `src/theme`).

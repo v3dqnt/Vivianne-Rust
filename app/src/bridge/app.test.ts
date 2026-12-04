@@ -23,7 +23,7 @@ test('a thread is opened, followed, listed, exported, closed and opened again', 
   const seen: ChatUpdate[] = []
   expect(app.listen(id, batch => seen.push(...batch))).toBe(true)
   expect(app.listen(id, () => {})).toBe(false)
-  app.thread(id)!.send({ text: 'hello from the app', thinking: 'off' })
+  app.thread(id)!.send({ text: 'hello from the app', quotes: [], attachments: [], thinking: 'off' })
   await until(() => seen.some(u => u.kind === 'running' && u.value === false))
   await until(() => lists.some(u => u.kind === 'lists'))
 

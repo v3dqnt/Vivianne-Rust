@@ -41,8 +41,7 @@ pub struct Palette {
     pub ink: u32,
     pub ink_muted: u32,
     pub ink_subtle: u32,
-    /// For disabled controls only, which Kit draws itself so far.
-    #[allow(dead_code)]
+    /// For disabled controls only.
     pub ink_disabled: u32,
     pub accent: u32,
     pub accent_text: u32,

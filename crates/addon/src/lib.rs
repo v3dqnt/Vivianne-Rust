@@ -27,6 +27,7 @@ mod saved_machines;
 mod settings;
 mod source_control;
 mod terminal;
+mod theme;
 mod trace;
 mod usage;
 

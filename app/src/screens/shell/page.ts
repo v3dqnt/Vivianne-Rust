@@ -1,0 +1,20 @@
+// The pages the window can show.
+
+export type Page =
+  | { name: 'home' | 'inbox' | 'issues' | 'reviews' | 'changes' | 'pair' | 'usage' | 'settings' }
+  | { name: 'thread'; id: string }
+
+/** The pages the sidebar lists, in its order. */
+export const LISTED = [
+  { name: 'inbox', title: 'Inbox' },
+  { name: 'issues', title: 'Issues' },
+  { name: 'reviews', title: 'Reviews' },
+  { name: 'changes', title: 'Changes' },
+  { name: 'pair', title: 'Pair' },
+] as const
+
+const TITLES: Record<string, string> = { home: 'Home', usage: 'Usage', settings: 'Settings' }
+
+export function titleOf(page: Page): string {
+  return LISTED.find(listed => listed.name === page.name)?.title ?? TITLES[page.name] ?? 'Thread'
+}
