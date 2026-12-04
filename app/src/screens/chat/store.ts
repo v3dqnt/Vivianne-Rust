@@ -11,6 +11,15 @@ export type Calls = Pick<
   'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind'
 >
 
+export interface CardState {
+  /** Which option is the recommended one now. */
+  selected: number
+  open: boolean
+  accepted: boolean
+}
+
+const FRESH: CardState = { selected: 0, open: false, accepted: false }
+
 export interface ThreadState {
   items: Item[]
   running: boolean
@@ -29,6 +38,8 @@ export interface ThreadState {
   quotes: string[]
   /** The messages whose masked credential is being shown. */
   revealed: number[]
+  /** What was done with each recommendation card, by its id. */
+  cards: Record<string, CardState>
   /** What `@` or `/` offers for what is typed, and which one Enter takes. */
   offered: Suggestion[]
   at: number
@@ -50,7 +61,7 @@ const LOOKS = 100
 
 export function createThreadStore(chat: Calls, copy: (text: string) => Promise<void>) {
   const state = createState<ThreadState>({
-    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [], quotes: [], revealed: [], back: 0,
+    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), model: null, thinking: 'medium', draft: '', attachments: [], quotes: [], revealed: [], cards: {}, back: 0,
     offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
   })
   const { get, change } = state
@@ -114,6 +125,16 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     change({ picker: null })
   }
 
+  const card = (id: string) => get().cards[id] ?? FRESH
+  const keepCard = (id: string, next: Partial<CardState>) => change({ cards: { ...get().cards, [id]: { ...card(id), ...next } } })
+
+  const send = () => {
+    const { draft, attachments, quotes, thinking } = get()
+    const text = draft.trim()
+    if (!text) return
+    if (attempt(() => chat.send({ text, quotes, attachments, thinking }))) change({ draft: '', attachments: [], quotes: [], offered: [] })
+  }
+
   return {
     apply,
     snapshot: state.snapshot,
@@ -148,11 +169,15 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
       return left
     },
     /** Sends what is typed. It stays in the box if it is refused. */
-    send() {
-      const { draft, attachments, quotes, thinking } = get()
-      const text = draft.trim()
-      if (!text) return
-      if (attempt(() => chat.send({ text, quotes, attachments, thinking }))) change({ draft: '', attachments: [], quotes: [], offered: [] })
+    send,
+    takeOption: (id: string, selected: number) => keepCard(id, { selected, accepted: false }),
+    alternatives: (id: string) => keepCard(id, { open: !card(id).open }),
+    /** Says `words` for the person, once for each card. */
+    acceptCard(id: string, words: string) {
+      if (card(id).accepted) return
+      keepCard(id, { accepted: true })
+      change({ draft: words })
+      send()
     },
     stop: () => attempt(() => chat.cancel()),
     answer: (id: string, allow: boolean) => attempt(() => void chat.answer(id, allow)),

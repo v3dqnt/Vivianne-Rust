@@ -2,7 +2,7 @@
 //! ```` ```recommendation ```` for a choice it puts to the person. Any model can write them; one that gets the JSON
 //! wrong has its block shown as the code it is.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use crate::saved::appearance::Visuals;
 
 use super::chart::{self, Chart};
@@ -12,7 +12,7 @@ pub const GUIDE: &str = "
 
 The chat draws two fenced blocks as cards; use one only when it helps. ```context {\"chunks\":[{\"title\",\"body\",\"source\"}]} for the passages you drew on. ```recommendation {\"question\",\"options\":[{\"short\",\"body\",\"confidence\":0-3}]} for a choice only the user can make, best option first. Valid JSON only.";
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Chunk {
     pub title: String,
     pub body: String,
@@ -20,14 +20,14 @@ pub struct Chunk {
     pub source: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Context {
     #[serde(default)]
     pub title: String,
     pub chunks: Vec<Chunk>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Choice {
     /// One line naming it.
     pub short: String,
@@ -39,14 +39,15 @@ pub struct Choice {
     pub confidence: u8,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Recommendation {
     pub question: String,
     /// The first is the recommended one.
     pub options: Vec<Choice>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum Part {
     Text(String),
     Context(Context),

@@ -4,15 +4,15 @@ import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Said } from './Said'
-import type { ThreadStore } from './store'
+import type { ThreadState, ThreadStore } from './store'
 import { Tool } from './Tool'
 
-export function Entry({ item, index, revealed, store }: { item: Item; index: number; revealed: boolean; store: ThreadStore }) {
+export function Entry({ item, index, revealed, cards, store }: { item: Item; index: number; revealed: boolean; cards: ThreadState['cards']; store: ThreadStore }) {
   const { colors } = useLook()
   switch (item.kind) {
     case 'user':
     case 'assistant':
-      return <Said text={item.value} mine={item.kind === 'user'} index={index} revealed={revealed} store={store} />
+      return <Said text={item.value} mine={item.kind === 'user'} index={index} revealed={revealed} cards={cards} store={store} />
     case 'thought':
       return <Text tone="subtle">{item.value}</Text>
     case 'notice':

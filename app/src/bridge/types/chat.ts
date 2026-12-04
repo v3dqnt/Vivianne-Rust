@@ -90,6 +90,32 @@ export interface Shown {
   copy: string
 }
 
+/** The cards a reply can hold (`chat/cards/`). */
+export interface Passages {
+  title: string
+  chunks: { title: string; body: string; source: string }[]
+}
+
+export interface Recommendation {
+  question: string
+  /** The first is the recommended one. `confidence` is 0 to 3. */
+  options: { short: string; body: string; confidence: number }[]
+}
+
+export interface Chart {
+  kind: 'bar' | 'line' | 'pie'
+  title: string
+  labels: string[]
+  values: number[]
+  unit: string
+}
+
+export type ReplyPart =
+  | { kind: 'text'; value: string }
+  | { kind: 'context'; value: Passages }
+  | { kind: 'recommendation'; value: Recommendation }
+  | { kind: 'chart'; value: Chart }
+
 export interface Sent {
   text: string
   quotes: string[]

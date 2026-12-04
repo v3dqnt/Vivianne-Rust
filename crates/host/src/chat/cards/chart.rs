@@ -1,7 +1,7 @@
 //! A ```` ```chart ```` block: one series of numbers the model writes, drawn as a bar, line or pie chart. Any model can
 //! write one; a block that is not a chart this app can draw stays shown as the code it is.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use crate::saved::appearance::Visuals;
 
 /// The most points a chart draws; more would crowd the labels past reading.
@@ -10,7 +10,7 @@ const TITLE_CHARS: usize = 120;
 const LABEL_CHARS: usize = 60;
 const UNIT_CHARS: usize = 16;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Bar,
@@ -19,7 +19,7 @@ pub enum Kind {
 }
 
 /// A chart as the model wrote it, checked and made plain text.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Chart {
     pub kind: Kind,
     pub title: String,

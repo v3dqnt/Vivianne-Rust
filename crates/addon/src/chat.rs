@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use vivianne_core::Thinking;
+use vivianne_host::chat::cards::drawn;
 use vivianne_host::chat::controller::{Chat, ChatUpdate, Message};
 use vivianne_host::chat::setup::new_session;
 use vivianne_host::chat::shown::shown;
@@ -30,6 +31,12 @@ struct Sent {
 #[napi(catch_unwind)]
 pub fn shown_message(text: String, revealed: bool) -> Result<String> {
     json(&shown(&text, revealed))
+}
+
+/// A reply as text and cards, in order.
+#[napi(catch_unwind)]
+pub fn reply_parts(reply: String) -> Result<String> {
+    json(&drawn(&reply))
 }
 
 pub(crate) fn failed(why: impl std::fmt::Display) -> Error {
