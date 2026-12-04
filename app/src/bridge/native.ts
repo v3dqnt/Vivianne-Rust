@@ -1,0 +1,269 @@
+// Loading the Rust add-on, and the shapes of what it gives. Only the other files here use it.
+
+export interface NativeChat {
+  send(json: string): void
+  cancel(): void
+  answer(id: string, allow: boolean): boolean
+  items(): string
+  work(): string
+  jobOutput(id: string): string
+  stopJob(id: string): void
+  stopSubagent(id: string): void
+  open(thread: string): void
+  controls(): string
+  setMode(mode: string): void
+  setSandbox(mode: string): void
+  setTeam(on: boolean): void
+  teamOffNeedsOk(): boolean
+  planReady(): boolean
+  leavePlan(): void
+  approvePlan(thinking: string): void
+  lookUpModels(): void
+  models(): string
+  selectModel(provider: string, id: string): void
+  suggest(text: string, cursor: number): Promise<string>
+  command(name: string): string
+  runAutomation(name: string, prompt: string, steps: string, thinking: string): void
+  runScheduled(name: string, message: string, isNew: boolean, thinking: string): void
+  offerResume(): void
+  signedIn(name: string): void
+  undoLastRun(): void
+  rewind(index: number): void
+  messageText(index: number): string | null
+  refreshFigures(): void
+  setFocused(focused: boolean): void
+}
+
+export interface NativeApp {
+  start(): void
+  workspace(): string
+  newThread(): string
+  openSaved(id: string): string
+  thread(id: string): NativeChat | null
+  listen(id: string, onUpdates: (json: string) => void): boolean
+  close(id: string): boolean
+  browse(folder: string): void
+  switchProject(folder: string, leaving?: string): string
+  goTo(id: string): void
+  handOver(id: string, text: string): Promise<string>
+  offerResumable(): string
+  sidebar(): Promise<string>
+  threadRows(): Promise<string>
+  setBanner(picture: string | null): void
+  exportTarget(id: string, zip: boolean): string
+  export(id: string, path: string, zip: boolean): Promise<string>
+}
+
+export const native = require('../../native/vivianne.node') as {
+  start(helperPath: string): void
+  shutdown(): void
+  openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
+  openApp(workspace: string, onUpdates: (json: string) => void): NativeApp
+  reliabilityPage(): string
+  setAutoRetry(on: boolean): Promise<string>
+  addFallback(text: string): Promise<string>
+  removeFallback(index: number): Promise<string>
+  setLimit(key: string, value: number): Promise<string>
+  fileAccessPage(): string
+  setDefaultSandbox(mode: string): Promise<string>
+  appearancePage(): string
+  setAppearance(look: string): void
+  layoutPage(): string
+  setSidebarSide(side: string): void
+  setShortcut(id: string, keys: string): void
+  resetShortcut(id: string): void
+  memoryFacts(root: string): Promise<string>
+  setMemorySwitch(root: string, which: string, on: boolean): Promise<string>
+  saveMemoryPages(root: string, pages: string): Promise<string>
+  searchMemory(root: string, query: string): Promise<string>
+  tidyMemory(root: string): Promise<string>
+  eraseMemory(root: string): Promise<string>
+  hindsightPage(): Promise<string>
+  saveHindsight(settings: string, key: string): Promise<string>
+  testHindsight(settings: string): Promise<string>
+  enginePage(): string
+  saveEngine(prefer: string, provider: string, model: string): Promise<string>
+  testEngine(): Promise<string>
+  automationsPage(): string
+  setAutomation(id: string, on: boolean): void
+  deleteAutomation(id: string): void
+  tasksPage(state: string | undefined, query: string): string
+  taskChoices(): string
+  openTask(id?: string): string
+  taskSavable(form: string): boolean
+  saveTask(form: string): string
+  reviewTask(form: string): string
+  setTaskActive(id: string, active: boolean, seen: number): void
+  runTask(id: string): void
+  deleteTask(id: string): void
+  clearEndedTasks(): number
+  browserPage(): string
+  setBrowser(on: boolean): Promise<string>
+  setBrowserAuto(on: boolean): void
+  setBrowserHeaded(on: boolean): Promise<string>
+  setBrowserDomains(domains: string): Promise<string>
+  findBrowserRelease(): Promise<string>
+  installBrowser(version: string): Promise<string>
+  checkBrowser(): Promise<string>
+  computerPage(): string
+  setComputer(on: boolean): Promise<string>
+  setComputerAuto(on: boolean): void
+  findComputerRelease(): Promise<string>
+  installComputer(version: string): Promise<string>
+  checkComputer(): Promise<string>
+  connectionsPage(): Promise<string>
+  connectApp(id: string, fields: string): Promise<string>
+  cancelConnect(): Promise<string>
+  disconnectApp(id: string): Promise<string>
+  appIcon(domain: string): Promise<string>
+  mcpServers(): Promise<string>
+  addMcpServer(typed: string): Promise<string>
+  removeMcpServer(name: string): Promise<string>
+  sourceControlPage(project: string): string
+  setSourceControlSwitch(project: string, which: string, on: boolean): void
+  setSourceControlWriting(project: string, writing: string): void
+  setReviewThread(project: string, thread: string): void
+  setSourceControlWriter(project: string, provider: string, model: string): void
+  setReviewer(project: string, provider: string, model: string): void
+  resetSourceControl(project: string): void
+  sourceControlModels(): Promise<string>
+  sourceControlTools(): Promise<string>
+  installSourceControlTool(name: string): Promise<string>
+  linearAccount(): Promise<string>
+  connectLinear(key: string): Promise<string>
+  disconnectLinear(): Promise<string>
+  savedMachines(): string
+  machineAddressProblem(target: string): string | null
+  addMachine(target: string, label: string): void
+  setMachineEnabled(id: string, on: boolean): void
+  removeMachine(id: string): void
+  reconnectMachine(id: string): void
+  sharingPage(): Promise<string>
+  setSharing(on: boolean): Promise<string>
+  setReportAddress(address: string): Promise<string>
+  recordedPage(): Promise<string>
+  clearRecorded(): Promise<string>
+  sendReport(text: string, attach: boolean): Promise<string>
+  profilePage(): string
+  setProfileName(name: string): void
+  clearProfilePictures(): void
+  checkPicture(which: string, path: string): string
+  keepPicture(which: string, path: string, zoom: number, x: number, y: number): Promise<string>
+  fileTree(root: string, expanded: string[]): Promise<string>
+  openFile(path: string): Promise<string>
+  fileState(path: string): Promise<string>
+  openApps(): Promise<string>
+  openInApp(path: string, app: string): void
+  NativeHistory: new (root: string) => {
+    refresh(): Promise<string>
+    view(): string
+    commitFiles(hash: string): Promise<string>
+    diff(ask: string): Promise<string>
+    discardQuestion(paths: string[]): string
+    workMove(kind: string, paths: string[]): Promise<string>
+    commit(message: string): Promise<string>
+  }
+  suggestMessage(root: string, pr: boolean, base: string, branch: string): Promise<string>
+  NativeRepository: new (root: string) => {
+    overview(askGithub: boolean): Promise<string>
+    sync(wanted: string): Promise<string>
+    checkOut(branch: string, pr: number | null): Promise<string>
+    openPull(draft: string): Promise<string>
+    pulls(closed: boolean): Promise<string>
+    pull(id: number): Promise<string>
+    setPullOpen(id: number, open: boolean): Promise<string>
+    comment(id: number, text: string): Promise<string>
+    prepareMerge(id: number): Promise<string>
+    merge(id: number, headline: string, body: string, auto: boolean): Promise<string>
+    issues(closed: boolean): Promise<string>
+    issue(id: number): Promise<string>
+    createIssue(title: string): Promise<string>
+    setIssueOpen(id: number, open: boolean): Promise<string>
+    runs(target: string | null): Promise<string>
+    run(target: string | null, id: number): Promise<string>
+    jobLog(target: string | null, job: number): Promise<string>
+    changeRun(target: string | null, id: number, wanted: string): Promise<string>
+    releases(): Promise<string>
+    reviewPane(id: number, head: string): Promise<string>
+    startReview(id: number): Promise<string>
+    stopReview(id: number): Promise<string>
+    sendFindings(id: number, chosen: number[]): Promise<string>
+    explain(id: number): Promise<string>
+    watched(): string
+    watch(typed: string): string
+    unwatch(repo: string): void
+  }
+  linearConnected(): Promise<string>
+  linearAssigned(): Promise<string>
+  usagePage(ask: string): Promise<string>
+  charactersOffered(): string
+  characterFrames(name: string, animation: string): Promise<string>
+  watchPairing(onChanges: (json: string) => void): void
+  NativePairing: new (folder: string) => {
+    read(): Promise<string>
+    pair(name: string, code: string, remote: string): Promise<string>
+    connect(): Promise<string>
+    disconnect(): Promise<string>
+    send(text: string): Promise<string>
+    dismissNotes(): Promise<string>
+  }
+  NativeExplore: new () => { page(): string; run(command: string): Promise<string>; question(action: string): string }
+  usageVersion(): number
+  openTrace(thread: string): {
+    refresh(running: boolean): Promise<string>
+    view(ask: string): string
+    detail(index: number): string
+  }
+  summariseFrames(intervals: number[]): string
+  appLog(): string
+  clearAppLog(): void
+  devServerState(folder: string): string
+  toggleDevServer(folder: string): void
+  openTerminal(
+    dir: string,
+    columns: number,
+    lines: number,
+    command: string | null,
+    onUpdates: (json: string) => void,
+  ): {
+    press(key: string): boolean
+    resize(columns: number, lines: number): void
+    scroll(lines: number): void
+    lines(): string
+    ended(): boolean
+    close(): void
+  }
+  providersPage(): Promise<string>
+  saveProviderKey(provider: string, key: string): Promise<string>
+  deleteProviderKey(provider: string): Promise<string>
+  keyPool(provider: string): Promise<string>
+  addExtraKey(provider: string, label: string, key: string): Promise<string>
+  removeExtraKey(provider: string, keyId: string): Promise<string>
+  setKeyOrder(provider: string, order: string): Promise<string>
+  resetKeyCooldowns(provider: string): Promise<string>
+  customProviders(): Promise<string>
+  customFormats(): string
+  saveCustomProvider(form: string): Promise<string>
+  addCustomModel(provider: string, model: string, context?: number): Promise<string>
+  removeCustomModel(provider: string, model: string): Promise<string>
+  removeCustomProvider(provider: string): Promise<string>
+  routingPage(): Promise<string>
+  routingModels(): Promise<string>
+  setRoutingSwitch(which: string, on: boolean): Promise<string>
+  setRoutingModel(slot: string, model?: string): Promise<string>
+  codingAgents(): Promise<string>
+  checkAgent(id: string, thorough: boolean): Promise<string>
+  signInAgent(id: string, method: string): Promise<string>
+  setUpAgent(id: string): Promise<string>
+  agentProgress(id: string): string | null
+  testAgent(id: string): Promise<string>
+  agentLog(): string
+  stopAgents(): number
+  machinesList(): string
+  machinesOnScreen(on: boolean): void
+  machineRun(machine: string, workspace: string, prompt: string): string
+  machineAnswer(machine: string, thread: string, id: string, allow: boolean): void
+  machineOpenPane(machine: string, workspace: string, command: string): string
+  machineType(machine: string, pane: string, line: string): void
+  machineClosePane(machine: string, pane: string): void
+}

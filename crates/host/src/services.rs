@@ -17,6 +17,12 @@ pub struct Services {
     pub acp: Arc<Acp>,
 }
 
+impl std::fmt::Debug for Services {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Services").finish_non_exhaustive()
+    }
+}
+
 impl Services {
     /// The runtime the services run on.
     #[must_use]

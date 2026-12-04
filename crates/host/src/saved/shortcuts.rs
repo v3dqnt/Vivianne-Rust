@@ -6,6 +6,7 @@ use serde::Serialize;
 use super::layout_prefs::{self, Layout};
 
 /// One row of the table: its id, what it says, its group and the keys it starts with.
+#[derive(Debug)]
 pub struct Def {
     pub id: &'static str,
     pub label: &'static str,

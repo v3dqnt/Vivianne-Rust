@@ -66,15 +66,33 @@ pub struct Session {
     team: Option<bool>,
 }
 
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session").finish_non_exhaustive()
+    }
+}
+
 /// A started run: events as they happen, then the final state.
 pub struct Run {
     pub events: mpsc::UnboundedReceiver<AgentEvent>,
     pub done: oneshot::Receiver<Finished>,
 }
 
+impl std::fmt::Debug for Run {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Run").finish_non_exhaustive()
+    }
+}
+
 pub struct Finished {
     history: Vec<Message>,
     pub error: Option<String>,
+}
+
+impl std::fmt::Debug for Finished {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Finished").finish_non_exhaustive()
+    }
 }
 
 impl Session {

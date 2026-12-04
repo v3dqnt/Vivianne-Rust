@@ -27,6 +27,12 @@ pub struct World {
     pub runtime: Arc<Runtime>,
 }
 
+impl std::fmt::Debug for World {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("World").finish_non_exhaustive()
+    }
+}
+
 pub fn folder(name: &str) -> PathBuf {
     let folder = PathBuf::from(std::env::var_os("VIV_HOME").unwrap()).join(name);
     std::fs::create_dir_all(&folder).unwrap();

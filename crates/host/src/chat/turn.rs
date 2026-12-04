@@ -106,7 +106,8 @@ pub(super) fn begin_task(thread: &str, folder: &std::path::Path, text: String) -
     }
     let settings = vivianne_ai::host::settings_blocking();
     let limit = |key: &str| settings["runLimits"][key].as_f64().filter(|v| *v > 0.0);
-    ledger::begin(
+    // What it returns is read back from the ledger when the run ends.
+    let _ = ledger::begin(
         thread,
         &text,
         Some(&folder.display().to_string()),

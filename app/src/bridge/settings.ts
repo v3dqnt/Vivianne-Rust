@@ -1,0 +1,174 @@
+// The settings pages.
+import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
+import type { ConnectionApp, McpServer } from './types/connections'
+import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
+import type { SavedMachine } from './types/savedMachines'
+import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
+import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
+import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
+import type { AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
+import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
+import { native } from './native'
+
+export const settings = {
+  reliability: (): Reliability => JSON.parse(native.reliabilityPage()),
+  setAutoRetry: async (on: boolean) => void (await native.setAutoRetry(on)),
+  addFallback: async (text: string) => void (await native.addFallback(text)),
+  removeFallback: async (index: number) => void (await native.removeFallback(index)),
+  setLimit: async (key: string, value: number) => void (await native.setLimit(key, value)),
+  fileAccess: (): FileAccess => JSON.parse(native.fileAccessPage()),
+  setDefaultSandbox: async (mode: string) => void (await native.setDefaultSandbox(mode)),
+  appearance: (): Appearance => JSON.parse(native.appearancePage()),
+  setAppearance: (look: Appearance) => native.setAppearance(JSON.stringify(look)),
+  layout: (): LayoutPage => JSON.parse(native.layoutPage()),
+  setSidebarSide: native.setSidebarSide,
+  setShortcut: native.setShortcut,
+  resetShortcut: native.resetShortcut,
+}
+
+export const providers = {
+  page: async (): Promise<Providers> => JSON.parse(await native.providersPage()),
+  saveKey: async (provider: string, key: string) => void (await native.saveProviderKey(provider, key)),
+  deleteKey: async (provider: string) => void (await native.deleteProviderKey(provider)),
+  keyPool: async (provider: string): Promise<KeyPool> => JSON.parse(await native.keyPool(provider)),
+  addExtraKey: async (provider: string, label: string, key: string) => void (await native.addExtraKey(provider, label, key)),
+  removeExtraKey: async (provider: string, keyId: string) => void (await native.removeExtraKey(provider, keyId)),
+  setKeyOrder: async (provider: string, order: string) => void (await native.setKeyOrder(provider, order)),
+  resetCooldowns: async (provider: string) => void (await native.resetKeyCooldowns(provider)),
+  custom: async (): Promise<CustomProvider[]> => JSON.parse(await native.customProviders()),
+  formats: (): { id: string; label: string }[] => JSON.parse(native.customFormats()),
+  saveCustom: (form: ProviderForm): Promise<string> => native.saveCustomProvider(JSON.stringify(form)),
+  addModel: async (provider: string, model: string, context?: number) => void (await native.addCustomModel(provider, model, context)),
+  removeModel: async (provider: string, model: string) => void (await native.removeCustomModel(provider, model)),
+  removeCustom: async (provider: string) => void (await native.removeCustomProvider(provider)),
+  routing: async (): Promise<Routing> => JSON.parse(await native.routingPage()),
+  routingModels: async (): Promise<{ value: string; label: string }[]> => JSON.parse(await native.routingModels()),
+  setRoutingSwitch: async (which: 'enabled' | 'auto', on: boolean) => void (await native.setRoutingSwitch(which, on)),
+  setRoutingModel: async (slot: string, model?: string) => void (await native.setRoutingModel(slot, model)),
+}
+
+export const codingAgents = {
+  list: async (): Promise<CodingAgent[]> => JSON.parse(await native.codingAgents()),
+  check: async (id: string, thorough: boolean): Promise<AgentAuth> => JSON.parse(await native.checkAgent(id, thorough)),
+  signIn: async (id: string, method: string): Promise<AgentAuth> => JSON.parse(await native.signInAgent(id, method)),
+  setUp: async (id: string) => void (await native.setUpAgent(id)),
+  progress: (id: string): string | null => native.agentProgress(id) ?? null,
+  test: async (id: string): Promise<AgentReport> => JSON.parse(await native.testAgent(id)),
+  log: (): string[] => JSON.parse(native.agentLog()),
+  stop: (): number => native.stopAgents(),
+}
+
+export const memory = {
+  facts: async (root: string): Promise<MemoryFacts> => JSON.parse(await native.memoryFacts(root)),
+  setSwitch: async (root: string, which: 'remember' | 'tidy' | 'extract' | 'refuseSecrets', on: boolean) =>
+    void (await native.setMemorySwitch(root, which, on)),
+  savePages: async (root: string, pages: MemoryPage[]): Promise<MemoryPage[]> =>
+    JSON.parse(await native.saveMemoryPages(root, JSON.stringify(pages))),
+  search: async (root: string, query: string): Promise<MemoryHit[]> => JSON.parse(await native.searchMemory(root, query)),
+  tidy: async (root: string): Promise<string> => JSON.parse(await native.tidyMemory(root)),
+  erase: async (root: string) => void (await native.eraseMemory(root)),
+  hindsight: async (): Promise<Hindsight> => JSON.parse(await native.hindsightPage()),
+  saveHindsight: async (settings: Hindsight, key: string): Promise<Hindsight> =>
+    JSON.parse(await native.saveHindsight(JSON.stringify(settings), key)),
+  testHindsight: async (settings: Hindsight): Promise<string> => JSON.parse(await native.testHindsight(JSON.stringify(settings))),
+  engine: (): Engine => JSON.parse(native.enginePage()),
+  saveEngine: (prefer: string, provider: string, model: string): Promise<string> => native.saveEngine(prefer, provider, model),
+  testEngine: (): Promise<string> => native.testEngine(),
+}
+
+export const automations = {
+  list: (): AutomationRow[] => JSON.parse(native.automationsPage()),
+  setEnabled: native.setAutomation,
+  delete: native.deleteAutomation,
+}
+
+export const tasks = {
+  list: (state: TaskState | undefined, query: string): TaskList => JSON.parse(native.tasksPage(state, query)),
+  choices: (): TaskChoices => JSON.parse(native.taskChoices()),
+  open: (id?: string): TaskForm => JSON.parse(native.openTask(id)),
+  savable: (form: TaskForm): boolean => native.taskSavable(JSON.stringify(form)),
+  save: (form: TaskForm): TaskForm => JSON.parse(native.saveTask(JSON.stringify(form))),
+  review: (form: TaskForm): TaskForm => JSON.parse(native.reviewTask(JSON.stringify(form))),
+  setActive: native.setTaskActive,
+  runNow: native.runTask,
+  delete: native.deleteTask,
+  clearEnded: (): number => native.clearEndedTasks(),
+}
+
+export const agentBrowser = {
+  read: (): BrowserPage => JSON.parse(native.browserPage()),
+  setEnabled: async (on: boolean) => void (await native.setBrowser(on)),
+  setAuto: native.setBrowserAuto,
+  setHeaded: async (on: boolean) => void (await native.setBrowserHeaded(on)),
+  setAllowedDomains: async (domains: string) => void (await native.setBrowserDomains(domains)),
+  findRelease: async (): Promise<FoundRelease> => JSON.parse(await native.findBrowserRelease()),
+  install: (version: string): Promise<string> => native.installBrowser(version),
+  check: (): Promise<string> => native.checkBrowser(),
+}
+
+export const computerUse = {
+  read: (): ComputerPage => JSON.parse(native.computerPage()),
+  setEnabled: async (on: boolean) => void (await native.setComputer(on)),
+  setAuto: native.setComputerAuto,
+  findRelease: async (): Promise<FoundRelease> => JSON.parse(await native.findComputerRelease()),
+  install: (version: string): Promise<string> => native.installComputer(version),
+  check: (): Promise<string> => native.checkComputer(),
+}
+
+export const connections = {
+  apps: async (): Promise<ConnectionApp[]> => JSON.parse(await native.connectionsPage()),
+  connect: async (id: string, fields: Record<string, string> = {}): Promise<{ tools: number; account: string | null }> =>
+    JSON.parse(await native.connectApp(id, JSON.stringify(fields))),
+  cancel: async () => void (await native.cancelConnect()),
+  disconnect: async (id: string) => void (await native.disconnectApp(id)),
+  icon: (domain: string): Promise<string> => native.appIcon(domain),
+  servers: async (): Promise<McpServer[]> => JSON.parse(await native.mcpServers()),
+  addServer: async (typed: string): Promise<number> => JSON.parse(await native.addMcpServer(typed)),
+  removeServer: async (name: string) => void (await native.removeMcpServer(name)),
+}
+
+// `project` is a key from the page, empty for all projects.
+export const sourceControl = {
+  page: (project = ''): SourceControlPage => JSON.parse(native.sourceControlPage(project)),
+  setSwitch: (project: string, which: SourceControlSwitch, on: boolean) => native.setSourceControlSwitch(project, which, on),
+  setWriting: (project: string, writing: SourceControlPage['writing']) => native.setSourceControlWriting(project, writing),
+  setReviewThread: (project: string, thread: SourceControlPage['reviewThread']) => native.setReviewThread(project, thread),
+  setWriter: (project: string, pick: ModelPick | null) =>
+    native.setSourceControlWriter(project, pick?.provider ?? '', pick?.model ?? ''),
+  setReviewer: (project: string, pick: ModelPick) => native.setReviewer(project, pick.provider, pick.model),
+  reset: (project: string) => native.resetSourceControl(project),
+  models: async (): Promise<(ModelPick & { tools: boolean })[]> => JSON.parse(await native.sourceControlModels()),
+  tools: async (): Promise<SourceControlTools> => JSON.parse(await native.sourceControlTools()),
+  install: (name: string): Promise<string> => native.installSourceControlTool(name),
+  linearAccount: async (): Promise<string | null> => JSON.parse(await native.linearAccount()),
+  connectLinear: async (key: string): Promise<string> => JSON.parse(await native.connectLinear(key)),
+  disconnectLinear: async () => void (await native.disconnectLinear()),
+}
+
+export const savedMachines = {
+  list: (): SavedMachine[] => JSON.parse(native.savedMachines()),
+  addressProblem: (target: string): string | null => native.machineAddressProblem(target) ?? null,
+  add: (target: string, label = '') => native.addMachine(target, label),
+  setEnabled: (id: string, on: boolean) => native.setMachineEnabled(id, on),
+  remove: (id: string) => native.removeMachine(id),
+  reconnect: (id: string) => native.reconnectMachine(id),
+}
+
+export const diagnostics = {
+  sharing: async (): Promise<Sharing> => JSON.parse(await native.sharingPage()),
+  setSharing: async (on: boolean) => void (await native.setSharing(on)),
+  setAddress: async (address: string) => void (await native.setReportAddress(address)),
+  recorded: async (): Promise<Recorded> => JSON.parse(await native.recordedPage()),
+  clear: async () => void (await native.clearRecorded()),
+  send: (text: string, attach: boolean): Promise<string> => native.sendReport(text, attach),
+}
+
+export const profile = {
+  page: (): Profile => JSON.parse(native.profilePage()),
+  setName: (name: string) => native.setProfileName(name),
+  clearPictures: () => native.clearProfilePictures(),
+  check: (which: PictureKind, path: string): Picture => JSON.parse(native.checkPicture(which, path)),
+  // `zoom` is how many times smaller than the biggest frame that fits; `x` and `y` are its centre in picture pixels.
+  keep: async (which: PictureKind, path: string, zoom: number, x: number, y: number) =>
+    void (await native.keepPicture(which, path, zoom, x, y)),
+}

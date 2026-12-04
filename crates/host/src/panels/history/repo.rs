@@ -39,6 +39,12 @@ pub struct Loaded {
     pub github: Github,
 }
 
+impl std::fmt::Debug for Loaded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Loaded").finish_non_exhaustive()
+    }
+}
+
 /// Reads the commits (with the totals not known yet) and the working tree. Not-yet-known remote is looked for once.
 pub async fn load(
     root: String,

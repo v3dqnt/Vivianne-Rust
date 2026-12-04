@@ -33,6 +33,12 @@ pub struct World {
     _runtime: Arc<Runtime>,
 }
 
+impl std::fmt::Debug for World {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("World").finish_non_exhaustive()
+    }
+}
+
 pub fn world(provider: Arc<dyn Provider>) -> World {
     let workspace: PathBuf = std::env::var_os("VIV_HOME").map(PathBuf::from).unwrap().join("project");
     std::fs::create_dir_all(&workspace).unwrap();

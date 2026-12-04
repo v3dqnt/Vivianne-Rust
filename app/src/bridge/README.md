@@ -1,3 +1,3 @@
 # app/src/bridge
 
-`index.ts` loads the add-on and turns its JSON into values (`*.test.ts`). `types/` holds the shapes.
+`native.ts` loads the add-on; `chat.ts`, `settings.ts`, `panels.ts` and `pages.ts` turn its JSON into values, and `index.ts` gives them all out (`*.test.ts`). `types/` holds the shapes.

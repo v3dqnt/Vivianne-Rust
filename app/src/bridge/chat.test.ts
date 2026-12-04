@@ -30,3 +30,9 @@ test('a bad workspace or message is an error, not a crash', () => {
   expect(chat.work()).toBeNull()
   expect(() => chat.stopJob('nothing')).toThrow()
 })
+
+test('a sign-in run in a terminal is reported in the conversation', async () => {
+  const chat = openChat(mkdtempSync(join(tmpdir(), 'viv-ws-')), () => {})
+  chat.signedIn('Codex')
+  await until(() => JSON.stringify(chat.items()).includes('Codex is signed in. Send your message again.'))
+}, 90_000)

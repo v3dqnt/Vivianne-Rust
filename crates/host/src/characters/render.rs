@@ -284,7 +284,7 @@ impl Model {
     }
 
     /// Names of the animations the model has.
-    #[must_use]
+    #[cfg(test)]
     pub fn animation_names(&self) -> Vec<String> {
         self.animations.iter().map(|a| a.name.clone()).collect()
     }
