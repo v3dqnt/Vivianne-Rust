@@ -1,0 +1,306 @@
+//! One conversation as an interface drives it: send, steer, stop, answer, and a stream of what changed. It owns the
+//! transcript, so an interface only draws it.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use serde::Serialize;
+use tokio::runtime::Runtime;
+use tokio::sync::mpsc::UnboundedSender;
+use vivianne_core::{Mode, Thinking};
+use vivianne_providers::env::Selection;
+use vivianne_runtime::store::SavedThread;
+use vivianne_runtime::title;
+
+use super::attachments::{AttachedFile, compose_message, display_message};
+use super::items::{self, Change, Item, NoticeKind};
+use super::session::{Finished, Run, Session as ChatSession};
+
+/// Agent events that arrive faster than this are applied together, so a fast stream reaches the interface a few
+/// dozen times a second rather than once per token.
+const BATCH: Duration = Duration::from_millis(40);
+
+const CANNOT_STEER: &str = "This coding agent cannot be steered while it works; send it again when it has finished.";
+
+/// What changed, in the order it changed.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum ChatUpdate {
+    /// The whole transcript, replaced.
+    Reset(Vec<Item>),
+    Appended(Item),
+    Updated { index: usize, item: Item },
+    Running(bool),
+    Title(String),
+}
+
+/// What the person sends.
+#[derive(Debug, Clone)]
+pub struct Message {
+    pub text: String,
+    /// Passages quoted from earlier in the conversation.
+    pub quotes: Vec<String>,
+    pub attachments: Vec<PathBuf>,
+    pub thinking: Thinking,
+}
+
+struct State {
+    session: ChatSession,
+    items: Vec<Item>,
+    running: bool,
+    /// The thread's name and who gave it.
+    title: Option<(String, &'static str)>,
+    mode: Mode,
+    /// Counts runs, so the follower of a stopped one leaves the chat alone.
+    run: u64,
+}
+
+pub struct Chat {
+    state: Mutex<State>,
+    runtime: Arc<Runtime>,
+    selection: Selection,
+    workspace: PathBuf,
+    updates: UnboundedSender<ChatUpdate>,
+}
+
+impl std::fmt::Debug for Chat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Chat").field("workspace", &self.workspace).finish_non_exhaustive()
+    }
+}
+
+impl Chat {
+    #[must_use]
+    pub fn new(
+        session: ChatSession,
+        selection: Selection,
+        workspace: PathBuf,
+        updates: UnboundedSender<ChatUpdate>,
+    ) -> Arc<Self> {
+        let runtime = session.runtime();
+        Arc::new(Self {
+            state: Mutex::new(State {
+                session,
+                items: Vec::new(),
+                running: false,
+                title: None,
+                mode: Mode::default(),
+                run: 0,
+            }),
+            runtime,
+            selection,
+            workspace,
+            updates,
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Nobody listening is fine: the conversation carries on and is saved.
+    fn tell(&self, update: ChatUpdate) {
+        let _ = self.updates.send(update);
+    }
+
+    fn push(&self, state: &mut State, item: Item) {
+        state.items.push(item.clone());
+        self.tell(ChatUpdate::Appended(item));
+    }
+
+    #[must_use]
+    pub fn items(&self) -> Vec<Item> {
+        self.lock().items.clone()
+    }
+
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        self.lock().running
+    }
+
+    #[must_use]
+    pub fn thread_id(&self) -> String {
+        self.lock().session.thread_id().to_owned()
+    }
+
+    /// Sends a message. While a run works, its text steers that run instead.
+    pub fn send(self: &Arc<Self>, message: Message) {
+        let mut state = self.lock();
+        if state.running {
+            let text = message.text.trim();
+            if text.is_empty() {
+                return;
+            }
+            let item = if state.session.steer(text) {
+                Item::User(text.to_owned())
+            } else {
+                Item::Notice(CANNOT_STEER.to_owned())
+            };
+            self.push(&mut state, item);
+            return;
+        }
+        let files: Vec<AttachedFile> =
+            message.attachments.iter().filter_map(|p| AttachedFile::from_path(p)).collect();
+        if message.text.trim().is_empty() && files.is_empty() {
+            return;
+        }
+        let quoted: String = message.quotes.iter().map(|q| vivianne_runtime::quotes::quote(q)).collect();
+        let sent = format!("{quoted}{}", compose_message(&message.text, &files));
+        let Some(run) = state.session.send(sent, message.thinking) else {
+            if let Some(why) = state.session.take_refusal() {
+                self.push(&mut state, Item::Alert(NoticeKind::Warning, why));
+            }
+            return;
+        };
+        if state.title.is_none() {
+            self.name_thread(&mut state, &message.text);
+        }
+        let shown = format!("{quoted}{}", display_message(&message.text, &files));
+        self.push(&mut state, Item::User(shown));
+        state.running = true;
+        state.run += 1;
+        self.tell(ChatUpdate::Running(true));
+        let (chat, number) = (self.clone(), state.run);
+        drop(state);
+        self.runtime.spawn(chat.follow(run, number));
+    }
+
+    /// Names a new thread from its first ask at once, then asks the model for better.
+    fn name_thread(self: &Arc<Self>, state: &mut State, first_ask: &str) {
+        let fallback = title::fallback_title(first_ask);
+        state.title = Some((fallback.clone(), title::AUTO));
+        self.tell(ChatUpdate::Title(fallback));
+        let Some(agent) = state.session.agent() else {
+            return;
+        };
+        let (chat, text) = (self.clone(), first_ask.to_owned());
+        self.runtime.spawn(async move {
+            let Some(better) = agent.title(&text).await else {
+                return;
+            };
+            let mut state = chat.lock();
+            // A name the person gave while the model was thinking wins.
+            if state.title.as_ref().is_none_or(|(_, by)| *by != title::USER) {
+                state.title = Some((better.clone(), title::AUTO));
+                chat.tell(ChatUpdate::Title(better));
+            }
+        });
+    }
+
+    async fn follow(self: Arc<Self>, run: Run, number: u64) {
+        let Run { mut events, done } = run;
+        while let Some(first) = events.recv().await {
+            let mut batch = vec![first];
+            while let Ok(more) = events.try_recv() {
+                batch.push(more);
+            }
+            {
+                let mut state = self.lock();
+                if state.run != number {
+                    return;
+                }
+                for event in &batch {
+                    match items::apply(&mut state.items, event) {
+                        Change::Nothing => {}
+                        Change::Appended => {
+                            if let Some(item) = state.items.last() {
+                                self.tell(ChatUpdate::Appended(item.clone()));
+                            }
+                        }
+                        Change::Updated(index) => {
+                            let item = state.items[index].clone();
+                            self.tell(ChatUpdate::Updated { index, item });
+                        }
+                    }
+                }
+            }
+            tokio::time::sleep(BATCH).await;
+        }
+        // No answer means the run's task died; the chat must not stay working for ever.
+        let finished: Option<Finished> = done.await.ok();
+        let mut state = self.lock();
+        if state.run != number {
+            return;
+        }
+        let error = match finished {
+            Some(finished) => state.session.finish(finished),
+            None => Some(state.session.lost()),
+        };
+        if let Some(error) = error {
+            self.push(&mut state, Item::Alert(NoticeKind::Error, error));
+        }
+        // Saved before the end is said, so whoever hears it finds the thread on disk.
+        self.save(&state);
+        state.running = false;
+        self.tell(ChatUpdate::Running(false));
+    }
+
+    /// Stops the run in progress.
+    pub fn cancel(&self) {
+        let mut state = self.lock();
+        if !state.running {
+            return;
+        }
+        state.session.cancel();
+        state.run += 1;
+        state.running = false;
+        self.push(&mut state, Item::Notice("Stopped.".to_owned()));
+        self.tell(ChatUpdate::Running(false));
+    }
+
+    /// The person's answer to a request that waits. `false` if it no longer does.
+    pub fn answer(&self, id: &str, allow: bool) -> bool {
+        let mut state = self.lock();
+        let waiting = state.session.answer(id, allow);
+        if let Some(index) = items::answer_approval(&mut state.items, id, allow) {
+            let item = state.items[index].clone();
+            self.tell(ChatUpdate::Updated { index, item });
+        }
+        waiting
+    }
+
+    /// Fills the chat from a saved thread: what was said, its name and its mode.
+    pub fn restore(&self, saved: SavedThread) {
+        let mut state = self.lock();
+        if state.running {
+            return;
+        }
+        state.items = items::from_history(&saved.history);
+        state.session.restore(saved.id, saved.history);
+        state.session.set_mode(saved.mode);
+        state.mode = saved.mode;
+        let by = if saved.title_source == title::USER { title::USER } else { title::AUTO };
+        state.title = Some((saved.title.clone(), by));
+        self.tell(ChatUpdate::Reset(state.items.clone()));
+        self.tell(ChatUpdate::Title(saved.title));
+    }
+
+    /// Writes the thread to disk. Nothing is written before anything has been said.
+    fn save(&self, state: &State) {
+        let Some(history) = state.session.history().filter(|h| !h.is_empty()) else {
+            return;
+        };
+        crate::saved::ui_state::save_thread(state.session.thread_id(), state.session.controls());
+        let (name, source) = title::decide(
+            state.title.as_ref().map(|(t, s)| (t.as_str(), *s)),
+            title::first_ask(history),
+        );
+        let thread = SavedThread {
+            id: state.session.thread_id().to_owned(),
+            workspace: self.workspace.display().to_string(),
+            title: name,
+            title_source: source.to_owned(),
+            provider: self.selection.provider.clone(),
+            model: self.selection.model.clone(),
+            mode: state.mode,
+            updated_at: vivianne_runtime::store::now(),
+            history: history.to_vec(),
+            parent: None,
+        };
+        // A failed save is not worth interrupting anyone for: the next turn saves again.
+        if let Err(why) = vivianne_runtime::store::save(&thread) {
+            vivianne_core::debuglog::log("app", format!("thread not saved: {why}"));
+        }
+    }
+}

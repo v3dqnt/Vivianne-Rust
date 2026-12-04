@@ -1,4 +1,4 @@
-//! Files attached to a message, and how they travel with it. No UI types, so it is tested.
+//! Files attached to a message, and how they travel with it. Nothing is drawn here.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ impl AttachedFile {
 /// "812 B", "12 KB", "3.4 MB".
 #[must_use]
 pub fn size_label(bytes: u64) -> String {
-    vivianne_ui_base::text::bytes(bytes)
+    crate::text::bytes(bytes)
 }
 
 /// What the model receives: the typed text, then each attached file. Small text

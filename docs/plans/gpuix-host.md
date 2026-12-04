@@ -231,7 +231,10 @@ async fn a_message_is_answered_and_the_thread_is_saved() {
     `is_running()` is false, and a second `send` starts.
   - `a_run_finishes_and_saves_when_nobody_listens`: drop the receiver after `send`; the saved thread appears.
   - `a_second_send_while_running_steers`: both messages are `Item::User` and only one `Running(true)` was sent.
-- [ ] **Step 6:** `ui-chat` uses `Chat`; `cargo test -p vivianne-ui-chat` passes; run the app with `VIV_DEMO=1` and a
+Changed while building: the old chat view keeps its own run loop until the switch. Putting it on `Chat` before task 4b
+would drop queued steps, undo and notifications. Until then a fix to the loop has to be made in both.
+
+- [ ] **Step 6 (deferred):** `ui-chat` uses `Chat`; `cargo test -p vivianne-ui-chat` passes; run the app with `VIV_DEMO=1` and a
   temporary `VIV_HOME` and send one message.
 - [ ] **Step 7:** Commit: `refactor(host): the run loop out of the chat view`.
 

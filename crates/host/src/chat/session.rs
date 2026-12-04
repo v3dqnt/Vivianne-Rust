@@ -127,6 +127,11 @@ impl Session {
         }
     }
 
+    /// The runtime its runs work on.
+    pub(super) fn runtime(&self) -> Arc<Runtime> {
+        self.runtime.clone()
+    }
+
     /// The project folder.
     #[must_use]
     pub fn folder(&self) -> &std::path::Path {

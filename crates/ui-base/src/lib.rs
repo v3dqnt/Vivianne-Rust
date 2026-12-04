@@ -25,7 +25,7 @@ pub mod perf;
 pub mod shortcuts;
 pub mod requests;
 pub mod suggest;
-pub mod text;
+pub use vivianne_host::text;
 pub mod tip;
 pub mod theme;
 pub mod worst;

@@ -1,6 +1,8 @@
 //! A conversation with whatever answers it, and what its transcript says.
 
+pub mod attachments;
 pub mod cards;
+pub mod controller;
 pub mod demo;
 mod harness;
 pub mod items;

@@ -1,7 +1,7 @@
 //! The composer: a rounded card holding attachments, the text box, and a
 //! toolbar (attach, thinking level, model, voice, send).
 
-mod attachments;
+use vivianne_host::chat::attachments;
 mod view;
 
 use gpui_kit::component::input::TextareaState;

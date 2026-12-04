@@ -4,3 +4,4 @@ pub mod chat;
 pub mod pairing;
 pub mod saved;
 pub mod services;
+pub mod text;
