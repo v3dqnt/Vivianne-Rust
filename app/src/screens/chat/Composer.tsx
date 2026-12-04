@@ -1,8 +1,10 @@
 // The message box: Enter sends or takes what is offered, Shift+Enter starts a line. Over it, what `@` and `/` offer and
 // the files that go along; under it, the approval mode, the model and Send.
-import { useGpuixRequired } from '@gpuix/react'
+import { useContext, useEffect, useRef } from 'react'
+import { useGpuixRequired, type PublicInstance } from '@gpuix/react'
 import type { Asked, Mode } from '../../bridge'
 import { PressButton } from '../../ui/button'
+import { MessageBoxContext } from '../../ui/messageBox'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Attachments } from './Attachments'
@@ -18,6 +20,21 @@ const MODES: { mode: Mode; label: string }[] = [
 export function Composer({ state, store, onNewThread }: { state: ThreadState; store: ThreadStore; onNewThread?: () => void }) {
   const { colors, scale, font } = useLook()
   const renderer = useGpuixRequired()
+  const input = useRef<PublicInstance>(null)
+  const box = useContext(MessageBoxContext)?.current
+
+  useEffect(() => {
+    if (!box) return
+    const focus = () => void (input.current && renderer.focusElement?.(input.current.id))
+    box.focus = focus
+    if (box.wanted) {
+      box.wanted = false
+      focus()
+    }
+    return () => {
+      if (box.focus === focus) box.focus = null
+    }
+  }, [box, renderer])
 
   const attach = async () => {
     const paths = await renderer.promptForPaths?.({ files: true, multiple: true })
@@ -36,6 +53,7 @@ export function Composer({ state, store, onNewThread }: { state: ThreadState; st
         {state.problem && <Text testId="composer-problem" tone="danger">{state.problem}</Text>}
         {state.attachments.length > 0 && <Attachments paths={state.attachments} onRemove={store.detach} />}
         <textarea
+          ref={input}
           testId="composer"
           aria-label="Message"
           value={state.draft}

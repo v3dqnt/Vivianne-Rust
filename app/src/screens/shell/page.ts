@@ -2,7 +2,7 @@
 
 export type Page =
   /** `pull` is the pull request Reviews opens at, `project` the shared project Explore opens at. */
-  | { name: 'home' | 'inbox' | 'issues' | 'reviews' | 'changes' | 'git' | 'pair' | 'explore' | 'usage' | 'settings'; pull?: number; project?: string }
+  | { name: 'home' | 'inbox' | 'issues' | 'reviews' | 'changes' | 'git' | 'pair' | 'explore' | 'usage'; pull?: number; project?: string }
   /** A thread, or its trace. */
   | { name: 'thread' | 'trace'; id: string }
 
@@ -22,7 +22,7 @@ export function namedAbove(page: Page): string | undefined {
   return ['inbox', 'issues', 'reviews', 'changes', 'trace'].includes(page.name) ? titleOf(page) : undefined
 }
 
-const TITLES: Record<string, string> = { home: 'Home', git: 'Git', explore: 'Shared projects', usage: 'Usage', settings: 'Settings', trace: 'Trace' }
+const TITLES: Record<string, string> = { home: 'Home', git: 'Git', explore: 'Shared projects', usage: 'Usage', trace: 'Trace' }
 
 export function titleOf(page: Page): string {
   return LISTED.find(listed => listed.name === page.name)?.title ?? TITLES[page.name] ?? 'Thread'

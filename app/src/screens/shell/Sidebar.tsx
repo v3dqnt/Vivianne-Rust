@@ -18,7 +18,7 @@ const PAGE_ICONS: Record<(typeof LISTED)[number]['name'], IconName> = {
   pair: 'pair',
 }
 
-export function Sidebar({ shell, onLeft, onCollapse, members, pickPicture, panel, onPanel }: { shell: Shell; onLeft: boolean; onCollapse: () => void; members: Member[]; pickPicture: PickPicture; panel: boolean; onPanel: () => void }) {
+export function Sidebar({ shell, onLeft, onCollapse, onSettings, members, pickPicture, panel, onPanel }: { shell: Shell; onLeft: boolean; onCollapse: () => void; onSettings: () => void; members: Member[]; pickPicture: PickPicture; panel: boolean; onPanel: () => void }) {
   const { colors } = useLook()
   const sidebar = shell.sidebar
   return (
@@ -51,7 +51,7 @@ export function Sidebar({ shell, onLeft, onCollapse, members, pickPicture, panel
             </div>
             <Threads sidebar={sidebar} shell={shell} />
             <div style={{ display: 'flex', flexDirection: 'row', gap: 2, paddingTop: 4, flexShrink: 0 }}>
-              <IconButton testId="page-settings" icon="settings" label="Settings" selected={shell.page.name === 'settings'} onPress={() => shell.go({ name: 'settings' })} />
+              <IconButton testId="page-settings" icon="settings" label="Settings" onPress={onSettings} />
               <IconButton testId="page-usage" icon="chart" label="Usage" selected={shell.page.name === 'usage'} onPress={() => shell.go({ name: 'usage' })} />
               <div style={{ display: 'flex', flexGrow: 1 }} />
               <IconButton testId="side-panel" icon="panel" label={panel ? 'Close the side panel' : 'Open the side panel'} selected={panel} onPress={onPanel} />

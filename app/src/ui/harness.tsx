@@ -1,11 +1,12 @@
 // For tests: one screen drawn offscreen, with the waiting and pressing every screen's test needs.
 import type { ReactNode } from 'react'
+import type { KeyEvent } from '@gpuix/react'
 import { createTestRoot } from '@gpuix/react/testing'
 import { connectTest } from '@gpuix/react/automation'
 import { Surface, ThemeProvider } from './theme'
 
-export async function mount(node: ReactNode, width = 1100, height = 800) {
-  const { render, renderer, unmount } = createTestRoot({ width, height })
+export async function mount(node: ReactNode, width = 1100, height = 800, window_?: { onKeyDown: (event: KeyEvent) => void }) {
+  const { render, renderer, unmount } = createTestRoot({ width, height, ...window_ })
   render(
     <ThemeProvider>
       <Surface>{node}</Surface>

@@ -12,7 +12,6 @@ import { Issues } from '../issues/Issues'
 import { Pair } from '../pair/Pair'
 import { TracePanel } from '../panels/TracePanel'
 import { Reviews } from '../reviews/Reviews'
-import { Settings } from '../settings/Settings'
 import { Usage } from '../usage/Usage'
 import type { Shell } from './useShell'
 
@@ -59,6 +58,5 @@ export function Body({ shell, shared }: { shell: Shell; shared?: ExploreCalls })
   if (page.name === 'reviews') return <FolderReviews key={folder} folder={folder} at={page.pull} shell={shell} />
   if (page.name === 'issues') return <FolderIssues key={folder} folder={folder} />
   if (page.name === 'git') return <FolderGit key={folder} folder={folder} />
-  if (page.name === 'pair') return <FolderPair key={folder} folder={folder} />
-  return <Settings folder={folder} />
+  return <FolderPair key={folder} folder={folder} />
 }

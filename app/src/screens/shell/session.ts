@@ -1,6 +1,7 @@
 // The app Rust holds, and who is told when it changes.
 import { openApp, type AppUpdate } from '../../bridge'
 import { createThreadStore, type ThreadStore } from '../chat/store'
+import { createKeys } from './keys'
 
 export function createSession(workspace: string) {
   const listeners = new Set<(update: AppUpdate) => void>()
@@ -10,6 +11,8 @@ export function createSession(workspace: string) {
   const threads = new Map<string, ThreadStore>()
   return {
     app,
+    /** Keys pressed in the window. */
+    keys: createKeys(),
     /** An open thread's state, followed from the first time it is asked for. `null` if it is not open. */
     thread(id: string): ThreadStore | null {
       const known = threads.get(id)
