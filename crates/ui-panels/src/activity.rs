@@ -13,6 +13,7 @@ use vivianne_runtime::activity::{Activity, JobLine, SubagentLine, TaskLine};
 
 use super::dock::{Dock, section_with};
 use super::muted;
+use vivianne_ui_base::panels::work::{first_line, job_under, running, subagent_title, subagent_under, task_under};
 use crate::theme::{self, color};
 
 /// How often the list and its clocks are read again.
@@ -31,25 +32,10 @@ pub(super) struct State {
     watching: bool,
 }
 
-/// `75` as `1m 15s`.
-fn elapsed(seconds: u64) -> String {
-    match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
-        (0, 0, s) => format!("{s}s"),
-        (0, m, s) => format!("{m}m {s}s"),
-        (h, m, _) => format!("{h}h {m}m"),
-    }
-}
-
-/// A command may be many lines; its first says which it is.
-fn first_line(text: &str) -> String {
-    text.lines().next().unwrap_or_default().to_owned()
-}
-
 impl Dock {
     /// How many jobs and subagents are working now.
     pub(super) fn running(&self) -> usize {
-        let now = &self.activity.activity;
-        now.jobs.len() + now.subagents.iter().filter(|a| a.running).count()
+        running(&self.activity.activity)
     }
 
     /// Follows the active chat's agent; `None` for a coding agent, which keeps its own.
@@ -170,7 +156,6 @@ impl Dock {
             .xsmall()
             .label(if open.is_some() { "Hide" } else { "Output" })
             .on_click(cx.listener(move |dock, _e, _w, cx| dock.toggle_output(&id, cx)));
-        let state = if job.stopping { "stopping" } else { "running" };
         let actions = div()
             .flex()
             .gap(px(4.0))
@@ -178,7 +163,7 @@ impl Dock {
             .when(!job.stopping, |row| {
                 row.child(self.stop_button(&job.id, false, cx))
             });
-        let under = format!("{} · {state} · {}", job.kind, elapsed(job.seconds));
+        let under = job_under(job);
         row(first_line(&job.label), true, under, actions)
             .children(open.map(|text| {
                 let text = if text.is_empty() {
@@ -199,17 +184,12 @@ impl Dock {
     }
 
     fn subagent_row(&self, agent: &SubagentLine, cx: &mut Context<Self>) -> AnyElement {
-        let under = format!(
-            "{} · {} tool calls · {}",
-            agent.state,
-            agent.tool_calls,
-            elapsed(agent.seconds)
-        );
+        let under = subagent_under(agent);
         let actions = div().when(agent.running, |a| {
             a.child(self.stop_button(&agent.id, true, cx))
         });
         row(
-            format!("{}: {}", agent.name, first_line(&agent.description)),
+            subagent_title(agent),
             false,
             under,
             actions,
@@ -276,24 +256,5 @@ fn row(title: String, mono: bool, under: String, actions: Div) -> Div {
 }
 
 fn task_row(task: &TaskLine) -> AnyElement {
-    let mut under = format!("{} · {}", task.id, task.state);
-    if let Some(owner) = &task.owner {
-        under.push_str(&format!(" · {owner}"));
-    }
-    if task.warning {
-        under.push_str(" · overlaps another task's files");
-    }
-    row(task.subject.clone(), false, under, div()).into_any_element()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::elapsed;
-
-    #[test]
-    fn the_time_reads_in_the_two_largest_units() {
-        assert_eq!(elapsed(5), "5s");
-        assert_eq!(elapsed(75), "1m 15s");
-        assert_eq!(elapsed(3 * 3600 + 120), "3h 2m");
-    }
+    row(task.subject.clone(), false, task_under(task), div()).into_any_element()
 }

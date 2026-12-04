@@ -8,6 +8,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Context, Window, div, px};
 
 use super::{activity, muted};
+use vivianne_ui_base::panels::work::{run_title, said, summary_title};
 use crate::theme::{self, color};
 
 /// What it asks the app to do.
@@ -85,15 +86,7 @@ impl Dock {
         if run.files.len() > 12 {
             lines.push(muted(format!("and {} more", run.files.len() - 12)).into_any_element());
         }
-        let title = format!(
-            "Last run · {} {}",
-            run.files.len(),
-            if run.files.len() == 1 {
-                "file"
-            } else {
-                "files"
-            }
-        );
+        let title = run_title(run);
         Some(section_with(&title, Some(undo.into_any_element()), lines).into_any_element())
     }
 
@@ -158,13 +151,7 @@ impl Dock {
         if summary.total > SHOWN {
             lines.push(muted(format!("and {} more", summary.total - SHOWN)).into_any_element());
         }
-        let title = format!(
-            "Last run \u{b7} {} {} \u{b7} +{} \u{2212}{}",
-            summary.total,
-            if summary.total == 1 { "file" } else { "files" },
-            summary.added,
-            summary.deleted
-        );
+        let title = summary_title(summary);
         section_with(&title, undo, lines).into_any_element()
     }
 }
@@ -205,17 +192,7 @@ impl Render for Dock {
         if work.is_empty() && changed == 0 {
             return div();
         }
-        let mut said = Vec::new();
-        if running > 0 {
-            said.push(format!("{running} running"));
-        }
-        if changed > 0 {
-            let files = if changed == 1 { "file" } else { "files" };
-            said.push(format!("Last run changed {changed} {files}"));
-        }
-        if said.is_empty() {
-            said.push("Background work".to_owned());
-        }
+        let words = said(running, changed);
         let open = self.open;
         let card = div()
             .w_full()
@@ -234,7 +211,7 @@ impl Render for Dock {
                     Button::new("dock-toggle")
                         .ghost()
                         .xsmall()
-                        .label(said.join(" \u{b7} "))
+                        .label(words)
                         .dropdown_caret(true)
                         .on_click(cx.listener(|dock, _event, _window, cx| {
                             dock.open = !dock.open;

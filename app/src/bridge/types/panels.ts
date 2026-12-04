@@ -93,3 +93,27 @@ export type HistoryPick =
   | { of: 'moment'; moment: number; path: string }
   | { of: 'commit'; hash: string; path: string }
   | { of: 'work'; path: string }
+
+export interface WorkLine {
+  id: string
+  title: string
+  under: string
+  stoppable: boolean
+}
+
+export interface LastRun {
+  title: string
+  files: { path: string; mark: string | null; added: number | null; removed: number | null; note: string | null }[]
+  more: number
+  total: number
+  undoable: boolean
+}
+
+export interface BackgroundWork {
+  said: string
+  jobs: WorkLine[]
+  subagents: WorkLine[]
+  tasks: WorkLine[]
+  problem: string | null
+  lastRun: LastRun | null
+}

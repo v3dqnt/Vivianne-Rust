@@ -84,6 +84,7 @@ impl Chat {
             };
             let mut state = chat.lock();
             state.changes = run;
+            state.summary.clone_from(&summary);
             chat.tell(ChatUpdate::Changes { undoable: state.changes.is_some(), summary });
         });
     }

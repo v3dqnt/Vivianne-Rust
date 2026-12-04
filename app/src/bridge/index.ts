@@ -4,7 +4,7 @@ import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
-import type { FileStanding, HistoryFile, HistoryPick, HistoryView, OpenApp, OpenedFile, TreeRow } from './types/panels'
+import type { BackgroundWork, FileStanding, HistoryFile, HistoryPick, HistoryView, OpenApp, OpenedFile, TreeRow } from './types/panels'
 import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
@@ -32,6 +32,10 @@ interface NativeChat {
   cancel(): void
   answer(id: string, allow: boolean): boolean
   items(): string
+  work(): string
+  jobOutput(id: string): string
+  stopJob(id: string): void
+  stopSubagent(id: string): void
   open(thread: string): void
   controls(): string
   setMode(mode: string): void
@@ -255,6 +259,11 @@ function chatCalls(chat: NativeChat) {
       chat.runScheduled(name, message, isNew, thinking),
     offerResume: () => chat.offerResume(),
     undoLastRun: () => chat.undoLastRun(),
+    // Background work and the newest run. Ask on a timer while the chat shows.
+    work: (): BackgroundWork | null => JSON.parse(chat.work()),
+    jobOutput: (id: string): string => chat.jobOutput(id),
+    stopJob: (id: string) => chat.stopJob(id),
+    stopSubagent: (id: string) => chat.stopSubagent(id),
     rewind: (index: number) => chat.rewind(index),
     messageText: (index: number) => chat.messageText(index),
     refreshFigures: () => chat.refreshFigures(),

@@ -27,4 +27,6 @@ test('a bad workspace or message is an error, not a crash', () => {
   const chat = openChat(mkdtempSync(join(tmpdir(), 'viv-ws-')), () => {})
   expect(() => chat.sendRaw('not json')).toThrow()
   expect(chat.items()).toEqual([])
+  expect(chat.work()).toBeNull()
+  expect(() => chat.stopJob('nothing')).toThrow()
 })

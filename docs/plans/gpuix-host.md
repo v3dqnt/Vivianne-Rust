@@ -371,6 +371,11 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
 - `host::panels::history`: the Timeline, pull request rows, the working tree's moves, diffs and the commit, moved from
   ui-panels, with `History` as what an interface keeps for one folder. `host::suggest` writes a message from changes.
 
+## Plan 3, third part: background work
+
+- `host::panels::work`: what the part above the message box says; `Chat::work`, `job_output`, `stop_job` and
+  `stop_subagent` give it to an interface.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

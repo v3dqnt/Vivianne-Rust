@@ -163,6 +163,27 @@ impl ChatHandle {
     }
 
     /// The whole transcript, as JSON.
+    /// The background work and the newest run, or `null`. Ask on a timer while the chat shows.
+    #[napi(catch_unwind)]
+    pub fn work(&self) -> Result<String> {
+        json(&self.chat.work())
+    }
+
+    #[napi(catch_unwind)]
+    pub fn job_output(&self, id: String) -> Result<String> {
+        self.chat.job_output(&id).map_err(failed)
+    }
+
+    #[napi(catch_unwind)]
+    pub fn stop_job(&self, id: String) -> Result<()> {
+        self.chat.stop_job(&id).map_err(failed)
+    }
+
+    #[napi(catch_unwind)]
+    pub fn stop_subagent(&self, id: String) -> Result<()> {
+        self.chat.stop_subagent(&id).map_err(failed)
+    }
+
     #[napi(catch_unwind)]
     pub fn items(&self) -> Result<String> {
         serde_json::to_string(&self.chat.items()).map_err(failed)

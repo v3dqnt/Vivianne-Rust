@@ -9,4 +9,5 @@ What the parts beside and under a conversation show and do.
 | `file_icons.rs` | the icon, colour and language of a file or folder |
 | `git.rs` | `git status`, parsed, for the tree's marks |
 | `history/` | the Changes page: the Timeline, the working tree and its moves |
+| `work.rs` | background work and the newest run, above the message box |
 | `standing.rs` | where a file stands in git, in words, and the size of a diff |

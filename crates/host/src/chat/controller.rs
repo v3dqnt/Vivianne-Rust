@@ -35,6 +35,7 @@ mod models;
 mod others;
 mod steps;
 mod undo;
+mod work;
 
 pub use commands::{Asked, Suggestion};
 pub use controls::{Controls, needs_risk_ok};
@@ -111,6 +112,8 @@ struct State {
     thinking: Thinking,
     /// What the newest run changed, from the checkpoints around it.
     changes: Option<LastRun>,
+    /// The same run as the recorder saw it, per file.
+    summary: Option<ChangesSummary>,
     /// An undo is under way.
     undoing: bool,
     /// The window is in front.
@@ -157,6 +160,7 @@ impl Chat {
                 steps: VecDeque::new(),
                 thinking: Thinking::default(),
                 changes: None,
+                summary: None,
                 undoing: false,
                 focused: true,
                 run: 0,
