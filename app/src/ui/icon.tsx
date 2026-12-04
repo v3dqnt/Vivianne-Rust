@@ -10,8 +10,12 @@ import reviews from './icons/folder-git-2.svg' with { type: 'text' }
 import search from './icons/search.svg' with { type: 'text' }
 import settings from './icons/settings.svg' with { type: 'text' }
 import changes from './icons/undo-2.svg' with { type: 'text' }
+import explore from './icons/globe.svg' with { type: 'text' }
+import git from './icons/github.svg' with { type: 'text' }
+import home from './icons/folder.svg' with { type: 'text' }
+import panel from './icons/panel-right.svg' with { type: 'text' }
 
-const ICONS = { chart, chevronDown, changes, close, inbox, issues, pair, plus, reviews, search, settings }
+const ICONS = { chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
 
 export type IconName = keyof typeof ICONS
 

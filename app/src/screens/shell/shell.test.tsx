@@ -35,13 +35,24 @@ test('the sidebar names the project, opens a thread, closes it and goes to a pag
 
   await window.getByTestId(`close-${thread!.id}`).click()
   await shown('No threads in this project yet.')
-  expect(await window.getByTestId('page-title').textContent()).toBe('Home')
+  expect(await window.getByTestId('home-projects').count()).toBe(1)
   // The press went to the button alone, not also to the row it sits on.
   expect(await window.getByTestId('problem').count()).toBe(0)
 
   await window.getByTestId('page-inbox').click()
   renderer.flush()
-  expect(await window.getByTestId('page-title').textContent()).toBe('Inbox')
+  expect(await window.getByTestId('page-title').textContent()).toBe('Nothing here yet')
+
+  // Every page that asks nothing of the keychain or the network opens without a problem.
+  await window.getByTestId('page-usage').click()
+  await window.getByTestId('page-home').click()
+  await window.getByTestId('page-changes').click()
+  await window.getByTestId('side-panel').click()
+  renderer.flush()
+  expect(await window.getByTestId('panel-files').count()).toBe(1)
+  await window.getByTestId('panel-close').click()
+  await window.getByTestId('page-inbox').click()
+  renderer.flush()
   if (process.env.SHOT) await window.screenshot({ path: process.env.SHOT })
   unmount()
 }, 120_000)

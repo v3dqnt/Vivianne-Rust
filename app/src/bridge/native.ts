@@ -156,6 +156,7 @@ export const native = require('../../native/vivianne.node') as {
   fileState(path: string): Promise<string>
   openApps(): Promise<string>
   openInApp(path: string, app: string): void
+  openAddress(address: string): void
   NativeHistory: new (root: string) => {
     refresh(): Promise<string>
     view(): string

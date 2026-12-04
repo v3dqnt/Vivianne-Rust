@@ -1,0 +1,61 @@
+// The shapes pages are made of: a scrolling page, a section, a setting's line, and how an action went.
+import type { ReactNode } from 'react'
+import type { Resource } from './resource'
+import { Text } from './text'
+import { radius, useLook } from './theme'
+
+/** A column that scrolls. `id` starts it at the top again when it changes. */
+export function Scroll({ children, id, padding = 20, width }: { children: ReactNode; id?: string; padding?: number; width?: number }) {
+  const { colors } = useLook()
+  return (
+    <div key={id} style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, minHeight: 0, overflowY: 'scroll', alignItems: 'center', scrollbarColor: colors.hairlineStrong }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: width, gap: 16, padding }}>{children}</div>
+    </div>
+  )
+}
+
+export function Section({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
+  const { colors } = useLook()
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 8 }}>
+      {title && <Text size="base" weight={600}>{title}</Text>}
+      {hint && <Text size="xs" tone="subtle">{hint}</Text>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface1 }}>{children}</div>
+    </div>
+  )
+}
+
+/** A name and what it means on the left, its controls on the right. */
+export function Line({ label, hint, children }: { label: string; hint?: string; children?: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 2 }}>
+        <Text>{label}</Text>
+        {hint && <Text size="xs" tone="subtle">{hint}</Text>}
+      </div>
+      {children && <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'end', flexWrap: 'wrap', flexShrink: 0, maxWidth: '60%', gap: 4 }}>{children}</div>}
+    </div>
+  )
+}
+
+/** What is running, what the last action answered, and what went wrong. */
+export function Standing({ of }: { of: Resource<unknown> }) {
+  if (!of.busy && !of.said && !of.problem) return null
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4 }}>
+      {of.busy && <Text size="xs" tone="subtle">{`${of.busy}…`}</Text>}
+      {of.said && <Text testId="said" tone="muted">{of.said}</Text>}
+      {of.problem && <Text testId="problem" tone="danger">{of.problem}</Text>}
+    </div>
+  )
+}
+
+/** The page's content once read; until then the wait, or why there is nothing. */
+export function Read<T>({ of, children }: { of: Resource<T>; children: (data: T) => ReactNode }) {
+  return (
+    <>
+      <Standing of={of} />
+      {of.data !== undefined ? children(of.data) : !of.problem && <Text tone="subtle">Reading…</Text>}
+    </>
+  )
+}

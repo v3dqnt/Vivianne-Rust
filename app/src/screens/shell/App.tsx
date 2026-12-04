@@ -1,41 +1,25 @@
 // The window: the sidebar beside the page.
-import { useState } from 'react'
-import { repository, settings } from '../../bridge'
+import { useMemo, useState } from 'react'
+import { settings } from '../../bridge'
 import { IconButton } from '../../ui/button'
 import { Text } from '../../ui/text'
 import { Surface, ThemeProvider, radius, useLook } from '../../ui/theme'
-import { Changes } from '../changes/Changes'
-import { Chat } from '../chat/Chat'
-import { Reviews } from '../reviews/Reviews'
-import { titleOf } from './page'
+import { SidePanel } from '../panels/SidePanel'
+import { Body } from './Body'
 import type { Session } from './session'
 import { Sidebar } from './Sidebar'
-import { useShell, type Shell } from './useShell'
-
-function FolderReviews({ folder, at, shell }: { folder: string; at?: number; shell: Shell }) {
-  const [repo] = useState(() => repository(folder))
-  return <Reviews repository={repo} at={at} deliver={(thread, text) => shell.session.app.handOver(thread, text)} />
-}
-
-function Body({ shell }: { shell: Shell }) {
-  const thread = shell.page.name === 'thread' ? shell.session.thread(shell.page.id) : null
-  if (thread && shell.page.name === 'thread') return <Chat key={shell.page.id} store={thread} onNewThread={shell.newThread} />
-  const folder = shell.sidebar?.workspace
-  if (shell.page.name === 'changes' && folder) return <Changes key={folder} root={folder} onOpenPull={pull => shell.go({ name: 'reviews', pull })} />
-  if (shell.page.name === 'reviews' && folder) return <FolderReviews key={folder} folder={folder} at={shell.page.pull} shell={shell} />
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-      <Text testId="page-title" size="lg" weight={600}>{titleOf(shell.page)}</Text>
-      <Text tone="subtle">This screen is not built yet.</Text>
-    </div>
-  )
-}
+import { useShell } from './useShell'
 
 function Window({ session }: { session: Session }) {
   const { colors } = useLook()
   const shell = useShell(session)
-  const [onLeft] = useState(() => settings.layout().sidebarSide !== 'right')
-  const side = <Sidebar shell={shell} onLeft={onLeft} />
+  // Read again on another page, so a change made in Settings is followed.
+  const onLeft = useMemo(() => settings.layout().sidebarSide !== 'right', [shell.page.name])
+  const [panel, setPanel] = useState(false)
+  const thread = shell.page.name === 'thread' ? shell.page.id : null
+  const folder = shell.sidebar?.workspace
+  const activity = useMemo(() => (thread ? session.app.thread(thread) : null), [thread, session])
+  const side = <Sidebar shell={shell} onLeft={onLeft} panel={panel} onPanel={() => setPanel(open => !open)} />
   return (
     <Surface>
       {onLeft && side}
@@ -50,6 +34,7 @@ function Window({ session }: { session: Session }) {
         )}
         <Body shell={shell} />
       </div>
+      {panel && folder && <SidePanel folder={folder} thread={thread} activity={activity} onClose={() => setPanel(false)} />}
       {!onLeft && side}
     </Surface>
   )

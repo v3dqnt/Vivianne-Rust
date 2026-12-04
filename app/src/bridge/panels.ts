@@ -3,6 +3,9 @@ import type { DevServer, FrameSummary, LogLine, TraceAsk, TraceDetail, TracePage
 import type { ActionRun, Handover, IssueDetail, IssueRow, LinearAssigned, Listing, MergeMessage, PullDetail, PullDraft, PullRow, Release, RepositoryOverview, ReviewPane, RunDetail, RunMove, SyncMove } from './types/repository'
 import { native } from './native'
 
+/** Opens an https page in the default browser. Anything else is refused. */
+export const openAddress = (address: string): void => native.openAddress(address)
+
 export const files = {
   tree: async (root: string, expanded: string[] = []): Promise<TreeRow[]> => JSON.parse(await native.fileTree(root, expanded)),
   open: async (path: string): Promise<OpenedFile> => JSON.parse(await native.openFile(path)),

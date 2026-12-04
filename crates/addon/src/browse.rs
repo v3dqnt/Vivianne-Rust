@@ -36,6 +36,11 @@ pub fn open_apps() -> AsyncTask<Job> {
 }
 
 #[napi(catch_unwind)]
+pub fn open_address(address: String) -> Result<()> {
+    browse::open_address(&address).map_err(failed)
+}
+
+#[napi(catch_unwind)]
 pub fn open_in_app(path: String, app: String) -> Result<()> {
     browse::open_in(&path, &app).map_err(failed)
 }

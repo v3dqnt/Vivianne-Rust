@@ -10,7 +10,7 @@ import type { ThreadStore } from './store'
 /** The widest a line of conversation is, by the person's choice. */
 const COLUMN = { narrow: 640, normal: 720, wide: 880 } as const
 
-export function Chat({ store, onNewThread }: { store: ThreadStore; onNewThread?: () => void }) {
+export function Chat({ store, onNewThread, folder }: { store: ThreadStore; onNewThread?: () => void; folder?: string }) {
   const { colors, width, density } = useLook()
   const state = useSyncExternalStore(store.subscribe, store.snapshot)
   const column = { display: 'flex', flexDirection: 'column', gap: 6, width: '100%', maxWidth: COLUMN[width] } as const
@@ -27,7 +27,7 @@ export function Chat({ store, onNewThread }: { store: ThreadStore; onNewThread?:
         ))}
       </virtual-list>
       <div testId="composer-column" style={column}>
-        <Standing state={state} store={store} />
+        <Standing state={state} store={store} folder={folder} />
         <Composer state={state} store={store} onNewThread={onNewThread} />
       </div>
       {state.picker && <ModelBox state={state} store={store} />}

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'bun:test'
-import { files } from './index'
+import { files, openAddress } from './index'
 
 test('the tree is read with folders first, and a file is read with its facts', async () => {
   const root = mkdtempSync(join(tmpdir(), 'viv-files-'))
@@ -23,4 +23,10 @@ test('the tree is read with folders first, and a file is read with its facts', a
   expect(readme.facts).toContain('1 line')
   expect((await files.standing(open[2]!.path)).said).toBe('Not in git')
   expect(() => files.openIn('nowhere', 'reveal')).toThrow('on this machine')
+})
+
+test('only https addresses are handed to the browser', () => {
+  // Refused before anything is started.
+  expect(() => openAddress('file:///C:/Windows/win.ini')).toThrow('https')
+  expect(() => openAddress('http://example.com')).toThrow('https')
 })

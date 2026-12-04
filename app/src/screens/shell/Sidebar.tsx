@@ -11,14 +11,17 @@ import { Workspace } from './Workspace'
 export const SIDEBAR_WIDTH = 248
 
 const PAGE_ICONS: Record<(typeof LISTED)[number]['name'], IconName> = {
+  home: 'home',
   inbox: 'inbox',
   issues: 'issues',
   reviews: 'reviews',
   changes: 'changes',
+  git: 'git',
   pair: 'pair',
+  explore: 'explore',
 }
 
-export function Sidebar({ shell, onLeft }: { shell: Shell; onLeft: boolean }) {
+export function Sidebar({ shell, onLeft, panel, onPanel }: { shell: Shell; onLeft: boolean; panel: boolean; onPanel: () => void }) {
   const { colors } = useLook()
   const sidebar = shell.sidebar
   return (
@@ -53,6 +56,8 @@ export function Sidebar({ shell, onLeft }: { shell: Shell; onLeft: boolean }) {
             <div style={{ display: 'flex', flexDirection: 'row', gap: 2, paddingTop: 4, flexShrink: 0 }}>
               <IconButton testId="page-settings" icon="settings" label="Settings" selected={shell.page.name === 'settings'} onPress={() => shell.go({ name: 'settings' })} />
               <IconButton testId="page-usage" icon="chart" label="Usage" selected={shell.page.name === 'usage'} onPress={() => shell.go({ name: 'usage' })} />
+              <div style={{ display: 'flex', flexGrow: 1 }} />
+              <IconButton testId="side-panel" icon="panel" label={panel ? 'Close the side panel' : 'Open the side panel'} selected={panel} onPress={onPanel} />
             </div>
           </div>
         </>

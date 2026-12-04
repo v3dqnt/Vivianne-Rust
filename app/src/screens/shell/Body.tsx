@@ -1,0 +1,56 @@
+// The page that shows. A page that holds something for a folder is made again when the folder changes.
+import { useState } from 'react'
+import { linearIssues, pairing, repository, suggestMessage, usage, watchPairing } from '../../bridge'
+import { Text } from '../../ui/text'
+import { Changes } from '../changes/Changes'
+import { Chat } from '../chat/Chat'
+import { Explore } from '../explore/Explore'
+import { Git } from '../git/Git'
+import { Home } from '../home/Home'
+import { Inbox } from '../inbox/Inbox'
+import { Issues } from '../issues/Issues'
+import { Pair } from '../pair/Pair'
+import { Reviews } from '../reviews/Reviews'
+import { Settings } from '../settings/Settings'
+import { Usage } from '../usage/Usage'
+import type { Shell } from './useShell'
+
+function FolderReviews({ folder, at, shell }: { folder: string; at?: number; shell: Shell }) {
+  const [repo] = useState(() => repository(folder))
+  return <Reviews repository={repo} at={at} deliver={(thread, text) => shell.session.app.handOver(thread, text)} />
+}
+
+function FolderIssues({ folder }: { folder: string }) {
+  const [repo] = useState(() => repository(folder))
+  return <Issues repository={repo} linear={linearIssues} />
+}
+
+function FolderGit({ folder }: { folder: string }) {
+  const [repo] = useState(() => repository(folder))
+  return <Git repository={repo} suggest={(base, branch) => suggestMessage(folder, true, base, branch)} />
+}
+
+function FolderPair({ folder }: { folder: string }) {
+  const [calls] = useState(() => pairing(folder))
+  return <Pair calls={calls} watch={watchPairing} />
+}
+
+export function Body({ shell }: { shell: Shell }) {
+  const { page, sidebar } = shell
+  const folder = sidebar?.workspace
+  if (page.name === 'thread') {
+    const thread = shell.session.thread(page.id)
+    return thread ? <Chat key={page.id} store={thread} folder={folder} onNewThread={shell.newThread} /> : <Text tone="subtle">This thread is not open.</Text>
+  }
+  if (page.name === 'inbox') return <Inbox />
+  if (page.name === 'explore') return <Explore />
+  if (page.name === 'usage') return <Usage calls={usage} />
+  if (!sidebar || !folder) return <Text tone="subtle">Reading…</Text>
+  if (page.name === 'home') return <Home sidebar={sidebar} onNewThread={shell.newThread} onOpenThread={shell.openThread} onProject={shell.showFolder} />
+  if (page.name === 'changes') return <Changes key={folder} root={folder} onOpenPull={pull => shell.go({ name: 'reviews', pull })} />
+  if (page.name === 'reviews') return <FolderReviews key={folder} folder={folder} at={page.pull} shell={shell} />
+  if (page.name === 'issues') return <FolderIssues key={folder} folder={folder} />
+  if (page.name === 'git') return <FolderGit key={folder} folder={folder} />
+  if (page.name === 'pair') return <FolderPair key={folder} folder={folder} />
+  return <Settings folder={folder} />
+}

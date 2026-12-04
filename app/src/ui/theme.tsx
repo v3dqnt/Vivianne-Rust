@@ -1,20 +1,26 @@
 // The look every control draws with, read from Rust once the window is there.
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { useGpuixRequired } from '@gpuix/react'
 import { theme } from '../bridge'
 import type { Look } from '../bridge'
 
 const Context = createContext<Look | null>(null)
+const Again = createContext<() => void>(() => {})
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const renderer = useGpuixRequired()
-  const [look] = useState(() => {
+  const [look, setLook] = useState(() => {
     // Before anything is drawn: a family registered late is not picked up.
     for (const font of theme.fontFiles()) renderer.registerFont?.(font)
     // GPUIX cannot yet say what the system is set to, so "match the system" draws dark.
     return theme.look(true)
   })
-  return <Context.Provider value={look}>{children}</Context.Provider>
+  const again = useMemo(() => () => setLook(theme.look(true)), [])
+  return (
+    <Again.Provider value={again}>
+      <Context.Provider value={look}>{children}</Context.Provider>
+    </Again.Provider>
+  )
 }
 
 export function useLook(): Look {
@@ -22,6 +28,9 @@ export function useLook(): Look {
   if (!look) throw new Error('there is no theme above this')
   return look
 }
+
+/** Reads the look again, after the appearance settings change. */
+export const useRelook = () => useContext(Again)
 
 /** The ground a window is drawn on. */
 export function Surface({ children }: { children: ReactNode }) {

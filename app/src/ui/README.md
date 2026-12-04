@@ -7,7 +7,10 @@ Controls and the look, shared by every screen. Colours come from Rust (`DESIGN.m
 | `theme.tsx` | the look, the ground a window is drawn on, and the corner radii |
 | `text.tsx` | text in the type scale |
 | `button.tsx` | icon buttons, buttons with words and list rows |
-| `field.tsx`, `dialog.tsx` | a box to type in, and a box over the window |
+| `field.tsx`, `secret.tsx`, `dialog.tsx` | a box to type in, one for a key, and one over the window |
+| `controls.tsx` | on and off, one of a few, a kept value, a question first |
+| `page.tsx`, `resource.ts` | a page's shapes, and what it reads and does |
+| `harness.tsx` | a screen drawn offscreen, for tests |
 | `patch.tsx` | a unified diff, with its text for a screen reader |
 | `state.ts` | a screen's state outside React |
 | `icon.tsx` | the icons, from `icons/` |

@@ -27,6 +27,17 @@ pub struct TreeRow {
     pub mark: Option<&'static str>,
 }
 
+/// Opens a web page in the default browser. Only `https`: the address comes from a service.
+///
+/// # Errors
+/// Any other kind of address, or no browser could be started.
+pub fn open_address(address: &str) -> Result<(), String> {
+    if !address.starts_with("https://") {
+        return Err("Only https addresses are opened.".to_owned());
+    }
+    open_apps::open_url(address)
+}
+
 /// The rows to show under `root` with the folders in `expanded` open.
 #[must_use]
 pub fn tree(root: &Path, expanded: &[PathBuf]) -> Vec<TreeRow> {
