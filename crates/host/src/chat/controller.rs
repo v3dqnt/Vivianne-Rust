@@ -1,6 +1,7 @@
 //! One conversation as an interface drives it: send, steer, stop, answer, and a stream of what changed. It owns the
 //! transcript, so an interface only draws it.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -10,16 +11,35 @@ use tokio::runtime::Runtime;
 use tokio::sync::mpsc::UnboundedSender;
 use vivianne_core::{Mode, Thinking};
 use vivianne_providers::env::Selection;
+use vivianne_runtime::AgentEvent;
+use vivianne_runtime::changes::ChangesSummary;
+use vivianne_runtime::checkpoints::LastRun;
 use vivianne_runtime::store::SavedThread;
 use vivianne_runtime::title;
 
 use super::attachments::{AttachedFile, compose_message, display_message};
 use super::items::{self, Change, Item, NoticeKind};
+use super::models::ModelChoice;
 use super::session::{Finished, Run, Session as ChatSession};
+use crate::notify::Note;
 
 /// Agent events that arrive faster than this are applied together, so a fast stream reaches the interface a few
 /// dozen times a second rather than once per token.
 const BATCH: Duration = Duration::from_millis(40);
+
+mod alerts;
+mod commands;
+mod controls;
+mod figures;
+mod models;
+mod steps;
+mod undo;
+
+pub use commands::{Asked, Suggestion};
+pub use controls::{Controls, needs_risk_ok};
+pub use figures::Figures;
+pub use steps::Step;
+pub use undo::turn_to_cut;
 
 const CANNOT_STEER: &str = "This coding agent cannot be steered while it works; send it again when it has finished.";
 
@@ -33,6 +53,22 @@ pub enum ChatUpdate {
     Updated { index: usize, item: Item },
     Running(bool),
     Title(String),
+    /// What the newest run changed, per file, and whether it can be undone.
+    Changes { undoable: bool, summary: Option<ChangesSummary> },
+    /// The person clicked a notification: bring the window forward.
+    Front,
+    /// Something to say on the desktop.
+    Notify(Note),
+    /// Words for the clipboard.
+    Copy(String),
+    /// Words for the message box, for the person to send or change.
+    Draft(String),
+    /// What the thread is set to.
+    Controls(Controls),
+    /// The numbers and names beside the message box.
+    Figures(Figures),
+    /// Which model answers from the next message on.
+    Model { provider: String, model: String },
 }
 
 /// What the person sends.
@@ -45,6 +81,14 @@ pub struct Message {
     pub thinking: Thinking,
 }
 
+impl Message {
+    /// A message that is only its words.
+    #[must_use]
+    pub fn words(text: &str, thinking: Thinking) -> Self {
+        Self { text: text.to_owned(), quotes: Vec::new(), attachments: Vec::new(), thinking }
+    }
+}
+
 struct State {
     session: ChatSession,
     items: Vec<Item>,
@@ -52,6 +96,24 @@ struct State {
     /// The thread's name and who gave it.
     title: Option<(String, &'static str)>,
     mode: Mode,
+    /// The approval mode that approving a plan goes back to.
+    before_plan: Mode,
+    /// The provider and model the next message goes to.
+    selection: Selection,
+    /// Every model the saved keys reach; empty until they are looked up.
+    models: Vec<ModelChoice>,
+    /// What `@` searches, and the thread it was made for.
+    completer: Option<(String, Arc<vivianne_runtime::mentions::Completer>)>,
+    /// What an automation still has to say after the reply it is waiting for, one step at a time.
+    steps: VecDeque<Step>,
+    /// The thinking level of the last message sent, which runs nobody typed go on with.
+    thinking: Thinking,
+    /// What the newest run changed, from the checkpoints around it.
+    changes: Option<LastRun>,
+    /// An undo is under way.
+    undoing: bool,
+    /// The window is in front.
+    focused: bool,
     /// Counts runs, so the follower of a stopped one leaves the chat alone.
     run: u64,
 }
@@ -59,7 +121,6 @@ struct State {
 pub struct Chat {
     state: Mutex<State>,
     runtime: Arc<Runtime>,
-    selection: Selection,
     workspace: PathBuf,
     updates: UnboundedSender<ChatUpdate>,
 }
@@ -86,10 +147,18 @@ impl Chat {
                 running: false,
                 title: None,
                 mode: Mode::default(),
+                before_plan: Mode::Ask,
+                selection,
+                models: Vec::new(),
+                completer: None,
+                steps: VecDeque::new(),
+                thinking: Thinking::default(),
+                changes: None,
+                undoing: false,
+                focused: true,
                 run: 0,
             }),
             runtime,
-            selection,
             workspace,
             updates,
         })
@@ -147,6 +216,7 @@ impl Chat {
         }
         let quoted: String = message.quotes.iter().map(|q| vivianne_runtime::quotes::quote(q)).collect();
         let sent = format!("{quoted}{}", compose_message(&message.text, &files));
+        state.thinking = message.thinking;
         let Some(run) = state.session.send(sent, message.thinking) else {
             if let Some(why) = state.session.take_refusal() {
                 self.push(&mut state, Item::Alert(NoticeKind::Warning, why));
@@ -158,6 +228,11 @@ impl Chat {
         }
         let shown = format!("{quoted}{}", display_message(&message.text, &files));
         self.push(&mut state, Item::User(shown));
+        self.start(state, run);
+    }
+
+    /// Follows a run the session has started.
+    fn start(self: &Arc<Self>, mut state: MutexGuard<'_, State>, run: Run) {
         state.running = true;
         state.run += 1;
         self.tell(ChatUpdate::Running(true));
@@ -190,6 +265,7 @@ impl Chat {
 
     async fn follow(self: Arc<Self>, run: Run, number: u64) {
         let Run { mut events, done } = run;
+        let mut recorded = vivianne_ai::inference::usage_store::version();
         while let Some(first) = events.recv().await {
             let mut batch = vec![first];
             while let Ok(more) = events.try_recv() {
@@ -201,6 +277,9 @@ impl Chat {
                     return;
                 }
                 for event in &batch {
+                    if let AgentEvent::Approval { id, title } = event {
+                        self.ask_outside(&state, id, title);
+                    }
                     match items::apply(&mut state.items, event) {
                         Change::Nothing => {}
                         Change::Appended => {
@@ -214,6 +293,12 @@ impl Chat {
                         }
                     }
                 }
+            }
+            // Each model call, a subagent's too, is on record as it ends.
+            let now = vivianne_ai::inference::usage_store::version();
+            if now != recorded {
+                recorded = now;
+                self.refresh_figures();
             }
             tokio::time::sleep(BATCH).await;
         }
@@ -229,11 +314,20 @@ impl Chat {
         };
         if let Some(error) = error {
             self.push(&mut state, Item::Alert(NoticeKind::Error, error));
+            // A workflow does not go on after a step that failed.
+            state.steps.clear();
         }
         // Saved before the end is said, so whoever hears it finds the thread on disk.
         self.save(&state);
         state.running = false;
         self.tell(ChatUpdate::Running(false));
+        drop(state);
+        self.say_outside();
+        self.refresh_changes();
+        // The agent may have changed branch.
+        self.refresh_figures();
+        self.next_step();
+        self.watch_jobs();
     }
 
     /// Stops the run in progress.
@@ -243,6 +337,7 @@ impl Chat {
             return;
         }
         state.session.cancel();
+        state.steps.clear();
         state.run += 1;
         state.running = false;
         self.push(&mut state, Item::Notice("Stopped.".to_owned()));
@@ -251,6 +346,8 @@ impl Chat {
 
     /// The person's answer to a request that waits. `false` if it no longer does.
     pub fn answer(&self, id: &str, allow: bool) -> bool {
+        // Answered here, so a notification asking the same thing is taken down.
+        crate::notify::withdraw(id);
         let mut state = self.lock();
         let waiting = state.session.answer(id, allow);
         if let Some(index) = items::answer_approval(&mut state.items, id, allow) {
@@ -261,7 +358,7 @@ impl Chat {
     }
 
     /// Fills the chat from a saved thread: what was said, its name and its mode.
-    pub fn restore(&self, saved: SavedThread) {
+    pub fn restore(self: &Arc<Self>, saved: SavedThread) {
         let mut state = self.lock();
         if state.running {
             return;
@@ -270,10 +367,25 @@ impl Chat {
         state.session.restore(saved.id, saved.history);
         state.session.set_mode(saved.mode);
         state.mode = saved.mode;
+        let stored = crate::saved::ui_state::thread(state.session.thread_id());
         let by = if saved.title_source == title::USER { title::USER } else { title::AUTO };
         state.title = Some((saved.title.clone(), by));
         self.tell(ChatUpdate::Reset(state.items.clone()));
         self.tell(ChatUpdate::Title(saved.title));
+        drop(state);
+        self.restore_controls(&stored);
+        self.refresh_changes();
+        self.refresh_figures();
+    }
+
+    /// Fills the chat from the saved thread with this id.
+    ///
+    /// # Errors
+    /// When there is no such thread.
+    pub fn open(self: &Arc<Self>, thread: &str) -> Result<(), String> {
+        let saved = vivianne_runtime::store::load(thread).ok_or_else(|| format!("no saved thread: {thread}"))?;
+        self.restore(saved);
+        Ok(())
     }
 
     /// Writes the thread to disk. Nothing is written before anything has been said.
@@ -291,8 +403,8 @@ impl Chat {
             workspace: self.workspace.display().to_string(),
             title: name,
             title_source: source.to_owned(),
-            provider: self.selection.provider.clone(),
-            model: self.selection.model.clone(),
+            provider: state.selection.provider.clone(),
+            model: state.selection.model.clone(),
             mode: state.mode,
             updated_at: vivianne_runtime::store::now(),
             history: history.to_vec(),

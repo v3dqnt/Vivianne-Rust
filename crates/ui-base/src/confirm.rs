@@ -1,7 +1,6 @@
 //! Questions asked before something that cannot be taken back.
 
 use gpui_kit::{Context, PromptLevel, Window};
-use vivianne_tools::confinement::SandboxMode;
 
 #[cfg(test)]
 mod tests {
@@ -15,11 +14,7 @@ mod tests {
     }
 }
 
-/// Full access is the one choice that takes limits away, so it is confirmed.
-#[must_use]
-pub fn needs_risk_ok(from: SandboxMode, to: SandboxMode) -> bool {
-    to == SandboxMode::DangerFullAccess && from != to
-}
+pub use vivianne_host::chat::controller::needs_risk_ok;
 
 /// The buttons of a question about something that cannot be undone: Cancel first, so it is the default and Enter or
 /// Escape never does the harm.

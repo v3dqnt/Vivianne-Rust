@@ -1,0 +1,87 @@
+//! What a thread is set to, and which model answers it.
+
+use std::sync::Arc;
+
+use vivianne_core::Mode;
+use vivianne_host::chat::controller::{ChatUpdate, Controls};
+use vivianne_host::chat::demo::Demo;
+use vivianne_host::chat::items::{Item, NoticeKind};
+use vivianne_host::chat::models::ModelChoice;
+use vivianne_tools::confinement::SandboxMode;
+
+use crate::{finished, in_own_home, text, world};
+
+#[test]
+fn a_reopened_thread_gets_its_controls_back() {
+    if !in_own_home() {
+        return;
+    }
+    let mut first = world(Arc::new(Demo));
+    first.chat.set_sandbox(SandboxMode::ReadOnly);
+    first.chat.set_team(false);
+    first.chat.set_mode(Mode::Plan);
+    first.chat.send(text("hi"));
+    finished(&mut first.updates);
+    let saved = vivianne_runtime::store::load(&first.chat.thread_id()).expect("saved");
+    let set = first.chat.controls();
+    drop(first);
+    let again = world(Arc::new(Demo));
+    again.chat.restore(saved);
+    assert_eq!(again.chat.controls(), set);
+    assert_eq!(set, Controls { mode: Mode::Plan, sandbox: Some("read-only".to_owned()), team: Some(false) });
+}
+
+#[test]
+fn another_model_answers_from_then_on_and_one_without_tools_is_warned_about() {
+    if !in_own_home() {
+        return;
+    }
+    let mut w = world(Arc::new(Demo));
+    let mut plain = ModelChoice::new("demo", "plain", "Plain");
+    plain.tools = Some(false);
+    w.chat.set_models(vec![plain]);
+    w.chat.select_model("demo", "plain");
+    assert_eq!(w.chat.model(), ("demo".to_owned(), "plain".to_owned()));
+    assert!(matches!(w.chat.items().last(), Some(Item::Alert(NoticeKind::Warning, why)) if why.contains("tool calling")));
+    w.chat.send(text("hi"));
+    finished(&mut w.updates);
+    assert_eq!(vivianne_runtime::store::load(&w.chat.thread_id()).expect("saved").model, "plain");
+}
+
+#[test]
+fn a_model_that_cannot_be_used_leaves_the_thread_on_the_one_it_had() {
+    if !in_own_home() {
+        return;
+    }
+    let w = world(Arc::new(Demo));
+    w.chat.set_models(vec![ModelChoice::new("no-such-provider", "m", "M")]);
+    w.chat.select_model("no-such-provider", "m");
+    assert_eq!(w.chat.model(), ("demo".to_owned(), "demo".to_owned()));
+    assert!(matches!(w.chat.items().last(), Some(Item::Alert(NoticeKind::Error, why)) if why.starts_with("Can't use M")));
+}
+
+#[test]
+fn models_do_not_change_under_a_run() {
+    if !in_own_home() {
+        return;
+    }
+    let mut w = world(Arc::new(Demo));
+    w.chat.set_models(vec![ModelChoice::new("demo", "plain", "Plain")]);
+    w.chat.send(text("hi"));
+    w.chat.select_model("demo", "plain");
+    assert!(w.chat.items().contains(&Item::Notice("Wait for the reply to finish before switching models.".to_owned())));
+    let seen = finished(&mut w.updates);
+    assert!(!seen.iter().any(|u| matches!(u, ChatUpdate::Model { .. })));
+}
+
+#[test]
+fn what_arrives_as_words_is_checked() {
+    if !in_own_home() {
+        return;
+    }
+    let w = world(Arc::new(Demo));
+    assert_eq!(w.chat.set_sandbox_named("read-only"), Ok(()));
+    assert_eq!(w.chat.set_sandbox_named("wide-open"), Err("no such file access mode: wide-open".to_owned()));
+    assert_eq!(w.chat.controls().sandbox.as_deref(), Some("read-only"));
+    assert!(w.chat.open("no-such-thread").is_err());
+}

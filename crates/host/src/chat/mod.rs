@@ -6,6 +6,7 @@ pub mod controller;
 pub mod demo;
 mod harness;
 pub mod items;
+pub mod models;
 mod own_tools;
 pub mod session;
 pub mod setup;

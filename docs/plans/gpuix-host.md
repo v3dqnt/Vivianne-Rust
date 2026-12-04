@@ -234,6 +234,10 @@ async fn a_message_is_answered_and_the_thread_is_saved() {
 Changed while building: the old chat view keeps its own run loop until the switch. Putting it on `Chat` before task 4b
 would drop queued steps, undo and notifications. Until then a fix to the loop has to be made in both.
 
+Task 4b is built in `chat/controller/`, tested in `tests/chat/`. It also covers what the list left out: background
+jobs waking an idle thread, going back to before a message, and approving a plan. Signing a coding agent in after a
+failed turn is not in it yet.
+
 - [ ] **Step 6 (deferred):** `ui-chat` uses `Chat`; `cargo test -p vivianne-ui-chat` passes; run the app with `VIV_DEMO=1` and a
   temporary `VIV_HOME` and send one message.
 - [ ] **Step 7:** Commit: `refactor(host): the run loop out of the chat view`.

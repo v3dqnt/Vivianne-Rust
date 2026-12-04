@@ -72,8 +72,11 @@ pub fn agent_for(
         provider: provider.to_owned(),
         model: model.to_owned(),
     };
+    // The offline provider is no saved key's: it is there whenever a thread is already on it.
+    let provider: Arc<dyn Provider> =
+        if provider == "demo" { Arc::new(Demo) } else { env::provider_for(provider)? };
     Ok(build_agent(
-        env::provider_for(provider)?,
+        provider,
         model,
         workspace,
         fallback_targets(&chosen),

@@ -17,11 +17,21 @@ pub enum Choice {
 }
 
 /// What a notification offers besides being read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Quick {
     Nothing,
     ApproveReject,
     Reply,
+}
+
+/// A notification to show, as something with no screen of its own asks for it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Note {
+    pub tag: String,
+    pub title: String,
+    pub body: String,
+    pub quick: Quick,
 }
 
 /// The last thing the assistant said, short enough for a notification.

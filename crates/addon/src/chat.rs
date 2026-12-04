@@ -1,15 +1,16 @@
 //! A conversation: its calls, and the stream of what changed, one JSON array per batch.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use napi::threadsafe_function::{ErrorStrategy, ThreadsafeFunction, ThreadsafeFunctionCallMode};
-use napi::{Env, Error, JsFunction, Result};
+use napi::{Env, Error, JsFunction, Result, Task};
 use napi_derive::napi;
-use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::unbounded_channel;
 use vivianne_core::Thinking;
-use vivianne_host::chat::controller::{Chat, Message};
+use vivianne_host::chat::controller::{Chat, ChatUpdate, Message};
 use vivianne_host::chat::setup::new_session;
 
 #[derive(Deserialize)]
@@ -23,13 +24,67 @@ struct Sent {
     thinking: Thinking,
 }
 
-fn failed(why: impl std::fmt::Display) -> Error {
+pub(crate) fn failed(why: impl std::fmt::Display) -> Error {
     Error::from_reason(why.to_string())
+}
+
+pub(crate) fn json(value: &impl Serialize) -> Result<String> {
+    serde_json::to_string(value).map_err(failed)
+}
+
+/// One of a fixed set of words, such as a mode.
+pub(crate) fn word<T: DeserializeOwned>(word: String) -> Result<T> {
+    serde_json::from_value(serde_json::Value::String(word)).map_err(failed)
+}
+
+/// Shows what the chat asks to have notified; the answer goes back to it.
+fn show(chat: &Weak<Chat>, update: &ChatUpdate) {
+    let ChatUpdate::Notify(note) = update else {
+        return;
+    };
+    let (chat, tag) = (chat.clone(), note.tag.clone());
+    vivianne_host::notify::show(&note.tag, &note.title, &note.body, note.quick, move |choice| {
+        if let Some(chat) = chat.upgrade() {
+            chat.chosen(&tag, choice);
+        }
+    });
+}
+
+/// What to offer while typing, looked up off the interface's thread: it walks the project.
+pub struct Suggest {
+    chat: Arc<Chat>,
+    text: String,
+    cursor: u32,
+}
+
+impl Suggest {
+    pub(crate) fn new(chat: Arc<Chat>, text: String, cursor: u32) -> Self {
+        Self { chat, text, cursor }
+    }
+}
+
+impl std::fmt::Debug for Suggest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Suggest").finish_non_exhaustive()
+    }
+}
+
+impl Task for Suggest {
+    type Output = String;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<String> {
+        json(&self.chat.suggest(&self.text, self.cursor as usize))
+    }
+
+    fn resolve(&mut self, _: Env, output: String) -> Result<String> {
+        Ok(output)
+    }
 }
 
 #[napi]
 pub struct ChatHandle {
-    chat: Arc<Chat>,
+    pub(crate) chat: Arc<Chat>,
 }
 
 impl std::fmt::Debug for ChatHandle {
@@ -52,11 +107,15 @@ pub fn open_chat(env: Env, workspace: String, on_updates: JsFunction) -> Result<
     let (session, selection) = new_session(&runtime, &workspace).map_err(failed)?;
     let (tx, mut rx) = unbounded_channel();
     let chat = Chat::new(session, selection, workspace, tx);
+    let shown = Arc::downgrade(&chat);
     runtime.spawn(async move {
         while let Some(first) = rx.recv().await {
             let mut batch = vec![first];
             while let Ok(more) = rx.try_recv() {
                 batch.push(more);
+            }
+            for update in &batch {
+                show(&shown, update);
             }
             if let Ok(json) = serde_json::to_string(&batch) {
                 listener.call(json, ThreadsafeFunctionCallMode::NonBlocking);

@@ -5,6 +5,7 @@
 #![allow(unsafe_code)]
 
 mod chat;
+mod controls;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};

@@ -1,6 +1,9 @@
-// Written by hand to match `vivianne-host` (`chat/items.rs`, `chat/controller.rs`). Change them together.
+// Written by hand to match `vivianne-host` (`chat/items.rs`, `chat/controller.rs` and `controller/`). Change them
+// together.
 
 export type NoticeKind = 'error' | 'warning' | 'info'
+export type Mode = 'ask' | 'auto' | 'plan'
+export type Thinking = 'off' | 'low' | 'medium' | 'high'
 
 export interface ToolItem {
   id: string
@@ -17,16 +20,69 @@ export type Item =
   | { kind: 'alert'; value: [NoticeKind, string] }
   | { kind: 'approval'; value: { id: string; title: string; answer: boolean | null } }
 
+export interface Controls {
+  mode: Mode
+  sandbox: string | null
+  team: boolean | null
+}
+
+export interface Figures {
+  branch: string | null
+  usage: string | null
+  plan: string | null
+  contextWindow: number | null
+}
+
+export interface ModelChoice {
+  provider: string
+  id: string
+  name: string
+  contextWindow: number | null
+  tools: boolean | null
+}
+
+export interface Note {
+  tag: string
+  title: string
+  body: string
+  quick: 'nothing' | 'approve_reject' | 'reply'
+}
+
 export type ChatUpdate =
   | { kind: 'reset'; value: Item[] }
   | { kind: 'appended'; value: Item }
   | { kind: 'updated'; value: { index: number; item: Item } }
   | { kind: 'running'; value: boolean }
   | { kind: 'title'; value: string }
+  | { kind: 'draft' | 'copy'; value: string }
+  | { kind: 'controls'; value: Controls }
+  | { kind: 'model'; value: { provider: string; model: string } }
+  | { kind: 'figures'; value: Figures }
+  | { kind: 'changes'; value: { undoable: boolean; summary: unknown } }
+  | { kind: 'notify'; value: Note }
+  | { kind: 'front' }
 
 export interface Sent {
   text: string
   quotes: string[]
   attachments: string[]
-  thinking: 'off' | 'low' | 'medium' | 'high'
+  thinking: Thinking
 }
+
+export interface Step {
+  prompt: string
+  askFirst: boolean
+}
+
+export interface Suggestion {
+  group: string
+  label: string
+  detail: string
+  text: string
+  cursor: number
+  command: string | null
+}
+
+export type Asked =
+  | { kind: 'thinking'; value: Thinking }
+  | { kind: 'confirm_full_access' | 'pick_files' | 'export' | 'new_thread' }

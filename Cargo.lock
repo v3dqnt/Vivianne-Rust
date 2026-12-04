@@ -10578,6 +10578,7 @@ dependencies = [
  "vivianne-runtime",
  "vivianne-telemetry",
  "vivianne-tools",
+ "windows 0.61.3",
 ]
 
 [[package]]

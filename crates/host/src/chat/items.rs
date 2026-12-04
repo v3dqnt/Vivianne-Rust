@@ -221,6 +221,20 @@ pub fn apply(items: &mut Vec<Item>, event: &AgentEvent) -> Change {
     }
 }
 
+/// What the agent wrote in answer to the last message. A turn that only ran tools wrote nothing, and is not given
+/// the one before's.
+#[must_use]
+pub fn last_reply(items: &[Item]) -> Option<&str> {
+    for item in items.iter().rev() {
+        match item {
+            Item::Assistant(text) => return Some(text),
+            Item::User(_) => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
