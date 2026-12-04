@@ -10471,9 +10471,13 @@ dependencies = [
 name = "vivianne-host"
 version = "0.0.1"
 dependencies = [
+ "async-trait",
+ "futures",
  "serde",
  "serde_json",
  "tokio",
+ "tokio-util",
+ "uuid",
  "vivianne-ai",
  "vivianne-core",
  "vivianne-memory",
@@ -10481,6 +10485,7 @@ dependencies = [
  "vivianne-providers",
  "vivianne-remote",
  "vivianne-runtime",
+ "vivianne-telemetry",
  "vivianne-tools",
 ]
 
@@ -10811,6 +10816,7 @@ dependencies = [
  "uuid",
  "vivianne-ai",
  "vivianne-core",
+ "vivianne-host",
  "vivianne-memory",
  "vivianne-multiplayer",
  "vivianne-providers",

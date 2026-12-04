@@ -47,7 +47,7 @@ const MAX_ANSWER_CHARS: usize = 100_000;
 pub fn for_turn(folder: &Path, plan_mode: bool) -> OwnTools {
     let root = folder.display().to_string();
     let mut toolbox = Toolbox::coding(folder);
-    if let Some(backend) = crate::backend::get() {
+    if let Some(backend) = crate::services::get() {
         vivianne_memory::agent::add_tools(
             &mut toolbox,
             &root,

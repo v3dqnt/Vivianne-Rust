@@ -1,8 +1,7 @@
 //! The cards a reply can hold, drawn natively: passages it drew on, and a recommendation with its alternatives.
 
-pub mod chart;
+pub use vivianne_host::chat::cards::{chart, parse};
 pub mod chart_card;
-pub mod parse;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Icon, IconName, Selectable as _, Sizable as _};

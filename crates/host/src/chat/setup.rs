@@ -12,8 +12,8 @@ use vivianne_runtime::{Agent, ContextSource, Target, coding_system_prompt};
 use vivianne_tools::Toolbox;
 use vivianne_tools::confinement::Confinement;
 
-use crate::ChatSession;
-use crate::demo::Demo;
+use super::demo::Demo;
+use super::session::Session as ChatSession;
 
 /// A ready session and the provider and model it uses, or what is wrong with the setup.
 pub type Setup = Result<(ChatSession, Selection), String>;
@@ -54,7 +54,7 @@ fn last_used() -> Option<Selection> {
     if std::env::var_os("VIV_MODEL").is_some() {
         return None;
     }
-    let (provider, model) = crate::ui_state::load().model?;
+    let (provider, model) = crate::saved::ui_state::load().model?;
     env::provider_for(&provider).ok()?;
     Some(Selection { provider, model })
 }
@@ -94,6 +94,12 @@ pub fn placeholder_agent(workspace: &std::path::Path) -> Result<Agent, String> {
     ))
 }
 
+/// An agent for `provider` with the project's tools and settings, and no fallback models.
+#[must_use]
+pub fn agent_with(provider: Arc<dyn Provider>, model: &str, workspace: &std::path::Path) -> Agent {
+    build_agent(provider, model, workspace, Vec::new(), None, None)
+}
+
 fn build_agent(
     provider: Arc<dyn Provider>,
     model: &str,
@@ -114,7 +120,7 @@ fn build_agent(
     tools.add(vivianne_runtime::automation::SetAutomationEnabled);
     let root = workspace.display().to_string();
     // The project's memory: tools the model can use, and the standing facts that are in every prompt.
-    if let Some(backend) = crate::backend::get() {
+    if let Some(backend) = crate::services::get() {
         let reflecting = ModelRef {
             id: model.to_owned(),
             name: model.to_owned(),
@@ -126,7 +132,7 @@ fn build_agent(
     let mut system = coding_system_prompt(workspace);
     // Only this chat draws cards, so only its agents are told of them.
     system.push_str(super::cards::parse::GUIDE);
-    system.push_str(super::cards::chart::guide(vivianne_ui_base::appearance::get().visuals));
+    system.push_str(super::cards::chart::guide(crate::saved::appearance::get().visuals));
     if vivianne_tools::computer::enabled() {
         system.push_str(
             "

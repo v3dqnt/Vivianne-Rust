@@ -8,3 +8,5 @@ for that tool's output. Click the header to fold it.
   ranked regions (`code_search`), facts (`repo_clone`, `repo_overview`), problems (`diagnostics`), diff
   (`edit`). Anything unrecognised falls back to plain output.
 - `parse.rs`: reads each original tool's text format into those shapes. No GPUI, so it is unit tested.
+
+Parsing lives in `vivianne-host` (`chat/`).

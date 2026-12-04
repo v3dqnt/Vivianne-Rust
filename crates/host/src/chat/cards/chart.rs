@@ -2,7 +2,7 @@
 //! write one; a block that is not a chart this app can draw stays shown as the code it is.
 
 use serde::Deserialize;
-use vivianne_ui_base::appearance::Visuals;
+use crate::saved::appearance::Visuals;
 
 /// The most points a chart draws; more would crowd the labels past reading.
 pub const MOST_POINTS: usize = 40;

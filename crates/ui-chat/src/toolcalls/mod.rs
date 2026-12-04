@@ -2,7 +2,7 @@
 //! and, below it, a view made for that tool's output. Click the header to fold it.
 
 mod bodies;
-mod parse;
+use vivianne_host::chat::toolcalls as parse;
 
 use gpui_kit::component::Size;
 use gpui_kit::component::{Icon, IconName, Sizable as _};

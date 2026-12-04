@@ -18,3 +18,4 @@ unit tested.
 - `transcript.rs`: draws one item: user bubble, assistant reply as markdown (Kit `TextView`, selectable,
   with code blocks), tool row with scrollable output, notice.
 
+The session, transcript model, agent setup, tool-output and card parsing live in `vivianne-host` (`chat/`); nothing here is the only copy of them.

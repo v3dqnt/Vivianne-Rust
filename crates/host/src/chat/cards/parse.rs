@@ -3,7 +3,7 @@
 //! wrong has its block shown as the code it is.
 
 use serde::Deserialize;
-use vivianne_ui_base::appearance::Visuals;
+use crate::saved::appearance::Visuals;
 
 use super::chart::{self, Chart};
 

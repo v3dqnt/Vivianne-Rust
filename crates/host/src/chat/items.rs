@@ -1,10 +1,11 @@
-//! What the transcript shows, and how agent events change it. No GPUI here,
+//! What the transcript shows, and how agent events change it. Nothing is drawn here,
 //! so all of this is unit tested.
 
+use serde::Serialize;
 use serde_json::Value;
 use vivianne_runtime::AgentEvent;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ToolItem {
     pub id: String,
     pub name: String,
@@ -17,7 +18,8 @@ pub struct ToolItem {
 }
 
 /// How serious a notice is. The transcript says it with an icon and a word, not with colour alone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum NoticeKind {
     /// Something went wrong and was not done.
     Error,
@@ -39,7 +41,8 @@ impl NoticeKind {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum Item {
     User(String),
     Assistant(String),
@@ -220,6 +223,12 @@ pub fn apply(items: &mut Vec<Item>, event: &AgentEvent) -> Change {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_item_reaches_the_interface_with_its_kind() {
+        let value = serde_json::to_value(super::Item::User("hi".to_owned())).unwrap();
+        assert_eq!(value, serde_json::json!({"kind": "user", "value": "hi"}));
+    }
+
     use serde_json::json;
 
     use super::*;

@@ -1,7 +1,7 @@
 //! Reads the text the original tools return into shapes the views can draw.
 //! Each parser follows the format its tool writes (see the tool's source) and
 //! returns `None` when the text is not in that shape, so the view falls back to
-//! plain output. No GPUI here, so it is unit tested.
+//! plain output. Nothing is drawn here, so it is unit tested.
 
 /// `read`: `"{n:>6}\t{line}"` rows, then `[N lines total]` or a truncation note.
 #[derive(Debug, PartialEq, Eq)]

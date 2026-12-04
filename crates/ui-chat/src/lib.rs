@@ -5,23 +5,23 @@ pub(crate) use vivianne_ui_settings as settings;
 pub(crate) use vivianne_ui_signin as signin;
 pub(crate) use vivianne_ui_base::{backend, demo, notify, theme, ui_state};
 
-pub mod agent_setup;
+pub use vivianne_host::chat::setup as agent_setup;
 mod agent_signin;
 mod bubbles;
 mod cards;
 mod composer;
 mod controls;
-mod items;
+use vivianne_host::chat::items;
 mod masked;
 pub mod memory_settings;
 mod menu;
 mod models;
 mod motion;
-mod own_tools;
 mod rewind;
 mod run;
-mod session;
-mod thread_usage;
+use vivianne_host::chat::session;
+use vivianne_host::chat::text::shorten;
+use vivianne_host::chat::usage as thread_usage;
 mod toolcalls;
 mod transcript;
 mod typeset;
@@ -54,7 +54,7 @@ use items::{Change, Item, NoticeKind, apply};
 use models::{ModelChoice, Picker, choices};
 use session::{Finished, Session};
 
-pub use session::{RESUME_PROMPT, Session as ChatSession};
+pub use vivianne_host::chat::session::{RESUME_PROMPT, Session as ChatSession};
 
 /// What a chat asks the app to do.
 #[derive(Debug, Clone)]
@@ -1348,19 +1348,9 @@ pub fn saved_title(text: &str) -> String {
     shorten(&vivianne_runtime::secrets::mask(text), TITLE_MAX_CHARS)
 }
 
-/// Cut `text` to `max` characters on one line, adding an ellipsis when shortened.
-fn shorten(text: &str, max: usize) -> String {
-    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if one_line.chars().count() <= max {
-        return one_line;
-    }
-    let cut: String = one_line.chars().take(max).collect();
-    format!("{}…", cut.trim_end())
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{TITLE_MAX_CHARS, saved_title, shorten};
+    use super::{TITLE_MAX_CHARS, saved_title};
 
     #[test]
     fn a_saved_title_is_masked_and_capped_like_an_open_one() {
@@ -1373,18 +1363,4 @@ mod tests {
         assert!(long.ends_with('\u{2026}'));
     }
 
-    #[test]
-    fn short_text_is_kept_whole() {
-        assert_eq!(shorten("fix the bug", 28), "fix the bug");
-    }
-
-    #[test]
-    fn newlines_collapse_to_one_line() {
-        assert_eq!(shorten("fix\n  the\nbug", 28), "fix the bug");
-    }
-
-    #[test]
-    fn long_text_is_cut_with_an_ellipsis_on_characters_not_bytes() {
-        assert_eq!(shorten("ééééé ééééé", 7), "ééééé é…");
-    }
 }

@@ -71,8 +71,9 @@ graph TD
   hub-client --> projects & ai
   shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore & ui-chat & ui-usage
   host --> core & ai & providers & tools & runtime & memory & multiplayer & remote
+  ui-base --> host
   ui-git --> ui-base & ai & tools & providers & runtime
-  ui-chat --> ui-base & ai & core & memory & multiplayer & providers & runtime & telemetry & tools & ui-settings & ui-signin
+  ui-chat --> host & ui-base & ai & core & memory & multiplayer & providers & runtime & telemetry & tools & ui-settings & ui-signin
   ui-explore --> ui-base & hub-client & projects
   ui-usage --> ui-base & ai & providers
   ui-settings --> ui-base & ai & core & providers & remote & runtime & telemetry & tools & ui-panels & ui-signin & ui-characters

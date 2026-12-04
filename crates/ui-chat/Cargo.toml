@@ -10,6 +10,7 @@ rust-version.workspace = true
 vivianne-ui-base.workspace = true
 vivianne-ai.workspace = true
 vivianne-core.workspace = true
+vivianne-host.workspace = true
 vivianne-memory.workspace = true
 vivianne-multiplayer.workspace = true
 vivianne-providers.workspace = true

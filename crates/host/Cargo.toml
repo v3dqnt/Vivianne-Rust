@@ -14,10 +14,15 @@ vivianne-multiplayer.workspace = true
 vivianne-providers.workspace = true
 vivianne-remote.workspace = true
 vivianne-runtime.workspace = true
+vivianne-telemetry.workspace = true
 vivianne-tools.workspace = true
+async-trait.workspace = true
+futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v4"] }
 
 [lints]
 workspace = true
