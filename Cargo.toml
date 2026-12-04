@@ -19,6 +19,7 @@ members = [
     "crates/shell",
     "crates/ui-base",
     "crates/host",
+    "crates/addon",
     "crates/ui-chat",
     "crates/ui-explore",
     "crates/ui-settings",

@@ -1,0 +1,9 @@
+{
+  "name": "vivianne-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "addon": "bun scripts/addon.ts",
+    "test": "bun scripts/test.ts"
+  }
+}

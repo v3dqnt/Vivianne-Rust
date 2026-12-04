@@ -17,6 +17,7 @@
 | `sandbox` | Starting, owning and confining other programs. The only crate besides the shell's window glue that uses `unsafe`. |
 | `remote` | The machine-to-machine server and client, and `viv acp`, the Agent Client Protocol server. |
 | `app-api` | Local versioned API for micro-app processes. |
+| `addon` | The `napi-rs` add-on the TypeScript interface (`app/`) loads: bindings over `host`, no logic. |
 | `host` | The app's logic with no drawing code: services opened at start, and what both interfaces stand on. |
 | `ui-base` | What every screen stands on: the theme, the compiled-in icons, logos and fonts, the shared background runtime, saved interface state and notifications. No screen of its own. |
 | `ui-git` | The Git tab: pull requests, Actions, issues and releases on GitHub. (The working tree and the commits are on the Changes page, in `ui-panels`.) |
@@ -70,6 +71,7 @@ graph TD
   hub --> projects
   hub-client --> projects & ai
   shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore & ui-chat & ui-usage
+  addon --> host & core
   host --> core & ai & providers & tools & runtime & memory & multiplayer & remote
   ui-base --> host
   ui-git --> ui-base & ai & tools & providers & runtime

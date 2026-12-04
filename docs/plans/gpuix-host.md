@@ -280,6 +280,10 @@ test('a message streams back and ends', async () => {
   Windows, expect an error and no output file).
 - [ ] **Step 6:** Commit: `feat(addon): chat from TypeScript`.
 
+Built, with these differences: the types are written by hand (`ts-rs` is not approved); `shutdown()` blocks and
+returns nothing; the helper test, in `crates/tools/tests/helper.rs`, checks that confinement is reported unavailable
+and runs no command; there is no `tsconfig.json` yet, so nothing type-checks the TypeScript.
+
 ---
 
 ## The plans that follow

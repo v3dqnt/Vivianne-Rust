@@ -104,6 +104,12 @@ pub fn start_dev_server(id: &str, cwd: &str, command: &str) -> Result<(), String
     vivianne_tools::dev_server::DEV_SERVERS.start(id, cwd, command)
 }
 
+/// Names the `viv-sandbox-run` program shipped beside an app that cannot be its own runner. `false` if it is not
+/// there, and confined commands are then refused on Windows.
+pub fn use_sandbox_helper(program: std::path::PathBuf) -> bool {
+    vivianne_tools::confinement::use_sandbox_helper(program)
+}
+
 /// What has to happen before the program ends: a dev server started from the app would otherwise outlive it, and
 /// usage still in memory would be lost.
 pub async fn shutdown() {

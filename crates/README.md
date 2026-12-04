@@ -16,6 +16,7 @@ Dependency direction: `shell` -> `runtime` -> `providers`, `tools`, `plugins` ->
 | `app-api` | API for micro-app processes |
 | `cli` | `viv`, headless chat through `runtime` |
 | `host` | The app's logic, with no drawing code |
+| `addon` | Bindings over `host` for the TypeScript interface |
 | `ui-usage` | The Usage page |
 | `shell` | GPUI app; only crate that touches GPUI |
 

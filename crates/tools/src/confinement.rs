@@ -122,6 +122,16 @@ pub fn run_sandbox_helper_if_asked() {
     vivianne_sandbox::runner::run_if_asked();
 }
 
+/// Names the program that confines commands on Windows, for an app that is not its own runner (one hosted by another
+/// runtime). `false`, and nothing named, if there is no such file: confined commands are then refused.
+pub fn use_sandbox_helper(program: std::path::PathBuf) -> bool {
+    let there = program.is_file();
+    if there {
+        vivianne_sandbox::runner::use_helper(program);
+    }
+    there
+}
+
 /// A configured mode by name. A name that is not a mode means the person meant to restrict: read-only, with why.
 #[must_use]
 pub fn mode_from_setting(value: Option<&str>) -> (Mode, Option<String>) {
