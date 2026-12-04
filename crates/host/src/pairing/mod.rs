@@ -1,9 +1,13 @@
-//! Which projects are paired, and with whom, as the connection asks.
+//! Working with a partner: which projects are paired, as the connection asks, and the Pair page without a screen.
+
+mod page;
 
 use std::path::Path;
 
 use vivianne_multiplayer::{Paired, Projects};
 use vivianne_runtime::projects::{self, Project};
+
+pub use page::{PairPage, Pairing, Said};
 
 /// The paired projects as `~/.viv/agent/projects.json` has them.
 #[derive(Debug, Default)]

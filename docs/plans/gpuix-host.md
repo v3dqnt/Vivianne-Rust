@@ -412,6 +412,13 @@ value that says whether it asks first. The words and the which-controls-to-show 
 old screen keeps its own flow until the switch. TypeScript has `explore()`. The token goes in and never comes out,
 and a name that looks like an address is not passed on (R4.8).
 
+## Plan 7: pairing, and signing a coding agent back in
+
+`host/src/pairing` has the Pair page without a screen (TypeScript `pairing(folder)` and `watchPairing`). The host
+conversation now starts a coding agent's sign-in when a turn fails for want of it: the agent's browser sign-in runs
+from the host, and its terminal command goes to the interface as a `sign_in` update. The old screens keep their own
+flows until the switch.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

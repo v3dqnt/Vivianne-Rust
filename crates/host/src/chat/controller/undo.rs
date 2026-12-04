@@ -89,7 +89,7 @@ impl Chat {
         });
     }
 
-    fn say(&self, item: Item) {
+    pub(super) fn say(&self, item: Item) {
         let mut state = self.lock();
         self.push(&mut state, item);
     }

@@ -57,6 +57,8 @@ export type ChatUpdate =
   | { kind: 'draft' | 'copy'; value: string }
   | { kind: 'controls'; value: Controls }
   | { kind: 'model'; value: { provider: string; model: string } }
+  /** Run `command` in a terminal, ask the agent every few seconds whether it is signed in, then call `signedIn`. */
+  | { kind: 'sign_in'; value: { agent: string; name: string; command: string } }
   | { kind: 'figures'; value: Figures }
   | { kind: 'changes'; value: { undoable: boolean; summary: unknown } }
   | { kind: 'notify'; value: Note }

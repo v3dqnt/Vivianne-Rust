@@ -28,6 +28,7 @@ use crate::notify::Note;
 const BATCH: Duration = Duration::from_millis(40);
 
 mod alerts;
+mod signin;
 mod commands;
 mod controls;
 mod figures;
@@ -36,6 +37,7 @@ mod others;
 mod steps;
 mod undo;
 mod work;
+pub use signin::SignIn;
 
 pub use commands::{Asked, Suggestion};
 pub use controls::{Controls, needs_risk_ok};
@@ -71,6 +73,8 @@ pub enum ChatUpdate {
     Figures(Figures),
     /// Which model answers from the next message on.
     Model { provider: String, model: String },
+    /// A coding agent has to be signed in with its command.
+    SignIn(SignIn),
 }
 
 /// What the person sends.
@@ -328,6 +332,7 @@ impl Chat {
             None => Some(state.session.lost()),
         };
         if let Some(error) = error {
+            self.offer_sign_in(&state, &error);
             self.push(&mut state, Item::Alert(NoticeKind::Error, error));
             // A workflow does not go on after a step that failed.
             state.steps.clear();

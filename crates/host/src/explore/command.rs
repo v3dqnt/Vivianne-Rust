@@ -4,7 +4,6 @@ use serde::Deserialize;
 
 use super::{Action, Draft, Explore, Front, Section};
 
-/// Not `Debug`: `Connect` carries a token.
 #[derive(Deserialize)]
 #[serde(tag = "call", rename_all = "camelCase")]
 pub enum Command {
@@ -29,6 +28,13 @@ pub enum Command {
     EditProject,
     CancelForm,
     Submit { draft: Draft },
+}
+
+// By hand: `Connect` carries a token.
+impl std::fmt::Debug for Command {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Command").finish_non_exhaustive()
+    }
 }
 
 impl Explore {

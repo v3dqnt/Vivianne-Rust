@@ -14,6 +14,7 @@ mod diagnostics;
 mod history;
 mod controls;
 mod job;
+mod pairing;
 mod machines;
 mod memory;
 mod operate;

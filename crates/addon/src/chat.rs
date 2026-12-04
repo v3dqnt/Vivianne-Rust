@@ -138,6 +138,12 @@ pub fn open_chat(env: Env, workspace: String, on_updates: JsFunction) -> Result<
 
 #[napi]
 impl ChatHandle {
+    /// The sign-in run in a terminal worked.
+    #[napi(catch_unwind)]
+    pub fn signed_in(&self, name: String) {
+        self.chat.signed_in(&name);
+    }
+
     /// A message as JSON: `{text, quotes, attachments, thinking}`.
     #[napi(catch_unwind)]
     pub fn send(&self, json: String) -> Result<()> {
