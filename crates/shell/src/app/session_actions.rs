@@ -3,51 +3,10 @@
 use std::path::PathBuf;
 
 use gpui_kit::{Context, Window};
-use vivianne_runtime::export::Options;
-use vivianne_runtime::export_bundle;
-use vivianne_runtime::query::Query;
+
+use vivianne_host::app::{file_stem, write_export};
 
 use super::{AppView, Page};
-
-/// Writes thread `id` to `path`, redacted, as a Markdown transcript or a ZIP. Blocking.
-fn write_export(id: &str, path: &std::path::Path, zip: bool) -> Result<(), String> {
-    let query = Query::standard().map_err(|e| e.to_string())?;
-    let bytes = if zip {
-        let read = export_bundle::standard_reader();
-        export_bundle::bundle(&query, id, Options::default(), &read)
-            .map_err(|e| e.to_string())?
-            .0
-    } else {
-        let thread = query.read_thread(id).map_err(|e| e.to_string())?;
-        export_bundle::markdown(&thread, Options::default()).into_bytes()
-    };
-    std::fs::write(path, bytes).map_err(|e| e.to_string())
-}
-
-/// A title as a file name: letters, digits and dashes.
-fn file_stem(title: &str) -> String {
-    let stem: String = title
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
-        .take(60)
-        .collect();
-    let stem = stem
-        .split('-')
-        .filter(|p| !p.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
-    if stem.is_empty() {
-        "conversation".to_owned()
-    } else {
-        stem
-    }
-}
 
 impl AppView {
     /// Asks where to save the open thread and writes it there. Secrets are taken out.
@@ -152,17 +111,5 @@ impl AppView {
         }
         cx.notify();
         true
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_title_becomes_a_safe_file_name() {
-        assert_eq!(file_stem("Fix: the/parser \\ now!"), "fix-the-parser-now");
-        assert_eq!(file_stem("  ../.. "), "conversation");
-        assert!(file_stem(&"x".repeat(200)).len() <= 60);
     }
 }

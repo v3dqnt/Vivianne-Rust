@@ -18,31 +18,7 @@ use crate::theme;
 pub const HEIGHT: f32 = 132.0;
 /// The room macOS's window buttons take at the top left.
 const MAC_BUTTONS: f32 = if cfg!(target_os = "macos") { 72.0 } else { 0.0 };
-/// What the app can draw.
-const PICTURES: [&str; 5] = ["png", "jpg", "jpeg", "webp", "gif"];
-
-pub fn is_picture(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| PICTURES.iter().any(|known| e.eq_ignore_ascii_case(known)))
-}
-
-/// A hue from 0 to 1 that stays the same for a name, so each workspace without a picture has its own colour.
-pub fn hue(name: &str) -> f32 {
-    let sum = name.bytes().fold(0_u32, |sum, byte| {
-        sum.wrapping_mul(31).wrapping_add(u32::from(byte))
-    });
-    f32::from(u16::try_from(sum % 360).unwrap_or(0)) / 360.0
-}
-
-/// The picture saved for `workspace`, if it is still there.
-pub fn saved(workspace: &Path) -> Option<PathBuf> {
-    crate::ui_state::load()
-        .banners
-        .get(&workspace.display().to_string())
-        .map(PathBuf::from)
-        .filter(|picture| picture.is_file())
-}
+pub use vivianne_host::app::banner::{hue, is_picture, saved};
 
 /// Dark enough under white text, whatever the picture.
 fn shade(alpha: f32) -> gpui_kit::Hsla {
@@ -165,7 +141,7 @@ impl AppView {
                     drop(window.prompt(
                         PromptLevel::Info,
                         "That isn't a picture",
-                        Some("Choose a PNG, JPEG, WebP or GIF file."),
+                        Some(vivianne_host::app::banner::NOT_A_PICTURE),
                         &["OK"],
                         cx,
                     ));
@@ -186,27 +162,5 @@ impl AppView {
         crate::ui_state::save_banner(&workspace.display().to_string(), picture.as_deref());
         self.banner = saved(&self.workspace);
         cx.notify();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_files_the_app_can_draw_are_pictures() {
-        for yes in ["a.png", "b.JPG", "c.jpeg", "d.webp", "e.gif"] {
-            assert!(is_picture(Path::new(yes)), "{yes}");
-        }
-        for no in ["a.exe", "b.svg", "c", "png", "d.png.txt"] {
-            assert!(!is_picture(Path::new(no)), "{no}");
-        }
-    }
-
-    #[test]
-    fn a_workspaces_colour_stays_its_own() {
-        assert_eq!(hue("Vivianne.rs").to_bits(), hue("Vivianne.rs").to_bits());
-        assert!((0.0..1.0).contains(&hue("Vivianne.rs")));
-        assert!((hue("alpha") - hue("beta")).abs() > f32::EPSILON);
     }
 }

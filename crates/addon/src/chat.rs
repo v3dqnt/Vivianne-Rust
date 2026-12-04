@@ -8,7 +8,8 @@ use napi::{Env, Error, JsFunction, Result, Task};
 use napi_derive::napi;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::runtime::Runtime;
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use vivianne_core::Thinking;
 use vivianne_host::chat::controller::{Chat, ChatUpdate, Message};
 use vivianne_host::chat::setup::new_session;
@@ -38,7 +39,7 @@ pub(crate) fn word<T: DeserializeOwned>(word: String) -> Result<T> {
 }
 
 /// Shows what the chat asks to have notified; the answer goes back to it.
-fn show(chat: &Weak<Chat>, update: &ChatUpdate) {
+pub(crate) fn show(chat: &Weak<Chat>, update: &ChatUpdate) {
     let ChatUpdate::Notify(note) = update else {
         return;
     };
@@ -93,6 +94,32 @@ impl std::fmt::Debug for ChatHandle {
     }
 }
 
+/// Hands `rx` to a JavaScript function, one JSON array per batch. `each` sees every update first.
+pub(crate) fn listener<T: Serialize + Send + 'static>(
+    env: Env,
+    runtime: &Runtime,
+    on_updates: JsFunction,
+    mut rx: UnboundedReceiver<T>,
+    each: impl Fn(&T) + Send + 'static,
+) -> Result<()> {
+    let mut listener: ThreadsafeFunction<String, ErrorStrategy::Fatal> =
+        on_updates.create_threadsafe_function(0, |ctx| Ok(vec![ctx.value]))?;
+    listener.unref(&env)?;
+    runtime.spawn(async move {
+        while let Some(first) = rx.recv().await {
+            let mut batch = vec![first];
+            while let Ok(more) = rx.try_recv() {
+                batch.push(more);
+            }
+            batch.iter().for_each(&each);
+            if let Ok(json) = serde_json::to_string(&batch) {
+                listener.call(json, ThreadsafeFunctionCallMode::NonBlocking);
+            }
+        }
+    });
+    Ok(())
+}
+
 /// A new conversation in `workspace`. Listening does not keep the program running by itself.
 #[napi(catch_unwind, ts_args_type = "workspace: string, onUpdates: (json: string) => void")]
 pub fn open_chat(env: Env, workspace: String, on_updates: JsFunction) -> Result<ChatHandle> {
@@ -101,27 +128,11 @@ pub fn open_chat(env: Env, workspace: String, on_updates: JsFunction) -> Result<
     if !workspace.is_dir() {
         return Err(failed(format!("not a folder: {}", workspace.display())));
     }
-    let mut listener: ThreadsafeFunction<String, ErrorStrategy::Fatal> =
-        on_updates.create_threadsafe_function(0, |ctx| Ok(vec![ctx.value]))?;
-    listener.unref(&env)?;
     let (session, selection) = new_session(&runtime, &workspace).map_err(failed)?;
-    let (tx, mut rx) = unbounded_channel();
+    let (tx, rx) = unbounded_channel();
     let chat = Chat::new(session, selection, workspace, tx);
     let shown = Arc::downgrade(&chat);
-    runtime.spawn(async move {
-        while let Some(first) = rx.recv().await {
-            let mut batch = vec![first];
-            while let Ok(more) = rx.try_recv() {
-                batch.push(more);
-            }
-            for update in &batch {
-                show(&shown, update);
-            }
-            if let Ok(json) = serde_json::to_string(&batch) {
-                listener.call(json, ThreadsafeFunctionCallMode::NonBlocking);
-            }
-        }
-    });
+    listener(env, &runtime, on_updates, rx, move |update| show(&shown, update))?;
     Ok(ChatHandle { chat })
 }
 

@@ -10783,6 +10783,7 @@ dependencies = [
  "uuid",
  "vivianne-ai",
  "vivianne-core",
+ "vivianne-host",
  "vivianne-hub",
  "vivianne-hub-client",
  "vivianne-memory",

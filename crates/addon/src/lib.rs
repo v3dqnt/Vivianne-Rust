@@ -4,8 +4,10 @@
 // The code `napi` generates for each binding calls into Node's C interface.
 #![allow(unsafe_code)]
 
+mod app;
 mod chat;
 mod controls;
+mod job;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};

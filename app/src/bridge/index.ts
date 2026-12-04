@@ -1,6 +1,8 @@
 // The one place the interface meets the Rust add-on: loading it, and JSON in and out.
+import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Asked, ChatUpdate, Controls, Item, Mode, ModelChoice, Sent, Step, Suggestion, Thinking } from './types/chat'
 
+export type * from './types/app'
 export type * from './types/chat'
 
 interface NativeChat {
@@ -32,17 +34,40 @@ interface NativeChat {
   setFocused(focused: boolean): void
 }
 
+interface NativeApp {
+  start(): void
+  workspace(): string
+  newThread(): string
+  openSaved(id: string): string
+  thread(id: string): NativeChat | null
+  listen(id: string, onUpdates: (json: string) => void): boolean
+  close(id: string): boolean
+  browse(folder: string): void
+  switchProject(folder: string, leaving?: string): string
+  goTo(id: string): void
+  offerResumable(): string
+  sidebar(): Promise<string>
+  threadRows(): Promise<string>
+  setBanner(picture: string | null): void
+  exportTarget(id: string, zip: boolean): string
+  export(id: string, path: string, zip: boolean): Promise<string>
+}
+
 const native = require('../../native/vivianne.node') as {
   start(helperPath: string): void
   shutdown(): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
+  openApp(workspace: string, onUpdates: (json: string) => void): NativeApp
 }
 
 export const start = native.start
 export const shutdown = native.shutdown
 
 export function openChat(workspace: string, onUpdates: (batch: ChatUpdate[]) => void) {
-  const chat = native.openChat(workspace, json => onUpdates(JSON.parse(json)))
+  return chatCalls(native.openChat(workspace, json => onUpdates(JSON.parse(json))))
+}
+
+function chatCalls(chat: NativeChat) {
   return {
     send: (message: Sent) => chat.send(JSON.stringify(message)),
     sendRaw: (json: string) => chat.send(json),
@@ -74,5 +99,33 @@ export function openChat(workspace: string, onUpdates: (batch: ChatUpdate[]) => 
     messageText: (index: number) => chat.messageText(index),
     refreshFigures: () => chat.refreshFigures(),
     setFocused: (focused: boolean) => chat.setFocused(focused),
+  }
+}
+
+export function openApp(workspace: string, onUpdates: (batch: AppUpdate[]) => void) {
+  const app = native.openApp(workspace, json => onUpdates(JSON.parse(json)))
+  return {
+    start: () => app.start(),
+    workspace: () => app.workspace(),
+    newThread: () => app.newThread(),
+    openSaved: (id: string) => app.openSaved(id),
+    thread: (id: string) => {
+      const chat = app.thread(id)
+      return chat ? chatCalls(chat) : null
+    },
+    listen: (id: string, onChat: (batch: ChatUpdate[]) => void) =>
+      app.listen(id, json => onChat(JSON.parse(json))),
+    close: (id: string) => app.close(id),
+    browse: (folder: string) => app.browse(folder),
+    switchProject: (folder: string, leaving?: string) => app.switchProject(folder, leaving),
+    goTo: (id: string) => app.goTo(id),
+    offerResumable: (): string[] => JSON.parse(app.offerResumable()),
+    sidebar: async (): Promise<Sidebar> => JSON.parse(await app.sidebar()),
+    threadRows: async (): Promise<ThreadRow[]> => JSON.parse(await app.threadRows()),
+    setBanner: (picture: string | null) => app.setBanner(picture),
+    exportTarget: (id: string, zip: boolean): ExportTarget | null => JSON.parse(app.exportTarget(id, zip)),
+    export: async (id: string, path: string, zip: boolean) => {
+      await app.export(id, path, zip)
+    },
   }
 }

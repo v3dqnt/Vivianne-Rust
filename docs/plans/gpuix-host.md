@@ -290,6 +290,16 @@ and runs no command; there is no `tsconfig.json` yet, so nothing type-checks the
 
 ---
 
+## Plan 1, first half: projects and threads (done)
+
+What the old window did around its conversations is now `vivianne_host::app` (see its README): new, open, close and
+switch; the sidebar's and Home's lists; the banner; export; automations, scheduled tasks and "run now"; one thread
+messaging, asking and starting another; offering cut-off tasks. Bound as `openApp` in `app/`.
+
+Differences from the old window: a saved thread opens in the folder it was written in, not in whichever project is
+shown; a waiting message looks again every quarter second instead of on the window's tick. The old window keeps its
+own copy of the thread lifecycle until the switch; it shares the list, banner and export helpers.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

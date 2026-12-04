@@ -70,7 +70,7 @@ graph TD
   projects --> core
   hub --> projects
   hub-client --> projects & ai
-  shell --> hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore & ui-chat & ui-usage
+  shell --> host & hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore & ui-chat & ui-usage
   addon --> host & core
   host --> core & ai & providers & tools & runtime & memory & multiplayer & remote
   ui-base --> host

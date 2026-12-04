@@ -1,14 +1,13 @@
 //! The left sidebar, the full height of the window: the workspace's banner, Inbox, Issues and Reviews, then the
 //! workspace's threads, and Settings.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::Size;
 use gpui_kit::component::{Icon, IconName, Selectable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Div, SharedString, Stateful, div, px};
-use vivianne_runtime::store::Summary;
 use vivianne_ui_base::focus::Reachable as _;
 
 use super::{AppView, Page, banner, page};
@@ -16,30 +15,7 @@ use crate::settings;
 use crate::theme::{self, color};
 
 pub const WIDTH: f32 = 248.0;
-/// Chats on disk listed under the open ones. Home has the rest.
-const RECENT: usize = 40;
-/// Open chats listed before "N more".
-const OPEN_LISTED: usize = 20;
-
-/// A project folder by its last part.
-pub fn project_name(folder: &Path) -> String {
-    folder.file_name().map_or_else(
-        || folder.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
-/// The saved chats of `workspace` to list: newest first, without those already open.
-pub fn recent<'a>(
-    saved: &'a [(String, Summary)],
-    workspace: &'a Path,
-    open: &'a [String],
-) -> impl Iterator<Item = &'a (String, Summary)> {
-    saved
-        .iter()
-        .filter(move |(folder, chat)| Path::new(folder) == workspace && !open.contains(&chat.id))
-        .take(RECENT)
-}
+pub use vivianne_host::app::lists::{OPEN_LISTED, project_name, recent};
 
 fn row(id: impl Into<SharedString>, selected: bool) -> Stateful<Div> {
     let p = theme::palette();
@@ -251,42 +227,4 @@ fn saved_chats(app: &AppView, cx: &mut Context<AppView>) -> Vec<AnyElement> {
                 .into_any_element()
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn saved(workspace: &str, id: &str) -> (String, Summary) {
-        (
-            workspace.to_owned(),
-            Summary {
-                id: id.to_owned(),
-                title: id.to_owned(),
-                updated_at: 0,
-            },
-        )
-    }
-
-    #[test]
-    fn only_this_workspaces_chats_are_listed_and_open_ones_not_twice() {
-        let all = [
-            saved("/w/alpha", "a"),
-            saved("/w/beta", "b"),
-            saved("/w/beta", "c"),
-        ];
-        let open = ["b".to_owned()];
-        let listed: Vec<_> = recent(&all, Path::new("/w/beta"), &open)
-            .map(|(_, chat)| chat.id.as_str())
-            .collect();
-        assert_eq!(listed, ["c"]);
-        assert_eq!(project_name(Path::new("/w/beta")), "beta");
-        assert_eq!(project_name(Path::new("/")), "/");
-    }
-
-    #[test]
-    fn only_so_many_saved_chats_are_listed() {
-        let all: Vec<_> = (0..100).map(|n| saved("/w", &n.to_string())).collect();
-        assert_eq!(recent(&all, Path::new("/w"), &[]).count(), RECENT);
-    }
 }

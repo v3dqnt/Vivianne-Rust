@@ -3,4 +3,5 @@
 The `napi-rs` add-on the TypeScript interface loads. No logic of its own. Build and test it from `app/`:
 `bun run test`.
 
-- `src/lib.rs`: the add-on's runtime, start and shutdown. `src/chat.rs`: a conversation.
+- `src/lib.rs`: the add-on's runtime, start and shutdown. `src/app.rs`: projects and threads. `src/chat.rs`, `src/controls.rs`: a
+  conversation. `src/job.rs`: work done off the drawing thread.

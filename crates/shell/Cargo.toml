@@ -20,6 +20,7 @@ path = "src/bin/spike_terminal.rs"
 
 [dependencies]
 vivianne-memory.workspace = true
+vivianne-host.workspace = true
 vivianne-ui-base.workspace = true
 vivianne-ui-chat.workspace = true
 vivianne-ui-explore.workspace = true

@@ -1023,7 +1023,7 @@ impl ChatView {
     #[must_use]
     pub fn title(&self) -> String {
         if let Some((title, _)) = &self.title {
-            return shorten(title, TITLE_MAX_CHARS);
+            return saved_title(title);
         }
         let first = self.items.iter().find_map(|item| match item {
             Item::User(text) => Some(text.as_str()),
@@ -1338,29 +1338,6 @@ impl Render for ChatView {
     }
 }
 
+pub use vivianne_host::chat::text::saved_title;
+
 const NEW_THREAD_TITLE: &str = "New thread";
-const TITLE_MAX_CHARS: usize = 28;
-
-/// A thread's title as any list shows it: a credential in it masked, then cut to one short line. Open threads and
-/// the saved ones in the sidebar both go through this, so neither can show a pasted key (B1).
-#[must_use]
-pub fn saved_title(text: &str) -> String {
-    shorten(&vivianne_runtime::secrets::mask(text), TITLE_MAX_CHARS)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{TITLE_MAX_CHARS, saved_title};
-
-    #[test]
-    fn a_saved_title_is_masked_and_capped_like_an_open_one() {
-        let key = "sk-abcdefghij1234567890abcd";
-        let said = saved_title(&format!("use {key} now"));
-        assert!(!said.contains("1234567890"), "{said}");
-        assert!(said.chars().count() <= TITLE_MAX_CHARS + 1);
-        let long = saved_title(&"word ".repeat(100));
-        assert!(long.chars().count() <= TITLE_MAX_CHARS + 1);
-        assert!(long.ends_with('\u{2026}'));
-    }
-
-}

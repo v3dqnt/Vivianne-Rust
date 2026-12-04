@@ -32,6 +32,7 @@ mod commands;
 mod controls;
 mod figures;
 mod models;
+mod others;
 mod steps;
 mod undo;
 
@@ -116,6 +117,8 @@ struct State {
     focused: bool,
     /// Counts runs, so the follower of a stopped one leaves the chat alone.
     run: u64,
+    /// Who waits to hear what the turn under way answers.
+    waiting: Vec<tokio::sync::oneshot::Sender<String>>,
 }
 
 pub struct Chat {
@@ -157,6 +160,7 @@ impl Chat {
                 undoing: false,
                 focused: true,
                 run: 0,
+                waiting: Vec::new(),
             }),
             runtime,
             workspace,
@@ -209,26 +213,33 @@ impl Chat {
             self.push(&mut state, item);
             return;
         }
+        if let Some(run) = self.prepare(&mut state, &message) {
+            self.start(state, run);
+        }
+    }
+
+    /// Starts a turn with a message and puts it in the transcript. `None` if nothing started.
+    fn prepare(self: &Arc<Self>, state: &mut State, message: &Message) -> Option<Run> {
         let files: Vec<AttachedFile> =
             message.attachments.iter().filter_map(|p| AttachedFile::from_path(p)).collect();
         if message.text.trim().is_empty() && files.is_empty() {
-            return;
+            return None;
         }
         let quoted: String = message.quotes.iter().map(|q| vivianne_runtime::quotes::quote(q)).collect();
         let sent = format!("{quoted}{}", compose_message(&message.text, &files));
         state.thinking = message.thinking;
         let Some(run) = state.session.send(sent, message.thinking) else {
             if let Some(why) = state.session.take_refusal() {
-                self.push(&mut state, Item::Alert(NoticeKind::Warning, why));
+                self.push(state, Item::Alert(NoticeKind::Warning, why));
             }
-            return;
+            return None;
         };
         if state.title.is_none() {
-            self.name_thread(&mut state, &message.text);
+            self.name_thread(state, &message.text);
         }
         let shown = format!("{quoted}{}", display_message(&message.text, &files));
-        self.push(&mut state, Item::User(shown));
-        self.start(state, run);
+        self.push(state, Item::User(shown));
+        Some(run)
     }
 
     /// Follows a run the session has started.
@@ -321,6 +332,7 @@ impl Chat {
         self.save(&state);
         state.running = false;
         self.tell(ChatUpdate::Running(false));
+        Self::release(&mut state);
         drop(state);
         self.say_outside();
         self.refresh_changes();
@@ -342,6 +354,7 @@ impl Chat {
         state.running = false;
         self.push(&mut state, Item::Notice("Stopped.".to_owned()));
         self.tell(ChatUpdate::Running(false));
+        Self::release(&mut state);
     }
 
     /// The person's answer to a request that waits. `false` if it no longer does.
