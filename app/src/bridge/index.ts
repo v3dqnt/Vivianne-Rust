@@ -4,7 +4,7 @@ import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
-import type { BackgroundWork, FileStanding, HistoryFile, HistoryPick, HistoryView, KeyPress, OpenApp, OpenedFile, TerminalRun, TerminalUpdate, TreeRow } from './types/panels'
+import type { BackgroundWork, DevServer, FrameSummary, LogLine, TraceAsk, TraceDetail, TracePage, FileStanding, HistoryFile, HistoryPick, HistoryView, KeyPress, OpenApp, OpenedFile, TerminalRun, TerminalUpdate, TreeRow } from './types/panels'
 import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
@@ -189,6 +189,16 @@ const native = require('../../native/vivianne.node') as {
     commit(message: string): Promise<string>
   }
   suggestMessage(root: string, pr: boolean, base: string, branch: string): Promise<string>
+  openTrace(thread: string): {
+    refresh(running: boolean): Promise<string>
+    view(ask: string): string
+    detail(index: number): string
+  }
+  summariseFrames(intervals: number[]): string
+  appLog(): string
+  clearAppLog(): void
+  devServerState(folder: string): string
+  toggleDevServer(folder: string): void
   openTerminal(
     dir: string,
     columns: number,
@@ -507,6 +517,27 @@ export const history = (root: string) => {
     move: async (kind: 'stage' | 'unstage' | 'discard', paths: string[]) => void (await page.workMove(kind, paths)),
     commit: async (message: string) => void (await page.commit(message)),
   }
+}
+
+// The Trace page of one saved conversation. Call `refresh` on a timer while it shows.
+export const trace = (thread: string) => {
+  const page = native.openTrace(thread)
+  return {
+    refresh: async (running: boolean): Promise<boolean> => JSON.parse(await page.refresh(running)),
+    view: (ask: TraceAsk): TracePage => JSON.parse(page.view(JSON.stringify(ask))),
+    detail: (index: number): TraceDetail | null => JSON.parse(page.detail(index)),
+  }
+}
+
+export const performanceLog = {
+  summarise: (intervals: number[]): FrameSummary | null => JSON.parse(native.summariseFrames(intervals)),
+  lines: (): LogLine[] => JSON.parse(native.appLog()),
+  clear: () => native.clearAppLog(),
+}
+
+export const devServer = {
+  state: (folder: string): DevServer | null => JSON.parse(native.devServerState(folder)),
+  toggle: (folder: string) => native.toggleDevServer(folder),
 }
 
 // A shell in a folder. Draw `lines` again after each update; `close` ends the shell.

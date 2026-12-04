@@ -382,6 +382,13 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
 with their tests. Its `Terminal` answers the program's queries itself, says when to draw again, and gives each
 line as runs of one style. The add-on's `openTerminal` and `terminal()` in TypeScript use it.
 
+### Plan 3, fifth: trace, performance and the dev server
+
+`host/src/panels/trace.rs` is what the Trace page lists, its timing strip and its inspector; `performance.rs` sums
+frame times and gives the in-memory log; `dev_server.rs` says whether a folder has a dev server and starts or stops
+it, running only what the folder's own `package.json` names. TypeScript has `trace()`, `performanceLog` and
+`devServer`. Each interface measures its own frames. The debugger page is shown nowhere, so nothing moved for it.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

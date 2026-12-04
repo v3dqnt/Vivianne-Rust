@@ -16,12 +16,14 @@ mod job;
 mod machines;
 mod memory;
 mod operate;
+mod performance;
 mod profile;
 mod providers;
 mod saved_machines;
 mod settings;
 mod source_control;
 mod terminal;
+mod trace;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};

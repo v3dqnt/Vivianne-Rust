@@ -9,60 +9,13 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Context, Window, div, px};
 
 use crate::theme::{self, color};
+use vivianne_ui_base::panels::performance::{BUDGET_120, Grade, Summary, grade, log, summarise};
 
 /// Frames drawn as bars.
 const BARS: usize = 120;
 /// The slowest frame the graph has room for, in milliseconds.
 const GRAPH_MAX_MS: f32 = 33.3;
 const GRAPH_HEIGHT: f32 = 56.0;
-/// A frame has this long at 120 Hz, at 144 Hz and at 60 Hz.
-const BUDGET_120: f32 = 1000.0 / 120.0;
-const BUDGET_144: f32 = 1000.0 / 144.0;
-const BUDGET_60: f32 = 1000.0 / 60.0;
-/// Lines of the log shown.
-const LOG_LINES: usize = 80;
-
-/// What the frames so far add up to.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Summary {
-    pub fps: f32,
-    pub average_ms: f32,
-    pub p99_ms: f32,
-    pub worst_ms: f32,
-    /// The share of frames, 0 to 1, that fit each budget.
-    pub within_120: f32,
-    pub within_144: f32,
-    pub within_60: f32,
-}
-
-/// The numbers for a list of frame intervals in milliseconds. `None` with fewer than two frames.
-#[must_use]
-pub fn summarise(intervals: &[f32]) -> Option<Summary> {
-    if intervals.len() < 2 {
-        return None;
-    }
-    let count = intervals.len() as f32;
-    let total: f32 = intervals.iter().sum();
-    let average_ms = total / count;
-    let mut sorted = intervals.to_vec();
-    sorted.sort_by(f32::total_cmp);
-    let p99_index = ((sorted.len() as f32 * 0.99).ceil() as usize).clamp(1, sorted.len()) - 1;
-    let within =
-        |budget: f32| intervals.iter().filter(|ms| **ms <= budget + 0.25).count() as f32 / count;
-    Some(Summary {
-        fps: if average_ms > 0.0 {
-            1000.0 / average_ms
-        } else {
-            0.0
-        },
-        average_ms,
-        p99_ms: sorted[p99_index],
-        worst_ms: sorted[sorted.len() - 1],
-        within_120: within(BUDGET_120),
-        within_144: within(BUDGET_144),
-        within_60: within(BUDGET_60),
-    })
-}
 
 pub struct PerformanceView;
 
@@ -88,27 +41,15 @@ impl PerformanceView {
 }
 
 fn bar_color(ms: f32) -> u32 {
-    if ms <= BUDGET_120 + 0.25 {
-        theme::palette().success
-    } else if ms <= BUDGET_60 + 0.5 {
-        theme::palette().accent
-    } else {
-        theme::palette().danger
+    match grade(ms) {
+        Grade::Smooth => theme::palette().success,
+        Grade::Fair => theme::palette().accent,
+        Grade::Slow => theme::palette().danger,
     }
 }
 
 fn percent(share: f32) -> String {
     format!("{:.0}%", share * 100.0)
-}
-
-fn time_of(at: u64) -> String {
-    chrono::DateTime::from_timestamp(i64::try_from(at).unwrap_or(0), 0)
-        .map(|t| {
-            t.with_timezone(&chrono::Local)
-                .format("%H:%M:%S")
-                .to_string()
-        })
-        .unwrap_or_default()
 }
 
 impl Render for PerformanceView {
@@ -118,7 +59,7 @@ impl Render for PerformanceView {
         let _ = window;
         let continuous = crate::perf::continuous();
         let frames: Vec<f32> = crate::perf::intervals();
-        let summary = summarise(&frames);
+        let summary: Option<Summary> = summarise(&frames);
         let muted = |text: String| {
             div()
                 .text_size(theme::rem(12.0))
@@ -156,8 +97,7 @@ impl Render for PerformanceView {
         // The line for the 120 Hz budget, drawn across the graph.
         let budget_line = (BUDGET_120 / GRAPH_MAX_MS * GRAPH_HEIGHT).round();
 
-        let log = vivianne_core::debuglog::entries();
-        let log_rows = log.iter().take(LOG_LINES).map(|e| {
+        let log_rows = log().into_iter().map(|e| {
             div()
                 .flex()
                 .gap(px(8.0))
@@ -167,7 +107,7 @@ impl Render for PerformanceView {
                     div()
                         .flex_none()
                         .text_color(color(theme::palette().ink_muted))
-                        .child(time_of(e.at)),
+                        .child(e.time),
                 )
                 .child(
                     div()
@@ -180,7 +120,7 @@ impl Render for PerformanceView {
                     div()
                         .min_w_0()
                         .text_color(color(theme::palette().ink))
-                        .child(e.text.clone()),
+                        .child(e.text),
                 )
         });
 
@@ -242,7 +182,7 @@ impl Render for PerformanceView {
                             .ghost()
                             .label("Clear")
                             .on_click(cx.listener(|_view, _e, _w, cx| {
-                                vivianne_core::debuglog::clear();
+                                vivianne_ui_base::panels::performance::clear_log();
                                 cx.notify();
                             })),
                     ),
@@ -266,27 +206,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_steady_120_hz_run_reads_as_120_fps_and_all_frames_on_time() {
-        let frames = vec![8.33_f32; 100];
-        let s = summarise(&frames).expect("enough frames");
-        assert!((s.fps - 120.0).abs() < 1.0);
-        assert_eq!((s.within_120, s.within_60), (1.0, 1.0));
-        assert!(s.within_144 < 0.01, "8.3 ms is too slow for 144 Hz");
-    }
-
-    #[test]
-    fn one_slow_frame_shows_in_the_worst_and_the_tail_not_the_average() {
-        let mut frames = vec![8.33_f32; 99];
-        frames.push(50.0);
-        let s = summarise(&frames).expect("enough frames");
-        assert_eq!(s.worst_ms, 50.0);
-        assert!(s.average_ms < 9.0 && s.p99_ms <= 50.0);
-        assert!((s.within_120 - 0.99).abs() < 0.001);
-        assert!(summarise(&[8.0]).is_none());
-    }
-
-    #[test]
-    fn bars_are_green_within_the_120_hz_budget_amber_to_60_and_red_beyond() {
+    fn each_grade_of_frame_has_its_colour() {
         assert_eq!(bar_color(8.0), theme::palette().success);
         assert_eq!(bar_color(15.0), theme::palette().accent);
         assert_eq!(bar_color(40.0), theme::palette().danger);

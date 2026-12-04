@@ -92,16 +92,10 @@ impl AppView {
     /// Starts or stops the folder's dev server, and watches it until it has said where it is or has failed.
     pub(super) fn toggle_dev_server(&mut self, cx: &mut Context<Self>) {
         use vivianne_tools::dev_server::{DEV_SERVERS, Status};
+        // A server that cannot start shows as crashed on its button, so there is nothing more to say here.
+        let _ = vivianne_host::panels::dev_server::toggle(&self.workspace);
         let id = self.workspace.display().to_string();
-        if matches!(
-            DEV_SERVERS.status(&id),
-            Status::Stopped | Status::Crashed { .. }
-        ) {
-            let Some(command) = self.views.dev_command.clone() else {
-                return;
-            };
-            // A server that cannot start shows as crashed on its button, so there is nothing more to say here.
-            let _ = crate::backend::start_dev_server(&id, &id, &command);
+        if DEV_SERVERS.status(&id) == Status::Starting {
             cx.spawn(async move |app, cx| {
                 // What it prints arrives on its own time, so look every half second until it is settled.
                 while DEV_SERVERS.status(&id) == Status::Starting {
@@ -115,8 +109,6 @@ impl AppView {
                 app.update(cx, |_, cx| cx.notify()).ok();
             })
             .detach();
-        } else {
-            DEV_SERVERS.stop(&id);
         }
         cx.notify();
     }

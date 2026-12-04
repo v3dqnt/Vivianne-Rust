@@ -10,7 +10,7 @@ The parts drawn on pages and under them: Changes and Files, the dock, Trace and 
 - `activity.rs`: the dock's list of background jobs with output and stop, subagents with stop, and the task board.
 - `terminal/`: the shell view, under the page (Ctrl+J, Cmd+J) and in the sign-in window. See its README.
 - `trace.rs`: the Trace page, from a conversation's menu: turns, replies and tool calls, a timing strip and an
-  inspector. Tests in `trace_tests.rs`.
+  inspector. What it reads is in `host/src/panels/trace.rs`; the window test is in `trace_tests.rs`.
 - `performance.rs`: frame times and the in-memory log, shown in Settings, Diagnostics.
 - `debugger.rs`: the debug session view. Not shown anywhere.
 - `changes.rs`: the open file's standing in git (merged, not merged, not committed) and its diff against the last

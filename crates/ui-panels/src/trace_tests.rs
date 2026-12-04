@@ -1,32 +1,6 @@
-//! The Trace tab against temporary files and a real test window.
+//! The Trace tab in a real test window. What it reads is tested in the host.
 
 use super::*;
-
-#[test]
-fn durations_read_as_a_person_would_say_them() {
-    assert_eq!(duration(0), "0 ms");
-    assert_eq!(duration(999), "999 ms");
-    assert_eq!(duration(2_450), "2.4 s");
-    assert_eq!(duration(125_000), "2m 5s");
-}
-
-#[test]
-fn a_thread_never_saved_is_an_empty_trace_and_an_unchanged_one_is_not_read_again() {
-    let dir = std::env::temp_dir().join(format!("viv-trace-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let query = Query::new(&dir);
-    assert!(matches!(read(&query, "none", false, None), Some((None, Ok(r))) if r.is_empty()));
-    let file = dir.join("t.json");
-    std::fs::write(&file, "not a conversation").unwrap();
-    let (stamp, got) = read(&query, "t", false, None).expect("read");
-    assert!(got.is_err());
-    assert!(read(&query, "t", false, stamp).is_none());
-    assert!(
-        read(&query, "t", true, stamp).is_some(),
-        "a run starting changes what is shown"
-    );
-    let _ = std::fs::remove_dir_all(dir);
-}
 
 #[gpui::test]
 fn the_ledger_draws_folds_and_opens_a_record_in_a_window(cx: &mut gpui::TestAppContext) {

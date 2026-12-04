@@ -6,9 +6,8 @@
 use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
-use chrono::{DateTime, Local};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{Selectable as _, Sizable as _};
@@ -21,15 +20,12 @@ use vivianne_runtime::query::Query;
 use vivianne_runtime::query::trajectory::{self, Kind, Line, Record, Span};
 
 use vivianne_ui_base::focus::Reachable as _;
-use vivianne_ui_base::text::plural;
+use vivianne_ui_base::panels::trace::{Stamp, duration, facts, outcome, read, turn_title};
 
 use crate::theme::{self, color};
 
 const REFRESH: Duration = Duration::from_secs(1);
 const ROW: f32 = 24.0;
-
-/// The conversation file as last read: when it changed, and whether a run owned it.
-type Stamp = (SystemTime, bool);
 
 pub struct TraceView {
     thread: Option<String>,
@@ -49,21 +45,6 @@ pub struct TraceView {
     _search: Subscription,
 }
 
-/// A time span as a person reads it.
-#[must_use]
-pub fn duration(ms: u64) -> String {
-    match ms {
-        0..1_000 => format!("{ms} ms"),
-        1_000..60_000 => format!("{}.{} s", ms / 1_000, ms % 1_000 / 100),
-        _ => format!("{}m {}s", ms / 60_000, ms % 60_000 / 1_000),
-    }
-}
-
-fn clock(ms: u64) -> Option<String> {
-    let at = DateTime::from_timestamp_millis(i64::try_from(ms).ok()?)?;
-    Some(at.with_timezone(&Local).format("%H:%M:%S").to_string())
-}
-
 fn tint(record: &Record) -> u32 {
     if record.failed {
         return theme::palette().danger;
@@ -74,29 +55,6 @@ fn tint(record: &Record) -> u32 {
         Kind::Tool => theme::palette().warning,
         Kind::Context | Kind::Checkpoint => theme::palette().ink_subtle,
     }
-}
-
-/// Reads the conversation if its file changed since `seen`. `None`: nothing changed.
-#[allow(clippy::type_complexity)]
-fn read(
-    query: &Query,
-    thread: &str,
-    running: bool,
-    seen: Option<Stamp>,
-) -> Option<(Option<Stamp>, Result<Vec<Record>, String>)> {
-    let file = query.dir().join(format!("{thread}.json"));
-    let Ok(changed) = std::fs::metadata(&file).and_then(|m| m.modified()) else {
-        // Never saved: an empty trace, not a failure.
-        return Some((None, Ok(Vec::new())));
-    };
-    if seen == Some((changed, running)) {
-        return None;
-    }
-    let records = query
-        .read_thread(thread)
-        .map(|saved| trajectory::records(&saved.history, running))
-        .map_err(|error| error.to_string());
-    Some((Some((changed, running)), records))
 }
 
 impl TraceView {
@@ -368,11 +326,7 @@ impl TraceView {
         match line {
             Line::Turn { turn, records } => {
                 let folded = self.folded.contains(&turn);
-                let title = if turn == 0 {
-                    "Before the first message".to_owned()
-                } else {
-                    format!("Turn {turn}")
-                };
+                let title = turn_title(turn);
                 base.id(("trace-turn", turn as usize))
                     .text_color(color(theme::palette().ink_muted))
                     .child(if folded { "▸" } else { "▾" })
@@ -390,13 +344,7 @@ impl TraceView {
                 let Some(record) = self.records.get(index) else {
                     return base.into_any_element();
                 };
-                let state = if record.failed {
-                    "failed".to_owned()
-                } else if record.running {
-                    "running".to_owned()
-                } else {
-                    record.took_ms.map(duration).unwrap_or_default()
-                };
+                let state = outcome(record);
                 base.id(("trace-record", index))
                     .when(self.selected == Some(index), |row| {
                         row.bg(color(theme::palette().surface_2))
@@ -432,37 +380,7 @@ impl TraceView {
     }
 
     fn inspector(record: &Record, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let mut facts = vec![format!(
-            "{} · turn {}, step {}",
-            record.kind.label(),
-            record.turn,
-            record.step
-        )];
-        facts.extend(record.at.and_then(clock).map(|at| format!("at {at}")));
-        facts.extend(record.took_ms.map(|ms| {
-            let waits = if record.kind == Kind::Tool {
-                " (with any wait for you)"
-            } else {
-                ""
-            };
-            format!("took {}{waits}", duration(ms))
-        }));
-        facts.extend(
-            record
-                .first_token_ms
-                .map(|ms| format!("first token after {}", duration(ms))),
-        );
-        if record.images > 0 {
-            facts.push(plural(record.images as u64, "image", "images"));
-        }
-        if record.files > 0 {
-            facts.push(plural(record.files as u64, "file", "files"));
-        }
-        if record.failed {
-            facts.push("failed".to_owned());
-        } else if record.running {
-            facts.push("still running".to_owned());
-        }
+        let facts = facts(record);
         let block = |id: &'static str, title: &'static str, text: &str| {
             let copied = text.to_owned();
             (!text.is_empty()).then(|| {

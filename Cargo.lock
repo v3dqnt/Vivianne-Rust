@@ -10563,6 +10563,7 @@ version = "0.0.1"
 dependencies = [
  "alacritty_terminal",
  "async-trait",
+ "chrono",
  "futures",
  "image",
  "serde",

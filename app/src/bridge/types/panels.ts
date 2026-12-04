@@ -136,3 +136,65 @@ export interface KeyPress {
 }
 
 export type TerminalUpdate = 'redraw' | 'exited'
+
+export type TraceKind = 'user' | 'context' | 'assistant' | 'tool' | 'checkpoint'
+
+export type TraceRow =
+  | { row: 'turn'; turn: number; title: string; records: number; folded: boolean }
+  | { row: 'record'; index: number; kind: TraceKind; name: string; summary: string; outcome: string; failed: boolean }
+
+export interface TraceBar {
+  record: number
+  kind: TraceKind
+  failed: boolean
+  start: number
+  width: number
+  waited: number
+  label: string
+}
+
+export interface TraceAsk {
+  folded: number[]
+  calls: boolean
+  search: string
+  selected: number | null
+}
+
+export interface TracePage {
+  rows: TraceRow[]
+  turns: number[]
+  stripTurn: number
+  bars: TraceBar[]
+  records: number
+  problem: string | null
+}
+
+export interface TraceDetail {
+  name: string
+  facts: string[]
+  input: string
+  output: string
+}
+
+export interface FrameSummary {
+  fps: number
+  averageMs: number
+  p99Ms: number
+  worstMs: number
+  within120: number
+  within144: number
+  within60: number
+}
+
+export interface LogLine {
+  time: string
+  category: string
+  text: string
+}
+
+export type DevServer = { command: string } & (
+  | { state: 'stopped' }
+  | { state: 'starting' }
+  | { state: 'running'; url: string }
+  | { state: 'crashed'; error: string }
+)
