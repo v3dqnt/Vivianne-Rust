@@ -398,6 +398,13 @@ and never gives a path. `status.rs` and `logs.rs` moved from `ui-git`; the old s
 themselves until the switch. TypeScript has `repository(root)` and `linearIssues`; the tests stay on a repository
 with no remote, so they never read the saved GitHub token.
 
+## Plan 5: usage
+
+`host/src/usage` is the Usage page without a screen; `report.rs` and `format.rs` moved from `ui-usage`, with the
+days, series, tables and agent cards. TypeScript has `usage.page` and `usage.version`. An interface is not given an
+agent's account, email, organization or plan (the rule above), only whether and how it is signed in. The old page
+still shows them. Whether the new page should is the owner's call.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

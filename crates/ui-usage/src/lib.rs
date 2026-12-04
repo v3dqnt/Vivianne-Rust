@@ -6,14 +6,11 @@ pub(crate) use vivianne_ui_base::{backend, brand, theme};
 mod activity;
 mod agents;
 mod charts;
-mod format;
 mod parts;
-pub mod report;
 mod tables;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui_kit::base::{h_flex, v_flex};
@@ -21,45 +18,18 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Div, FontWeight, IntoElement, Render, Styled, Window, div, px};
-use vivianne_ai::ai::types::Usage;
-use vivianne_ai::inference::usage_store::{self, DayUsage};
+use vivianne_ai::inference::usage_store;
 use vivianne_ui_base::dates;
+use vivianne_ui_base::usage::report::{self, Report};
+use vivianne_ui_base::usage::{Data, Range, TOTALS_NOTE, list_price, series};
 
 use activity::Mode;
 use agents::Said;
 use parts::{card, figure, note, title};
-use report::{History, Report};
 
 /// How often a page that has been shown looks for something new.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 const WIDTH: f32 = 1040.0;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Range {
-    Week,
-    Month,
-    All,
-}
-
-impl Range {
-    /// The first day it covers, counting today; `None` for all time.
-    fn since(self, today: i64) -> Option<String> {
-        match self {
-            Self::Week => Some(dates::date(today - 6)),
-            Self::Month => Some(dates::date(today - 29)),
-            Self::All => None,
-        }
-    }
-}
-
-/// What is read from disk.
-#[derive(Default)]
-struct Data {
-    by_model: History,
-    days: BTreeMap<String, DayUsage>,
-    /// Agents last found signed in.
-    found: BTreeSet<String>,
-}
 
 pub struct UsagePage {
     range: Range,
@@ -68,20 +38,6 @@ pub struct UsagePage {
     data: Option<Data>,
     /// The usage store's version when it was last read.
     seen: u64,
-}
-
-/// What a record would cost at its model's list price.
-fn list_price(vendor: &str, model: &str, usage: &DayUsage) -> Option<f64> {
-    let clamp = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
-    let usage = Usage {
-        input: clamp(usage.input),
-        output: clamp(usage.output),
-        cache_read: clamp(usage.cache_read),
-        cache_write: clamp(usage.cache_write),
-        total_tokens: 0,
-        cost: None,
-    };
-    vivianne_ai::ai::pricing::compute_cost(vendor, model, &usage)
 }
 
 impl UsagePage {
@@ -115,14 +71,7 @@ impl UsagePage {
         let page = cx.weak_entity();
         backend::run(
             cx,
-            async move {
-                let by_model = usage_store::read_history_by_model().await;
-                Data {
-                    found: agents::found_signed_in(&by_model),
-                    days: usage_store::read_history().await,
-                    by_model,
-                }
-            },
+            Data::read(),
             move |data, cx| {
                 // The page may have gone with its window meanwhile.
                 let _ = page.update(cx, |page, cx| {
@@ -204,30 +153,13 @@ impl UsagePage {
 }
 
 fn totals(report: &Report) -> Div {
-    let total = &report.total;
-    let row = |figures: [(&'static str, String); 4]| {
+    let rows = vivianne_ui_base::usage::totals(report).map(|figures| {
         h_flex()
             .flex_wrap()
             .gap(px(16.0))
             .children(figures.map(|(label, value)| figure(label, value)))
-    };
-    card()
-        .child(row([
-            ("Processed tokens", format::compact(total.processed())),
-            ("Input (uncached)", format::compact(total.input)),
-            ("Cache read", format::compact(total.cache_read)),
-            ("Cache write", format::compact(total.cache_write)),
-        ]))
-        .child(row([
-            ("Output tokens", format::compact(total.output)),
-            ("Estimated cost", format::cost(total)),
-            ("Saved by caching", format::money(total.saved)),
-            ("Requests", format::thousands(u64::from(total.requests))),
-        ]))
-        .child(note(
-            "Processed = input + cache read + cache write + output; input is what no cache served. Cost is what the \
-             provider or agent reported, else worked out from list prices (≈); + means some requests had no price.",
-        ))
+    });
+    card().children(rows).child(note(TOTALS_NOTE))
 }
 
 impl Render for UsagePage {
@@ -258,7 +190,7 @@ impl Render for UsagePage {
                         "Nothing recorded in this range. Graphs and tables fill in as you chat.",
                     )));
                 } else {
-                    let points = charts::points(&report, since.as_deref(), &today_key);
+                    let points = series::points(&report, since.as_deref(), &today_key);
                     page = page
                         .children(charts::all(&points))
                         .child(card().child(title("By model")).child(tables::by_model(&report)))

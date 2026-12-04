@@ -25,6 +25,7 @@ mod settings;
 mod source_control;
 mod terminal;
 mod trace;
+mod usage;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};

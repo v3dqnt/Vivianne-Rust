@@ -13,4 +13,5 @@ pub mod settings;
 pub mod source;
 pub mod suggest;
 pub mod text;
+pub mod usage;
 pub mod worst;

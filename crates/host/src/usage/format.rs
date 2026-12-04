@@ -1,8 +1,7 @@
 //! How the Usage page says numbers, days and names.
 
-use vivianne_ui_base::dates;
-
-use crate::report::Sum;
+use super::report::Sum;
+use crate::dates;
 
 pub const MONTH_NAMES: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",

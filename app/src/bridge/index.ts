@@ -7,6 +7,7 @@ import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/d
 import type { BackgroundWork, DevServer, FrameSummary, LogLine, TraceAsk, TraceDetail, TracePage, FileStanding, HistoryFile, HistoryPick, HistoryView, KeyPress, OpenApp, OpenedFile, TerminalRun, TerminalUpdate, TreeRow } from './types/panels'
 import type { ActionRun, Handover, IssueDetail, IssueRow, LinearAssigned, Listing, MergeMessage, PullDetail, PullDraft, PullRow, Release, RepositoryOverview, ReviewPane, RunDetail, RunMove, SyncMove } from './types/repository'
 import type { SavedMachine } from './types/savedMachines'
+import type { UsageAsk, UsagePage } from './types/usage'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
@@ -28,6 +29,7 @@ export type * from './types/repository'
 export type * from './types/savedMachines'
 export type * from './types/settings'
 export type * from './types/sourceControl'
+export type * from './types/usage'
 
 interface NativeChat {
   send(json: string): void
@@ -223,6 +225,8 @@ const native = require('../../native/vivianne.node') as {
   }
   linearConnected(): Promise<string>
   linearAssigned(): Promise<string>
+  usagePage(ask: string): Promise<string>
+  usageVersion(): number
   openTrace(thread: string): {
     refresh(running: boolean): Promise<string>
     view(ask: string): string
@@ -594,6 +598,12 @@ export const repository = (root: string) => {
 export const linearIssues = {
   connected: async (): Promise<boolean> => JSON.parse(await native.linearConnected()),
   assigned: async (): Promise<LinearAssigned> => JSON.parse(await native.linearAssigned()),
+}
+
+// The Usage page. Read it again when `version` changes.
+export const usage = {
+  page: async (ask: UsageAsk): Promise<UsagePage> => JSON.parse(await native.usagePage(JSON.stringify(ask))),
+  version: (): number => native.usageVersion(),
 }
 
 // The Trace page of one saved conversation. Call `refresh` on a timer while it shows.

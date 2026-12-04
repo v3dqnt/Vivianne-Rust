@@ -1,7 +1,10 @@
 //! The whole page drawn in a test window: before the first read, with nothing recorded and with some usage.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use gpui::{TestAppContext, VisualTestContext};
 use vivianne_ai::inference::usage_store::{self, DayUsage};
+use vivianne_ui_base::usage::report::History;
 
 use super::*;
 
