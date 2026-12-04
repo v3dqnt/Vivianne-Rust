@@ -75,6 +75,8 @@ pub enum ContextSource {
     TimeContext,
     TmuxContext,
     SessionReference(SessionReferenceSource),
+    /// The loop's own word to the model, such as to check what it changed. Nobody typed it.
+    Reminder,
 }
 
 impl ContextSource {

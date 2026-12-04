@@ -865,9 +865,9 @@ impl Agent {
                 if unchecked && !reminded {
                     reminded = true;
                     history.push(
-                        Message::new(
-                            Role::User,
+                        Message::context(
                             "[You changed files and did not check them. Run the tests, the build or diagnostics now, or say plainly that you did not.]",
+                            vivianne_core::context::ContextSource::Reminder,
                         )
                         .at(crate::workspace_context::now_ms()),
                     );
