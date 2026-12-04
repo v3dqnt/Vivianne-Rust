@@ -22,6 +22,7 @@ alacritty_terminal = "0.25"
 async-trait.workspace = true
 chrono = "0.4"
 futures.workspace = true
+gltf = { version = "1", default-features = false, features = ["utils", "names"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 serde.workspace = true
 serde_json.workspace = true

@@ -230,6 +230,8 @@ const native = require('../../native/vivianne.node') as {
   linearConnected(): Promise<string>
   linearAssigned(): Promise<string>
   usagePage(ask: string): Promise<string>
+  charactersOffered(): string
+  characterFrames(name: string, animation: string): Promise<string>
   watchPairing(onChanges: (json: string) => void): void
   NativePairing: new (folder: string) => {
     read(): Promise<string>
@@ -612,6 +614,12 @@ export const repository = (root: string) => {
 export const linearIssues = {
   connected: async (): Promise<boolean> => JSON.parse(await native.linearConnected()),
   assigned: async (): Promise<LinearAssigned> => JSON.parse(await native.linearAssigned()),
+}
+
+// The mini characters. The frames are PNG files, each shown for `ms`.
+export const characters = {
+  offered: (): { names: string[]; animations: string[] } => JSON.parse(native.charactersOffered()),
+  frames: async (name: string, animation: string): Promise<{ paths: string[]; ms: number }> => JSON.parse(await native.characterFrames(name, animation)),
 }
 
 // Working with a partner on one folder's project. `watchPairing` calls back when a page should be read again.

@@ -11,6 +11,7 @@ mod caret_tests;
 pub mod confirm;
 pub mod counts;
 pub use vivianne_host::saved::{diff_prefs, layout_prefs, picture, profile, ui_state};
+pub use vivianne_host::characters;
 pub use vivianne_host::dates;
 pub use vivianne_host::explore;
 pub use vivianne_host::chat::demo;

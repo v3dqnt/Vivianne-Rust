@@ -7,6 +7,7 @@
 mod app;
 mod automations;
 mod browse;
+mod characters;
 mod chat;
 mod explore;
 mod connections;

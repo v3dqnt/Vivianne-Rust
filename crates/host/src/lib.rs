@@ -1,6 +1,7 @@
 //! The app's logic, with no drawing code. The old screens and the TypeScript interface both stand on it.
 
 pub mod app;
+pub mod characters;
 pub mod chat;
 pub mod dates;
 pub mod explore;

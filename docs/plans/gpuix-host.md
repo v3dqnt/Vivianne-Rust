@@ -419,6 +419,11 @@ conversation now starts a coding agent's sign-in when a turn fails for want of i
 from the host, and its terminal command goes to the interface as a `sign_in` update. The old screens keep their own
 flows until the switch.
 
+## Plan 8: characters
+
+The characters' renderer, models and picture cache moved from `ui-characters` to `host/src/characters`. TypeScript
+has `characters.offered` and `characters.frames`.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

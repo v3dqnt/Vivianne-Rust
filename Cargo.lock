@@ -10565,6 +10565,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "futures",
+ "gltf",
  "image",
  "serde",
  "serde_json",
@@ -10892,12 +10893,8 @@ dependencies = [
 name = "vivianne-ui-characters"
 version = "0.0.1"
 dependencies = [
- "gltf",
  "gpui-kit",
- "image",
- "serde_json",
  "tokio",
- "vivianne-ai",
  "vivianne-ui-base",
 ]
 

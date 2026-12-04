@@ -72,7 +72,7 @@ graph TD
   hub-client --> projects & ai
   shell --> host & hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore & ui-chat & ui-usage
   addon --> host & core
-  host --> core & ai & providers & tools & runtime & memory & multiplayer & remote
+  host --> core & ai & providers & tools & runtime & memory & multiplayer & remote & telemetry & attachments & projects & hub-client
   ui-base --> host
   ui-git --> ui-base & ai & tools & providers & runtime
   ui-chat --> host & ui-base & ai & core & memory & multiplayer & providers & runtime & telemetry & tools & ui-settings & ui-signin
@@ -80,7 +80,7 @@ graph TD
   ui-usage --> ui-base & ai & providers
   ui-settings --> ui-base & ai & core & providers & remote & runtime & telemetry & tools & ui-panels & ui-signin & ui-characters
   ui-signin --> ui-base & providers & ui-panels
-  ui-characters --> ui-base & ai
+  ui-characters --> ui-base
   ui-panels --> ui-base & tools & runtime & core
   ui-home --> ui-base & core & providers & remote & runtime
   ui-base --> memory & multiplayer & remote & runtime & providers & tools & telemetry & core & ai
