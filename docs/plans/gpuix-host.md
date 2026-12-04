@@ -366,6 +366,11 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
 - `host::panels`: the tree and file reader, git's marks, file icons and a file's standing moved from ui-panels;
   `browse.rs` is the interface's view of them.
 
+## Plan 3, second part: the Changes page
+
+- `host::panels::history`: the Timeline, pull request rows, the working tree's moves, diffs and the commit, moved from
+  ui-panels, with `History` as what an interface keeps for one folder. `host::suggest` writes a message from changes.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

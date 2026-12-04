@@ -19,58 +19,11 @@ use vivianne_ui_base::motion;
 use vivianne_ui_base::text::plural;
 use vivianne_ui_base::tip::clipped;
 
-use super::{ChangesPage, Selection, ago};
+use super::{ChangesPage, Selection};
+use vivianne_ui_base::panels::history::timeline::ago;
+use vivianne_ui_base::panels::history::repo::{Github, Loaded, load};
 use crate::muted;
 use crate::theme::{self, color};
-
-/// The most commits listed.
-pub(super) const SHOWN: u32 = 50;
-
-/// One row of the Timeline, by its place in the moments or the commits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Entry {
-    Moment(usize),
-    Commit(usize),
-}
-
-/// Both lists are newest first; this is the one list, newest first. A tie puts the moment first, and a commit whose
-/// date cannot be read is taken as the oldest.
-pub(super) fn interleave(moments_ms: &[u64], commits_secs: &[Option<i64>]) -> Vec<Entry> {
-    let moment = |i: usize| i64::try_from(moments_ms[i] / 1000).unwrap_or(i64::MAX);
-    let commit = |i: usize| commits_secs[i].unwrap_or(i64::MIN);
-    let (mut m, mut c) = (0, 0);
-    let mut all = Vec::with_capacity(moments_ms.len() + commits_secs.len());
-    while m < moments_ms.len() || c < commits_secs.len() {
-        let take_moment = c >= commits_secs.len() || (m < moments_ms.len() && moment(m) >= commit(c));
-        if take_moment {
-            all.push(Entry::Moment(m));
-            m += 1;
-        } else {
-            all.push(Entry::Commit(c));
-            c += 1;
-        }
-    }
-    all
-}
-
-/// Where the repository is on GitHub, once it has been looked for.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) enum Github {
-    #[default]
-    Unread,
-    /// The remote is not a GitHub one, or there is none.
-    No,
-    At(String),
-}
-
-impl Github {
-    fn url(&self) -> Option<&str> {
-        match self {
-            Self::At(url) => Some(url),
-            _ => None,
-        }
-    }
-}
 
 /// What the page knows of the repository.
 #[derive(Default)]
@@ -99,53 +52,6 @@ pub(super) struct GitState {
     pub busy: Option<&'static str>,
     /// Why the last move failed.
     pub note: Option<String>,
-}
-
-/// What one read of the repository found.
-pub(super) struct Loaded {
-    commits: Vec<Commit>,
-    stats: HashMap<String, CommitStat>,
-    branches: HashMap<String, Vec<String>>,
-    work: Result<Vec<WorkFile>, String>,
-    github: Github,
-}
-
-/// Reads the commits (with the totals not known yet) and the working tree. Not-yet-known remote is looked for once.
-async fn load(
-    root: String,
-    mut stats: HashMap<String, CommitStat>,
-    mut branches: HashMap<String, Vec<String>>,
-    github: Github,
-) -> Loaded {
-    let commits = git::log(&root, SHOWN).await;
-    stats.retain(|hash, _| commits.iter().any(|c| c.hash == *hash));
-    if commits.iter().any(|c| !stats.contains_key(&c.hash)) {
-        stats.extend(git::commits::log_stats(&root, SHOWN).await);
-    }
-    branches.retain(|hash, _| commits.iter().any(|c| c.hash == *hash));
-    for merge in commits
-        .iter()
-        .filter(|c| c.merge && git::commits::pr_number(&c.message).is_some())
-    {
-        if !branches.contains_key(&merge.hash) {
-            let found = git::commits::merge_branch_commits(&root, &merge.hash).await;
-            branches.insert(merge.hash.clone(), found);
-        }
-    }
-    let github = match github {
-        Github::Unread => git::remote(&root)
-            .await
-            .and_then(|r| r.github_url())
-            .map_or(Github::No, Github::At),
-        known => known,
-    };
-    Loaded {
-        commits,
-        stats,
-        branches,
-        work: git::worktree::work_files(&root).await,
-        github,
-    }
 }
 
 /// A row's quick actions: out of sight until the row is hovered or one of them has keyboard focus, and drawn over
@@ -459,46 +365,5 @@ impl ChangesPage {
                 }))
                 .into_any_element(),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Entry, interleave};
-
-    #[test]
-    fn moments_and_commits_are_one_list_newest_first() {
-        let moments = [9_000_000, 5_000_000, 1_000_000];
-        let commits = [Some(8000), Some(5000), Some(500)];
-        assert_eq!(
-            interleave(&moments, &commits),
-            [
-                Entry::Moment(0),
-                Entry::Commit(0),
-                // The same second: the moment first.
-                Entry::Moment(1),
-                Entry::Commit(1),
-                Entry::Moment(2),
-                Entry::Commit(2),
-            ]
-        );
-    }
-
-    #[test]
-    fn one_list_alone_and_unreadable_dates_keep_their_order() {
-        assert!(interleave(&[], &[]).is_empty());
-        assert_eq!(
-            interleave(&[3000, 2000], &[]),
-            [Entry::Moment(0), Entry::Moment(1)]
-        );
-        assert_eq!(
-            interleave(&[], &[Some(5), None, Some(1)]),
-            [Entry::Commit(0), Entry::Commit(1), Entry::Commit(2)]
-        );
-        // A commit with no readable date sorts below every moment.
-        assert_eq!(
-            interleave(&[1000], &[None]),
-            [Entry::Moment(0), Entry::Commit(0)]
-        );
     }
 }

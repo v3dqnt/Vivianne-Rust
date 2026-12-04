@@ -9,7 +9,6 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, EventEmitter, Window, div, px};
-use vivianne_tools::git::{self, worktree};
 use vivianne_ui_base::error::error_text;
 use vivianne_ui_base::motion;
 
@@ -133,19 +132,13 @@ impl CommitBox {
         let (root, staged_only, view) = (self.root.clone(), self.staged_only, cx.entity().downgrade());
         crate::backend::run(
             cx,
-            async move {
-                if staged_only {
-                    worktree::commit_staged(&root, &message).await
-                } else {
-                    git::commit(&root, &message, None).await
-                }
-            },
+            async move { vivianne_ui_base::panels::history::moves::commit(&root, staged_only, &message).await },
             move |answer, cx| {
                 let closing = answer.is_ok();
                 view.update(cx, |this, cx| {
                     this.saving = false;
                     match answer {
-                        Ok(_) => cx.emit(Done),
+                        Ok(()) => cx.emit(Done),
                         Err(e) => this.error = Some(e),
                     }
                     cx.notify();

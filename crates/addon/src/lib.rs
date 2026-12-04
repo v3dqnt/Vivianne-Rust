@@ -10,6 +10,7 @@ mod browse;
 mod chat;
 mod connections;
 mod diagnostics;
+mod history;
 mod controls;
 mod job;
 mod machines;

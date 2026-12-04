@@ -4,7 +4,7 @@ import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
-import type { FileStanding, OpenApp, OpenedFile, TreeRow } from './types/panels'
+import type { FileStanding, HistoryFile, HistoryPick, HistoryView, OpenApp, OpenedFile, TreeRow } from './types/panels'
 import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
@@ -175,6 +175,16 @@ const native = require('../../native/vivianne.node') as {
   fileState(path: string): Promise<string>
   openApps(): Promise<string>
   openInApp(path: string, app: string): void
+  NativeHistory: new (root: string) => {
+    refresh(): Promise<string>
+    view(): string
+    commitFiles(hash: string): Promise<string>
+    diff(ask: string): Promise<string>
+    discardQuestion(paths: string[]): string
+    workMove(kind: string, paths: string[]): Promise<string>
+    commit(message: string): Promise<string>
+  }
+  suggestMessage(root: string, pr: boolean, base: string, branch: string): Promise<string>
   providersPage(): Promise<string>
   saveProviderKey(provider: string, key: string): Promise<string>
   deleteProviderKey(provider: string): Promise<string>
@@ -460,3 +470,21 @@ export const files = {
   apps: async (): Promise<OpenApp[]> => JSON.parse(await native.openApps()),
   openIn: (path: string, app: string) => native.openInApp(path, app),
 }
+
+// The Changes page of one folder. Call `refresh` on a timer while it shows, and draw `view` when it says true.
+export const history = (root: string) => {
+  const page = new native.NativeHistory(root)
+  return {
+    refresh: async (): Promise<boolean> => JSON.parse(await page.refresh()),
+    view: (): HistoryView => JSON.parse(page.view()),
+    commitFiles: async (hash: string): Promise<HistoryFile[]> => JSON.parse(await page.commitFiles(hash)),
+    diff: async (pick: HistoryPick): Promise<string> => JSON.parse(await page.diff(JSON.stringify(pick))),
+    discardQuestion: (paths: string[]): { title: string; detail: string; paths: string[] } =>
+      JSON.parse(page.discardQuestion(paths)),
+    move: async (kind: 'stage' | 'unstage' | 'discard', paths: string[]) => void (await page.workMove(kind, paths)),
+    commit: async (message: string) => void (await page.commit(message)),
+  }
+}
+
+export const suggestMessage = async (root: string, pr = false, base = '', branch = ''): Promise<{ title: string; body: string }> =>
+  JSON.parse(await native.suggestMessage(root, pr, base, branch))

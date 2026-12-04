@@ -4,4 +4,5 @@ pub mod browse;
 pub mod file_icons;
 pub mod files;
 pub mod git;
+pub mod history;
 pub mod standing;

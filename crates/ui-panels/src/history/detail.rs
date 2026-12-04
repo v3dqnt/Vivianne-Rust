@@ -6,21 +6,12 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::diff::Diff;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, FontWeight, div, px};
-use vivianne_runtime::edits::NoDiff;
-use vivianne_tools::git;
 
 use super::{ChangesPage, Picked, Selection};
+use vivianne_ui_base::panels::history::diff::{self, Pick};
 use crate::diff_view::diff_view;
 use crate::muted;
 use crate::theme::{self, color};
-
-fn why(no: NoDiff) -> &'static str {
-    match no {
-        NoDiff::NotKept => "This file is binary or too large to keep.",
-        NoDiff::Gone => "This content is no longer kept.",
-        NoDiff::NoHistory => "The change could not be read.",
-    }
-}
 
 impl ChangesPage {
     pub(super) fn pick(&mut self, picked: Picked, cx: &mut Context<Self>) {
@@ -44,25 +35,16 @@ impl ChangesPage {
                 .is_some_and(|f| f.staged && !f.unstaged),
             _ => false,
         };
-        let asked = selection.clone();
+        let pick = match &selection {
+            Selection::Moment(picked) => Pick::Moment(picked.file.clone()),
+            Selection::Commit { hash, path } => Pick::Commit { hash: hash.clone(), path: path.clone() },
+            Selection::Work { path } => Pick::Work { path: path.clone(), staged },
+        };
+        let empty = diff::nothing_to_draw(&pick);
         let view = cx.entity().downgrade();
         crate::backend::run(
             cx,
-            async move {
-                match asked {
-                    Selection::Moment(picked) => tokio::task::spawn_blocking(move || {
-                        recording.diff(&picked.file).map_err(|no| why(no).to_owned())
-                    })
-                    .await
-                    .unwrap_or_else(|_| Err(why(NoDiff::NoHistory).to_owned())),
-                    Selection::Commit { hash, path } => {
-                        Ok(git::commits::commit_patch(&root, &hash, &path).await)
-                    }
-                    Selection::Work { path } => {
-                        Ok(git::diff_file(&root, &path, staged, None, false).await)
-                    }
-                }
-            },
+            diff::read(recording, root, pick),
             move |made: Result<String, String>, cx| {
                 view.update(cx, |page, cx| {
                     // Another file may have been picked meanwhile.
@@ -73,12 +55,7 @@ impl ChangesPage {
                         Ok(patch) => {
                             page.diff = diff_view(&patch, cx);
                             if page.diff.is_none() {
-                                page.note = Some(if matches!(selection, Selection::Moment(_)) {
-                                    "Only line endings or an empty file changed.".to_owned()
-                                } else {
-                                    "No text diff to show: a binary file, or only line endings changed."
-                                        .to_owned()
-                                });
+                                page.note = Some(empty.to_owned());
                             }
                         }
                         Err(why) => page.note = Some(why),

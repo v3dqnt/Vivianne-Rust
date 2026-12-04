@@ -26,7 +26,8 @@ use vivianne_ui_base::focus::Reachable as _;
 
 use super::browser::FilesView;
 use super::muted;
-use self::commits::{Entry, GitState, interleave};
+use self::commits::GitState;
+use vivianne_ui_base::panels::history::timeline::{Entry, ago, interleave, title};
 use crate::theme::{self, color};
 
 const LIST_WIDTH: f32 = 340.0;
@@ -99,22 +100,6 @@ pub struct ChangesPage {
 }
 
 impl EventEmitter<ChangesEvent> for ChangesPage {}
-
-/// `90_000` ago as `1m ago`; a month or more back, or a clock ahead, as a date.
-fn ago(at_ms: u64, now_ms: u64) -> String {
-    let secs = |ms: u64| i64::try_from(ms / 1000).unwrap_or(i64::MAX);
-    vivianne_tools::git::time::ago_secs(secs(at_ms), secs(now_ms))
-}
-
-/// What a moment is called: the message that caused it, or why there is none.
-fn title(moment: &Moment) -> String {
-    match (&moment.origin.prompt, moment.source) {
-        (Some(prompt), _) => prompt.clone(),
-        (None, Source::Unclear) => "Unclear which chat".to_owned(),
-        (None, Source::Outside) => "Outside".to_owned(),
-        (None, Source::Tool | Source::Run) => "A chat's message".to_owned(),
-    }
-}
 
 impl ChangesPage {
     pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
@@ -371,7 +356,7 @@ impl ChangesPage {
         let now = now_ms();
         let moments: Vec<u64> = self.moments.iter().map(|m| m.at_ms).collect();
         // The commits that sit inside a pull request's group are not also listed loose.
-        let plan = groups::plan(&self.git.commits, &self.git.branches);
+        let plan = vivianne_ui_base::panels::history::groups::plan(&self.git.commits, &self.git.branches);
         let loose: Vec<usize> = (0..self.git.commits.len())
             .filter(|i| !plan.inside.contains(i))
             .collect();
@@ -445,22 +430,5 @@ impl Render for ChangesPage {
             .flex_col()
             .child(self.switch(cx))
             .child(div().flex_1().min_h_0().child(body))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ago;
-
-    #[test]
-    fn a_time_reads_in_its_largest_unit() {
-        let now = 10 * 86_400_000;
-        assert_eq!(ago(now, now), "just now");
-        assert_eq!(ago(now - 90_000, now), "1m ago");
-        assert_eq!(ago(now - 3 * 3_600_000, now), "3h ago");
-        assert_eq!(ago(now - 2 * 86_400_000, now), "2d ago");
-        // A month or more back is a date; so is a clock that is hours ahead.
-        assert_eq!(ago(0, 400 * 86_400_000), "Jan 1, 1970");
-        assert_eq!(ago(now + 3_600_000, now), "Jan 11, 1970");
     }
 }

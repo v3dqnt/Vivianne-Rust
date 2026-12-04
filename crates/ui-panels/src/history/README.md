@@ -9,4 +9,4 @@ The Changes page (`ChangesPage`): one Timeline, newest first, and the picked fil
 - `commit_dialog.rs`: the commit box; it can write the message from the diff.
 - `detail.rs`: the right side, the diff of whatever was picked (a moment's file, a commit's file, a working-tree file).
 
-Git itself is `vivianne_tools::git` (`commits`, `worktree`), so the page only draws it.
+Git itself is `vivianne_tools::git`; the Timeline's logic (order, pull request groups, moves, diffs) is `vivianne_host::panels::history`, so the page only draws it.
