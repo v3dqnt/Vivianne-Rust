@@ -4,7 +4,7 @@ import type { Machine } from './types/machines'
 import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
-import type { BackgroundWork, FileStanding, HistoryFile, HistoryPick, HistoryView, OpenApp, OpenedFile, TreeRow } from './types/panels'
+import type { BackgroundWork, FileStanding, HistoryFile, HistoryPick, HistoryView, KeyPress, OpenApp, OpenedFile, TerminalRun, TerminalUpdate, TreeRow } from './types/panels'
 import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
@@ -189,6 +189,20 @@ const native = require('../../native/vivianne.node') as {
     commit(message: string): Promise<string>
   }
   suggestMessage(root: string, pr: boolean, base: string, branch: string): Promise<string>
+  openTerminal(
+    dir: string,
+    columns: number,
+    lines: number,
+    command: string | null,
+    onUpdates: (json: string) => void,
+  ): {
+    press(key: string): boolean
+    resize(columns: number, lines: number): void
+    scroll(lines: number): void
+    lines(): string
+    ended(): boolean
+    close(): void
+  }
   providersPage(): Promise<string>
   saveProviderKey(provider: string, key: string): Promise<string>
   deleteProviderKey(provider: string): Promise<string>
@@ -492,6 +506,25 @@ export const history = (root: string) => {
       JSON.parse(page.discardQuestion(paths)),
     move: async (kind: 'stage' | 'unstage' | 'discard', paths: string[]) => void (await page.workMove(kind, paths)),
     commit: async (message: string) => void (await page.commit(message)),
+  }
+}
+
+// A shell in a folder. Draw `lines` again after each update; `close` ends the shell.
+export const terminal = (
+  dir: string,
+  columns: number,
+  lines: number,
+  onUpdates: (batch: TerminalUpdate[]) => void,
+  command: string | null = null,
+) => {
+  const shell = native.openTerminal(dir, columns, lines, command, json => onUpdates(JSON.parse(json)))
+  return {
+    press: (key: KeyPress): boolean => shell.press(JSON.stringify(key)),
+    resize: (columns: number, lines: number) => shell.resize(columns, lines),
+    scroll: (lines: number) => shell.scroll(lines),
+    lines: (): TerminalRun[][] => JSON.parse(shell.lines()),
+    ended: (): boolean => shell.ended(),
+    close: () => shell.close(),
   }
 }
 

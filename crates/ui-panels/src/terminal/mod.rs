@@ -1,9 +1,5 @@
 //! The Terminal tab: a real shell in the project folder.
 
-mod keys;
-mod screen;
-mod session;
-
 use std::ops::Range;
 use std::path::Path;
 
@@ -14,10 +10,10 @@ use gpui_kit::{
     StyledText, UnderlineStyle, Window, div, px, rgb,
 };
 
-use self::keys::{Press, bytes_for};
-use self::screen::{Rgb, Span, fold_line};
-use self::session::{Screen, Session, Signal};
 use crate::theme::{self, color};
+use vivianne_ui_base::panels::terminal::keys::{Press, bytes_for};
+use vivianne_ui_base::panels::terminal::screen::{self, Rgb, Span, fold_line};
+use vivianne_ui_base::panels::terminal::session::{Screen, Session, Signal};
 
 /// Drawn size of one character and one line, at the 12 px terminal font.
 const CELL_WIDTH: f32 = 6.9;

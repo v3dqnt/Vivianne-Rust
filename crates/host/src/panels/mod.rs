@@ -6,4 +6,5 @@ pub mod files;
 pub mod git;
 pub mod history;
 pub mod standing;
+pub mod terminal;
 pub mod work;

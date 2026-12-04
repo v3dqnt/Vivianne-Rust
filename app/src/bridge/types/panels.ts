@@ -117,3 +117,22 @@ export interface BackgroundWork {
   problem: string | null
   lastRun: LastRun | null
 }
+
+/** A piece of a terminal line in one style. A null colour is the interface's own. */
+export interface TerminalRun {
+  text: string
+  fg: string | null
+  bg: string | null
+  bold: boolean
+  underline: boolean
+}
+
+export interface KeyPress {
+  key: string
+  text: string | null
+  ctrl: boolean
+  alt: boolean
+  shift: boolean
+}
+
+export type TerminalUpdate = 'redraw' | 'exited'

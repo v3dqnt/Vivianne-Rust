@@ -11,3 +11,4 @@ What the parts beside and under a conversation show and do.
 | `history/` | the Changes page: the Timeline, the working tree and its moves |
 | `work.rs` | background work and the newest run, above the message box |
 | `standing.rs` | where a file stands in git, in words, and the size of a diff |
+| `terminal/` | a real shell: the pseudo terminal, the screen as data, key presses |

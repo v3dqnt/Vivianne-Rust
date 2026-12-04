@@ -68,7 +68,14 @@ pub struct Session {
     size: Size,
 }
 
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session").finish_non_exhaustive()
+    }
+}
+
 /// What to draw: the visible lines, and where the cursor sits among them.
+#[derive(Debug)]
 pub struct Screen {
     pub lines: Vec<Vec<Cell>>,
 }

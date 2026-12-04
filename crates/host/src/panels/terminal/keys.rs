@@ -4,6 +4,7 @@
 const ESC: u8 = 0x1b;
 
 /// What was pressed: the key's name, the text it types, and the held modifiers.
+#[derive(Debug, Clone, Copy)]
 pub struct Press<'a> {
     pub key: &'a str,
     pub text: Option<&'a str>,

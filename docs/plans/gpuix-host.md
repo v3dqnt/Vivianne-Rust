@@ -376,6 +376,12 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
 - `host::panels::work`: what the part above the message box says; `Chat::work`, `job_output`, `stop_job` and
   `stop_subagent` give it to an interface.
 
+### Plan 3, fourth: the terminal
+
+`host/src/panels/terminal` has the shell, the screen as plain data and the key presses, moved from `ui-panels`
+with their tests. Its `Terminal` answers the program's queries itself, says when to draw again, and gives each
+line as runs of one style. The add-on's `openTerminal` and `terminal()` in TypeScript use it.
+
 ## The plans that follow
 
 Each is written when the one before it is done, with the same shape: list what the old screen does, move, test, bind.

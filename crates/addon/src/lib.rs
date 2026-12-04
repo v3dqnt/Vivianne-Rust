@@ -21,6 +21,7 @@ mod providers;
 mod saved_machines;
 mod settings;
 mod source_control;
+mod terminal;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
