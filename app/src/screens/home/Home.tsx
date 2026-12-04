@@ -4,7 +4,7 @@ import { machines, type Sidebar } from '../../bridge'
 import { PressButton, Row } from '../../ui/button'
 import { Field } from '../../ui/field'
 import { Scroll, Section } from '../../ui/page'
-import { Text } from '../../ui/text'
+import { Clipped, Text } from '../../ui/text'
 import { Machines, type MachineCalls } from './Machines'
 
 export function Home({ sidebar, onNewThread, onOpenThread, onProject, calls = machines }: {
@@ -32,7 +32,7 @@ export function Home({ sidebar, onNewThread, onOpenThread, onProject, calls = ma
               <Row key={folder.path} testId={`folder-${folder.name}`} label={folder.path} selected={folder.current} onPress={() => onProject(folder.path)}>
                 <Text>{folder.name}</Text>
                 <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
-                  <Text size="xs" tone="subtle" oneLine>{folder.path}</Text>
+                  <Clipped size="xs" tone="subtle">{folder.path}</Clipped>
                 </div>
                 {folder.working && <Text size="xs" tone="accent">working</Text>}
               </Row>
@@ -50,7 +50,7 @@ export function Home({ sidebar, onNewThread, onOpenThread, onProject, calls = ma
             {threads.slice(0, 100).map(thread => (
               <Row key={thread.id} testId={`home-thread-${thread.id}`} label={thread.title} onPress={() => onOpenThread(thread.id, thread.open)}>
                 <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
-                  <Text oneLine>{thread.title}</Text>
+                  <Clipped>{thread.title}</Clipped>
                 </div>
                 <Text size="xs" tone="subtle">{thread.running ? 'working' : thread.open ? 'open' : ''}</Text>
               </Row>

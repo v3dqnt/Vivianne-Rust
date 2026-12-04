@@ -33,7 +33,7 @@ uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(windows)'.dependencies]
 # Native notifications.
-windows = { version = "0.61.3", features = ["Foundation", "Foundation_Collections", "UI_Notifications", "Data_Xml_Dom"] }
+windows = { version = "0.61.3", features = ["Foundation", "Foundation_Collections", "UI_Notifications", "Data_Xml_Dom", "UI_ViewManagement"] }
 
 [dev-dependencies]
 # The real API with a database in memory, for the shared projects tests.

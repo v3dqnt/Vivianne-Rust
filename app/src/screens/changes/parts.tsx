@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { Row } from '../../ui/button'
 import { Icon } from '../../ui/icon'
-import { Text } from '../../ui/text'
+import { Clipped, Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 
 export function Mark({ mark }: { mark: string }) {
@@ -39,7 +39,7 @@ export function FileRow({ testId, mark, path, selected, onPress, note, added = n
       <Row testId={testId} label={`${mark} ${path}`} selected={selected} onPress={onPress} end={end}>
         <Mark mark={mark} />
         <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
-          <Text oneLine>{path}</Text>
+          <Clipped>{path}</Clipped>
         </div>
         {note && <Text size="xs" tone="subtle">{note}</Text>}
         <Counts added={added} removed={removed} />
@@ -65,7 +65,7 @@ export function Head({ testId, open, title, under, quiet, onPress, children }: {
         <Icon name="chevronDown" color={colors.inkSubtle} size={13} />
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, paddingTop: 4, paddingBottom: 4 }}>
-        <Text weight={500} tone={quiet ? 'muted' : 'ink'} oneLine>{title}</Text>
+        <Clipped weight={500} tone={quiet ? 'muted' : 'ink'}>{title}</Clipped>
         <Text size="xs" tone="subtle" oneLine>{under}</Text>
       </div>
       {children}

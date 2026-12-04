@@ -6,6 +6,7 @@ use serde::Serialize;
 use crate::saved::appearance::{self, Appearance, Density, Width};
 
 mod derive;
+pub mod motion;
 pub mod fonts;
 
 pub use derive::{Palette, Seed, contrast_ratio, derive};
@@ -57,6 +58,8 @@ pub struct Look {
     pub width: Width,
     /// The family the app's text is set in.
     pub font: &'static str,
+    /// The system asks for things to hold still.
+    pub reduced_motion: bool,
     pub colors: Colors,
 }
 
@@ -74,6 +77,7 @@ fn describe(chosen: Appearance, system_dark: bool) -> Look {
         density: chosen.density,
         width: chosen.width,
         font: fonts::family(),
+        reduced_motion: motion::reduced(),
         colors: palette.into(),
     }
 }

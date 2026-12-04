@@ -1,6 +1,6 @@
 // Controls that are pressed. Built on the library's button, so Tab reaches them and Enter and Space press them.
 import type { ReactNode } from 'react'
-import { Button } from '@gpuix/react'
+import { Button, useGpuixRequired } from '@gpuix/react'
 import { Icon, type IconName } from './icon'
 import { radius, useLook } from './theme'
 
@@ -68,7 +68,7 @@ export function PressButton({ children, onPress, kind = 'secondary', selected, t
   )
 }
 
-/** One line of a list. `end` sits beside the part that is pressed, never inside it: a press reaches every clickable
+/** One line of a list; Up and Down move to the tab stop before and after. `end` sits beside the part that is pressed, never inside it: a press reaches every clickable
  * element under it. */
 export function Row({ label, onPress, selected, children, end, testId }: {
   label: string
@@ -79,6 +79,7 @@ export function Row({ label, onPress, selected, children, end, testId }: {
   testId?: string
 }) {
   const { colors } = useLook()
+  const renderer = useGpuixRequired()
   return (
     <div
       style={{
@@ -97,6 +98,10 @@ export function Row({ label, onPress, selected, children, end, testId }: {
         aria-label={label}
         aria-selected={selected}
         onClick={onPress}
+        onKeyDown={event => {
+          if (event.key === 'up') renderer.focusPrevious?.()
+          if (event.key === 'down') renderer.focusNext?.()
+        }}
         style={{
           display: 'flex',
           flexDirection: 'row',

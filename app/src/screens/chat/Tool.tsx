@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Button } from '@gpuix/react'
 import type { ToolItem } from '../../bridge'
-import { Text } from '../../ui/text'
+import { Clipped, Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 
 /** More than this is cut: a reply is not the place to page through a whole log. */
@@ -26,7 +26,7 @@ export function Tool({ tool }: { tool: ToolItem }) {
       >
         <Text tone="muted">{verb}</Text>
         <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
-          <Text oneLine>{target}</Text>
+          <Clipped>{target}</Clipped>
         </div>
         {state && <Text size="xs" tone={tone}>{state}</Text>}
       </Button>

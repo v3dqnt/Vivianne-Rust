@@ -3,12 +3,13 @@ import type { ReactNode } from 'react'
 import type { KeyEvent } from '@gpuix/react'
 import { createTestRoot } from '@gpuix/react/testing'
 import { connectTest } from '@gpuix/react/automation'
+import type { Look } from '../bridge'
 import { Surface, ThemeProvider } from './theme'
 
-export async function mount(node: ReactNode, width = 1100, height = 800, window_?: { onKeyDown: (event: KeyEvent) => void }) {
+export async function mount(node: ReactNode, width = 1100, height = 800, window_?: { onKeyDown: (event: KeyEvent) => void }, system?: Partial<Look>) {
   const { render, renderer, unmount } = createTestRoot({ width, height, ...window_ })
   render(
-    <ThemeProvider>
+    <ThemeProvider system={system}>
       <Surface>{node}</Surface>
     </ThemeProvider>,
   )

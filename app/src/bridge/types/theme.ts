@@ -35,5 +35,7 @@ export interface Look {
   width: 'narrow' | 'normal' | 'wide'
   /** The family the app's text is set in. */
   font: string
+  /** The system asks for things to hold still. */
+  reducedMotion: boolean
   colors: Colors
 }
