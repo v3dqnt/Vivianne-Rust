@@ -1,18 +1,21 @@
-// A button's list of choices, floating under it. Escape or a press elsewhere closes it.
-import { useRef, useState, type ReactNode } from 'react'
-import { Button, DismissableLayer } from '@gpuix/react'
-import { Text } from './text'
+// A button's list of choices, floating from it. Escape or a press elsewhere closes it.
+import { useState, type ReactNode } from 'react'
+import { Button } from '@gpuix/react'
+import { Floating, useOpener } from './floating'
+import { Icon } from './icon'
 import { radius, useLook } from './theme'
 
 export type MenuEntry =
   | { id: string; label: string; checked?: boolean; onPress: () => void }
-  /** Words that name or explain the choices under them; nothing to press. */
+  /** Words that name or explain the choices beside them; nothing to press. */
   | { heading: string }
   | 'separator'
 
-export function Menu({ entries, trigger, grow, side = 'bottom', wide }: {
+export function Menu({ entries, trigger, grow, side = 'bottom', align = 'start', wide }: {
   /** Where the list floats: over a button that sits at the bottom of the window. */
   side?: 'top' | 'bottom'
+  /** Which edge of the button the list lines up with. */
+  align?: 'start' | 'end'
   /** For choices that explain themselves in a sentence. */
   wide?: boolean
   entries: MenuEntry[]
@@ -21,56 +24,45 @@ export function Menu({ entries, trigger, grow, side = 'bottom', wide }: {
   /** The button that opens it: give it `press`. */
   trigger: (press: () => void, open: boolean) => ReactNode
 }) {
-  const { colors } = useLook()
+  const { colors, scale } = useLook()
   const [open, setOpen] = useState(false)
-  // A press on the button while open is first a press outside the list: it must not open it again.
-  const justClosed = useRef(false)
-  const press = () => {
-    if (!justClosed.current) setOpen(now => !now)
-    justClosed.current = false
-  }
+  const opener = useOpener(open, setOpen)
+  // Room is kept for the check mark only in a list that has one.
+  const marks = entries.some(entry => entry !== 'separator' && 'checked' in entry && entry.checked !== undefined)
+  const inset = 8 * scale + (marks ? 16 * scale : 0)
+  const words = { color: colors.ink, fontSize: 14 * scale, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 } as const
   return (
     <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', alignItems: grow ? 'stretch' : 'start', flexGrow: grow ? 1 : 0, minWidth: 0 }}>
-      {trigger(press, open)}
+      {trigger(opener.press, open)}
       {open && (
-        <DismissableLayer onEscapeKeyDown={() => setOpen(false)}>
-          <anchored side={side} align="start" gap={4} fit="snap" snapMargin={8} deferred priority={1} occlude>
-            <div
-              role="menu"
-              onMouseDownOutside={() => {
-                justClosed.current = true
-                setTimeout(() => (justClosed.current = false), 200)
-                setOpen(false)
-              }}
-              style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 200, maxWidth: wide ? 560 : 360, padding: 4, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: colors.surface1 }}
-            >
-              {entries.map((entry, at) =>
-                entry === 'separator' ? (
-                  <div key={at} style={{ height: 1, flexShrink: 0, marginTop: 3, marginBottom: 3, backgroundColor: colors.hairline }} />
-                ) : 'heading' in entry ? (
-                  <div key={at} style={{ display: 'flex', flexShrink: 0, paddingLeft: 30, paddingRight: 8, paddingTop: 4, paddingBottom: 2 }}>
-                    <Text size="xs" tone="subtle">{entry.heading}</Text>
-                  </div>
-                ) : (
-                  <Button
-                    key={entry.id}
-                    testId={`menu-${entry.id}`}
-                    aria-label={entry.label}
-                    aria-selected={entry.checked}
-                    onClick={() => {
-                      setOpen(false)
-                      entry.onPress()
-                    }}
-                    style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28, paddingLeft: 8, paddingRight: 8, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
-                  >
-                    <div style={{ display: 'flex', width: 14, flexShrink: 0 }}>{entry.checked && <Text tone="accent">✓</Text>}</div>
-                    <Text oneLine>{entry.label}</Text>
-                  </Button>
-                ),
-              )}
-            </div>
-          </anchored>
-        </DismissableLayer>
+        <Floating role="menu" side={side} align={align} gap={2 * scale} minWidth={128 * scale} maxWidth={wide ? 640 : 360} onEscape={() => setOpen(false)} onOutside={opener.outside}>
+          {entries.map((entry, at) =>
+            entry === 'separator' ? (
+              <div key={at} style={{ height: 1, flexShrink: 0, marginTop: 2, marginBottom: 2, marginLeft: -4, marginRight: -4, backgroundColor: colors.hairline }} />
+            ) : 'heading' in entry ? (
+              <div key={at} style={{ display: 'flex', alignItems: 'center', flexShrink: 0, minHeight: 26 * scale, paddingLeft: inset, paddingRight: 8 * scale }}>
+                <text style={{ ...words, color: colors.inkMuted }}>{entry.heading}</text>
+              </div>
+            ) : (
+              <Button
+                key={entry.id}
+                testId={`menu-${entry.id}`}
+                aria-label={entry.label}
+                aria-selected={entry.checked}
+                onClick={() => {
+                  setOpen(false)
+                  entry.onPress()
+                }}
+                style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 * scale, minHeight: 26 * scale, paddingLeft: 8 * scale, paddingRight: 8 * scale, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+              >
+                {marks && (
+                  <div style={{ display: 'flex', width: 12 * scale, flexShrink: 0 }}>{entry.checked && <Icon name="check" color={colors.ink} size={12 * scale} />}</div>
+                )}
+                <text style={words}>{entry.label}</text>
+              </Button>
+            ),
+          )}
+        </Floating>
       )}
     </div>
   )

@@ -1,7 +1,7 @@
 // What `@` and `/` offer, under their headings. The marked one is what Enter takes.
 import { Row } from '../../ui/button'
 import { Text } from '../../ui/text'
-import { radius, useLook } from '../../ui/theme'
+import { useLook } from '../../ui/theme'
 import type { ThreadState } from './store'
 
 /** As many as fit; the marked one is always among them. */
@@ -12,7 +12,8 @@ export function Offered({ state, onTake }: { state: ThreadState; onTake: (at: nu
   const first = Math.max(0, Math.min(state.at - SHOWN + 1, state.offered.length - SHOWN))
   const shown = state.offered.slice(first, first + SHOWN)
   return (
-    <div role="listbox" aria-label="Suggestions" style={{ display: 'flex', flexDirection: 'column', gap: 1, padding: 6, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: colors.surface1 }}>
+    // Part of the card, over the text, with a line between.
+    <div role="listbox" aria-label="Suggestions" style={{ display: 'flex', flexDirection: 'column', gap: 1, paddingBottom: 6, borderBottomWidth: 1, borderColor: colors.hairline }}>
       {shown.map((offer, index) => {
         const at = first + index
         return (

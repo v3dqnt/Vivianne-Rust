@@ -37,10 +37,11 @@ import warning from './icons/triangle-alert.svg' with { type: 'text' }
 import ok from './icons/circle-check.svg' with { type: 'text' }
 import failed from './icons/circle-x.svg' with { type: 'text' }
 import mic from './icons/mic.svg' with { type: 'text' }
+import check from './icons/check.svg' with { type: 'text' }
 import arrowUp from './icons/arrow-up.svg' with { type: 'text' }
 import square from './icons/square.svg' with { type: 'text' }
 
-const ICONS = { mic, arrowUp, square, failed, bot, dashboard, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
+const ICONS = { check, mic, arrowUp, square, failed, bot, dashboard, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
 
 export type IconName = keyof typeof ICONS
 

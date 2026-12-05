@@ -83,6 +83,9 @@ export function useShell(session: Session, at: Page = { name: 'home' }) {
           return beside ? { name: 'thread', id: beside.id } : { name: 'home' }
         })
       }),
+    /** Starts a thread in another project; the one it was chosen from makes way if nothing was said in it. */
+    switchProject: (folder: string) =>
+      attempt(() => setPage({ name: 'thread', id: app.switchProject(folder, page.name === 'thread' ? page.id : undefined) })),
     showFolder: (folder: string) =>
       attempt(() => {
         app.browse(folder)

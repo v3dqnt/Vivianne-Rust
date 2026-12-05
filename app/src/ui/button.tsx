@@ -5,7 +5,10 @@ import { Icon, type IconName } from './icon'
 import { Tip } from './text'
 import { radius, useLook } from './theme'
 
-export function IconButton({ icon, label, onPress, selected, testId, color, primary, disabled }: {
+export function IconButton({ icon, label, onPress, selected, testId, color, primary, disabled, box = 28, glyph }: {
+  /** The button's side and its icon's, where a row is smaller than usual. */
+  box?: number
+  glyph?: number
   /** Filled with the theme's main colour: the one thing the place is for. */
   primary?: boolean
   disabled?: boolean
@@ -33,19 +36,20 @@ export function IconButton({ icon, label, onPress, selected, testId, color, prim
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        width: 28,
-        height: 28,
+        width: box,
+        height: box,
         flexShrink: 0,
         borderRadius: radius.control,
         cursor: disabled ? 'default' : 'pointer',
-        opacity: disabled ? 0.5 : 1,
-        backgroundColor: primary ? colors.primary : selected ? colors.surface2 : 'transparent',
+        opacity: disabled && !primary ? 0.5 : 1,
+        // A filled button that cannot be pressed keeps only a trace of its fill.
+        backgroundColor: primary ? (disabled ? `${colors.primary}26` : colors.primary) : selected ? colors.surface2 : 'transparent',
         hover: disabled ? {} : { backgroundColor: primary ? colors.primaryHover : colors.surface2 },
         active: disabled ? {} : { backgroundColor: primary ? colors.primaryPressed : colors.surface3 },
         focusVisible: { outlineWidth: 1, outlineColor: colors.accentText },
       }}
     >
-      <Icon name={icon} color={color ?? (primary ? colors.onPrimary : colors.inkMuted)} />
+      <Icon name={icon} size={glyph} color={color ?? (primary ? (disabled ? colors.inkSubtle : colors.onPrimary) : colors.inkMuted)} />
     </Button>
     </div>
   )

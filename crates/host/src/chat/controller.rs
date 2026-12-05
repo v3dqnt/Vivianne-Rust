@@ -27,6 +27,7 @@ use crate::notify::Note;
 /// dozen times a second rather than once per token.
 const BATCH: Duration = Duration::from_millis(40);
 
+mod agent_models;
 mod alerts;
 mod signin;
 mod commands;
@@ -41,6 +42,7 @@ pub use signin::SignIn;
 
 pub use commands::{Asked, Suggestion};
 pub use controls::{Choice, Choices, Controls, choices, choices_here, needs_risk_ok};
+pub use agent_models::{AgentModelChoice, AgentModels, agent_menu};
 pub use figures::Figures;
 pub use steps::Step;
 pub use undo::turn_to_cut;

@@ -3,20 +3,25 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useGpuixRequired, type PublicInstance } from '@gpuix/react'
 import type { Asked } from '../../bridge'
-import { IconButton, PressButton } from '../../ui/button'
+import { IconButton } from '../../ui/button'
 import { AccessMenu, PlanChip } from './AccessMenu'
 import { MessageBoxContext } from '../../ui/messageBox'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Attachments } from './Attachments'
+import { AgentModelMenu, ModelMenu } from './ModelMenu'
 import { Offered } from './Offered'
+import { ProjectMenu, type Place } from './ProjectMenu'
+import { ThinkingMenu } from './ThinkingMenu'
 import { QuoteCards } from './QuoteCards'
 import type { ThreadState, ThreadStore } from './store'
 
 const PLACEHOLDER = 'Message Vivianne…'
 const PLAN_PLACEHOLDER = 'Describe your task to generate a plan'
 
-export function Composer({ state, store, onNewThread, under }: {
+export function Composer({ state, store, onNewThread, onSettings, place, under }: {
+  onSettings?: () => void
+  place?: Place
   state: ThreadState
   store: ThreadStore
   onNewThread?: () => void
@@ -40,6 +45,11 @@ export function Composer({ state, store, onNewThread, under }: {
       if (box.focus === focus) box.focus = null
     }
   }, [box, renderer])
+
+  // A thread nothing has been said in is there to be typed into.
+  useEffect(() => {
+    if (store.snapshot().items.length === 0 && input.current) renderer.focusElement?.(input.current.id)
+  }, [store, renderer])
 
   // Quoting, and sending a plan back, leave the caret in the box.
   const asked = useRef(state.focus)
@@ -65,8 +75,7 @@ export function Composer({ state, store, onNewThread, under }: {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      {state.offered.length > 0 && <Offered state={state} onTake={take} />}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* The border is as wide focused or not, so nothing shifts. */}
       <div
         testId="composer-card"
@@ -75,7 +84,10 @@ export function Composer({ state, store, onNewThread, under }: {
       >
         {state.problem && <Text testId="composer-problem" tone="danger">{state.problem}</Text>}
         {state.quotes.length > 0 && <QuoteCards quotes={state.quotes} onRemove={store.unquote} />}
-        {state.attachments.length > 0 && <Attachments paths={state.attachments} onRemove={store.detach} />}
+        {state.attachments.length > 0 && <Attachments files={state.attachments.map(path => state.files[path]!)} onRemove={store.detach} />}
+        {state.offered.length > 0 && <Offered state={state} onTake={take} />}
+        {/* The text sits in from the card's edge as the old text box did. */}
+        <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 8, paddingRight: 8, paddingTop: 8, paddingBottom: 4 }}>
         <textarea
           ref={input}
           testId="composer"
@@ -94,23 +106,29 @@ export function Composer({ state, store, onNewThread, under }: {
             else if (event.key === 'up') store.move(-1)
             else if (event.key === 'escape') store.dismiss()
           }}
-          theme={{ caret: colors.accentText }}
-          style={{ color: colors.ink, fontFamily: font, fontSize: 15 * scale, lineHeight: 22 * scale }}
+          theme={{ caret: colors.accentText, textMuted: colors.inkMuted, textFaint: colors.inkMuted, textDim: colors.inkMuted }}
+          style={{ color: colors.ink, fontFamily: font, fontSize: 14 * scale, lineHeight: 20 * scale }}
         />
-        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-          <IconButton testId="attach" icon="plus" label="Attach files" onPress={() => void attach()} />
-          <AccessMenu state={state} store={store} />
-          {state.controls.mode === 'plan' && <PlanChip onLeave={store.leavePlan} />}
-          <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }} />
-          <PressButton testId="model" kind="quiet" label="Choose the model and how hard it thinks" onPress={store.openPicker}>
-            {`${state.model ?? 'Model'} · thinking ${state.thinking}`}
-          </PressButton>
-          <IconButton testId="voice" icon="mic" label="Voice input is not available yet" disabled onPress={() => {}} />
-          {state.running ? (
-            <IconButton testId="stop" icon="square" label="Stop" primary onPress={store.stop} />
-          ) : (
-            <IconButton testId="send" icon="arrowUp" label="Send" primary disabled={!canSend} onPress={store.send} />
-          )}
+        </div>
+        {/* Sized as the old row: as tall as its model box, with small buttons centred in it. */}
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 2, minHeight: 30 * scale }}>
+          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2, minWidth: 0 }}>
+            <IconButton testId="attach" icon="plus" label="Attach files" box={20 * scale} glyph={12 * scale} color={colors.ink} onPress={() => void attach()} />
+            <AccessMenu state={state} store={store} />
+            {state.controls.mode === 'plan' && <PlanChip onLeave={store.leavePlan} />}
+            {place && <ProjectMenu place={place} branch={state.figures?.branch ?? null} />}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 2 }}>
+            <ThinkingMenu state={state} store={store} />
+            <ModelMenu state={state} store={store} onSettings={onSettings} />
+            <AgentModelMenu state={state} store={store} />
+            <IconButton testId="voice" icon="mic" label="Voice input is not available yet" box={20 * scale} glyph={12 * scale} disabled onPress={() => {}} />
+            {state.running ? (
+              <IconButton testId="stop" icon="square" label="Stop" primary box={24 * scale} glyph={14 * scale} onPress={store.stop} />
+            ) : (
+              <IconButton testId="send" icon="arrowUp" label="Send" primary box={24 * scale} glyph={14 * scale} disabled={!canSend} onPress={store.send} />
+            )}
+          </div>
         </div>
       </div>
       {under?.(fill)}

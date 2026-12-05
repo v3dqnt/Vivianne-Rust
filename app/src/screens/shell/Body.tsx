@@ -1,5 +1,6 @@
 // The page that shows. A page that holds something for a folder is made again when the folder changes.
 import { useState } from 'react'
+import { useGpuixRequired } from '@gpuix/react'
 import { copyText, linearIssues, pairing, repository, suggestMessage, trace, usage, watchPairing } from '../../bridge'
 import { Text } from '../../ui/text'
 import { Changes } from '../changes/Changes'
@@ -38,12 +39,21 @@ function FolderPair({ folder, onBack }: { folder: string; onBack: () => void }) 
   return <Pair calls={calls} watch={watchPairing} copy={copyText} onBack={onBack} />
 }
 
-export function Body({ shell, shared }: { shell: Shell; shared?: ExploreCalls }) {
+export function Body({ shell, shared, onSettings }: { shell: Shell; shared?: ExploreCalls; onSettings?: () => void }) {
   const { page, sidebar } = shell
+  const renderer = useGpuixRequired()
   const folder = sidebar?.workspace
   if (page.name === 'thread') {
     const thread = shell.session.thread(page.id)
-    return thread ? <Chat key={page.id} store={thread} folder={folder} project={sidebar?.name} onNewThread={shell.newThread} /> : <Text tone="subtle">This thread is not open.</Text>
+    const place = sidebar && {
+      name: sidebar.name,
+      path: sidebar.workspace,
+      folders: sidebar.folders,
+      pick: shell.switchProject,
+      add: () => void renderer.promptForPaths?.({ files: false, directories: true, prompt: 'Add' }).then(paths => paths?.[0] && shell.switchProject(paths[0]), error => shell.report(String(error?.message ?? error))),
+      git: () => shell.go({ name: 'git' }),
+    }
+    return thread ? <Chat key={page.id} store={thread} folder={folder} project={sidebar?.name} place={place ?? undefined} onNewThread={shell.newThread} onSettings={onSettings} /> : <Text tone="subtle">This thread is not open.</Text>
   }
   if (page.name === 'trace') {
     return (

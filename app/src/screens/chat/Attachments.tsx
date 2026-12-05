@@ -1,20 +1,43 @@
-// The files that go with the next message, each with a way to take it off.
-import { IconButton } from '../../ui/button'
-import { Text } from '../../ui/text'
+// The files that go with the next message: a card for each with its name and size, and a way to take it off that
+// shows under the pointer.
+import { useState } from 'react'
+import { Button } from '@gpuix/react'
+import type { AttachedFile } from '../../bridge'
+import { Icon } from '../../ui/icon'
+import { Clipped, Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 
-const nameOf = (path: string) => path.split(/[\\/]/).pop() || path
-
-export function Attachments({ paths, onRemove }: { paths: string[]; onRemove: (path: string) => void }) {
-  const { colors } = useLook()
+export function Attachments({ files, onRemove }: { files: AttachedFile[]; onRemove: (path: string) => void }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-      {paths.map(path => (
-        <div key={path} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 8, borderRadius: radius.control, backgroundColor: colors.surface2 }}>
-          <Text size="xs">{nameOf(path)}</Text>
-          <IconButton testId={`detach-${path}`} icon="close" label={`Remove ${nameOf(path)}`} onPress={() => onRemove(path)} />
+    <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+      {files.map(file => <Card key={file.path} file={file} onRemove={() => onRemove(file.path)} />)}
+    </div>
+  )
+}
+
+function Card({ file, onRemove }: { file: AttachedFile; onRemove: () => void }) {
+  const { colors, scale } = useLook()
+  const [over, setOver] = useState(false)
+  return (
+    // The take-off disc rides on the card's corner, so there is room for it above and beside.
+    <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', position: 'relative', paddingTop: 6, paddingRight: 6 }}>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 * scale, width: 200 * scale, height: 48 * scale, paddingLeft: 6 * scale, paddingRight: 8 * scale, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.canvas }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32 * scale, height: 32 * scale, flexShrink: 0, borderRadius: radius.control, backgroundColor: colors.recess }}>
+          <Icon name="file" color={colors.ink} size={16 * scale} />
         </div>
-      ))}
+        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+          <Clipped size="xs" weight={500}>{file.name}</Clipped>
+          <Text size="label" tone="muted">{file.size}</Text>
+        </div>
+      </div>
+      <Button
+        testId={`detach-${file.path}`}
+        aria-label={`Remove ${file.name}`}
+        onClick={onRemove}
+        style={{ position: 'absolute', top: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.canvas, opacity: over ? 1 : 0, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { opacity: 1, outlineWidth: 1, outlineColor: colors.accentText } }}
+      >
+        <Icon name="close" color={colors.ink} size={10} />
+      </Button>
     </div>
   )
 }

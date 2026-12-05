@@ -1,6 +1,6 @@
 // One open thread as the screen sees it. Rust sends what changed; this keeps it, so a thread that is not on screen
 // misses nothing.
-import type { openApp, Asked, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
+import type { openApp, AgentModels, Asked, AttachedFile, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
 import { createState } from '../../ui/state'
 
 type Bridged = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
@@ -8,7 +8,7 @@ type Bridged = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
 /** What a thread's screen asks of the conversation. */
 export type Calls = Pick<
   Bridged,
-  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'planReady' | 'approvePlan' | 'leavePlan' | 'choices'
+  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'setTeam' | 'teamOffNeedsOk' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'planReady' | 'approvePlan' | 'leavePlan' | 'choices' | 'attached' | 'agentModels' | 'setAgentModel'
 >
 
 export interface CardState {
@@ -31,11 +31,15 @@ export interface ThreadState {
   /** What the approval mode and file access can be set to; `null` until it is known. */
   choices: Choices | null
   model: string | null
+  /** A coding agent's own models, while one answers the thread. */
+  agent: AgentModels | null
   thinking: Thinking
   /** What is in the message box. */
   draft: string
   /** The files that go with the next message. */
   attachments: string[]
+  /** The name and size of each file ever attached here, by its path. */
+  files: Record<string, AttachedFile>
   /** The passages the next message replies to. */
   quotes: string[]
   /** The messages whose masked credential is being shown. */
@@ -53,7 +57,7 @@ export interface ThreadState {
   undoable: boolean
   signIn: { agent: string; name: string; command: string } | null
   /** The question that is open. */
-  asking: 'undo' | 'full_access' | 'rewind' | null
+  asking: 'undo' | 'full_access' | 'rewind' | 'team_off' | null
   /** The message that going back was asked for. */
   back: number
   /** Goes up each time the caret is to be put in the message box. */
@@ -67,7 +71,7 @@ const LOOKS = 100
 
 export function createThreadStore(chat: Calls, copy: (text: string) => Promise<void>) {
   const state = createState<ThreadState>({
-    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), choices: null, model: null, thinking: 'medium', draft: '', attachments: [], quotes: [], revealed: [], flipped: [], cards: {}, back: 0, focus: 0,
+    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), choices: null, model: null, thinking: 'medium', draft: '', agent: null, attachments: [], files: {}, quotes: [], revealed: [], flipped: [], cards: {}, back: 0, focus: 0,
     offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
   })
   const { get, change } = state
@@ -93,6 +97,13 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     error => change({ problem: error instanceof Error ? error.message : String(error) }),
   )
 
+  const readAgent = () =>
+    void chat.agentModels().then(
+      agent => change({ agent }),
+      error => change({ problem: error instanceof Error ? error.message : String(error) }),
+    )
+  readAgent()
+
   /** The stream starts at the thread's first update, so it rebuilds the transcript on top of nothing it repeats. */
   function apply(batch: ChatUpdate[]) {
     let items = get().items
@@ -115,6 +126,8 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
       else if (update.kind === 'sign_in') next.signIn = update.value
     }
     change({ ...next, items })
+    // The agent lists its models when it starts, so they are read again once a run ends.
+    if (batch.some(update => update.kind === 'model' || (update.kind === 'running' && !update.value))) readAgent()
   }
 
   /** Looks again for what `@` or `/` offers. An answer to older text says nothing. */
@@ -199,8 +212,31 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
       else attempt(() => chat.setSandbox(mode))
     },
     leavePlan: () => attempt(() => chat.leavePlan()),
+    pickAgentModel(id: string) {
+      const agent = get().agent
+      const picked = agent?.models.find(model => model.id === id)
+      if (agent && picked && attempt(() => chat.setAgentModel(id))) change({ agent: { ...agent, current: id, label: picked.name } })
+    },
+    /** Turning teamwork off is asked about once it would cost tokens. */
+    toggleTeam() {
+      const on = get().controls.team
+      if (on === null) return
+      attempt(() => {
+        if (on && chat.teamOffNeedsOk()) change({ asking: 'team_off' })
+        else chat.setTeam(!on)
+      })
+    },
     setThinking: (thinking: Thinking) => change({ thinking }),
-    addAttachments: (paths: string[]) => change({ attachments: [...new Set([...get().attachments, ...paths])] }),
+    /** Looks at the files first: a folder, or what cannot be read, is not attached. */
+    addAttachments(paths: string[]) {
+      void chat.attached(paths).then(
+        found => change({
+          attachments: [...new Set([...get().attachments, ...found.map(file => file.path)])],
+          files: { ...get().files, ...Object.fromEntries(found.map(file => [file.path, file])) },
+        }),
+        error => change({ problem: error instanceof Error ? error.message : String(error) }),
+      )
+    },
     detach: (path: string) => change({ attachments: get().attachments.filter(other => other !== path) }),
     copy: put,
     quote(text: string) {
@@ -247,6 +283,7 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
       if (asking === 'undo') attempt(() => chat.undoLastRun())
       else if (asking === 'rewind') attempt(() => chat.rewind(get().back))
       else if (asking === 'full_access') attempt(() => chat.setSandbox('danger-full-access'))
+      else if (asking === 'team_off') attempt(() => chat.setTeam(false))
     },
     signedIn() {
       const signIn = get().signIn

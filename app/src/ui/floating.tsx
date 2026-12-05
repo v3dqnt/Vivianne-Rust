@@ -1,0 +1,49 @@
+// What floats from a button: a list of choices, or anything else that Escape or a press elsewhere closes.
+import { useRef, type ReactNode } from 'react'
+import { DismissableLayer } from '@gpuix/react'
+import { radius, useLook } from './theme'
+
+/** What the button does: open, or close. A press on the button while open is first a press outside what floats, so it
+ * must not open it again. */
+export function useOpener(open: boolean, set: (open: boolean) => void) {
+  const justClosed = useRef(false)
+  return {
+    press: () => {
+      if (!justClosed.current) set(!open)
+      justClosed.current = false
+    },
+    outside: () => {
+      justClosed.current = true
+      setTimeout(() => (justClosed.current = false), 200)
+      set(false)
+    },
+  }
+}
+
+export function Floating({ side, align, role, testId, onEscape, onOutside, width, minWidth, maxWidth, padding = 4, gap = 0, children }: {
+  /** Where it floats: over a button that sits at the bottom of the window. */
+  side: 'top' | 'bottom'
+  /** Which edge of the button it lines up with. */
+  align: 'start' | 'end'
+  role: 'menu' | 'dialog'
+  testId?: string
+  onEscape: () => void
+  onOutside: () => void
+  width?: number
+  minWidth?: number
+  maxWidth?: number
+  padding?: number
+  gap?: number
+  children: ReactNode
+}) {
+  const { colors, font } = useLook()
+  return (
+    <DismissableLayer onEscapeKeyDown={onEscape}>
+      <anchored side={side} align={align} gap={4} fit="snap" snapMargin={8} deferred priority={1} occlude>
+        <div testId={testId} role={role} onMouseDownOutside={onOutside} style={{ display: 'flex', flexDirection: 'column', gap, width, minWidth, maxWidth, padding, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface2, fontFamily: font }}>
+          {children}
+        </div>
+      </anchored>
+    </DismissableLayer>
+  )
+}

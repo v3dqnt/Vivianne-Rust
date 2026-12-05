@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use vivianne_core::Thinking;
+use vivianne_host::chat::attachments::attached;
 use vivianne_host::chat::cards::drawn;
 use vivianne_host::chat::controller::{Chat, ChatUpdate, Message, choices_here};
 use vivianne_host::chat::setup::new_session;
@@ -34,6 +35,12 @@ struct Sent {
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn composer_choices() -> AsyncTask<Job> {
     Job::task(|| json(&choices_here()))
+}
+
+/// What the message box shows of the files to be attached; folders and what cannot be read are left out.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn attached_files(paths: Vec<String>) -> AsyncTask<Job> {
+    Job::task(move || json(&attached(&paths)))
 }
 
 /// A message as it is to be drawn.

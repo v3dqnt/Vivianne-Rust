@@ -17,9 +17,11 @@ A thread.
 | `Cards.tsx`, `ChartCard.tsx` | the cards a reply can hold |
 | `Composer.tsx` | the message box |
 | `AccessMenu.tsx` | the approval mode and file access selector, and the plan chip |
+| `ProjectMenu.tsx` | the project the thread works in, and its branch |
+| `ThinkingMenu.tsx`, `ModelMenu.tsx` | how hard the model thinks (and teamwork), which model, and a coding agent's own |
 | `Offered.tsx`, `Attachments.tsx` | what `@` and `/` offer, and the files that go along |
-| `Standing.tsx` | a waited-for sign-in, undoing the newest run, the thread's figures |
-| `boxes.tsx` | the model and thinking choice, and the questions |
+| `Standing.tsx` | a waited-for sign-in and undoing the newest run; under the box, the thread's figures |
+| `boxes.tsx` | the questions a thread asks |
 | `plain.ts` | a reply's words for a screen reader |
 
 `@` and `/` are offered for the end of the text: the library does not say where the caret is.

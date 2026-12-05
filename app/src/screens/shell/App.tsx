@@ -96,7 +96,7 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
           </div>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
-          <Body shell={shell} shared={shared} />
+          <Body shell={shell} shared={shared} onSettings={() => setInSettings(true)} />
         </div>
         {terminalOpen && folder && <UnderTerminal folder={folder} open={shells.open} beside={sidebarOpen ? SIDEBAR_WIDTH : 0} onClose={closeTerminal} />}
       </div>

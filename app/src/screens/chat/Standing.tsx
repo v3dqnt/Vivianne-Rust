@@ -1,5 +1,4 @@
-// What stands between the transcript and the message box: a sign-in that is waited for, the newest run's undo, and the
-// thread's figures.
+// What stands between the transcript and the message box: a sign-in that is waited for and the newest run's undo.
 import { useState } from 'react'
 import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
@@ -10,9 +9,8 @@ import type { ThreadState, ThreadStore } from './store'
 export function Standing({ state, store, folder }: { state: ThreadState; store: ThreadStore; folder?: string }) {
   const { colors } = useLook()
   const [signingIn, setSigningIn] = useState(false)
-  const figures = [state.figures?.branch, state.figures?.usage, state.figures?.plan].filter(Boolean).join(' · ')
   const undo = state.undoable && !state.running
-  if (!state.signIn && !undo && !figures) return null
+  if (!state.signIn && !undo) return null
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {state.signIn && (
@@ -31,14 +29,21 @@ export function Standing({ state, store, folder }: { state: ThreadState; store: 
           )}
         </div>
       )}
-      {(undo || figures) && (
-        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
-            <Text size="xs" tone="subtle" oneLine>{figures}</Text>
-          </div>
-          {undo && <PressButton testId="undo-run" kind="quiet" onPress={store.askUndo}>Undo the run</PressButton>}
+      {undo && (
+        <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'end' }}>
+          <PressButton testId="undo-run" kind="quiet" onPress={store.askUndo}>Undo the run</PressButton>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Under the message box of a begun thread, quietly: a coding agent's plan limits, and what the thread has used. */
+export function Figures({ state }: { state: ThreadState }) {
+  return (
+    <div testId="figures" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, height: 18, flexShrink: 0, paddingLeft: 4, paddingRight: 4 }}>
+      <Text size="xs" tone="subtle" oneLine>{state.figures?.plan ?? ''}</Text>
+      <Text size="xs" tone="subtle" oneLine>{state.figures?.usage ?? ''}</Text>
     </div>
   )
 }

@@ -56,6 +56,20 @@ export interface Choice {
   refused: boolean
 }
 
+/** An attached file as the message box shows it. */
+export interface AttachedFile {
+  path: string
+  name: string
+  size: string
+}
+
+/** A coding agent's own models, and what its button says. */
+export interface AgentModels {
+  label: string
+  current: string | null
+  models: { id: string; name: string }[]
+}
+
 export interface Choices {
   modes: Choice[]
   access: Choice[]

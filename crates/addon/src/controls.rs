@@ -6,6 +6,7 @@ use napi_derive::napi;
 use vivianne_core::Thinking;
 
 use crate::chat::{ChatHandle, Suggest, failed, json, word};
+use crate::job::Job;
 
 #[napi]
 impl ChatHandle {
@@ -13,6 +14,18 @@ impl ChatHandle {
     #[napi(catch_unwind)]
     pub fn open(&self, thread: String) -> Result<()> {
         self.chat.open(&thread).map_err(failed)
+    }
+
+    /// A coding agent's own models, as `{label, current, models}`; `null` for Vivianne's own agent. Reads the disk.
+    #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+    pub fn agent_models(&self) -> AsyncTask<Job> {
+        let chat = self.chat.clone();
+        Job::task(move || json(&chat.agent_models()))
+    }
+
+    #[napi(catch_unwind)]
+    pub fn set_agent_model(&self, id: String) {
+        self.chat.set_agent_model(&id);
     }
 
     /// `{mode, sandbox, team}`.

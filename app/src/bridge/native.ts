@@ -13,6 +13,8 @@ export interface NativeChat {
   controls(): string
   setMode(mode: string): void
   setSandbox(mode: string): void
+  agentModels(): Promise<string>
+  setAgentModel(id: string): void
   setTeam(on: boolean): void
   teamOffNeedsOk(): boolean
   planReady(): boolean
@@ -61,6 +63,7 @@ export const native = require('../../native/vivianne.node') as {
   shownMessage(text: string, revealed: boolean): string
   replyParts(reply: string): string
   composerChoices(): Promise<string>
+  attachedFiles(paths: string[]): Promise<string>
   shutdown(): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
   openApp(workspace: string, onUpdates: (json: string) => void): NativeApp

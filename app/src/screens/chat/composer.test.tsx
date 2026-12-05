@@ -49,9 +49,8 @@ test('a command, a model, a thinking level and a file are chosen, and the newest
   await press('model')
   await press('model-demo-small')
   expect(asked.at(-1)).toEqual(['selectModel', 'demo', 'small'])
-  await press('model')
-  await press('thinking-high')
-  await press('picker-done')
+  await press('thinking')
+  await press('menu-thinking-high')
 
   store.addAttachments(['C:/work/notes.txt', 'C:/work/old.txt', 'C:/work/notes.txt'])
   await until(() => said().includes('notes.txt'))
@@ -66,6 +65,8 @@ test('a command, a model, a thinking level and a file are chosen, and the newest
   expect(store.snapshot().attachments).toEqual([])
 
   store.apply([
+    // What a thread has used is shown once something has been said in it.
+    { kind: 'reset', value: [{ kind: 'user', value: 'go' }] },
     { kind: 'changes', value: { undoable: true, summary: null } },
     { kind: 'sign_in', value: { agent: 'codex', name: 'Codex', command: 'codex login' } },
     { kind: 'figures', value: { branch: 'main', usage: '1.2k tokens', plan: null, contextWindow: null } },

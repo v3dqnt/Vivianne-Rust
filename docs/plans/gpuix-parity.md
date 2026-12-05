@@ -94,11 +94,11 @@ Every ui crate has been read; its source was packed into numbered chunks while r
 - C7 Reasoning is plain text with no fold or live tail.
 - C8 Tool card: no icons, pill, per-tool bodies; failures do not start open.
 - C9 Approval and notice looks differ.
-- C10 Composer: words instead of icons; modes are three buttons with no hints and no file access `[host]`; no plan chip, project menu, branch link, teamwork `[host]`, coding agent model menu, microphone; model and thinking share a dialog instead of two menus; no link to Settings; no focus border; no drop; chips lack size; placeholder differs; the setup problem is not shown there.
+- C10 Composer: done, measured against the old app. Left as differences: the setup problem is not shown in the box (a thread whose setup fails does not open here, which needs a `[host]` change); the placeholder's grey is the library's, a little dimmer.
 - C11 Steering while running: check Enter and the stop button behave the same `[host]`.
 - C12 `@` and `/` only complete at the end of the text (GPUIX gives no caret position: needs a native or GPUIX change).
 - C13 No desktop notifications.
-- C14 Figures line layout; background jobs waking an idle thread `[host]`, check.
+- C14 Figures line layout done; background jobs waking an idle thread `[host]`, check.
 
 ## Home (`crates/ui-home`)
 

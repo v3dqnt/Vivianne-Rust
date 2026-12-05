@@ -99,3 +99,15 @@ fn what_can_be_chosen_is_listed_in_the_words_a_person_reads_with_what_this_machi
     let refused: Vec<bool> = unheld.access.iter().map(|c| c.refused).collect();
     assert_eq!(refused, [true, true, false]);
 }
+
+#[test]
+fn a_coding_agents_model_menu_names_the_one_in_use_or_says_it_is_the_default() {
+    use vivianne_host::chat::controller::agent_menu;
+    use vivianne_providers::acp::AgentModel;
+    let listed = || vec![AgentModel { id: "opus".into(), name: "Opus".into() }, AgentModel { id: "sonnet".into(), name: "Sonnet".into() }];
+    let menu = agent_menu(listed(), Some("sonnet".into()));
+    assert_eq!((menu.label.as_str(), menu.current.as_deref(), menu.models.len()), ("Sonnet", Some("sonnet"), 2));
+    // One it no longer lists is still named, and nothing chosen is the agent's default.
+    assert_eq!(agent_menu(listed(), Some("haiku".into())).label, "haiku");
+    assert_eq!(agent_menu(Vec::new(), None).label, "Default model");
+}
