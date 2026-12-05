@@ -24,32 +24,44 @@ fn events() -> Events {
     crate::services::get().map_or_else(Events::new, |services| services.events.clone())
 }
 
-/// Adds what earlier memory has on `request`, as context the person does not see. It is not added twice.
-pub(super) async fn recall_into(history: &mut Vec<Message>, folder: &str, request: &str) {
-    let Some(found) = capture::recall_context(folder, request, auth().as_ref()).await else {
-        return;
-    };
-    let known = history
-        .iter()
-        .any(|m| m.context == Some(ContextSource::Memory) && m.text == found);
-    if !known {
+/// Adds what earlier memory has on `request` that the conversation does not, as context the person does not see.
+pub(super) async fn recall_into(history: &mut Vec<Message>, folder: &str, thread: &str, request: &str) {
+    if let Some(found) = capture::recall_context(folder, Some(thread), history, request, auth().as_ref()).await {
         history.push(Message::context(found, ContextSource::Memory));
     }
 }
 
-/// What a coding agent is told from memory with a request: the standing facts, and what bears on this one.
-pub(super) async fn for_agent(folder: &str, request: &str) -> Option<String> {
+/// What a coding agent has been told from memory. It keeps its own conversation, so nothing is said to it twice.
+#[derive(Debug, Default)]
+pub(super) struct Told {
+    thread: String,
+    standing: Option<String>,
+    recalled: Vec<Message>,
+}
+
+/// What a coding agent is told from memory with a request: the standing facts when they changed, and what is new
+/// that bears on this one.
+pub(super) async fn for_agent(folder: &str, thread: &str, request: &str, told: &tokio::sync::Mutex<Told>) -> Option<String> {
+    let mut told = told.lock().await;
+    if told.thread != thread {
+        *told = Told { thread: thread.to_owned(), ..Told::default() };
+    }
     let standing = vivianne_memory::agent::core_block(folder).await;
-    let found = capture::recall_context(folder, request, auth().as_ref()).await;
-    let told: Vec<String> = [standing, found].into_iter().flatten().collect();
-    (!told.is_empty()).then(|| told.join("\n\n"))
+    let changed = (standing != told.standing).then(|| standing.clone()).flatten();
+    told.standing = standing;
+    let found = capture::recall_context(folder, Some(thread), &told.recalled, request, auth().as_ref()).await;
+    if let Some(found) = &found {
+        told.recalled.push(Message::context(found.clone(), ContextSource::Memory));
+    }
+    let say: Vec<String> = [changed, found].into_iter().flatten().collect();
+    (!say.is_empty()).then(|| say.join("\n\n"))
 }
 
 /// Notes a finished turn.
-pub(super) async fn after_turn(folder: &str, model: &ModelRef, request: &str, new: &[Message]) {
+pub(super) async fn after_turn(folder: &str, model: &ModelRef, thread: &str, request: &str, new: &[Message]) {
     // What the desktop showed is not noted in memory.
     let new = without_desktop_content(new);
-    capture::after_turn(folder, &events(), auth(), model, request, &new).await;
+    capture::after_turn(folder, &events(), auth(), model, Some(thread), request, &new).await;
 }
 
 /// For the agent loop: keeps what is about to be condensed away.

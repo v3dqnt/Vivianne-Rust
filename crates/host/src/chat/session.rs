@@ -34,6 +34,7 @@ enum Engine {
         id: String,
         acp: Arc<Acp>,
         workspace: PathBuf,
+        told: Arc<tokio::sync::Mutex<remembering::Told>>,
     },
 }
 
@@ -259,6 +260,7 @@ impl Session {
             id: id.to_owned(),
             acp,
             workspace,
+            told: Arc::default(),
         };
     }
 
@@ -350,7 +352,7 @@ impl Session {
                         None => None,
                     };
                     // What memory already has on this goes in beside it, whether or not the model thinks to look.
-                    remembering::recall_into(&mut history, &folder, &request).await;
+                    remembering::recall_into(&mut history, &folder, &thread, &request).await;
                     let result = agent.run(&mut history, &events_tx, thinking).await;
                     checkpoints::after_turn(&folder, &thread).await;
                     let new = vivianne_runtime::history::since_request(&history, &request);
@@ -359,7 +361,7 @@ impl Session {
                             .await;
                     }
                     // The turn is noted in the project's memory (when memory is on for it).
-                    remembering::after_turn(&folder, &model, &request, new).await;
+                    remembering::after_turn(&folder, &model, &thread, &request, new).await;
                     drop(events_tx);
                     let error = result.err().map(|e| e.to_string());
                     note_outcome(&thread, error.as_deref());
@@ -367,7 +369,8 @@ impl Session {
                     let _ = done_tx.send(Finished { history, error });
                 }));
             }
-            Engine::Harness { id, acp, workspace } => {
+            Engine::Harness { id, acp, workspace, told } => {
+                let told = told.clone();
                 let stop = CancellationToken::new();
                 self.stop = Some(stop.clone());
                 // What was said before this message, for an agent that wasn't there for it.
@@ -393,7 +396,7 @@ impl Session {
                     let _working = vivianne_memory::sleep::Working::begin();
                     checkpoints::before_turn(&folder, &thread).await;
                     let mut turn = turn;
-                    turn.known = remembering::for_agent(&folder, &request).await;
+                    turn.known = remembering::for_agent(&folder, &thread, &request, &told).await;
                     let (reply, error) = turn.run(&events_tx, &stop).await;
                     note_outcome(&thread, error.as_deref());
                     checkpoints::after_turn(&folder, &thread).await;
@@ -404,7 +407,7 @@ impl Session {
                     if !stop.is_cancelled() && (error.is_none() || said.is_some()) {
                         // A coding agent's model is its own: notes are turned into facts by the last one that
                         // worked here.
-                        remembering::after_turn(&folder, &ModelRef::default(), &request, said.as_slice()).await;
+                        remembering::after_turn(&folder, &ModelRef::default(), &thread, &request, said.as_slice()).await;
                     }
                     history.extend(said);
                     let _ = done_tx.send(Finished { history, error });

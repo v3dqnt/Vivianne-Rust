@@ -54,7 +54,7 @@ fn entry(kind: &str, text: &str, created_at: u64) -> MemoryEntry {
 #[tokio::test]
 async fn a_turn_that_only_answered_still_leaves_a_note() {
     let root = on().await;
-    capture::capture_turn(&root, "which parser do we use?", &answered("The pest parser."), None).await;
+    capture::capture_turn(&root, None, "which parser do we use?", &answered("The pest parser."), None).await;
     assert_eq!(notes(&root).await, ["Asked: which parser do we use?. Result: The pest parser."]);
 }
 
@@ -72,14 +72,14 @@ async fn a_turn_that_worked_names_what_it_touched_and_ran() {
         Message::tool_result("a", "ok"),
         Message::assistant("Fixed it.", vec![]),
     ];
-    capture::capture_turn(&root, "fix the parser", &worked, None).await;
+    capture::capture_turn(&root, None, "fix the parser", &worked, None).await;
     assert_eq!(notes(&root).await, ["Asked: fix the parser. Touched: a.rs. Ran: cargo test. Result: Fixed it."]);
 }
 
 #[tokio::test]
 async fn nothing_is_noted_while_memory_is_off() {
     let root = folder();
-    capture::capture_turn(&root, "hello", &answered("hi"), None).await;
+    capture::capture_turn(&root, None, "hello", &answered("hi"), None).await;
     assert!(notes(&root).await.is_empty());
 }
 
@@ -87,14 +87,14 @@ async fn nothing_is_noted_while_memory_is_off() {
 async fn the_tidy_switch_does_not_stop_notes() {
     let root = on().await;
     crate::configure(&root, Some(false)).await.expect("tidy off");
-    capture::capture_turn(&root, "hello", &answered("hi"), None).await;
+    capture::capture_turn(&root, None, "hello", &answered("hi"), None).await;
     assert_eq!(notes(&root).await.len(), 1);
 }
 
 #[tokio::test]
 async fn what_is_condensed_is_noted_with_its_summary() {
     let root = on().await;
-    capture::capture_condensed(&root, "The user wants pnpm. The build was fixed.", None).await;
+    capture::capture_condensed(&root, None, "The user wants pnpm. The build was fixed.", None).await;
     let noted = notes(&root).await;
     assert_eq!(noted, ["Earlier in a long conversation: The user wants pnpm. The build was fixed."]);
 }
@@ -102,18 +102,32 @@ async fn what_is_condensed_is_noted_with_its_summary() {
 #[tokio::test]
 async fn a_request_is_met_with_what_was_noted_about_it_before() {
     let root = on().await;
-    capture::capture_turn(&root, "how do we release?", &answered("We tag, then the pipeline publishes."), None).await;
-    let told = capture::recall_context(&root, "release the new version", None).await.expect("something to tell");
+    capture::capture_turn(&root, None, "how do we release?", &answered("We tag, then the pipeline publishes."), None).await;
+    let told = capture::recall_context(&root, None, &[], "release the new version", None).await.expect("something to tell");
     assert!(told.starts_with("<recalled_memory>"), "{told}");
     assert!(told.contains("the pipeline publishes"), "{told}");
     assert!(told.len() <= 1_400, "it stays small: {}", told.len());
 }
 
 #[tokio::test]
+async fn a_conversation_is_not_told_its_own_notes_or_what_it_already_has() {
+    let root = on().await;
+    capture::capture_turn(&root, Some("here"), "how do we release?", &answered("By tagging."), None).await;
+    assert_eq!(capture::recall_context(&root, Some("here"), &[], "release", None).await, None);
+    let told = capture::recall_context(&root, Some("there"), &[], "release", None).await.expect("news elsewhere");
+    let has = [Message::context(told, vivianne_core::context::ContextSource::Memory)];
+    assert_eq!(capture::recall_context(&root, Some("there"), &has, "release", None).await, None);
+    capture::capture_condensed(&root, None, "The user deploys from main.", None).await;
+    let summed = [Message::new(vivianne_core::Role::User, "<compacted_history>\nThe user deploys from main.")];
+    let told = capture::recall_context(&root, Some("here"), &summed, "deploys from main", None).await;
+    assert_eq!(told, None);
+}
+
+#[tokio::test]
 async fn nothing_is_recalled_for_a_request_while_memory_is_off() {
     let root = folder();
     remember(&root, "releases are tagged", None, None).await.expect("saved");
-    assert_eq!(capture::recall_context(&root, "releases", None).await, None);
+    assert_eq!(capture::recall_context(&root, None, &[], "releases", None).await, None);
 }
 
 #[tokio::test]

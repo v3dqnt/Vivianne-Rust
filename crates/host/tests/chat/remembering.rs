@@ -77,7 +77,10 @@ fn every_turn_is_noted_and_comes_back_with_a_later_request() {
     assert_eq!(noted.len(), 1, "{noted:?}");
     assert!(noted[0].starts_with("Asked: how do we release?. Result: We tag"), "{noted:?}");
 
+    // The same conversation has it already; another one is told.
+    let mut w = crate::world(provider.clone());
     say(&mut w, "release the new version");
+    assert!(w.chat.items().iter().all(|i| !format!("{i:?}").contains("<recalled_memory>")), "{:?}", w.chat.items());
     let sent = provider.sent.lock().unwrap();
     let last = sent.last().unwrap();
     let brought = last

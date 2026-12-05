@@ -107,6 +107,7 @@ async fn talk() {
     ask!("initialize", json!({"protocolVersion": 1}));
     let session = ask!("session/new", json!({"cwd": root, "mcpServers": []}))["result"]["sessionId"].clone();
     ask!("session/prompt", json!({"sessionId": session, "prompt": [{"type": "text", "text": "how do we release?"}]}));
+    let session = ask!("session/new", json!({"cwd": root, "mcpServers": []}))["result"]["sessionId"].clone();
     ask!("session/prompt", json!({"sessionId": session, "prompt": [{"type": "text", "text": "release the new version"}]}));
 
     let notes = vivianne_memory::store::recent_by_kind(&root, "auto", 9).await.unwrap();

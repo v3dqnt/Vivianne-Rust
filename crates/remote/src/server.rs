@@ -471,7 +471,7 @@ fn start_run(
             .unwrap_or_default();
         let first = history.is_empty();
         history.push(Message::new(Role::User, request.prompt.clone()));
-        let asked = memory.bring(&mut history).await;
+        let asked = memory.bring(&mut history, &thread_id).await;
         let (tx, mut rx) = mpsc::unbounded_channel();
         let relay = {
             let shared = shared.clone();
@@ -488,7 +488,7 @@ fn start_run(
         drop(tx);
         let _ = relay.await;
         if !cancel.is_cancelled() {
-            memory.note(&history, &asked).await;
+            memory.note(&history, &thread_id, &asked).await;
         }
         vivianne_core::debuglog::log(
             "run",

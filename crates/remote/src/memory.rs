@@ -61,24 +61,22 @@ impl ProjectMemory {
     }
 
     /// Before a run: adds what earlier memory has on the request last typed, as context. Gives that request back.
-    pub async fn bring(&self, history: &mut Vec<Message>) -> String {
+    pub async fn bring(&self, history: &mut Vec<Message>, thread: &str) -> String {
         let request = history
             .iter()
             .rev()
             .find(|m| m.role == Role::User && m.is_typed())
             .map(|m| m.text.clone())
             .unwrap_or_default();
-        if let Some(found) = capture::recall_context(&self.folder, &request, None).await
-            && !history.iter().any(|m| m.context == Some(Source::Memory) && m.text == found)
-        {
+        if let Some(found) = capture::recall_context(&self.folder, Some(thread), history, &request, None).await {
             history.push(Message::context(found, Source::Memory));
         }
         request
     }
 
     /// After a run: notes the turn.
-    pub async fn note(&self, history: &[Message], request: &str) {
+    pub async fn note(&self, history: &[Message], thread: &str, request: &str) {
         let new = without_desktop_content(since_request(history, request));
-        capture::after_turn(&self.folder, &Events::new(), None, &self.model, request, &new).await;
+        capture::after_turn(&self.folder, &Events::new(), None, &self.model, Some(thread), request, &new).await;
     }
 }

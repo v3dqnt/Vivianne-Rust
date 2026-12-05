@@ -87,7 +87,7 @@ async fn a_recall_takes_in_what_the_server_answers() {
     let (url, asked) = server("200 OK").await;
     let _on = stand_in::connect(connected(&url, false));
     let root = memory_on().await;
-    let told = crate::capture::recall_context(&root, "when do we release?", None).await.expect("an answer");
+    let told = crate::capture::recall_context(&root, None, &[], "when do we release?", None).await.expect("an answer");
     assert!(told.contains("[from Hindsight] Releases go out on Fridays"), "{told}");
     let body = wait_for(&asked, "/v1/default/banks/viv/memories/recall").await;
     assert_eq!(body["query"], "when do we release?");
@@ -98,7 +98,7 @@ async fn a_turns_note_and_a_saved_fact_are_sent_when_sending_is_on() {
     let (url, asked) = server("200 OK").await;
     let _on = stand_in::connect(connected(&url, true));
     let root = memory_on().await;
-    crate::capture::capture_turn(&root, "tag it", &[Message::assistant("Tagged.", vec![])], None).await;
+    crate::capture::capture_turn(&root, None, "tag it", &[Message::assistant("Tagged.", vec![])], None).await;
     let body = wait_for(&asked, "/v1/default/banks/viv/memories").await;
     assert_eq!(body["items"][0]["content"], "Asked: tag it. Result: Tagged.");
     assert_eq!(body["async"], true);
@@ -113,7 +113,7 @@ async fn nothing_is_sent_while_sending_is_off() {
     let (url, asked) = server("200 OK").await;
     let _on = stand_in::connect(connected(&url, false));
     let root = memory_on().await;
-    crate::capture::capture_turn(&root, "tag it", &[Message::assistant("Tagged.", vec![])], None).await;
+    crate::capture::capture_turn(&root, None, "tag it", &[Message::assistant("Tagged.", vec![])], None).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(asked.lock().expect("the list").is_empty());
 }
@@ -127,4 +127,17 @@ async fn a_server_that_refuses_is_said_to_by_the_test_and_leaves_recall_working(
     crate::remember(&root, "releases are tagged", None, None).await.expect("saved");
     let hits = crate::recall(&root, "releases", None, None).await;
     assert_eq!(hits.len(), 1, "{hits:?}");
+}
+
+#[tokio::test]
+async fn a_server_that_never_answers_does_not_hold_up_a_reply() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let url = format!("http://127.0.0.1:{}", listener.local_addr().expect("an address").port());
+    let _on = stand_in::connect(connected(&url, false));
+    let root = memory_on().await;
+    crate::capture::capture_turn(&root, None, "how do we release?", &[Message::assistant("By tagging.", vec![])], None).await;
+    let asked = Instant::now();
+    let told = crate::capture::recall_context(&root, None, &[], "release", None).await.expect("the local note");
+    assert!(told.contains("By tagging."), "{told}");
+    assert!(asked.elapsed() < Duration::from_secs(3), "{:?}", asked.elapsed());
 }

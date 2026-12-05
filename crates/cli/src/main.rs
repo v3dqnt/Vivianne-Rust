@@ -138,13 +138,14 @@ async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
         agent = agent.with_changes(std::sync::Arc::new(recorder));
     }
     agent = memory.attach(vivianne_runtime::edits::attach(agent, &workdir));
-    agent.set_thread(&vivianne_runtime::orchestration::new_thread_id());
+    let thread = vivianne_runtime::orchestration::new_thread_id();
+    agent.set_thread(&thread);
     agent.set_mode(mode);
     let mut history = Vec::new();
 
     let prompt = args.join(" ");
     if !prompt.is_empty() {
-        return ask(&agent, &memory, &mut history, prompt).await;
+        return ask(&agent, &memory, &thread, &mut history, prompt).await;
     }
     // One line at a time, so a question to the person in the middle of a run can read its answer from the same input.
     let (mut planning, before) = (mode == Mode::Plan, Mode::Ask);
@@ -155,18 +156,24 @@ async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
             // As the Approve button does: plan mode off, then the agent is told to carry the plan out.
             planning = false;
             agent.set_mode(before);
-            ask(&agent, &memory, &mut history, vivianne_core::APPROVE_PLAN_MESSAGE.to_owned()).await?;
+            ask(&agent, &memory, &thread, &mut history, vivianne_core::APPROVE_PLAN_MESSAGE.to_owned()).await?;
         } else if !line.is_empty() {
-            ask(&agent, &memory, &mut history, line.to_owned()).await?;
+            ask(&agent, &memory, &thread, &mut history, line.to_owned()).await?;
         }
     }
     Ok(())
 }
 
 /// Runs one message to its end, printing what happens. A change that needs a yes is asked about on the terminal.
-async fn ask(agent: &Agent, memory: &ProjectMemory, history: &mut Vec<Message>, prompt: String) -> Result<(), String> {
+async fn ask(
+    agent: &Agent,
+    memory: &ProjectMemory,
+    thread: &str,
+    history: &mut Vec<Message>,
+    prompt: String,
+) -> Result<(), String> {
     history.push(Message::new(Role::User, prompt));
-    let request = memory.bring(history).await;
+    let request = memory.bring(history, thread).await;
     let (tx, mut rx) = unbounded_channel();
     let run = async {
         let result = agent.run(history, &tx, Thinking::default()).await;
@@ -190,7 +197,7 @@ async fn ask(agent: &Agent, memory: &ProjectMemory, history: &mut Vec<Message>, 
         }
     };
     let (result, ()) = tokio::join!(run, events);
-    memory.note(history, &request).await;
+    memory.note(history, thread, &request).await;
     println!();
     result.map_err(|e| e.to_string())
 }

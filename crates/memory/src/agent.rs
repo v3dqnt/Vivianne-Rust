@@ -185,7 +185,7 @@ impl Tool for Recall {
             focused_query: Some(query),
         });
         let hits =
-            crate::recall_with(&self.0.root, true, query, as_of, auth.as_ref(), reranker, depth).await;
+            crate::recall_with(&self.0.root, true, query, as_of, auth.as_ref(), reranker, crate::Effort { depth, patience: None }).await;
         if hits.is_empty() {
             return text_result("No matching memories found.".to_owned());
         }

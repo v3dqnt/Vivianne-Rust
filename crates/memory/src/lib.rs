@@ -835,9 +835,25 @@ pub(crate) async fn recall_in(
         as_of,
         auth,
         reranker,
-        self::budget::Depth::Mid,
+        Effort { depth: self::budget::Depth::Mid, patience: None },
     )
     .await
+}
+
+/// How hard one recall tries.
+pub(crate) struct Effort {
+    pub depth: self::budget::Depth,
+    /// The longest to wait on anything outside this machine's store (the embedder, a Hindsight server); what has not
+    /// answered by then is left out.
+    pub patience: Option<std::time::Duration>,
+}
+
+/// `work`'s answer, or nothing if it takes longer than `patience`.
+async fn within<T>(patience: Option<std::time::Duration>, work: impl std::future::Future<Output = T>) -> Option<T> {
+    match patience {
+        Some(limit) => tokio::time::timeout(limit, work).await.ok(),
+        None => Some(work.await),
+    }
 }
 
 /// `recall_in` at a chosen depth: how many hits, how many graph hops, and whether the reranker runs (see `budget`).
@@ -848,8 +864,9 @@ pub(crate) async fn recall_with(
     as_of: Option<u64>,
     auth: Option<&std::sync::Arc<vivianne_ai::ai::auth::AuthState>>,
     reranker: Option<RerankerOptions<'_>>,
-    depth: self::budget::Depth,
+    effort: Effort,
 ) -> Vec<MemoryEntry> {
+    let Effort { depth, patience } = effort;
     let hits_cap = depth.hits();
     let hops = depth.hops();
     let reranker = if depth.rerank() { reranker } else { None };
@@ -859,9 +876,9 @@ pub(crate) async fn recall_with(
         return Vec::new();
     }
 
-    let embedding = vivianne_ai::ai::embedding::embed_query(auth.map(|a| a.as_ref()), query)
+    let embedding = within(patience, vivianne_ai::ai::embedding::embed_query(auth.map(|a| a.as_ref()), query))
         .await
-        .ok()
+        .and_then(Result::ok)
         .flatten();
     // A time in the question ("last spring", "in March 2025") is a window: what happened in it is its own list, and a fact that fits it ranks higher.
     let window = as_of
@@ -926,7 +943,7 @@ pub(crate) async fn recall_with(
         if as_of.is_some() {
             Vec::new()
         } else {
-            self::hindsight::recall(query).await
+            within(patience, self::hindsight::recall(query)).await.unwrap_or_default()
         }
     };
     let (project_lists, user_lists, external) =
@@ -1129,6 +1146,7 @@ pub(crate) async fn recall_with(
 pub async fn auto_capture(
     root: &str,
     summary: &str,
+    thread: Option<&str>,
     auth: Option<std::sync::Arc<vivianne_ai::ai::auth::AuthState>>,
 ) -> Result<Option<MemoryEntry>, String> {
     let state = read_state(root).await;
@@ -1145,7 +1163,7 @@ pub async fn auto_capture(
         key: format!("auto_{}", slug(&text)),
         text,
         kind: "auto".to_string(),
-        session_id: None,
+        session_id: thread.map(str::to_owned),
         created_at: now_ms(),
         confidence: 1.0,
         access_count: 0,
