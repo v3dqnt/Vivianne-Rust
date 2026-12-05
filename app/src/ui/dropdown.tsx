@@ -1,4 +1,5 @@
 // One of a list, shown on a button that opens the list; and a number stepped up and down.
+import { useRef, useState } from 'react'
 import { Button } from '@gpuix/react'
 import { Icon } from './icon'
 import { Menu } from './menu'
@@ -47,8 +48,22 @@ export function Stepper({ testId, label, value, min, max, step, onChange }: {
   step: number
   onChange: (value: number) => void
 }) {
-  const { colors, scale } = useLook()
+  const { colors, scale, font } = useLook()
+  /** What is being typed, until Enter or leaving the box keeps it. */
+  const [typed, setTyped] = useState<string | null>(null)
+  // Also held outside the drawing, so an Enter that arrives before the next frame still sees the last letter.
+  const held = useRef<string | null>(null)
+  const hold = (text: string | null) => {
+    held.current = text
+    setTyped(text)
+  }
   const to = (next: number) => onChange(tidy(Math.min(Math.max(next, min), max)))
+  const enter = () => {
+    const text = held.current?.trim()
+    if (text === undefined) return
+    hold(null)
+    if (text !== '' && Number.isFinite(Number(text))) to(Number(text))
+  }
   const end = (id: 'less' | 'more', words: string, next: number) => (
     <Button
       testId={`${testId}-${id}`}
@@ -62,8 +77,17 @@ export function Stepper({ testId, label, value, min, max, step, onChange }: {
   return (
     <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairlineStrong }}>
       {end('less', '−', value - step)}
-      <div style={{ display: 'flex', justifyContent: 'center', minWidth: 44 * scale }}>
-        <text testId={testId} style={{ color: colors.ink, fontSize: 13 * scale }}>{String(tidy(value))}</text>
+      <div style={{ display: 'flex', flexDirection: 'column', width: 48 * scale }}>
+        <input
+          testId={testId}
+          aria-label={label}
+          value={typed ?? String(tidy(value))}
+          onChange={event => hold(event.value ?? '')}
+          onSubmit={enter}
+          onBlur={enter}
+          theme={{ caret: colors.accentText }}
+          style={{ color: colors.ink, fontFamily: font, fontSize: 13 * scale, lineHeight: 20 * scale, textAlign: 'center' }}
+        />
       </div>
       {end('more', '+', value + step)}
     </div>
