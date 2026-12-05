@@ -48,10 +48,11 @@ import calendar from './icons/calendar.svg' with { type: 'text' }
 import asterisk from './icons/asterisk.svg' with { type: 'text' }
 import bell from './icons/bell.svg' with { type: 'text' }
 import pencil from './icons/pencil.svg' with { type: 'text' }
+import knob from './icons/knob.svg' with { type: 'text' }
 import arrowUp from './icons/arrow-up.svg' with { type: 'text' }
 import square from './icons/square.svg' with { type: 'text' }
 
-const ICONS = { user, palette, frame, heart, bookOpen, star, calendar, asterisk, bell, pencil, check, mic, arrowUp, square, failed, bot, dashboard, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
+const ICONS = { knob, user, palette, frame, heart, bookOpen, star, calendar, asterisk, bell, pencil, check, mic, arrowUp, square, failed, bot, dashboard, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
 
 export type IconName = keyof typeof ICONS
 

@@ -105,7 +105,7 @@ export function Settings({ folder, api = backend, at = 'account' }: { folder: st
           <Text testId="settings-title" size="base" weight={600}>{shown.title}</Text>
         </div>
         <div key={shown.id} style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, overflowY: 'scroll', scrollbarColor: colors.hairlineStrong }}>
-          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 16, paddingLeft: 32, paddingRight: 32, paddingTop: 20, paddingBottom: 32 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', minWidth: 0, gap: 16, paddingLeft: 32, paddingRight: 32, paddingTop: 20, paddingBottom: 32 }}>
             <Text testId="settings-about">{shown.about}</Text>
             <Page api={api} folder={folder} />
           </div>

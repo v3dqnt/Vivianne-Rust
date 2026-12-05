@@ -1,16 +1,27 @@
 // Controls for settings: on and off, one of a few, a typed value that is kept on purpose, and a question before
 // something that cannot be taken back.
 import { useState, type ReactNode } from 'react'
+import { Button } from '@gpuix/react'
 import { PressButton } from './button'
 import { Box, BoxButtons } from './dialog'
 import { Field } from './field'
+import { Icon } from './icon'
 import { Text } from './text'
+import { useLook } from './theme'
 
 export function Switch({ on, onChange, label, testId }: { on: boolean; onChange: (on: boolean) => void; label: string; testId?: string }) {
+  const { colors, scale } = useLook()
   return (
-    <PressButton testId={testId} selected={on} label={`${label}: ${on ? 'on' : 'off'}`} onPress={() => onChange(!on)}>
-      {on ? 'On' : 'Off'}
-    </PressButton>
+    <Button
+      testId={testId}
+      aria-label={`${label}: ${on ? 'on' : 'off'}`}
+      aria-selected={on}
+      onClick={() => onChange(!on)}
+      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: on ? 'end' : 'start', flexShrink: 0, width: 36 * scale, height: 20 * scale, paddingLeft: 2, paddingRight: 2, borderRadius: 10 * scale, cursor: 'pointer', backgroundColor: on ? colors.primary : colors.surface3, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+    >
+      {/* Drawn, not boxed: a box here would take the press meant for the switch. */}
+      <Icon name="knob" color={on ? colors.onPrimary : colors.ink} size={16 * scale} />
+    </Button>
   )
 }
 
