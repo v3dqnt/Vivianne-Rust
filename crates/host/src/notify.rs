@@ -34,6 +34,20 @@ pub struct Note {
     pub quick: Quick,
 }
 
+static LOOK: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock::new();
+
+/// How to see whether the window is in front, for an interface that cannot say when it loses focus. The first one
+/// given stays.
+pub fn look_with(in_front: fn() -> bool) {
+    let _ = LOOK.set(in_front);
+}
+
+/// Whether the window is seen to be behind another. `false` while there is no way to look.
+#[must_use]
+pub fn behind() -> bool {
+    LOOK.get().is_some_and(|in_front| !in_front())
+}
+
 /// The last thing the assistant said, short enough for a notification.
 #[must_use]
 pub fn last_reply(history: &[vivianne_core::Message]) -> String {

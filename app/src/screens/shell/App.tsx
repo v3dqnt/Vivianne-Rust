@@ -44,6 +44,8 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
   const shell = useShell(session, at)
   const members = useMembers(shared, shell.page.name)
   const [inSettings, setInSettings] = useState(false)
+  // A thread that asks to be looked at is not left behind Settings.
+  useEffect(() => session.onFront(() => setInSettings(false)), [session])
   // Read again when Settings closes, so a change made there is followed.
   const onLeft = useMemo(() => settings.layout().sidebarSide !== 'right', [inSettings])
   const message = useRef<MessageBox>({ focus: null, wanted: false })

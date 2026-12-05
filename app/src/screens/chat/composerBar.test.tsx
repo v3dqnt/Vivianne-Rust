@@ -6,7 +6,7 @@ import { standIn } from './standIn'
 import { createThreadStore } from './store'
 
 async function open() {
-  const { chat, asked, team, agent } = standIn()
+  const { chat, asked, team, agent, taken } = standIn()
   const store = createThreadStore(chat, async () => {})
   const screen = await mount(
     <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1 }}>
@@ -14,7 +14,7 @@ async function open() {
     </div>,
   )
   const sent = () => asked.filter(call => call[0] === 'send')
-  return { screen, store, asked, sent, team, agent }
+  return { screen, store, asked, sent, team, agent, taken }
 }
 
 test('the empty box says who it writes to, and in plan mode what to describe', async () => {
@@ -248,5 +248,38 @@ test('a coding agent has a menu of its own models, which says when none are know
   await screen.press('menu-agent-opus')
   expect(asked.at(-1)).toEqual(['setAgentModel', 'opus'])
   await screen.until(async () => (await screen.window.getByTestId('agent-model').textContent()) === 'Opus')
+  screen.unmount()
+}, 120_000)
+
+test('while a run works Enter says the words to it, files and quotes wait, and words it cannot take stay in the box', async () => {
+  const { screen, store, sent, taken } = await open()
+  store.addAttachments(['C:/work/notes.txt'])
+  await screen.shows('notes.txt')
+  store.apply([{ kind: 'running', value: true }])
+
+  taken.next = 'words'
+  await screen.press('composer')
+  // A person's Enter comes a frame after their last letter, so the box has drawn what it holds.
+  const type = async (keys: string, draft: string) => {
+    screen.renderer.simulateKeystrokes(keys)
+    await screen.until(() => store.snapshot().draft === draft)
+    await Bun.sleep(100)
+    screen.renderer.flush()
+    screen.renderer.simulateKeystrokes('enter')
+  }
+  await type('h i', 'hi')
+  await screen.until(() => sent().length === 1)
+  expect(store.snapshot().draft).toBe('')
+  await Bun.sleep(100)
+  screen.renderer.flush()
+  // A run only takes words: the file goes with the next message.
+  expect(store.snapshot().attachments).toEqual(['C:/work/notes.txt'])
+
+  // A coding agent that cannot be steered takes nothing, so nothing typed is lost.
+  taken.next = 'nothing'
+  await type('g o', 'go')
+  await screen.until(() => sent().length === 2)
+  expect(store.snapshot().draft).toBe('go')
+  expect(store.snapshot().attachments).toEqual(['C:/work/notes.txt'])
   screen.unmount()
 }, 120_000)

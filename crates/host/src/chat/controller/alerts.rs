@@ -7,14 +7,14 @@ use super::{Chat, ChatUpdate, Message, State};
 use crate::notify::{self, Choice, Note, Quick};
 
 impl Chat {
-    /// Whether the window is in front. Nothing is notified while it is.
+    /// Whether the window is in front. Nothing is notified while it is, unless [`notify::behind`] sees otherwise.
     pub fn set_focused(&self, focused: bool) {
         self.lock().focused = focused;
     }
 
     /// Something waiting on the person while they are elsewhere.
     pub(super) fn ask_outside(&self, state: &State, id: &str, title: &str) {
-        if !state.focused {
+        if !state.focused || notify::behind() {
             self.tell(ChatUpdate::Notify(Note {
                 tag: id.to_owned(),
                 title: "Vivianne needs your approval".to_owned(),
@@ -29,7 +29,7 @@ impl Chat {
     pub(super) fn say_outside(self: &Arc<Self>) {
         let body = {
             let state = self.lock();
-            if state.focused {
+            if state.focused && !notify::behind() {
                 return;
             }
             let Some(history) = state.session.history() else {

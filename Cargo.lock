@@ -10469,6 +10469,7 @@ dependencies = [
  "tokio",
  "vivianne-core",
  "vivianne-host",
+ "windows 0.61.3",
 ]
 
 [[package]]

@@ -10,6 +10,7 @@ export function createSession(workspace: string) {
     for (const update of batch) for (const listener of listeners) listener(update)
   })
   const threads = new Map<string, ThreadStore>()
+  const fronts = new Set<(id: string) => void>()
   return {
     app,
     /** Keys pressed in the window. */
@@ -20,7 +21,9 @@ export function createSession(workspace: string) {
       if (known) return known
       const chat = app.thread(id)
       if (!chat) return null
-      const store = createThreadStore(chat, copyText)
+      const store = createThreadStore(chat, copyText, () => {
+        for (const front of fronts) front(id)
+      })
       app.listen(id, store.apply)
       threads.set(id, store)
       return store
@@ -39,6 +42,11 @@ export function createSession(workspace: string) {
     close(id: string) {
       app.close(id)
       threads.delete(id)
+    },
+    /** Told of a thread that asks to be looked at. Returns how to stop listening. */
+    onFront(listener: (id: string) => void): () => void {
+      fronts.add(listener)
+      return () => void fronts.delete(listener)
     },
     /** Returns how to stop listening. */
     onUpdate(listener: (update: AppUpdate) => void): () => void {

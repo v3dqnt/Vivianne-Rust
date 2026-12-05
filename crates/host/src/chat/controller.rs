@@ -49,6 +49,18 @@ pub use undo::turn_to_cut;
 
 const CANNOT_STEER: &str = "This coding agent cannot be steered while it works; send it again when it has finished.";
 
+/// How much of a sent message the thread took. The rest stays in the message box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Taken {
+    /// A run started with the words, the quotes and the files.
+    All,
+    /// A run that is going was told the words. Quotes and files wait for the next message.
+    Words,
+    /// Nothing started: there was nothing to say, or it was refused.
+    Nothing,
+}
+
 /// What changed, in the order it changed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
@@ -210,24 +222,26 @@ impl Chat {
     }
 
     /// Sends a message. While a run works, its text steers that run instead.
-    pub fn send(self: &Arc<Self>, message: Message) {
+    pub fn send(self: &Arc<Self>, message: Message) -> Taken {
         let mut state = self.lock();
         if state.running {
             let text = message.text.trim();
             if text.is_empty() {
-                return;
+                return Taken::Nothing;
             }
-            let item = if state.session.steer(text) {
-                Item::User(text.to_owned())
+            let (item, taken) = if state.session.steer(text) {
+                (Item::User(text.to_owned()), Taken::Words)
             } else {
-                Item::Notice(CANNOT_STEER.to_owned())
+                (Item::Notice(CANNOT_STEER.to_owned()), Taken::Nothing)
             };
             self.push(&mut state, item);
-            return;
+            return taken;
         }
-        if let Some(run) = self.prepare(&mut state, &message) {
-            self.start(state, run);
-        }
+        let Some(run) = self.prepare(&mut state, &message) else {
+            return Taken::Nothing;
+        };
+        self.start(state, run);
+        Taken::All
     }
 
     /// Starts a turn with a message and puts it in the transcript. `None` if nothing started.

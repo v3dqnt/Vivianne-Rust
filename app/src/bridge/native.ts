@@ -1,7 +1,7 @@
 // Loading the Rust add-on, and the shapes of what it gives. Only the other files here use it.
 
 export interface NativeChat {
-  send(json: string): void
+  send(json: string): string
   cancel(): void
   answer(id: string, allow: boolean): boolean
   items(): string
@@ -65,6 +65,7 @@ export const native = require('../../native/vivianne.node') as {
   composerChoices(): Promise<string>
   attachedFiles(paths: string[]): Promise<string>
   shutdown(): void
+  watchWindow(): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
   openApp(workspace: string, onUpdates: (json: string) => void): NativeApp
   reliabilityPage(): string

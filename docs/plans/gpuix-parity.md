@@ -95,10 +95,10 @@ Every ui crate has been read; its source was packed into numbered chunks while r
 - C8 Tool card: no icons, pill, per-tool bodies; failures do not start open.
 - C9 Approval and notice looks differ.
 - C10 Composer: done, measured against the old app. Left as differences: the setup problem is not shown in the box (a thread whose setup fails does not open here, which needs a `[host]` change); the placeholder's grey is the library's, a little dimmer.
-- C11 Steering while running: check Enter and the stop button behave the same `[host]`.
+- C11 Steering while running: done. Enter says the words to the run; files and quotes wait for the next message; words a coding agent cannot take stay in the box.
 - C12 `@` and `/` only complete at the end of the text (GPUIX gives no caret position: needs a native or GPUIX change).
-- C13 No desktop notifications.
-- C14 Figures line layout done; background jobs waking an idle thread `[host]`, check.
+- C13 Desktop notifications: done on Windows, as before. The app looks which window is in front when it would notify, and a clicked notification brings its thread forward. Not yet seen live.
+- C14 Done: the figures line, and `vivianne-host` already wakes an idle thread when a background job ends.
 
 ## Home (`crates/ui-home`)
 

@@ -1,12 +1,13 @@
 // Starts the app: `bun run start [folder]`.
 import { join, resolve } from 'node:path'
 import { render } from '@gpuix/react'
-import { explore, shutdown, start } from './bridge'
+import { explore, shutdown, start, watchWindow } from './bridge'
 import { App } from './screens/shell/App'
 import { createSession } from './screens/shell/session'
 
 const helper = process.platform === 'win32' ? 'viv-sandbox-run.exe' : 'viv-sandbox-run'
 start(resolve(import.meta.dir, '..', 'native', helper))
+watchWindow()
 // Closing the last window ends the process; Rust is told first.
 process.on('exit', () => shutdown())
 

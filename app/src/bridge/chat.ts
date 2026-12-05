@@ -2,11 +2,13 @@
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { BackgroundWork } from './types/panels'
-import type { AgentModels, Asked, AttachedFile, ChatUpdate, Choices, Controls, Item, Mode, ModelChoice, ReplyPart, Sent, Shown, Step, Suggestion, Thinking } from './types/chat'
+import type { AgentModels, Asked, AttachedFile, Taken, ChatUpdate, Choices, Controls, Item, Mode, ModelChoice, ReplyPart, Sent, Shown, Step, Suggestion, Thinking } from './types/chat'
 import { native, type NativeChat } from './native'
 
 export const start = native.start
 export const shutdown = native.shutdown
+/** Has notifications follow which window is in front. For the app, never for tests. */
+export const watchWindow = native.watchWindow
 
 export const shownMessage = (text: string, revealed: boolean): Shown => JSON.parse(native.shownMessage(text, revealed))
 
@@ -21,7 +23,7 @@ export function openChat(workspace: string, onUpdates: (batch: ChatUpdate[]) => 
 
 function chatCalls(chat: NativeChat) {
   return {
-    send: (message: Sent) => chat.send(JSON.stringify(message)),
+    send: (message: Sent): Taken => JSON.parse(chat.send(JSON.stringify(message))),
     sendRaw: (json: string) => chat.send(json),
     cancel: () => chat.cancel(),
     answer: (id: string, allow: boolean) => chat.answer(id, allow),

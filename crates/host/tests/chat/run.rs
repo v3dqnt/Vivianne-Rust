@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use vivianne_host::chat::controller::ChatUpdate;
+use vivianne_host::chat::controller::{ChatUpdate, Taken};
 use vivianne_host::chat::demo::Demo;
 use vivianne_host::chat::items::{Item, NoticeKind};
 use vivianne_providers::{ChatRequest, EventStream, Provider, ProviderError};
@@ -85,8 +85,10 @@ fn a_second_send_while_running_steers() {
         return;
     }
     let mut w = world(Arc::new(Demo));
-    w.chat.send(text("first"));
-    w.chat.send(text("second"));
+    assert_eq!(w.chat.send(text("first")), Taken::All);
+    // A run that is going takes the words only, and nothing when there are none.
+    assert_eq!(w.chat.send(text("  ")), Taken::Nothing);
+    assert_eq!(w.chat.send(text("second")), Taken::Words);
     let seen = finished(&mut w.updates);
     assert_eq!(seen.iter().filter(|u| **u == ChatUpdate::Running(true)).count(), 1);
     let items = w.chat.items();

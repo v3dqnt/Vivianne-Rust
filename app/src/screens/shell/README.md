@@ -11,5 +11,5 @@ The window around the pages.
 | `keys.ts`, `useShortcuts.ts` | the keyboard shortcuts |
 | `Sidebar.tsx`, `Banner.tsx`, `Threads.tsx`, `useMembers.ts` | the sidebar |
 | `useShell.ts` | what is shown and what the sidebar does |
-| `session.ts` | the app Rust holds |
+| `session.ts` | the app Rust holds, and which thread asks to be looked at |
 | `page.ts` | the pages |

@@ -63,6 +63,9 @@ export interface AttachedFile {
   size: string
 }
 
+/** How much of a sent message the thread took; the rest stays in the box. */
+export type Taken = 'all' | 'words' | 'nothing'
+
 /** A coding agent's own models, and what its button says. */
 export interface AgentModels {
   label: string

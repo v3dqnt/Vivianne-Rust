@@ -1,6 +1,6 @@
 // One open thread as the screen sees it. Rust sends what changed; this keeps it, so a thread that is not on screen
 // misses nothing.
-import type { openApp, AgentModels, Asked, AttachedFile, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
+import type { openApp, AgentModels, Asked, Taken, AttachedFile, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
 import { createState } from '../../ui/state'
 
 type Bridged = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
@@ -69,7 +69,8 @@ export interface ThreadState {
 const LOOK = 300
 const LOOKS = 100
 
-export function createThreadStore(chat: Calls, copy: (text: string) => Promise<void>) {
+/** `front` is called when the thread asks to be looked at, as after a click on its notification. */
+export function createThreadStore(chat: Calls, copy: (text: string) => Promise<void>, front?: () => void) {
   const state = createState<ThreadState>({
     items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), choices: null, model: null, thinking: 'medium', draft: '', agent: null, attachments: [], files: {}, quotes: [], revealed: [], flipped: [], cards: {}, back: 0, focus: 0,
     offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
@@ -124,6 +125,7 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
       else if (update.kind === 'figures') next.figures = update.value
       else if (update.kind === 'changes') next.undoable = update.value.undoable
       else if (update.kind === 'sign_in') next.signIn = update.value
+      else if (update.kind === 'front') front?.()
     }
     change({ ...next, items })
     // The agent lists its models when it starts, so they are read again once a run ends.
@@ -156,7 +158,11 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     const { draft, attachments, quotes, thinking } = get()
     const text = draft.trim()
     if (!text && attachments.length === 0) return
-    if (attempt(() => chat.send({ text, quotes, attachments, thinking }))) change({ draft: '', attachments: [], quotes: [], offered: [] })
+    let taken = 'nothing' as Taken
+    attempt(() => void (taken = chat.send({ text, quotes, attachments, thinking })))
+    if (taken === 'all') change({ draft: '', attachments: [], quotes: [], offered: [] })
+    // A run that is going takes only the words.
+    else if (taken === 'words') change({ draft: '', offered: [] })
   }
 
   return {

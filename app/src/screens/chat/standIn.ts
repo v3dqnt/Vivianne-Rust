@@ -1,5 +1,5 @@
 // For tests: a conversation that only writes down what it is asked.
-import type { AgentModels } from '../../bridge'
+import type { AgentModels, Taken } from '../../bridge'
 import type { Calls } from './store'
 
 const choice = (value: string, label: string, hint: string, refused = false) => ({ value, label, hint, refused })
@@ -10,10 +10,12 @@ export function standIn() {
   const team = { askFirst: false }
   /** A coding agent's own models, when one answers. */
   const agent: { models: AgentModels | null } = { models: null }
+  /** How much of the next message is taken. */
+  const taken: { next: Taken } = { next: 'all' }
   const chat: Calls = {
     items: () => [],
     controls: () => ({ mode: 'ask', sandbox: 'workspace-write', team: null }),
-    send: message => void asked.push(['send', message]),
+    send: message => (asked.push(['send', message]), taken.next),
     cancel: () => void asked.push(['cancel']),
     answer: () => true,
     setMode: mode => void asked.push(['setMode', mode]),
@@ -43,5 +45,5 @@ export function standIn() {
       access: [choice('read-only', 'Read Only', 'May write nothing.'), choice('workspace-write', 'Workspace Write', 'May write in the project.', true), choice('danger-full-access', 'Full access', 'May write anywhere.')],
     }),
   }
-  return { chat, asked, team, agent }
+  return { chat, asked, team, agent, taken }
 }

@@ -10,6 +10,7 @@ mod browse;
 mod characters;
 mod chat;
 mod explore;
+mod front;
 mod connections;
 mod diagnostics;
 mod history;

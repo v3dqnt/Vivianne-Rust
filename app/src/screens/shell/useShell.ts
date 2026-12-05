@@ -1,11 +1,13 @@
 // What the window shows, and what the sidebar can do about it.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useGpuix } from '@gpuix/react'
 import type { Sidebar } from '../../bridge'
 import type { Page } from './page'
 import type { Session } from './session'
 
 export function useShell(session: Session, at: Page = { name: 'home' }) {
   const { app } = session
+  const { renderer } = useGpuix()
   const [sidebar, setSidebar] = useState<Sidebar | null>(null)
   const [page, setPage] = useState<Page>(at)
   const [problem, setProblem] = useState<string | null>(null)
@@ -30,6 +32,15 @@ export function useShell(session: Session, at: Page = { name: 'home' }) {
     read()
     return stop
   }, [session, read])
+
+  useEffect(
+    () =>
+      session.onFront(id => {
+        setPage({ name: 'thread', id })
+        renderer?.activateWindow?.()
+      }),
+    [session, renderer],
+  )
 
   /** Does `work`; what it refuses is shown rather than thrown away. */
   const attempt = (work: () => void) => {

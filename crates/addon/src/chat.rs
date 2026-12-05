@@ -174,17 +174,18 @@ impl ChatHandle {
         self.chat.signed_in(&name);
     }
 
-    /// A message as JSON: `{text, quotes, attachments, thinking}`.
+    /// A message as JSON: `{text, quotes, attachments, thinking}`. Answers how much was taken: `all`, `words` or
+    /// `nothing`.
     #[napi(catch_unwind)]
-    pub fn send(&self, json: String) -> Result<()> {
-        let sent: Sent = serde_json::from_str(&json).map_err(failed)?;
-        self.chat.send(Message {
+    pub fn send(&self, message: String) -> Result<String> {
+        let sent: Sent = serde_json::from_str(&message).map_err(failed)?;
+        let taken = self.chat.send(Message {
             text: sent.text,
             quotes: sent.quotes,
             attachments: sent.attachments,
             thinking: sent.thinking,
         });
-        Ok(())
+        json(&taken)
     }
 
     #[napi(catch_unwind)]

@@ -109,3 +109,16 @@ fn clicking_a_notification_asks_the_window_to_come_forward() {
     w.chat.chosen("any", Choice::Open);
     assert_eq!(w.updates.try_recv(), Ok(ChatUpdate::Front));
 }
+
+#[test]
+fn a_window_seen_to_be_behind_is_notified_though_nothing_said_so() {
+    if !in_own_home() {
+        return;
+    }
+    vivianne_host::notify::look_with(|| false);
+    let mut w = world(Arc::new(WritesOnce));
+    w.chat.send(text("write it"));
+    let asked = note(&mut w, Quick::ApproveReject);
+    w.chat.chosen(&asked.tag, Choice::Reject);
+    finished(&mut w.updates);
+}
