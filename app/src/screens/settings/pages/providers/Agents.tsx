@@ -2,11 +2,12 @@
 import { useState } from 'react'
 import type { AgentAuth, CodingAgent } from '../../../../bridge'
 import { PressButton } from '../../../../ui/button'
-import { Line, Read, Section } from '../../../../ui/page'
+import { Line, Read } from '../../../../ui/page'
 import { useResource } from '../../../../ui/resource'
 import { Text } from '../../../../ui/text'
 import { SignInBox } from '../../../panels/SignInBox'
 import type { PageProps } from '../../backend'
+import { Actions, Group } from '../../Group'
 
 function Agent({ api, agent, folder, changed }: { api: PageProps['api']; agent: CodingAgent; folder: string; changed: () => void }) {
   const [terminalFor, setTerminalFor] = useState<string | null>(null)
@@ -58,14 +59,14 @@ export function Agents({ api, folder }: PageProps) {
   return (
     <Read of={of}>
       {agents => (
-        <Section title="Coding agents">
+        <Group title="Coding agents">
           {agents.map(agent => <Agent key={agent.id} api={api} agent={agent} folder={folder} changed={() => void of.reload()} />)}
-          <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>
+          <Actions>
             <PressButton testId="agent-log" kind="quiet" onPress={() => setLog(api.codingAgents.log())}>Show the log</PressButton>
             <PressButton testId="agent-stop" kind="quiet" onPress={() => void of.run('Stopping', () => `Stopped ${api.codingAgents.stop()} agents.`)}>Stop running agents</PressButton>
-          </div>
+          </Actions>
           {log && <Text size="xs" tone="muted">{log.slice(-40).join('\n') || 'The log is empty.'}</Text>}
-        </Section>
+        </Group>
       )}
     </Read>
   )

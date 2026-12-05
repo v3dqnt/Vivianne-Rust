@@ -1,4 +1,4 @@
-// Settings as a box over the window, and what the keyboard shortcuts do.
+// Settings as a page, and what the keyboard shortcuts do.
 import { afterAll, expect, test } from 'bun:test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,19 +21,27 @@ async function open() {
 
 afterAll(() => settings.resetShortcut('sidebar.toggle'))
 
-test('Settings opens as a box over the page it was opened from, and closes back to it', async () => {
+test('Settings opens as a page with its own pages in the sidebar, and closes back to the project', async () => {
   const screen = await open()
   await screen.press('page-inbox')
   await screen.press('page-settings')
+  // The sidebar lists Settings' pages in place of the project's.
   expect(await screen.there('settings-account')).toBe(true)
-  expect(await screen.there('page-title')).toBe(true)
+  expect(await screen.there('page-inbox')).toBe(false)
+  await screen.press('settings-memory')
+  expect(await screen.there('settings-title')).toBe(true)
 
   await screen.press('settings-close')
   expect(await screen.there('settings-account')).toBe(false)
+  expect(await screen.there('page-inbox')).toBe(true)
 
   screen.keys('ctrl-,')
   await screen.until(() => screen.there('settings-account'))
   screen.keys('escape')
+  await screen.until(async () => !(await screen.there('settings-account')))
+  screen.keys('ctrl-,')
+  await screen.until(() => screen.there('settings-account'))
+  screen.keys('ctrl-,')
   await screen.until(async () => !(await screen.there('settings-account')))
   screen.unmount()
 }, 120_000)
@@ -83,5 +91,18 @@ test('a shortcut the person changed is the one that works', async () => {
   expect(await screen.there('workspace')).toBe(true)
   screen.keys('ctrl-shift-y')
   expect(await screen.there('workspace')).toBe(false)
+  screen.unmount()
+}, 120_000)
+
+test('Escape on a box inside Settings closes only the box', async () => {
+  const screen = await open()
+  await screen.press('page-settings')
+  await screen.press('settings-memory')
+  await screen.until(() => screen.there('erase'))
+  await screen.press('erase')
+  expect(await screen.there('confirm-no')).toBe(true)
+  screen.keys('escape')
+  await screen.until(async () => !(await screen.there('confirm-no')))
+  expect(await screen.there('settings-account')).toBe(true)
   screen.unmount()
 }, 120_000)

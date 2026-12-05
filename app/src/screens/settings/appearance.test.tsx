@@ -13,7 +13,7 @@ afterAll(() => backend.settings.setAppearance(before))
 test('the theme and the chat are chosen from lists, and the interface size is stepped', async () => {
   backend.settings.setAppearance({ mode: 'dark', scale: 1, density: 'comfortable', width: 'normal', visuals: 'helps' })
   const screen = await mount(<Settings folder={mkdtempSync(join(tmpdir(), 'viv-look-'))} api={backend} at="appearance" />, 1100, 900)
-  for (const words of ['Dark, light, or whatever your system is set to.', 'Makes text and standard controls larger or smaller. 1.0 is the default.', 'How much room there is between messages.', 'How wide the conversation column is.', 'Charts drawn in the chat instead of described in words.', 'Speak each reply when it finishes.', 'COMPANION', 'While the agent works']) await screen.shows(words)
+  for (const words of ['Dark, light, or whatever your system is set to.', 'Makes text and standard controls larger or smaller. 1.0 is the default.', 'How much room there is between messages.', 'How wide the conversation column is.', 'Charts drawn in the chat instead of described in words.', 'Speak each reply when it finishes.', 'Companion', 'While the agent works']) await screen.shows(words)
 
   await screen.press('mode')
   await screen.press('menu-mode-light')

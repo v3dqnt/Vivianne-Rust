@@ -30,11 +30,11 @@ export function Files({ detail, state, store }: Shared) {
   const { files } = detail
   return (
     <>
-      {files.problem && <Text tone="danger">{files.problem}</Text>}
+      {files.problem && <div style={{ display: 'flex', width: '100%', padding: 16 }}><Text tone="danger">{files.problem}</Text></div>}
       {files.rows.map(file => {
         const open = state.open[file.name] ?? false
         return (
-          <div key={file.name} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4 }}>
+          <div key={file.name} style={{ display: 'flex', flexDirection: 'column', width: '100%', gap: 4, paddingLeft: 16, paddingRight: 16, paddingTop: 4, paddingBottom: 4 }}>
             <Row testId={`diff-${file.name}`} label={`${file.name}, ${file.status}`} selected={open} onPress={() => store.toggleFile(file.name)}>
               <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
                 <Text oneLine>{file.name}</Text>

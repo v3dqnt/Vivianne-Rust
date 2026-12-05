@@ -3,9 +3,10 @@ import { useState } from 'react'
 import type { FoundRelease } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { Keep, Switch, useConfirm } from '../../../ui/controls'
-import { Line, Read, Section } from '../../../ui/page'
+import { Line, Read } from '../../../ui/page'
 import { useResource, type Resource } from '../../../ui/resource'
 import type { PageProps } from '../backend'
+import { Group } from '../Group'
 
 export interface Program {
   findRelease: () => Promise<FoundRelease>
@@ -33,7 +34,7 @@ export function WebPage({ api }: PageProps) {
     <>
       <Read of={web}>
         {page => (
-          <Section title="Agent browser" hint={page.browser ?? undefined}>
+          <Group title="Agent browser" hint={page.browser ?? undefined}>
             <Line label="Let the agent use a browser">
               <Switch testId="browser-on" label="Browser" on={page.enabled} onChange={on => void web.run('Saving', () => api.agentBrowser.setEnabled(on))} />
             </Line>
@@ -47,7 +48,7 @@ export function WebPage({ api }: PageProps) {
               <Keep key={page.allowedDomains} testId="domains" label="Allowed sites" initial={page.allowedDomains} placeholder="example.com, docs.rs" action="Save" onKeep={text => void web.run('Saving', () => api.agentBrowser.setAllowedDomains(text.trim()))} />
             </Line>
             <Install name="the browser" calls={api.agentBrowser} of={web} program={page.program} ask={confirm.ask} />
-          </Section>
+          </Group>
         )}
       </Read>
       {confirm.box}

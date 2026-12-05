@@ -1,9 +1,8 @@
 // The button that opens a list of choices: its words, a mark that it opens, and what it is for under the pointer.
 // It is as small as the message box's row asks, and grows with the interface size.
-import { useState } from 'react'
 import { Button } from '@gpuix/react'
 import { Icon, type IconName } from './icon'
-import { Tip } from './text'
+import { Tip, useTip } from './text'
 import { radius, useLook } from './theme'
 
 export function MenuButton({ testId, label, tip, open, press, caret = true, icon }: {
@@ -17,10 +16,10 @@ export function MenuButton({ testId, label, tip, open, press, caret = true, icon
   icon?: IconName
 }) {
   const { colors, scale } = useLook()
-  const [over, setOver] = useState(false)
+  const hover = useTip()
   return (
-    <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column', flexShrink: 1, minWidth: 0 }}>
-      {over && !open && tip && <Tip>{tip}</Tip>}
+    <div {...hover.on} style={{ display: 'flex', flexDirection: 'column', flexShrink: 1, minWidth: 0 }}>
+      {hover.side && !open && tip && <Tip side={hover.side}>{tip}</Tip>}
       <Button
         testId={testId}
         aria-label={tip ? `${label}. ${tip}` : label}

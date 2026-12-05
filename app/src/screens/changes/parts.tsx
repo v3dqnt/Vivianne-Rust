@@ -22,6 +22,11 @@ export function Counts({ added, removed }: { added: number | null; removed: numb
   )
 }
 
+/** One line of the Timeline's list. The list lays its children out one by one, so each says its own width and edges. */
+export function Item({ indent = 0, children }: { indent?: number; children: ReactNode }) {
+  return <div style={{ display: 'flex', flexDirection: 'column', width: '100%', paddingLeft: 8 + indent, paddingRight: 8, paddingBottom: 1 }}>{children}</div>
+}
+
 export function FileRow({ testId, mark, path, selected, onPress, note, added = null, removed = null, end, indent = 0 }: {
   testId: string
   mark: string
@@ -35,7 +40,7 @@ export function FileRow({ testId, mark, path, selected, onPress, note, added = n
   indent?: number
 }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: indent }}>
+    <Item indent={indent}>
       <Row testId={testId} label={`${mark} ${path}`} selected={selected} onPress={onPress} end={end}>
         <Mark mark={mark} />
         <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
@@ -44,12 +49,13 @@ export function FileRow({ testId, mark, path, selected, onPress, note, added = n
         {note && <Text size="xs" tone="subtle">{note}</Text>}
         <Counts added={added} removed={removed} />
       </Row>
-    </div>
+    </Item>
   )
 }
 
 /** A row that opens and closes, with a title and a line under it. */
-export function Head({ testId, open, title, under, quiet, onPress, children }: {
+export function Head({ testId, open, title, under, quiet, onPress, children, indent }: {
+  indent?: number
   testId: string
   open: boolean
   title: string
@@ -60,6 +66,7 @@ export function Head({ testId, open, title, under, quiet, onPress, children }: {
 }) {
   const { colors } = useLook()
   return (
+    <Item indent={indent}>
     <Row testId={testId} label={`${title}, ${under}`} onPress={onPress}>
       <div style={{ display: 'flex', flexShrink: 0, opacity: open ? 1 : 0.5 }}>
         <Icon name="chevronDown" color={colors.inkSubtle} size={13} />
@@ -70,5 +77,6 @@ export function Head({ testId, open, title, under, quiet, onPress, children }: {
       </div>
       {children}
     </Row>
+    </Item>
   )
 }

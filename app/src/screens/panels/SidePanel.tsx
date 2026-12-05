@@ -8,6 +8,7 @@ import { FilesPanel } from './FilesPanel'
 import { RunPanel } from './RunPanel'
 import { TerminalPanel } from './TerminalPanel'
 import { TracePanel } from './TracePanel'
+import { fill } from '../../ui/layout'
 
 export const panelCalls = { files, terminal, trace, devServer, performanceLog }
 
@@ -37,7 +38,7 @@ export function SidePanel({ folder, thread, activity, onClose, calls = panelCall
         <div style={{ display: 'flex', flexGrow: 1 }} />
         <IconButton testId="panel-close" icon="close" label="Close the side panel" onPress={onClose} />
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
         {tab === 'files' && <FilesPanel key={folder} root={folder} calls={calls.files} />}
         {tab === 'terminal' && <TerminalPanel key={folder} folder={folder} open={calls.terminal} />}
         {tab === 'activity' && (activity ? <ActivityPanel key={thread} chat={activity} /> : needsThread)}

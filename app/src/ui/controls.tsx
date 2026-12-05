@@ -7,7 +7,7 @@ import { Box, BoxButtons } from './dialog'
 import { Field } from './field'
 import { Icon } from './icon'
 import { Text } from './text'
-import { useLook } from './theme'
+import { radius, useLook } from './theme'
 
 export function Switch({ on, onChange, label, testId }: { on: boolean; onChange: (on: boolean) => void; label: string; testId?: string }) {
   const { colors, scale } = useLook()
@@ -25,6 +25,7 @@ export function Switch({ on, onChange, label, testId }: { on: boolean; onChange:
   )
 }
 
+/** One of a few, as a segmented control: the options sit in one sunken track, and the picked one is raised out of it. */
 export function Choice<T extends string>({ options, value, onPick, testId }: {
   options: readonly (T | { id: T; label: string })[]
   value: T
@@ -32,15 +33,42 @@ export function Choice<T extends string>({ options, value, onPick, testId }: {
   /** Each option is `<testId>-<id>`. */
   testId: string
 }) {
+  const { colors, scale } = useLook()
+  // The outer row keeps the track as wide as its options, whether it sits in a column or beside a label.
   return (
-    <>
+    <div style={{ display: 'flex', flexDirection: 'row', minWidth: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minWidth: 0, gap: 2, padding: 2, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.recess }}>
       {options.map(option => {
         const { id, label } = typeof option === 'string' ? { id: option, label: option } : option
+        const on = value === id
         return (
-          <PressButton key={id} testId={`${testId}-${id}`} kind="quiet" selected={value === id} onPress={() => onPick(id)}>{label}</PressButton>
+          <Button
+            key={id}
+            testId={`${testId}-${id}`}
+            aria-label={label}
+            aria-selected={on}
+            onClick={() => onPick(id)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: 24 * scale,
+              paddingLeft: 10,
+              paddingRight: 10,
+              borderRadius: radius.tab,
+              cursor: 'pointer',
+              backgroundColor: on ? colors.surface3 : 'transparent',
+              boxShadow: on ? { offsetX: 0, offsetY: 1, blurRadius: 3, spreadRadius: 0, color: '#00000059' } : [],
+              hover: on ? {} : { backgroundColor: colors.surface2 },
+              focusVisible: { outlineWidth: 1, outlineColor: colors.accentText },
+            }}
+          >
+            <text style={{ color: on ? colors.ink : colors.inkMuted, fontSize: 13 * scale, fontWeight: on ? 500 : 400, whiteSpace: 'nowrap' }}>{label}</text>
+          </Button>
         )
       })}
-    </>
+    </div>
+    </div>
   )
 }
 

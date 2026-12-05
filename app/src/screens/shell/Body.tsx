@@ -5,7 +5,7 @@ import { copyText, linearIssues, pairing, repository, suggestMessage, trace, usa
 import { Text } from '../../ui/text'
 import { Changes } from '../changes/Changes'
 import { Chat } from '../chat/Chat'
-import { Explore, type ExploreCalls } from '../explore/Explore'
+import type { ExploreCalls } from '../explore/Explore'
 import { Git } from '../git/Git'
 import { Home } from '../home/Home'
 import { Inbox } from '../inbox/Inbox'
@@ -15,6 +15,7 @@ import { TracePanel } from '../panels/TracePanel'
 import { Reviews } from '../reviews/Reviews'
 import { Usage } from '../usage/Usage'
 import type { Shell } from './useShell'
+import { fill } from '../../ui/layout'
 
 function FolderReviews({ folder, at, shell }: { folder: string; at?: number; shell: Shell }) {
   const [repo] = useState(() => repository(folder))
@@ -57,16 +58,18 @@ export function Body({ shell, shared, onSettings }: { shell: Shell; shared?: Exp
   }
   if (page.name === 'trace') {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
         <TracePanel key={page.id} thread={page.id} open={trace} />
       </div>
     )
   }
   if (page.name === 'inbox') return <Inbox />
-  if (page.name === 'explore') return <Explore key={page.project ?? ''} calls={shared} at={page.project} />
   if (page.name === 'usage') return <Usage calls={usage} />
   if (!sidebar || !folder) return <Text tone="subtle">Reading…</Text>
-  if (page.name === 'home') return <Home sidebar={sidebar} onNewThread={shell.newThread} onOpenThread={shell.openThread} onProject={shell.showFolder} />
+  if (page.name === 'home' || page.name === 'explore') {
+    const tab = page.name === 'explore' ? 'discover' : page.tab
+    return <Home key={`${tab ?? ''} ${page.project ?? ''}`} sidebar={sidebar} shared={shared} at={page.project} tab={tab} onNewThread={shell.newThread} onOpenThread={shell.openThread} onProject={shell.showFolder} />
+  }
   if (page.name === 'changes') return <Changes key={folder} root={folder} onOpenPull={pull => shell.go({ name: 'reviews', pull })} />
   if (page.name === 'reviews') return <FolderReviews key={folder} folder={folder} at={page.pull} shell={shell} />
   if (page.name === 'issues') return <FolderIssues key={folder} folder={folder} />

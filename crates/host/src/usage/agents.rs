@@ -154,7 +154,8 @@ fn card(id: String, said: &Said, used: &Sum, now: u64) -> Card {
     Card {
         name: format::agent_name(&id),
         sign_in: account.map(|a| a.kind.clone()),
-        unreported: account.is_none().then(|| unknown_account(said.found.contains(&id))),
+        // The card shows no account or plan, so it does not promise either.
+        unreported: account.is_none().then(|| if said.found.contains(&id) { "Signed in, as last found." } else { "Sign-in not reported yet." }),
         reported: account.map(|a| format::ago(a.seen_at, now)),
         spent: spent(used),
         limits: limits

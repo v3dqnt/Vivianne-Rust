@@ -2,9 +2,9 @@
 import { useState } from 'react'
 import { PressButton } from '../../ui/button'
 import { Field } from '../../ui/field'
-import { Line, Section } from '../../ui/page'
+import { Line } from '../../ui/page'
 import { Secret } from '../../ui/secret'
-import { Text } from '../../ui/text'
+import { Actions, Group, Labeled, Stack } from '../settings/Group'
 import type { Shared } from './Explore'
 
 export function Account({ shared, signIn }: { shared: Shared; signIn: () => void }) {
@@ -12,7 +12,7 @@ export function Account({ shared, signIn }: { shared: Shared; signIn: () => void
   const { account } = page
   const [address, setAddress] = useState('')
   return (
-    <Section>
+    <Group>
       <Line label={account.shown ?? (page.connected ? 'Not signed in' : 'Not connected')} hint={page.address ?? undefined}>
         {page.connected && !account.user && !account.waiting && <PressButton testId="sign-in" kind="primary" onPress={signIn}>Sign in</PressButton>}
         {account.user && <PressButton testId="sign-out" onPress={() => run({ call: 'signOut' })}>Sign out</PressButton>}
@@ -21,26 +21,31 @@ export function Account({ shared, signIn }: { shared: Shared; signIn: () => void
       </Line>
       {account.waiting && (
         <>
-          <Text tone="muted">{`Finish signing in in your browser${account.signInHost ? ` at ${account.signInHost}` : ''}.`}</Text>
-          <div style={{ display: 'flex', flexDirection: 'row' }}>
+          <Line label={`Finish signing in in your browser${account.signInHost ? ` at ${account.signInHost}` : ''}.`}>
             <PressButton testId="cancel-sign-in" onPress={() => run({ call: 'cancelSignIn' })}>Cancel</PressButton>
-          </div>
+          </Line>
         </>
       )}
       {page.connecting && (
         <>
-          <Field testId="service-address" label="Service address" placeholder="https://" value={address} onChange={setAddress} />
-          <Secret testId="service-token" label="Access token" action="Connect" onKeep={token => {
-            run({ call: 'connect', address: address.trim(), token })
-            return true
-          }} />
+          <Stack>
+            <Labeled label="Service address">
+              <Field testId="service-address" label="Service address" placeholder="https://" value={address} onChange={setAddress} />
+            </Labeled>
+            <Labeled label="Access token">
+              <Secret testId="service-token" label="Access token" action="Connect" onKeep={token => {
+                run({ call: 'connect', address: address.trim(), token })
+                return true
+              }} />
+            </Labeled>
+          </Stack>
           {!page.defaultAddress && (
-            <div style={{ display: 'flex', flexDirection: 'row' }}>
+            <Actions>
               <PressButton testId="use-default" kind="quiet" onPress={() => run({ call: 'useDefault' })}>Use the usual service</PressButton>
-            </div>
+            </Actions>
           )}
         </>
       )}
-    </Section>
+    </Group>
   )
 }

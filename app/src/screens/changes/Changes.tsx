@@ -8,6 +8,7 @@ import { Text } from '../../ui/text'
 import { createChangesStore } from './store'
 import { Timeline } from './Timeline'
 import { WorkingTree } from './WorkingTree'
+import { fill } from '../../ui/layout'
 
 const POLL = 2000
 
@@ -21,15 +22,14 @@ export function Changes({ root, onOpenPull }: { root: string; onOpenPull: (numbe
     return () => clearInterval(timer)
   }, [store])
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', flexGrow: 1, minHeight: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'row', ...fill }}>
       <div style={{ display: 'flex', flexDirection: 'column', width: 420, flexShrink: 0, minHeight: 0, borderRightWidth: 1, borderColor: colors.hairline }}>
         {state.problem && <div style={{ display: 'flex', padding: 8 }}><Text testId="changes-problem" tone="danger">{state.problem}</Text></div>}
-        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, overflowY: 'scroll', scrollbarColor: colors.hairlineStrong }}>
-          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, padding: 6 }}>
-            <WorkingTree state={state} store={store} />
-            <Timeline state={state} store={store} onOpenPull={onOpenPull} />
-          </div>
-        </div>
+        {/* Only the rows in sight are laid out: a history is as long as the repository's. */}
+        <virtual-list estimatedItemHeight={40} style={{ ...fill, scrollbarColor: colors.hairlineStrong }}>
+          <WorkingTree state={state} store={store} />
+          <Timeline state={state} store={store} onOpenPull={onOpenPull} />
+        </virtual-list>
       </div>
       <Detail state={state} />
       {state.discard && <Discard question={state.discard} store={store} />}

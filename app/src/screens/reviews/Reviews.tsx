@@ -6,6 +6,7 @@ import { Loaded } from './parts'
 import { PullList } from './PullList'
 import { PullView } from './PullView'
 import { createReviewsStore, type ReviewsRepository } from './store'
+import { fill } from '../../ui/layout'
 
 export function Reviews({ repository, deliver, at }: {
   repository: ReviewsRepository
@@ -23,9 +24,9 @@ export function Reviews({ repository, deliver, at }: {
     if (at !== undefined) store.pick(at)
   }, [store, at])
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', flexGrow: 1, minWidth: 0, minHeight: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'row', ...fill }}>
       <PullList state={state} store={store} />
-      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, minHeight: 0 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
         {state.picked === null ? (
           <div style={{ display: 'flex', flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}>
             <Text tone="subtle">Pick a pull request.</Text>

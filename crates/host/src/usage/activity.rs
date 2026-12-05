@@ -27,6 +27,18 @@ pub struct Cell {
     pub value: u64,
 }
 
+impl Cell {
+    /// What the day says under the pointer.
+    #[must_use]
+    pub fn said(&self) -> String {
+        if self.requests == 0 {
+            format!("{}: no activity", self.date)
+        } else {
+            format!("{}: {} requests, {} tokens processed", self.date, self.requests, super::format::thousands(self.tokens))
+        }
+    }
+}
+
 fn processed(day: &DayUsage) -> u64 {
     day.input + day.output + day.cache_read + day.cache_write
 }

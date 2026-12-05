@@ -229,10 +229,9 @@ The old interface has no side panel. Its parts are: the dock above the message b
 - "Activity over a year": Daily / Weekly / Cumulative in the card's head, the streak figures, a heatmap (11 px cells, 3 apart, a tooltip per day) with month names.
 
 ### Gaps
-- U1 900 wide; both rows of choices at the top; sections instead of cards.
-- U2 Agents: no tiles or limit bars, and no account, plan or organization. The host plan keeps those from the interface on purpose, which a 1:1 copy would have to lift.
-- U3 One stacked graph instead of three; no cost graph, axes or tooltips.
-- U4 Heatmap has no month names or tooltips.
+- U1 U3 U4 closed (`app/src/screens/usage`).
+- U2 closed but for the account, plan and organization lines: the host keeps those from the interface on purpose (R4.8).
+- Differences: the two areas are drawn in thin steps, as GPUIX has no path to fill; a tooltip is one line.
 
 ## Explore (`crates/ui-explore`)
 

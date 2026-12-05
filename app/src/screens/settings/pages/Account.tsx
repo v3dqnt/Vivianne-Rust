@@ -4,10 +4,11 @@ import { useGpuixRequired } from '@gpuix/react'
 import type { PictureKind } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { Keep } from '../../../ui/controls'
-import { Line, Read, Section } from '../../../ui/page'
+import { Line, Read } from '../../../ui/page'
 import { useResource } from '../../../ui/resource'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
+import { Group } from '../Group'
 
 export function AccountPage({ api }: PageProps) {
   const of = useResource(() => api.profile.page())
@@ -25,7 +26,7 @@ export function AccountPage({ api }: PageProps) {
   return (
     <Read of={of}>
       {profile => (
-        <Section>
+        <Group>
           <Line label="Name" hint={`Shown as ${profile.initials}`}>
             <Keep key={profile.name} testId="profile-name" label="Name" initial={profile.name} action="Save" onKeep={name => void of.run('Saving', () => api.profile.setName(name))} />
           </Line>
@@ -36,7 +37,7 @@ export function AccountPage({ api }: PageProps) {
           </Line>
           {profile.avatar && <img src={profile.avatar} style={{ width: 64, height: 64, borderRadius: 32 }} />}
           {chosen && <Text size="xs" tone="subtle">Saved.</Text>}
-        </Section>
+        </Group>
       )}
     </Read>
   )

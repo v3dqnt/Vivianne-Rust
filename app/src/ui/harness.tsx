@@ -25,8 +25,23 @@ export async function mount(node: ReactNode, width = 1100, height = 800, window_
     }
   }
   const there = async (testId: string) => (await window.getByTestId(testId).count()) > 0
-  const press = async (testId: string) => {
+  /** Where the middle of what `testId` names is, after scrolling to it if it lies out of sight. A test file's own
+   * window size holds only when it runs alone: in a whole run the first window made fixes it for all. */
+  const reveal = async (testId: string) => {
     await until(() => there(testId))
+    const middle = async () => {
+      const box = await window.getByTestId(testId).bounds()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    }
+    const at = await middle()
+    const { height } = renderer.getWindowSize()
+    if (at.y >= 0 && at.y <= height) return at
+    renderer.nativeSimulateScrollWheel(at.x, height / 2, 0, height / 2 - at.y)
+    renderer.flush()
+    return middle()
+  }
+  const press = async (testId: string) => {
+    await reveal(testId)
     await window.getByTestId(testId).click()
     renderer.flush()
   }
@@ -35,5 +50,11 @@ export async function mount(node: ReactNode, width = 1100, height = 800, window_
     renderer.simulateKeystrokes(keys)
     renderer.flush()
   }
-  return { window, renderer, unmount, said, until, there, press, type, shows: (text: string) => until(() => said().includes(text)) }
+  /** Puts the pointer on the middle of what `testId` names. */
+  const hover = async (testId: string) => {
+    const at = await reveal(testId)
+    renderer.nativeSimulateMouseMove(at.x, at.y)
+    renderer.flush()
+  }
+  return { window, renderer, unmount, said, until, there, press, type, hover, shows: (text: string) => until(() => said().includes(text)) }
 }

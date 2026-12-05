@@ -8,6 +8,7 @@ import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import { Paired } from './Paired'
 import { Unpaired } from './Unpaired'
+import { fill } from '../../ui/layout'
 
 export type PairCalls = ReturnType<typeof pairing>
 
@@ -22,12 +23,12 @@ export function Pair({ calls, watch, copy, onBack }: {
   const of = useResource(() => calls.read())
   useEffect(() => void watch(() => void of.reload()), [watch, of.reload])
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, minHeight: 0, backgroundColor: colors.surface1, overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', ...fill, backgroundColor: colors.surface1, overflow: 'hidden' }}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, height: 40, paddingLeft: 12, paddingRight: 12, gap: 8 }}>
         <PressButton testId="pair-back" kind="quiet" label="Back" onPress={onBack}>←</PressButton>
         <Text weight={600}>Pair</Text>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, overflowY: 'scroll', paddingLeft: 20, paddingRight: 20, paddingBottom: 16, gap: 12 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', ...fill, overflowY: 'scroll', paddingLeft: 20, paddingRight: 20, paddingBottom: 16, gap: 12 }}>
         <Read of={of}>
           {page =>
             page.paired ? (

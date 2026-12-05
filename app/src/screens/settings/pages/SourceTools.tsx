@@ -4,11 +4,12 @@ import { useState } from 'react'
 import type { SourceControlTool, SourceControlTools } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { useConfirm } from '../../../ui/controls'
-import { Line, Section, Standing } from '../../../ui/page'
+import { Line, Standing } from '../../../ui/page'
 import { useResource } from '../../../ui/resource'
 import { Secret } from '../../../ui/secret'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
+import { Actions, Group } from '../Group'
 
 export function Tools({ api }: PageProps) {
   const of = useResource(() => null)
@@ -25,17 +26,17 @@ export function Tools({ api }: PageProps) {
   return (
     <>
       <Standing of={of} />
-      <Section title="Tools">
-        <div style={{ display: 'flex', flexDirection: 'row' }}>
+      <Group title="Tools">
+        <Actions>
           <PressButton testId="look-tools" onPress={() => void of.run('Looking', async () => setTools(await api.sourceControl.tools()))}>Look for the tools</PressButton>
-        </div>
+        </Actions>
         {tools && [...tools.versionControl, ...tools.hosts].map(row)}
-      </Section>
-      <Section title="Linear">
+      </Group>
+      <Group title="Linear">
         {account === undefined ? (
-          <div style={{ display: 'flex', flexDirection: 'row' }}>
+          <Actions>
             <PressButton testId="look-linear" onPress={() => void of.run('Looking', async () => setAccount(await api.sourceControl.linearAccount()))}>Check the connection</PressButton>
-          </div>
+          </Actions>
         ) : account ? (
           <Line label={account}>
             <PressButton testId="linear-off" onPress={() => void of.run('Disconnecting', async () => {
@@ -49,7 +50,7 @@ export function Tools({ api }: PageProps) {
           </Line>
         )}
         {account === null && <Text size="xs" tone="subtle">Issues shows Linear once it is connected.</Text>}
-      </Section>
+      </Group>
       {confirm.box}
     </>
   )

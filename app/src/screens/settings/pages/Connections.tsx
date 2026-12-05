@@ -4,11 +4,12 @@ import type { ConnectionApp } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { Keep, useConfirm } from '../../../ui/controls'
 import { Field } from '../../../ui/field'
-import { Line, Read, Section } from '../../../ui/page'
+import { Line, Read } from '../../../ui/page'
 import { useResource, type Resource } from '../../../ui/resource'
 import { Secret } from '../../../ui/secret'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
+import { Actions, Empty, Group } from '../Group'
 
 function App({ api, app, of, ask }: { api: PageProps['api']; app: ConnectionApp; of: Resource<unknown>; ask: ReturnType<typeof useConfirm>['ask'] }) {
   const [typed, setTyped] = useState<Record<string, string>>({})
@@ -41,29 +42,33 @@ export function ConnectionsPage({ api }: PageProps) {
     <>
       <Read of={servers}>
         {list => (
-          <Section title="MCP servers">
-            {list.length === 0 && <Text tone="subtle">None added.</Text>}
+          <Group title="MCP servers">
+            {list.length === 0 && <Empty>None added.</Empty>}
             {list.map(server => (
               <Line key={server.name} label={server.name} hint={`${server.kind} · ${server.detail} · ${server.tools} tools`}>
                 <PressButton testId={`remove-server-${server.name}`} kind="quiet" onPress={() => confirm.ask({ title: `Remove ${server.name}?`, detail: 'Its tools go with it.', yes: 'Remove', go: () => void servers.run('Removing', () => api.connections.removeServer(server.name)) })}>Remove</PressButton>
               </Line>
             ))}
             <Keep testId="mcp" width={360} label="MCP server" placeholder="An address or a command" action="Add" onKeep={typed => (typed.trim() ? servers.run('Adding', async () => `Added with ${await api.connections.addServer(typed.trim())} tools.`) : false)} />
-          </Section>
+          </Group>
         )}
       </Read>
-      <Field testId="app-search" label="Search apps" value={wanted} placeholder="Search apps" onChange={setWanted} />
       <Read of={apps}>
-        {all => (
-          <Section title="Apps">
-            {apps.busy?.startsWith('Connecting') && (
-              <div style={{ display: 'flex', flexDirection: 'row' }}>
-                <PressButton testId="cancel-connect" onPress={() => void api.connections.cancel()}>Cancel the sign-in</PressButton>
-              </div>
-            )}
-            {all.filter(app => `${app.name} ${app.category}`.toLowerCase().includes(wanted.trim().toLowerCase())).slice(0, 40).map(app => <App key={app.id} api={api} app={app} of={apps} ask={confirm.ask} />)}
-          </Section>
-        )}
+        {all => {
+          const found = all.filter(app => `${app.name} ${app.category}`.toLowerCase().includes(wanted.trim().toLowerCase()))
+          return (
+            <Group title="Apps" hint="Services the agent can sign in to for you.">
+              <Field testId="app-search" label="Search apps" value={wanted} placeholder="Search apps" onChange={setWanted} />
+              {apps.busy?.startsWith('Connecting') && (
+                <Actions>
+                  <PressButton testId="cancel-connect" onPress={() => void api.connections.cancel()}>Cancel the sign-in</PressButton>
+                </Actions>
+              )}
+              {found.length === 0 && <Empty>{all.length === 0 ? 'No apps to connect.' : 'No app by that name.'}</Empty>}
+              {found.slice(0, 40).map(app => <App key={app.id} api={api} app={app} of={apps} ask={confirm.ask} />)}
+            </Group>
+          )
+        }}
       </Read>
       {confirm.box}
     </>

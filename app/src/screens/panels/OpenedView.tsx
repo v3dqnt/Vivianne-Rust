@@ -8,6 +8,7 @@ import { useResource } from '../../ui/resource'
 import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import { Reply } from '../chat/Reply'
+import { fill } from '../../ui/layout'
 
 /** Longer files are cut for the screen. */
 const SHOWN = 100_000
@@ -20,7 +21,7 @@ export function OpenedView({ path, calls, onBack }: { path: string; calls: typeo
   const [changes, setChanges] = useState(false)
   const diff = standing.data?.changes ?? standing.data?.branch
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
       <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, paddingLeft: 8, paddingRight: 8, flexShrink: 0 }}>
         <PressButton testId="file-back" kind="quiet" onPress={onBack}>Back</PressButton>
         {diff && <PressButton testId="file-changes" kind="quiet" selected={changes} onPress={() => setChanges(on => !on)}>{`Changes +${diff.added} −${diff.removed}`}</PressButton>}

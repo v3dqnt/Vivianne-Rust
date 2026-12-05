@@ -3,13 +3,14 @@ import type { ReactNode } from 'react'
 import type { Resource } from './resource'
 import { Text } from './text'
 import { radius, useLook } from './theme'
+import { fill } from './layout'
 
 /** A column that scrolls. `id` starts it at the top again when it changes. */
-export function Scroll({ children, id, padding = 20, width }: { children: ReactNode; id?: string; padding?: number; width?: number }) {
+export function Scroll({ children, id, padding = 20, width, gap = 16 }: { children: ReactNode; id?: string; padding?: number; width?: number; gap?: number }) {
   const { colors } = useLook()
   return (
-    <div key={id} style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, minHeight: 0, overflowY: 'scroll', alignItems: 'center', scrollbarColor: colors.hairlineStrong }}>
-      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: width, gap: 16, padding }}>{children}</div>
+    <div key={id} style={{ display: 'flex', flexDirection: 'column', ...fill, overflowY: 'scroll', alignItems: 'center', scrollbarColor: colors.hairlineStrong }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: width, gap, padding }}>{children}</div>
     </div>
   )
 }

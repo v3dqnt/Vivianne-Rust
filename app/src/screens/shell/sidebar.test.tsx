@@ -16,8 +16,10 @@ test('the sidebar lists the pages of the GPUI Kit app, and Home is reached by it
   const screen = await mount(<App session={session()} />)
   await screen.until(() => screen.there('workspace'))
   for (const page of ['inbox', 'issues', 'reviews', 'changes', 'pair']) expect(await screen.there(`page-${page}`)).toBe(true)
-  for (const page of ['home', 'git', 'explore']) expect(await screen.there(`page-${page}`)).toBe(false)
-  await screen.shows('No threads in this project yet. Start one from Home.')
+  for (const page of ['git', 'explore']) expect(await screen.there(`page-${page}`)).toBe(false)
+  // Explore, at the foot, opens Home.
+  expect(await screen.there('page-home')).toBe(true)
+  await screen.shows('No threads in this project yet.')
 
   await screen.press('page-inbox')
   await screen.press('workspace-search')
@@ -75,6 +77,6 @@ test('the project menu lists the shared projects you belong to, and opens the on
   await screen.press('menu-project-p1')
   await screen.until(() => asked.some(command => (command as { call: string }).call === 'show'))
   expect(asked.slice(1)).toEqual([{ call: 'open' }, { call: 'show', id: 'p1' }])
-  await screen.shows('Shared projects')
+  expect(await screen.there('home-title')).toBe(true)
   screen.unmount()
 }, 120_000)

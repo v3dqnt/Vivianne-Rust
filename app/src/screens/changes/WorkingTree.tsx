@@ -3,7 +3,7 @@ import type { WorkFile } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
-import { Counts, FileRow } from './parts'
+import { Counts, FileRow, Item } from './parts'
 import type { ChangesState, ChangesStore } from './store'
 
 /** A rename is two names, and Rust moves both. */
@@ -21,8 +21,9 @@ export function WorkingTree({ state, store }: { state: ChangesState; store: Chan
   const sum = (pick: (file: WorkFile) => number | null) => work.reduce((total, file) => total + (pick(file) ?? 0), 0)
   const picked = state.picked?.of === 'work' ? state.picked.path : null
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 1, paddingBottom: 6, marginBottom: 6, borderBottomWidth: 1, borderColor: colors.hairline }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8 }}>
+    <>
+      <Item>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, paddingTop: 12 }}>
         <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text weight={600}>Working tree</Text>
           <Text size="xs" tone="subtle">{state.busy ? `${state.busy}…` : files(work.length)}</Text>
@@ -41,6 +42,7 @@ export function WorkingTree({ state, store }: { state: ChangesState; store: Chan
         {conflicts > 0 && <Text size="xs" tone="subtle">{`${conflicts === 1 ? '1 conflict' : `${conflicts} conflicts`} to resolve before committing.`}</Text>}
         {view.workError && <Text tone="danger">{view.workError}</Text>}
       </div>
+      </Item>
       {work.map(file => (
         <FileRow
           key={file.path}
@@ -65,6 +67,9 @@ export function WorkingTree({ state, store }: { state: ChangesState; store: Chan
           }
         />
       ))}
-    </div>
+      <div style={{ display: 'flex', width: '100%', paddingTop: 8, paddingBottom: 8 }}>
+        <div style={{ display: 'flex', width: '100%', height: 1, backgroundColor: colors.hairline }} />
+      </div>
+    </>
   )
 }

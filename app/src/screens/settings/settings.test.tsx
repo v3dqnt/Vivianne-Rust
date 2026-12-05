@@ -43,6 +43,8 @@ test('each page opens without a problem', async () => {
     await screen.until(() => !screen.said().includes('Reading…'))
     expect([page.id, await screen.window.getByTestId('problem').count()]).toEqual([page.id, 0])
     if (process.env.SHOT && page.id === 'reliability') await screen.window.screenshot({ path: process.env.SHOT })
+    // `SHOTS=<folder>` keeps a picture of every page, to look over by eye.
+    if (process.env.SHOTS) await screen.window.screenshot({ path: join(process.env.SHOTS, `${page.id}.png`) })
   }
   screen.unmount()
 }, 120_000)

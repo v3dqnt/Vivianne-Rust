@@ -1,11 +1,12 @@
 // This project's threads: the open ones, then the ones on disk.
 import { useState } from 'react'
 import type { Sidebar, ThreadRow } from '../../bridge'
-import { IconButton, Row } from '../../ui/button'
+import { IconButton, PressButton, Row } from '../../ui/button'
 import { Spinner } from '../../ui/spinner'
 import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import type { Shell } from './useShell'
+import { fill } from '../../ui/layout'
 
 function Note({ children }: { children: string }) {
   return (
@@ -51,13 +52,20 @@ export function Threads({ sidebar, shell }: { sidebar: Sidebar; shell: Shell }) 
   const { colors } = useLook()
   const rows = [...sidebar.open, ...sidebar.saved]
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 1, flexGrow: 1, minHeight: 0, overflow: 'scroll', scrollbarColor: colors.hairlineStrong }}>
-      <div style={{ paddingLeft: 8, paddingTop: 14, paddingBottom: 4, flexShrink: 0 }}>
-        <Text size="label" tone="subtle" weight={600}>THREADS</Text>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 1, ...fill, overflow: 'scroll', scrollbarColor: colors.hairlineStrong }}>
+      <div style={{ paddingLeft: 8, paddingTop: 16, paddingBottom: 4, flexShrink: 0 }}>
+        <Text size="xs" tone="subtle" weight={600}>Threads</Text>
       </div>
       {rows.map(thread => <Thread key={thread.id} thread={thread} shell={shell} />)}
       {sidebar.moreOpen && <Note>{sidebar.moreOpen}</Note>}
-      {rows.length === 0 && <Note>No threads in this project yet. Start one from Home.</Note>}
+      {rows.length === 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'start', gap: 6, flexShrink: 0 }}>
+          <Note>No threads in this project yet.</Note>
+          <div style={{ display: 'flex', marginLeft: -2 }}>
+            <PressButton testId="threads-new" kind="quiet" onPress={shell.newThread}>Start a thread</PressButton>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

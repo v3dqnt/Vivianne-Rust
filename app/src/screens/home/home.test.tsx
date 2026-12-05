@@ -19,7 +19,7 @@ test('a thread is found by its title and opened, and an approval on another mach
     answer: (...what: unknown[]) => void answered.push(what),
     onScreen: () => {},
   } as unknown as MachineCalls
-  const screen = await mount(<Home sidebar={sidebar} calls={machines} onNewThread={() => {}} onProject={() => {}} onOpenThread={(id, open) => void opened.push([id, open])} />)
+  const screen = await mount(<Home sidebar={sidebar} calls={machines} tab="library" onNewThread={() => {}} onProject={() => {}} onOpenThread={(id, open) => void opened.push([id, open])} />)
   await screen.shows('Write the docs')
   await screen.type('home-search', 'd o c s')
   expect(await screen.there('home-thread-t1')).toBe(false)

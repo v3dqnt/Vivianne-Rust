@@ -3,6 +3,8 @@ import { expect, test } from 'bun:test'
 import { settings } from './index'
 
 test('reliability changes are saved and refused ones say why', async () => {
+  // The whole run shares one home, so what is set here is put back for the screens drawn after.
+  const before = settings.reliability()
   await settings.setAutoRetry(false)
   await settings.addFallback('openai/gpt-5-nano')
   await settings.addFallback('openai/gpt-5-nano')
@@ -16,9 +18,14 @@ test('reliability changes are saved and refused ones say why', async () => {
   expect(settings.setLimit('nothing', 1)).rejects.toThrow('no limit')
   await settings.removeFallback(0)
   expect(settings.reliability().fallbacks).toEqual([])
+
+  await settings.setAutoRetry(before.autoRetry)
+  await settings.setLimit('maxActiveSubagents', before.limits.find(l => l.id === 'maxActiveSubagents')!.value)
 })
 
 test('file access, appearance and layout are read back as set', async () => {
+  // The whole run shares one home, so what is set here is put back for the screens drawn after.
+  const before = { sandbox: settings.fileAccess().current, appearance: settings.appearance(), side: settings.layout().sidebarSide }
   await settings.setDefaultSandbox('read-only')
   expect(settings.fileAccess().current).toBe('read-only')
   expect(settings.fileAccess().modes.some(m => m.needsOk)).toBe(true)
@@ -34,4 +41,8 @@ test('file access, appearance and layout are read back as set', async () => {
   expect(page.shortcuts.find(s => s.id === 'chat.new')!.keys).toBe('Ctrl+Alt+K')
   expect(() => settings.setShortcut('chat.new', 'Mod+B')).toThrow('already used')
   settings.resetShortcut('chat.new')
+
+  await settings.setDefaultSandbox(before.sandbox)
+  settings.setAppearance(before.appearance)
+  settings.setSidebarSide(before.side)
 })

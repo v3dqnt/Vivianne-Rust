@@ -4,11 +4,12 @@ import type { TaskFields, TaskForm, TaskState } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { Choice, useConfirm } from '../../../ui/controls'
 import { Field } from '../../../ui/field'
-import { Line, Read, Section } from '../../../ui/page'
+import { Line, Read } from '../../../ui/page'
 import { useResource, words } from '../../../ui/resource'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
 import { TaskBox } from './TaskBox'
+import { Actions, Empty, Group } from '../Group'
 
 export function Tasks({ api }: PageProps) {
   const [state, setState] = useState<TaskState | 'all'>('all')
@@ -27,16 +28,19 @@ export function Tasks({ api }: PageProps) {
   }
   return (
     <>
-      <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
+      {/* One toolbar over the list: find, narrow, add. */}
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+          <Field testId="task-search" label="Search tasks" placeholder="Search tasks" value={query} onChange={setQuery} />
+        </div>
         <Choice testId="tasks" value={state} onPick={setState} options={[{ id: 'all', label: 'All' }, { id: 'enabled', label: 'On' }, { id: 'paused', label: 'Paused' }, { id: 'ended', label: 'Ended' }] as const} />
-        <PressButton testId="task-new" onPress={() => open()}>New task</PressButton>
+        <PressButton testId="task-new" kind="primary" onPress={() => open()}>New task</PressButton>
       </div>
-      <Field testId="task-search" label="Search tasks" placeholder="Search tasks" value={query} onChange={setQuery} />
       {problem && <Text tone="danger">{problem}</Text>}
       <Read of={of}>
         {list => (
-          <Section title="Scheduled tasks">
-            {list.rows.length === 0 && <Text tone="subtle">None to show.</Text>}
+          <Group title="Scheduled tasks">
+            {list.rows.length === 0 && <Empty>{query.trim() || state !== 'all' ? 'None to show.' : 'None yet. Press New task, or ask the agent for one.'}</Empty>}
             {list.rows.map(row => (
               <Line key={row.id} label={row.title} hint={row.state === 'ended' ? 'Ended' : `${row.state === 'paused' ? 'Paused' : 'Next'} ${new Date(row.nextAt).toLocaleString()}${row.queued ? ', queued' : ''}`}>
                 <PressButton testId={`edit-${row.id}`} onPress={() => open(row.id)}>Edit</PressButton>
@@ -48,11 +52,11 @@ export function Tasks({ api }: PageProps) {
               </Line>
             ))}
             {list.hasEnded && (
-              <div style={{ display: 'flex', flexDirection: 'row' }}>
+              <Actions>
                 <PressButton testId="clear-ended" kind="quiet" onPress={() => confirm.ask({ title: 'Clear ended tasks?', detail: 'Every ended task and its records are deleted.', yes: 'Clear', go: () => void of.run('Clearing', () => `Cleared ${api.tasks.clearEnded()}.`) })}>Clear ended tasks</PressButton>
-              </div>
+              </Actions>
             )}
-          </Section>
+          </Group>
         )}
       </Read>
       {form && (

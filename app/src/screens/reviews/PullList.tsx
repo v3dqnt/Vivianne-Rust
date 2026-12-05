@@ -4,6 +4,7 @@ import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import { Loaded } from './parts'
 import type { ReviewsState, ReviewsStore } from './store'
+import { fill } from '../../ui/layout'
 
 export function PullList({ state, store }: { state: ReviewsState; store: ReviewsStore }) {
   const { colors } = useLook()
@@ -15,7 +16,7 @@ export function PullList({ state, store }: { state: ReviewsState; store: Reviews
         <div style={{ display: 'flex', flexGrow: 1 }} />
         <PressButton testId="refresh" kind="quiet" onPress={() => void store.readList()}>Refresh</PressButton>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, overflowY: 'scroll', scrollbarColor: colors.hairlineStrong }}>
+      <div style={{ display: 'flex', flexDirection: 'column', ...fill, overflowY: 'scroll', scrollbarColor: colors.hairlineStrong }}>
         <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 1, paddingLeft: 8, paddingRight: 8, paddingBottom: 8 }}>
           <Loaded read={state.list}>
             {list => (

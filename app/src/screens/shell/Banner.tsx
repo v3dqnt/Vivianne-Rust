@@ -1,14 +1,14 @@
-// The top of the sidebar: the picture chosen for this project, or two colours made from its name, with the collapse
-// button above and the project's name, search and new chat along the bottom. Words and icons on it are light in either
+// The top of the sidebar: the picture chosen for this project, or two colours made from its name, with the project's
+// name, search and new chat along the bottom. Words and icons on it are light in either
 // mode: what is behind them is always dark. A project's name is whatever is on disk: it is shown as plain text.
 import { useState } from 'react'
 import { Button } from '@gpuix/react'
 import type { Sidebar } from '../../bridge'
 import { Notice } from '../../ui/dialog'
+import { DragArea, framed, TrafficLights } from '../../ui/frame'
 import { Icon } from '../../ui/icon'
 import { Menu, type MenuEntry } from '../../ui/menu'
 import { radius, useLook } from '../../ui/theme'
-import { CollapseButton } from './CollapseButton'
 import type { Shell } from './useShell'
 
 const HEIGHT = 132
@@ -32,13 +32,14 @@ function OnBanner({ testId, label, icon, onPress }: { testId: string; label: str
   )
 }
 
-export function Banner({ sidebar, shell, members, pickPicture, onCollapse }: {
+export function Banner({ sidebar, shell, members, pickPicture, lights }: {
+  /** Whether the window's buttons go here: this is its top right corner. */
+  lights: boolean
   sidebar: Sidebar
   shell: Shell
   /** The shared projects you belong to. */
   members: Member[]
   pickPicture: PickPicture
-  onCollapse: () => void
 }) {
   const { scale } = useLook()
   const [refused, setRefused] = useState<string | null>(null)
@@ -74,12 +75,11 @@ export function Banner({ sidebar, shell, members, pickPicture, onCollapse }: {
           </div>
         )}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', height: 34, flexShrink: 0, paddingTop: 4, paddingLeft: 10, paddingRight: 10 }}>
-        <div style={{ display: 'flex', borderRadius: radius.control, backgroundColor: shade('73') }}>
-          <CollapseButton onPress={onCollapse} color={LIGHT} />
-        </div>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, flexShrink: 0, paddingLeft: 10, paddingRight: lights ? 4 : 10 }}>
+        {framed && <DragArea />}
+        {lights && <TrafficLights />}
       </div>
-      <div style={{ display: 'flex', flexGrow: 1 }} />
+      {framed ? <DragArea /> : <div style={{ display: 'flex', flexGrow: 1 }} />}
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 10, paddingRight: 10, paddingTop: 24, paddingBottom: 10, flexShrink: 0, background: { type: 'linear-gradient', angle: 180, stops: [{ color: shade('00'), position: 0 }, { color: shade('bf'), position: 1 }] } }}>
         <Menu
           grow
@@ -91,7 +91,7 @@ export function Banner({ sidebar, shell, members, pickPicture, onCollapse }: {
             </Button>
           )}
         />
-        <OnBanner testId="workspace-search" icon="search" label="Search this workspace's threads" onPress={() => shell.go({ name: 'home' })} />
+        <OnBanner testId="workspace-search" icon="search" label="Search this workspace's threads" onPress={() => shell.go({ name: 'home', tab: 'library' })} />
         <OnBanner testId="new-thread" icon="newChat" label="New chat" onPress={shell.newThread} />
       </div>
       {refused && <Notice title="That isn't a picture" detail={refused} onClose={() => setRefused(null)} />}

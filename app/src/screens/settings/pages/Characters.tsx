@@ -1,10 +1,11 @@
 // The small characters and their animations.
 import { useEffect, useState } from 'react'
 import { Choice } from '../../../ui/controls'
-import { Read, Section } from '../../../ui/page'
+import { Read } from '../../../ui/page'
 import { useResource } from '../../../ui/resource'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
+import { Group } from '../Group'
 
 function Playing({ api, name, animation }: { api: PageProps['api']; name: string; animation: string }) {
   const of = useResource(() => api.characters.frames(name, animation), `${name}/${animation}`)
@@ -33,7 +34,7 @@ export function CharactersPage({ api }: PageProps) {
         const what = animation || offered.animations[0]
         if (!who || !what) return <Text tone="subtle">No characters.</Text>
         return (
-          <Section>
+          <Group>
             <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               <Choice testId="character" options={offered.names} value={who} onPick={setName} />
             </div>
@@ -41,7 +42,7 @@ export function CharactersPage({ api }: PageProps) {
               <Choice testId="animation" options={offered.animations} value={what} onPick={setAnimation} />
             </div>
             <Playing key={`${who}/${what}`} api={api} name={who} animation={what} />
-          </Section>
+          </Group>
         )
       }}
     </Read>

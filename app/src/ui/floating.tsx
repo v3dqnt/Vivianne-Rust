@@ -1,6 +1,8 @@
 // What floats from a button: a list of choices, or anything else that Escape or a press elsewhere closes.
 import { useRef, type ReactNode } from 'react'
 import { DismissableLayer } from '@gpuix/react'
+import { Appear } from './motion'
+import { useOverlay } from './overlays'
 import { radius, useLook } from './theme'
 
 /** What the button does: open, or close. A press on the button while open is first a press outside what floats, so it
@@ -37,12 +39,16 @@ export function Floating({ side, align, role, testId, onEscape, onOutside, width
   children: ReactNode
 }) {
   const { colors, font } = useLook()
+  useOverlay()
   return (
     <DismissableLayer onEscapeKeyDown={onEscape}>
       <anchored side={side} align={align} gap={4} fit="snap" snapMargin={8} deferred priority={1} occlude>
-        <div testId={testId} role={role} onMouseDownOutside={onOutside} style={{ display: 'flex', flexDirection: 'column', gap, width, minWidth, maxWidth, padding, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface2, fontFamily: font }}>
-          {children}
-        </div>
+        {/* It comes from the side its button is on. */}
+        <Appear as="menu" from={side === 'bottom' ? -4 : 4}>
+          <div testId={testId} role={role} onMouseDownOutside={onOutside} style={{ display: 'flex', flexDirection: 'column', gap, width, minWidth, maxWidth, padding, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface2, fontFamily: font }}>
+            {children}
+          </div>
+        </Appear>
       </anchored>
     </DismissableLayer>
   )

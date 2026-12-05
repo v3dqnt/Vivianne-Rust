@@ -3,12 +3,13 @@ import { useState } from 'react'
 import type { ModelPick, SourceControlSwitch } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { Choice, Switch, useConfirm } from '../../../ui/controls'
-import { Line, Read, Section } from '../../../ui/page'
+import { Line, Read } from '../../../ui/page'
 import { useResource } from '../../../ui/resource'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
 import { Picker } from '../Picker'
 import { Tools } from './SourceTools'
+import { Actions, Group } from '../Group'
 
 const SWITCHES: [SourceControlSwitch, string][] = [
   ['removeAgentCredits', 'Remove agent credit lines when merging'],
@@ -30,17 +31,17 @@ export function SourceControlPage(props: PageProps) {
       <Read of={of}>
         {page => (
           <>
-            <Section title="Which project">
+            <Group title="Which project">
               <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
                 <Choice testId="project" options={[{ id: '', label: 'All projects' }, ...page.projects.map(p => ({ id: p.key, label: p.name }))]} value={project} onPick={setProject} />
               </div>
               {project && page.overrides && (
-                <div style={{ display: 'flex', flexDirection: 'row' }}>
+                <Actions>
                   <PressButton testId="reset-project" kind="quiet" onPress={() => save(() => api.sourceControl.reset(project))}>Use the settings for all projects</PressButton>
-                </div>
+                </Actions>
               )}
-            </Section>
-            <Section>
+            </Group>
+            <Group title="Commits and reviews">
               {SWITCHES.map(([which, label]) => (
                 <Line key={which} label={label}>
                   <Switch testId={`sc-${which}`} label={label} on={page[which]} onChange={on => save(() => api.sourceControl.setSwitch(project, which, on))} />
@@ -59,7 +60,7 @@ export function SourceControlPage(props: PageProps) {
               <Line label="Findings go to">
                 <Choice testId="review-thread" options={[{ id: 'author', label: 'The author’s thread' }, { id: 'new', label: 'A new thread' }] as const} value={page.reviewThread} onPick={thread => save(() => api.sourceControl.setReviewThread(project, thread))} />
               </Line>
-            </Section>
+            </Group>
             {picking && (
               <Picker
                 title={picking === 'writer' ? 'Model that writes' : 'Model that reviews'}

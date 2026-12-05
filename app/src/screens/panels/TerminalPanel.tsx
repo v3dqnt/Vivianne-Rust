@@ -6,6 +6,7 @@ import { PressButton } from '../../ui/button'
 import { words } from '../../ui/resource'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
+import { fill } from '../../ui/layout'
 
 const COLUMNS = 60
 const LINES = 32
@@ -47,7 +48,7 @@ export function TerminalPanel({ folder, open, command, columns = COLUMNS, lines:
   useEffect(() => shell.current?.resize(columns, rows), [columns, rows])
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, gap: 6, padding: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', ...fill, gap: 6, padding: 8 }}>
       {problem && <Text testId="problem" tone="danger">{problem}</Text>}
       <div
         testId="terminal"

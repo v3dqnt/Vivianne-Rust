@@ -25,17 +25,44 @@ export interface AgentUsage {
   limits: { name: string; share: number | null; state: string }[]
 }
 
+export interface AxisMark {
+  value: number
+  label: string
+}
+
+/** One day of the graphs: its figures, and how each is said. */
+export interface UsagePoint {
+  label: string
+  processed: number
+  cached: number
+  cost: number
+  said: { processed: string; cached: string; cost: string }
+}
+
+/** One day of the year's heatmap. */
+export interface UsageDay {
+  date: string
+  requests: number
+  tokens: number
+  /** What the current mode colours by. */
+  value: number
+  /** What it says under the pointer. */
+  tip: string
+}
+
 export interface UsagePage {
   totals: UsageFigure[][]
   note: string
   agents: AgentUsage[]
   quiet: boolean
-  points: { label: string; processed: number; cached: number; cost: number }[]
+  points: UsagePoint[]
+  /** The marks of the graphs' value axes, from the top down. */
+  axes: { tokens: AxisMark[]; cost: AxisMark[] }
   models: UsageTable
   days: UsageTable
   year: {
     figures: UsageFigure[]
-    days: { date: string; requests: number; tokens: number; value: number }[]
+    days: UsageDay[]
     most: number
     months: { week: number; name: string }[]
   }

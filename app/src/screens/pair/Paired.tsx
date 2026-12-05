@@ -6,6 +6,7 @@ import { PressButton } from '../../ui/button'
 import { Field } from '../../ui/field'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
+import { fill } from '../../ui/layout'
 
 /** How many lines of the talk, and of what the agents did, are drawn. */
 const SAID = 100
@@ -27,7 +28,7 @@ export function Paired({ page, connect, disconnect, dismiss, say }: {
   }
   const dot = { good: colors.success, busy: colors.warning, bad: colors.danger, idle: colors.inkSubtle }[page.tone]
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, gap: 12 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', ...fill, gap: 12 }}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 10 }}>
         <div style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: dot }} />
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
@@ -48,7 +49,7 @@ export function Paired({ page, connect, disconnect, dismiss, say }: {
           </div>
         </div>
       )}
-      <div style={{ display: 'flex', flexDirection: 'row', flexGrow: 1, minHeight: 0, gap: 24 }}>
+      <div style={{ display: 'flex', flexDirection: 'row', ...fill, gap: 24 }}>
         <Column title="Talk" after={<Field testId="pair-say" label="Message" value={line} placeholder="Say something" onChange={setLine} onSubmit={send} />}>
           {page.chat.slice(-SAID).map((said, at) => (
             <div key={at} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
@@ -79,7 +80,7 @@ function Column({ title, children, after }: { title: string; children: ReactNode
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, flexBasis: 0, minWidth: 0, minHeight: 0, gap: 8 }}>
       <Text size="label" tone="subtle" weight={600}>{title}</Text>
-      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, overflowY: 'scroll', gap: 6 }}>{children}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', ...fill, overflowY: 'scroll', gap: 6 }}>{children}</div>
       {after}
     </div>
   )

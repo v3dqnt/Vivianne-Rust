@@ -1,5 +1,7 @@
 // A line of text in the theme's type scale. GPUIX does not inherit colour, so every `<text>` is given one.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useWindowSize } from '@gpuix/react'
+import { Appear, tips } from './motion'
 import { radius, useLook } from './theme'
 
 const SIZES = { label: 11, xs: 12, sm: 13, base: 15, lg: 17, title: 28 } as const
@@ -41,26 +43,77 @@ export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLin
   )
 }
 
+/** How long the pointer rests on something before its words show. */
+const REST = 450
+/** Closer to the window's foot than this, the words float above: below, they would be pushed back over the thing
+ * itself, which then loses the pointer, hides them, finds the pointer again, and so on. */
+const FOOT = 72
+
+/** When to show a tip, and on which side. Put `on` on the element that is hovered. It waits for the pointer to rest,
+ * and letting go of a press puts the words away: what was pressed often opens something over them. It listens for the
+ * release and not the press: a wrapper that hears both the press and the move takes the press from a button inside. */
+export function useTip() {
+  const [side, setSide] = useState<'top' | 'bottom' | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const window = useWindowSize()
+  /** Where the pointer is down the window. Only a move says: entering does not. */
+  const y = useRef(0)
+  const put = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    if (up.current) tips.putAway()
+    up.current = false
+    setSide(null)
+  }
+  const up = useRef(false)
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current)
+    if (up.current) tips.putAway()
+    up.current = false
+  }, [])
+  return {
+    side,
+    on: {
+      onMouseEnter: () => {
+        put()
+        // The wait of nothing still lets the move that follows say where the pointer is.
+        const show = () => {
+          up.current = true
+          tips.up()
+          setSide(y.current > window.height - FOOT ? 'top' : 'bottom')
+        }
+        timer.current = setTimeout(show, tips.warm() ? 0 : REST)
+      },
+      onMouseMove: (event: { y?: number }) => void (y.current = event.y ?? y.current),
+      onMouseLeave: put,
+      onMouseUp: put,
+    },
+  }
+}
+
 /** One line cut with an ellipsis where it does not fit, saying the whole of itself under the pointer. For words of
  * no fixed length: a path, a command, a title, a name. */
 export function Clipped(props: Omit<TextProps, 'oneLine'>) {
-  const [over, setOver] = useState(false)
+  const tip = useTip()
   return (
-    <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+    <div {...tip.on} style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <Text {...props} oneLine />
-      {over && <Tip testId="whole">{props.children}</Tip>}
+      {tip.side && <Tip testId="whole" side={tip.side}>{props.children}</Tip>}
     </div>
   )
 }
 
 /** A few words floating under the thing the pointer is on: put it beside that thing, inside what is hovered. */
-export function Tip({ children, testId }: { children: string; testId?: string }) {
+export function Tip({ children, testId, side = 'bottom' }: { children: string; testId?: string; side?: 'top' | 'bottom' }) {
   const { colors } = useLook()
+  const [quick] = useState(tips.quick)
   return (
-    <anchored side="bottom" align="start" gap={4} fit="snap" snapMargin={8} deferred priority={2}>
-      <div style={{ display: 'flex', maxWidth: 480, paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: colors.surface1 }}>
-        <Text testId={testId} size="xs">{children}</Text>
-      </div>
+    <anchored side={side} align="start" gap={6} fit="snap" snapMargin={8} deferred priority={2} style={{ borderRadius: radius.control }}>
+      <Appear as="tip" now={quick}>
+        <div style={{ display: 'flex', maxWidth: 480, paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: colors.surface1 }}>
+          <Text testId={testId} size="xs">{children}</Text>
+        </div>
+      </Appear>
     </anchored>
   )
 }

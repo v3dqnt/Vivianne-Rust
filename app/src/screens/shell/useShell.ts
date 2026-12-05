@@ -5,7 +5,7 @@ import type { Sidebar } from '../../bridge'
 import type { Page } from './page'
 import type { Session } from './session'
 
-export function useShell(session: Session, at: Page = { name: 'home' }) {
+export function useShell(session: Session, at: Page = { name: 'home', tab: 'library' }) {
   const { app } = session
   const { renderer } = useGpuix()
   const [sidebar, setSidebar] = useState<Sidebar | null>(null)
@@ -74,7 +74,7 @@ export function useShell(session: Session, at: Page = { name: 'home' }) {
     /** Back to the thread last looked at, or Home when there is none or it was closed. */
     back: () => {
       const id = lastThread.current
-      setPage(id && session.thread(id) ? { name: 'thread', id } : { name: 'home' })
+      setPage(id && session.thread(id) ? { name: 'thread', id } : { name: 'home', tab: 'library' })
     },
     newThread: () => attempt(() => setPage({ name: 'thread', id: app.newThread() })),
     openThread: (id: string, open: boolean) =>
@@ -90,8 +90,8 @@ export function useShell(session: Session, at: Page = { name: 'home' }) {
         const beside = left[Math.min(Math.max(place, 0), left.length - 1)]
         session.close(id)
         setPage(current => {
-          if ((current.name !== 'thread' && current.name !== 'trace') || current.id !== id) return left.length === 0 && current.name === 'thread' ? { name: 'home' } : current
-          return beside ? { name: 'thread', id: beside.id } : { name: 'home' }
+          if ((current.name !== 'thread' && current.name !== 'trace') || current.id !== id) return left.length === 0 && current.name === 'thread' ? { name: 'home', tab: 'library' } : current
+          return beside ? { name: 'thread', id: beside.id } : { name: 'home', tab: 'library' }
         })
       }),
     /** Starts a thread in another project; the one it was chosen from makes way if nothing was said in it. */
@@ -100,7 +100,7 @@ export function useShell(session: Session, at: Page = { name: 'home' }) {
     showFolder: (folder: string) =>
       attempt(() => {
         app.browse(folder)
-        setPage({ name: 'home' })
+        setPage({ name: 'home', tab: 'library' })
       }),
   }
 }

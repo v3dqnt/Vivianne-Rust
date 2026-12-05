@@ -4,7 +4,7 @@ import { PressButton } from '../../../ui/button'
 import { Line } from '../../../ui/page'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
-import { Group } from '../Group'
+import { Empty, Group } from '../Group'
 
 const COMPONENTS = [
   { id: 'camoufox', name: 'Browser engine (Camoufox)', size: '~300 MB', hint: 'for web browsing, previews, and search' },
@@ -18,7 +18,7 @@ export function ComponentsPage() {
     <Group>
       {COMPONENTS.map(component => (
         <div key={component.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <Line label={`${component.name} · ${component.size}`} hint={component.hint}>
+          <Line label={component.name} hint={`${component.size}, ${component.hint}.`}>
             <PressButton testId={`component-${component.id}`} label={`Install ${component.name}`} onPress={() => setPressed(old => [...old, component.id])}>Install</PressButton>
           </Line>
           {pressed.includes(component.id) && <Text tone="muted">Installing from this page is not available yet.</Text>}
@@ -37,7 +37,7 @@ export function UpdatesPage({ api }: PageProps) {
           <PressButton testId="update-check" onPress={() => setChecked(true)}>Check for updates</PressButton>
         </Line>
       </Group>
-      <Group title="What's new"><div style={{ height: 4 }} /></Group>
+      <Group title="What's new"><Empty>Release notes show here after an update.</Empty></Group>
     </>
   )
 }

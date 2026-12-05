@@ -1,8 +1,8 @@
 // Controls that are pressed. Built on the library's button, so Tab reaches them and Enter and Space press them.
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Button, useGpuixRequired } from '@gpuix/react'
 import { Icon, type IconName } from './icon'
-import { Tip } from './text'
+import { Tip, useTip } from './text'
 import { radius, useLook } from './theme'
 
 export function IconButton({ icon, label, onPress, selected, testId, color, primary, disabled, box = 28, glyph }: {
@@ -22,10 +22,10 @@ export function IconButton({ icon, label, onPress, selected, testId, color, prim
   testId?: string
 }) {
   const { colors } = useLook()
-  const [over, setOver] = useState(false)
+  const tip = useTip()
   return (
-    <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
-    {over && <Tip>{label}</Tip>}
+    <div {...tip.on} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
+    {tip.side && <Tip side={tip.side}>{label}</Tip>}
     <Button
       testId={testId}
       aria-label={label}
@@ -105,7 +105,8 @@ export function Row({ label, onPress, selected, children, end, testId }: {
         paddingRight: end ? 2 : 0,
         borderRadius: radius.control,
         backgroundColor: selected ? colors.surface2 : 'transparent',
-        hover: { backgroundColor: colors.surface2 },
+        // Half as strong under the pointer as when picked, so the picked row still stands out.
+        hover: { backgroundColor: selected ? colors.surface2 : `${colors.surface2}80` },
       }}
     >
       <Button

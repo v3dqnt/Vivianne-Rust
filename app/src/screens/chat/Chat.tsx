@@ -9,6 +9,7 @@ import type { Place } from './ProjectMenu'
 import { Figures, Standing } from './Standing'
 import type { ThreadStore } from './store'
 import { Working } from './Working'
+import { fill } from '../../ui/layout'
 
 /** The widest a line of conversation is, by the person's choice; bigger text keeps about as many characters on it. */
 const COLUMN = { narrow: 600, normal: 720, wide: 920 } as const
@@ -36,9 +37,9 @@ export function Chat({ store, onNewThread, folder, project, place, onSettings }:
   // One tree for an empty thread and a begun one: the message box must stay the same box, or the caret leaves it when
   // the first words move it to the bottom. What is not shown leaves its place empty.
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: empty ? 'center' : 'flex-start', flexGrow: 1, minHeight: 0, paddingLeft: 32, paddingRight: 32, paddingBottom: empty ? 72 : 10, gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: empty ? 'center' : 'flex-start', ...fill, paddingLeft: 32, paddingRight: 32, paddingBottom: empty ? 72 : 10, gap: 8 }}>
       {!empty && (
-        <virtual-list alignment="bottom" followTail estimatedItemHeight={80} style={{ width: '100%', flexGrow: 1, minHeight: 0, scrollbarColor: colors.hairlineStrong }}>
+        <virtual-list alignment="bottom" followTail estimatedItemHeight={80} style={{ width: '100%', ...fill, scrollbarColor: colors.hairlineStrong }}>
           {state.items.map((item, index) => (
             // An entry never moves: the transcript only grows or is replaced.
             <div key={index} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', paddingTop: density === 'compact' ? 8 : 16 }}>

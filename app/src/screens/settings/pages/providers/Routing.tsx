@@ -2,10 +2,11 @@
 import { useState } from 'react'
 import { PressButton } from '../../../../ui/button'
 import { Switch } from '../../../../ui/controls'
-import { Line, Read, Section } from '../../../../ui/page'
+import { Line, Read } from '../../../../ui/page'
 import { useResource } from '../../../../ui/resource'
 import { Picker } from '../../Picker'
 import type { PageProps } from '../../backend'
+import { Group } from '../../Group'
 
 export function Routing({ api }: PageProps) {
   const of = useResource(() => api.providers.routing())
@@ -13,7 +14,7 @@ export function Routing({ api }: PageProps) {
   return (
     <Read of={of}>
       {routing => (
-        <Section title="Routing">
+        <Group title="Routing">
           <Line label="Send different jobs to different models">
             <Switch testId="routing-enabled" label="Routing" on={routing.enabled} onChange={on => void of.run('Saving', () => api.providers.setRoutingSwitch('enabled', on))} />
           </Line>
@@ -37,7 +38,7 @@ export function Routing({ api }: PageProps) {
               }}
             />
           )}
-        </Section>
+        </Group>
       )}
     </Read>
   )

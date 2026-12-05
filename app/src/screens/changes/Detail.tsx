@@ -2,6 +2,7 @@
 import { Patch } from '../../ui/patch'
 import { Text } from '../../ui/text'
 import { keyOf, type ChangesState } from './store'
+import { fill } from '../../ui/layout'
 
 export function Detail({ state }: { state: ChangesState }) {
   const { picked, diff } = state
@@ -14,7 +15,7 @@ export function Detail({ state }: { state: ChangesState }) {
     )
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, minHeight: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
       {diff && 'patch' in diff && <Patch key={keyOf(picked)} testId="diff" patch={diff.patch} scroll />}
     </div>
   )

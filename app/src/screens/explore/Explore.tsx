@@ -20,11 +20,13 @@ export interface Shared {
   act: (action: ProjectAction) => void
 }
 
-export function Explore({ calls, browse = openAddress, at }: {
+export function Explore({ calls, browse = openAddress, at, embedded }: {
   calls?: ExploreCalls
   browse?: (address: string) => void
   /** The project to open at. */
   at?: string
+  /** Drawn inside another page, which gives the title and the scrolling. */
+  embedded?: boolean
 }) {
   const [held] = useState(() => calls ?? explore())
   const [page, setPage] = useState(() => held.page())
@@ -77,9 +79,8 @@ export function Explore({ calls, browse = openAddress, at }: {
   }
 
   const shared: Shared = { page, run: command => void send(command), act }
-  return (
-    <Scroll width={860}>
-      <Text testId="explore-title" size="lg" weight={600}>Shared projects</Text>
+  const body = (
+    <>
       <Account shared={shared} signIn={() => void signIn()} />
       {busy && <Text size="xs" tone="subtle">Working…</Text>}
       {(problem ?? page.problem) && <Text testId="problem" tone="danger">{(problem ?? page.problem)!}</Text>}
@@ -92,6 +93,13 @@ export function Explore({ calls, browse = openAddress, at }: {
         page.connected && <Front shared={shared} />
       )}
       {confirm.box}
+    </>
+  )
+  if (embedded) return body
+  return (
+    <Scroll width={1040}>
+      <Text testId="explore-title" size="lg" weight={600}>Shared projects</Text>
+      {body}
     </Scroll>
   )
 }

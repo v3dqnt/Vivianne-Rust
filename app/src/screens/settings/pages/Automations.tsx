@@ -1,11 +1,12 @@
 // Automations that run on files or a timetable, and scheduled tasks.
 import { PressButton } from '../../../ui/button'
 import { Switch, useConfirm } from '../../../ui/controls'
-import { Line, Read, Section } from '../../../ui/page'
+import { Line, Read } from '../../../ui/page'
 import { useResource } from '../../../ui/resource'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
 import { Tasks } from './Tasks'
+import { Group } from '../Group'
 
 export function AutomationsPage(props: PageProps) {
   const { api } = props
@@ -16,7 +17,7 @@ export function AutomationsPage(props: PageProps) {
       <Tasks {...props} />
       <Read of={of}>
         {rows => (
-          <Section title="Automations">
+          <Group title="Automations">
             {rows.length === 0 && <Text tone="subtle">None yet.</Text>}
             {rows.map(row => (
               <Line key={row.id} label={row.name} hint={[row.cron, row.glob, row.folder, row.prompt].filter(Boolean).join(' · ')}>
@@ -24,7 +25,7 @@ export function AutomationsPage(props: PageProps) {
                 <PressButton testId={`delete-automation-${row.id}`} kind="quiet" onPress={() => confirm.ask({ title: `Delete ${row.name}?`, detail: 'It will not run again.', yes: 'Delete', go: () => void of.run('Deleting', () => api.automations.delete(row.id)) })}>Delete</PressButton>
               </Line>
             ))}
-          </Section>
+          </Group>
         )}
       </Read>
       {confirm.box}

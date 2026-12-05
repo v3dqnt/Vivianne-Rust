@@ -9,6 +9,7 @@ import { useResource } from '../../ui/resource'
 import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import { Comment } from '../reviews/parts'
+import { fill } from '../../ui/layout'
 
 export type IssuesRepository = Pick<ReturnType<typeof repository>, 'issues' | 'issue' | 'createIssue' | 'setIssueOpen' | 'comment'>
 export type Linear = typeof linearIssues
@@ -57,12 +58,13 @@ export function Issues({ repository: repo, linear }: { repository: IssuesReposit
   const [picked, setPicked] = useState<number | null>(null)
   const list = useResource(() => repo.issues(closed), String(closed))
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', flexGrow: 1, minWidth: 0, minHeight: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'row', ...fill }}>
       <div style={{ display: 'flex', flexDirection: 'column', width: 360, flexShrink: 0, minHeight: 0, borderRightWidth: 1, borderColor: colors.hairline }}>
         <Scroll padding={8}>
           <div style={{ display: 'flex', flexDirection: 'row', gap: 4 }}>
             <PressButton testId="issues-open" kind="quiet" selected={!closed} onPress={() => setClosed(false)}>Open</PressButton>
             <PressButton testId="issues-closed" kind="quiet" selected={closed} onPress={() => setClosed(true)}>Closed</PressButton>
+            <div style={{ display: 'flex', flexGrow: 1 }} />
             <PressButton testId="issues-refresh" kind="quiet" onPress={() => void list.reload()}>Refresh</PressButton>
           </div>
           <Keep testId="issue-new" label="New issue's title" placeholder="New issue" action="Create" width={240} onKeep={title =>

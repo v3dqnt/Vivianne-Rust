@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { PressButton } from '../../../ui/button'
 import { useConfirm } from '../../../ui/controls'
-import { Line, Read, Section } from '../../../ui/page'
+import { Line, Read } from '../../../ui/page'
 import { useResource } from '../../../ui/resource'
 import { Secret } from '../../../ui/secret'
 import type { PageProps } from '../backend'
@@ -10,6 +10,7 @@ import { Agents } from './providers/Agents'
 import { Custom } from './providers/Custom'
 import { KeyPoolBox } from './providers/KeyPool'
 import { Routing } from './providers/Routing'
+import { Group } from '../Group'
 
 export function ProvidersPage(props: PageProps) {
   const { api } = props
@@ -20,7 +21,7 @@ export function ProvidersPage(props: PageProps) {
     <>
       <Read of={of}>
         {page => (
-          <Section title="Cloud providers">
+          <Group title="Cloud providers">
             {page.cloud.map(provider => (
               <Line key={provider.id} label={provider.name} hint={provider.connected ? provider.sourceLabel : 'Not connected'}>
                 <Secret testId={`key-${provider.id}`} label={`${provider.name} key`} action={provider.saved ? 'Replace' : 'Save'} onKeep={key => of.run('Saving the key', () => api.providers.saveKey(provider.id, key))} />
@@ -30,7 +31,7 @@ export function ProvidersPage(props: PageProps) {
                 )}
               </Line>
             ))}
-          </Section>
+          </Group>
         )}
       </Read>
       <Custom {...props} />

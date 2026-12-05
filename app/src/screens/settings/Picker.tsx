@@ -6,7 +6,6 @@ import { Field } from '../../ui/field'
 import { Read } from '../../ui/page'
 import { useResource } from '../../ui/resource'
 import { Text } from '../../ui/text'
-import { useLook } from '../../ui/theme'
 
 const SHOWN = 60
 
@@ -16,13 +15,12 @@ export function Picker({ title, load, onPick, onClose }: {
   onPick: (value: string) => void
   onClose: () => void
 }) {
-  const { colors } = useLook()
   const of = useResource(load)
   const [wanted, setWanted] = useState('')
   return (
     <Box testId="picker" width={520} title={title} onClose={onClose}>
       <Field testId="picker-search" label="Search" value={wanted} placeholder="Search" onChange={setWanted} />
-      <div style={{ display: 'flex', flexDirection: 'column', height: 320, overflowY: 'scroll', scrollbarColor: colors.hairlineStrong }}>
+      <div style={{ display: 'flex', flexDirection: 'column', height: 320, overflowY: 'scroll' }}>
         <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 1 }}>
           <Read of={of}>
             {all => {

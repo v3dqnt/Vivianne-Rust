@@ -45,7 +45,7 @@ test('changes are read, discarded only after a yes, staged and committed', async
     renderer.flush()
   }
 
-  await until(() => said().includes('No threads in this project yet. Start one from Home.'))
+  await until(() => said().includes('No threads in this project yet.'))
   await press('page-changes')
   await until(() => there('work-a.txt'))
   expect(await there('work-new.txt')).toBe(true)

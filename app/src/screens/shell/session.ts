@@ -36,7 +36,7 @@ export function createSession(workspace: string) {
         app.offerResumable()
         return { name: 'thread', id }
       } catch {
-        return { name: 'home' }
+        return { name: 'home', tab: 'library' }
       }
     },
     close(id: string) {

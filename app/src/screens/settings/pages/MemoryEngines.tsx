@@ -4,15 +4,16 @@ import type { Engine, Hindsight } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { Choice, Switch } from '../../../ui/controls'
 import { Field } from '../../../ui/field'
-import { Line, Read, Section } from '../../../ui/page'
+import { Line, Read } from '../../../ui/page'
 import { useResource, type Resource } from '../../../ui/resource'
 import { Secret } from '../../../ui/secret'
 import type { PageProps } from '../backend'
+import { Actions, Group, Labeled, Stack } from '../Group'
 
 function SearchEngine({ api, engine, of }: { api: PageProps['api']; engine: Engine; of: Resource<Engine> }) {
   const [form, setForm] = useState(engine)
   return (
-    <Section title="Search engine">
+    <Group title="Search engine">
       <Line label="Where it runs">
         <Choice testId="prefer" options={['local', 'cloud'] as const} value={form.prefer} onPick={prefer => setForm({ ...form, prefer })} />
       </Line>
@@ -21,14 +22,16 @@ function SearchEngine({ api, engine, of }: { api: PageProps['api']; engine: Engi
           <Line label="Provider">
             <Choice testId="engine-provider" options={engine.providers} value={form.provider} onPick={provider => setForm({ ...form, provider })} />
           </Line>
-          <Field testId="engine-model" label="Embedding model" placeholder="Embedding model" value={form.model} onChange={model => setForm({ ...form, model })} />
+          <Labeled label="Embedding model">
+            <Field testId="engine-model" label="Embedding model" placeholder="text-embedding-3-small" value={form.model} onChange={model => setForm({ ...form, model })} />
+          </Labeled>
         </>
       )}
-      <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>
-        <PressButton testId="engine-save" onPress={() => void of.run('Saving', () => api.memory.saveEngine(form.prefer, form.provider, form.model.trim()))}>Save</PressButton>
+      <Actions>
         <PressButton testId="engine-test" kind="quiet" onPress={() => void of.run('Testing', () => api.memory.testEngine())}>Test</PressButton>
-      </div>
-    </Section>
+        <PressButton testId="engine-save" kind="primary" onPress={() => void of.run('Saving', () => api.memory.saveEngine(form.prefer, form.provider, form.model.trim()))}>Save</PressButton>
+      </Actions>
+    </Group>
   )
 }
 
@@ -36,23 +39,29 @@ function Server({ api, saved, of }: { api: PageProps['api']; saved: Hindsight; o
   const [form, setForm] = useState(saved)
   const save = (key: string) => of.run('Saving', async () => void (await api.memory.saveHindsight(form, key)))
   return (
-    <Section title="Hindsight server">
+    <Group title="Hindsight server">
       <Line label="Use it">
         <Switch testId="hindsight-on" label="Hindsight" on={form.enabled} onChange={enabled => setForm({ ...form, enabled })} />
       </Line>
       <Line label="Keep conversations there">
         <Switch testId="hindsight-retain" label="Keep" on={form.retain} onChange={retain => setForm({ ...form, retain })} />
       </Line>
-      <Field testId="hindsight-url" label="Address" placeholder="Address" value={form.url} onChange={url => setForm({ ...form, url })} />
-      <Field testId="hindsight-bank" label="Bank" placeholder="Bank" value={form.bank} onChange={bank => setForm({ ...form, bank })} />
+      <Stack>
+        <Labeled label="Address">
+          <Field testId="hindsight-url" label="Address" placeholder="http://localhost:8888" value={form.url} onChange={url => setForm({ ...form, url })} />
+        </Labeled>
+        <Labeled label="Bank" hint="Which of the server's memories to use.">
+          <Field testId="hindsight-bank" label="Bank" placeholder="default" value={form.bank} onChange={bank => setForm({ ...form, bank })} />
+        </Labeled>
+      </Stack>
       <Line label="Key" hint={saved.hasKey ? 'A key is saved.' : 'No key saved.'}>
         <Secret testId="hindsight-key" label="New key" action="Save with key" onKeep={save} />
       </Line>
-      <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>
-        <PressButton testId="hindsight-save" onPress={() => void save('')}>Save</PressButton>
+      <Actions>
         <PressButton testId="hindsight-test" kind="quiet" onPress={() => void of.run('Testing', () => api.memory.testHindsight(form))}>Test</PressButton>
-      </div>
-    </Section>
+        <PressButton testId="hindsight-save" kind="primary" onPress={() => void save('')}>Save</PressButton>
+      </Actions>
+    </Group>
   )
 }
 
