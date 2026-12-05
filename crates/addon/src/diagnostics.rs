@@ -9,6 +9,12 @@ use crate::job::Job;
 use crate::providers::read;
 use crate::settings::change;
 
+/// The version of this app.
+#[napi(catch_unwind)]
+pub fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_owned()
+}
+
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn sharing_page() -> AsyncTask<Job> {
     read(|| async { Ok(diagnostics::sharing().await) })

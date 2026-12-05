@@ -9,7 +9,7 @@ import { useResource } from '../../../ui/resource'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
 
-export function ProfilePage({ api }: PageProps) {
+export function AccountPage({ api }: PageProps) {
   const of = useResource(() => api.profile.page())
   const renderer = useGpuixRequired()
   const [chosen, setChosen] = useState<string | null>(null)

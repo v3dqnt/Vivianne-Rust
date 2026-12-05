@@ -4,8 +4,9 @@ One file per settings page.
 
 | File | Holds |
 | --- | --- |
-| `Profile.tsx`, `Providers.tsx`, `Reliability.tsx` | you, providers, retries, limits and file access |
-| `Connections.tsx`, `Web.tsx` | apps and MCP servers; the agent browser and computer use |
+| `Account.tsx`, `Providers.tsx`, `Reliability.tsx` | you, providers, retries, limits and file access |
+| `Connections.tsx`, `Web.tsx`, `Computer.tsx` | apps and MCP servers; the agent browser; computer use |
+| `Local.tsx`, `Library.tsx`, `Upkeep.tsx` | local models; skills, mods and the vault; components and updates. Nothing is behind these yet |
 | `Memory.tsx`, `MemoryEngines.tsx` | memory, its search engine and Hindsight |
 | `SourceControl.tsx`, `SourceTools.tsx` | how commits and reviews are written; tools and Linear |
 | `Automations.tsx`, `Tasks.tsx`, `TaskBox.tsx` | automations and scheduled tasks |

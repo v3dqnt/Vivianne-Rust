@@ -153,6 +153,7 @@ export const native = require('../../native/vivianne.node') as {
   recordedPage(): Promise<string>
   clearRecorded(): Promise<string>
   sendReport(text: string, attach: boolean): Promise<string>
+  appVersion(): string
   profilePage(): string
   setProfileName(name: string): void
   clearProfilePictures(): void

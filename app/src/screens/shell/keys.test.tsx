@@ -25,16 +25,16 @@ test('Settings opens as a box over the page it was opened from, and closes back 
   const screen = await open()
   await screen.press('page-inbox')
   await screen.press('page-settings')
-  expect(await screen.there('settings-profile')).toBe(true)
+  expect(await screen.there('settings-account')).toBe(true)
   expect(await screen.there('page-title')).toBe(true)
 
   await screen.press('settings-close')
-  expect(await screen.there('settings-profile')).toBe(false)
+  expect(await screen.there('settings-account')).toBe(false)
 
   screen.keys('ctrl-,')
-  await screen.until(() => screen.there('settings-profile'))
+  await screen.until(() => screen.there('settings-account'))
   screen.keys('escape')
-  await screen.until(async () => !(await screen.there('settings-profile')))
+  await screen.until(async () => !(await screen.there('settings-account')))
   screen.unmount()
 }, 120_000)
 

@@ -10,7 +10,7 @@ export function SettingsBox({ folder, onClose }: { folder: string; onClose: () =
   const { colors, font } = useLook()
   const window = useWindowSize()
   // At least a readable size, at most a comfortable reading width.
-  const width = between(840, window.width - 96, 1400)
+  const width = between(980, window.width - 96, 1400)
   const height = between(560, window.height - 96, 960)
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>

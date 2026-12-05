@@ -155,6 +155,7 @@ export const savedMachines = {
 }
 
 export const diagnostics = {
+  version: (): string => native.appVersion(),
   sharing: async (): Promise<Sharing> => JSON.parse(await native.sharingPage()),
   setSharing: async (on: boolean) => void (await native.setSharing(on)),
   setAddress: async (address: string) => void (await native.setReportAddress(address)),
