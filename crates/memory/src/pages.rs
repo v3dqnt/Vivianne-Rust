@@ -297,7 +297,15 @@ pub async fn refresh(
         let next = apply(&bullets, &ops);
         let now = super::now_ms();
         let entry_id = match (&current, next.is_empty()) {
-            (_, true) => None,
+            // Nothing left to say: the old text goes rather than standing as current.
+            (Some(e), true) => {
+                let _ = super::store::delete_entry(root, &e.id).await;
+                let name = def.name.clone();
+                let _ = db(root, move |c| forget_row(c, &name)).await;
+                refreshed += 1;
+                None
+            }
+            (None, true) => None,
             (Some(e), false) => {
                 let text = render(&def.name, &next);
                 if text != e.text {

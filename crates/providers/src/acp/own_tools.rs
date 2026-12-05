@@ -253,7 +253,7 @@ pub fn instructions(plan_mode: bool, tools: &[OfferedTool]) -> Option<String> {
         for tool in tools {
             s.push_str(&format!("- {}: {}\n", tool.name, tool.summary));
         }
-        s.push_str("Use recall at the start of a task that may relate to earlier work. Each call is checked by Vivianne.\n");
+        s.push_str("Use recall at the start of a task that may relate to earlier work, and remember when the user states a preference, rule or correction. Each call is checked by Vivianne.\n");
     }
     s.push_str(if plan_mode {
         "Plan mode is on: research and plan only. Do not change files or run anything that changes something; Vivianne refuses it.\n"

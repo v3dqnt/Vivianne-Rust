@@ -10720,6 +10720,7 @@ dependencies = [
  "uuid",
  "vivianne-ai",
  "vivianne-core",
+ "vivianne-memory",
  "vivianne-providers",
  "vivianne-runtime",
  "vivianne-tools",

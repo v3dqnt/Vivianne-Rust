@@ -21,6 +21,7 @@ use vivianne_runtime::{Agent, AgentEvent};
 use vivianne_tools::confinement::{Confinement, SandboxMode};
 
 use super::harness::{HarnessTurn, lines_of};
+use super::remembering;
 use super::turn::{begin_task, note_outcome, watch_turn};
 pub use super::turn::RESUME_PROMPT;
 
@@ -348,29 +349,17 @@ impl Session {
                         ),
                         None => None,
                     };
-                    let first_new = history.len();
+                    // What memory already has on this goes in beside it, whether or not the model thinks to look.
+                    remembering::recall_into(&mut history, &folder, &request).await;
                     let result = agent.run(&mut history, &events_tx, thinking).await;
                     checkpoints::after_turn(&folder, &thread).await;
+                    let new = vivianne_runtime::history::since_request(&history, &request);
                     if let Some(mp) = &partner {
-                        mp.after_run(
-                            std::path::Path::new(&folder),
-                            &request,
-                            &history[first_new..],
-                        )
-                        .await;
+                        mp.after_run(std::path::Path::new(&folder), &request, new)
+                            .await;
                     }
-                    // What the run did is noted in the project's memory (when memory is on for it).
-                    if let Some(backend) = crate::services::get() {
-                        vivianne_memory::agent::after_run(
-                            &folder,
-                            &backend.events,
-                            &model,
-                            // What the desktop showed is not noted in memory.
-                            &vivianne_runtime::history::without_desktop_content(&history)
-                                [first_new..],
-                        )
-                        .await;
-                    }
+                    // The turn is noted in the project's memory (when memory is on for it).
+                    remembering::after_turn(&folder, &model, &request, new).await;
                     drop(events_tx);
                     let error = result.err().map(|e| e.to_string());
                     note_outcome(&thread, error.as_deref());
@@ -392,6 +381,7 @@ impl Session {
                     thread: self.thread.clone(),
                     cwd: workspace.display().to_string(),
                     text,
+                    known: None,
                     earlier,
                     approvals: self.approvals.clone(),
                     plan_mode: self.mode == Mode::Plan,
@@ -400,15 +390,23 @@ impl Session {
                 let (folder, thread) = (self.folder.display().to_string(), self.thread.clone());
                 self.task = Some(self.runtime.spawn(async move {
                     let started = Instant::now();
+                    let _working = vivianne_memory::sleep::Working::begin();
                     checkpoints::before_turn(&folder, &thread).await;
+                    let mut turn = turn;
+                    turn.known = remembering::for_agent(&folder, &request).await;
                     let (reply, error) = turn.run(&events_tx, &stop).await;
                     note_outcome(&thread, error.as_deref());
                     checkpoints::after_turn(&folder, &thread).await;
                     drop(events_tx);
                     watcher.finish(started, error.as_deref()).await;
-                    if !reply.is_empty() {
-                        history.push(Message::assistant(reply, Vec::new()));
+                    let said = (!reply.is_empty()).then(|| Message::assistant(reply, Vec::new()));
+                    // A stopped turn leaves no note, as with Vivianne's own agent.
+                    if !stop.is_cancelled() && (error.is_none() || said.is_some()) {
+                        // A coding agent's model is its own: notes are turned into facts by the last one that
+                        // worked here.
+                        remembering::after_turn(&folder, &ModelRef::default(), &request, said.as_slice()).await;
                     }
+                    history.extend(said);
                     let _ = done_tx.send(Finished { history, error });
                 }));
             }

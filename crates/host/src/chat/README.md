@@ -4,6 +4,7 @@ A conversation with whatever answers it, with nothing drawn.
 
 - `session.rs`: the conversation and what answers it (Vivianne's loop or a coding agent); `turn.rs`: usage and the task
   ledger around a turn; `harness.rs`: a coding agent's turn; `own_tools.rs`: what a coding agent is offered.
+- `remembering.rs`: the project's memory around a turn.
 - `controller.rs`: a conversation as an interface drives it, and the stream of what changed (tested in `../../tests/chat/`);
   its parts by concern are in `controller/`.
 - `models.rs`: the models and coding agents to pick from.

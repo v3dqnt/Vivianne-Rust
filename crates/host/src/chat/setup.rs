@@ -123,15 +123,16 @@ fn build_agent(
     tools.add(vivianne_runtime::automation::SetAutomationEnabled);
     let root = workspace.display().to_string();
     // The project's memory: tools the model can use, and the standing facts that are in every prompt.
+    let thinking_with = ModelRef {
+        id: model.to_owned(),
+        name: model.to_owned(),
+        provider: provider.id().to_owned(),
+        ..ModelRef::default()
+    };
     if let Some(backend) = crate::services::get() {
-        let reflecting = ModelRef {
-            id: model.to_owned(),
-            name: model.to_owned(),
-            provider: provider.id().to_owned(),
-            ..ModelRef::default()
-        };
-        vivianne_memory::agent::add_tools(&mut tools, &root, &backend.events, reflecting);
+        vivianne_memory::agent::add_tools(&mut tools, &root, &backend.events, thinking_with.clone());
     }
+    let condensed = super::remembering::when_condensed(root.clone(), thinking_with);
     let mut system = coding_system_prompt(workspace);
     // Only this chat draws cards, so only its agents are told of them.
     system.push_str(super::cards::parse::GUIDE);
@@ -176,6 +177,7 @@ fn build_agent(
             let root = root.clone();
             Box::pin(async move { vivianne_memory::agent::core_block(&root).await })
         }))
+        .with_condensed(condensed)
         .with_instructions(vec![workspace.display().to_string()])
         .with_fallbacks(fallbacks)
         .with_retry(retry);

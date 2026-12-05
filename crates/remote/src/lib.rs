@@ -13,6 +13,7 @@ pub mod client;
 pub mod detect;
 pub mod health;
 pub mod install;
+pub mod memory;
 pub mod meta;
 pub mod pane;
 pub mod panes;

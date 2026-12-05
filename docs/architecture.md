@@ -62,7 +62,7 @@ This is the graph `scripts/check-boundaries.sh` enforces. An arrow means "may de
 graph TD
   shell --> memory & multiplayer & remote & runtime & providers & tools & telemetry & core & ai & attachments
   cli --> remote & runtime & providers & tools & core & ai & attachments
-  remote --> runtime & providers & tools & core & ai
+  remote --> runtime & providers & tools & core & ai & memory
   memory --> tools & core & ai
   multiplayer --> tools & core & ai
   runtime --> providers & tools & core & ai & attachments & context

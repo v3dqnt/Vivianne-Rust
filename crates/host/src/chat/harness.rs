@@ -20,6 +20,8 @@ pub(super) struct HarnessTurn {
     pub(super) thread: String,
     pub(super) cwd: String,
     pub(super) text: String,
+    /// What memory has to tell the agent with this message: it has none of its own for this project.
+    pub(super) known: Option<String>,
     pub(super) earlier: Vec<Line>,
     pub(super) approvals: Approvals,
     /// Look but do not change: the agent is held to its own read-only plan mode.
@@ -35,7 +37,7 @@ impl HarnessTurn {
         stop: &CancellationToken,
     ) -> (String, Option<String>) {
         let (acp_tx, mut acp_rx) = mpsc::unbounded_channel();
-        let prompt = [PromptPart::Text(self.text.clone())];
+        let prompt = prompt_of(self.known.as_deref(), &self.text);
         // The agent gets Vivianne's own tools, and the MCP servers the user has added, beside its own.
         let servers = super::own_tools::specs().await;
         let own = super::own_tools::for_turn(std::path::Path::new(&self.cwd), self.plan_mode);
@@ -198,9 +200,23 @@ pub(super) fn lines_of(history: &[Message]) -> Vec<Line> {
         .collect()
 }
 
+/// What the agent is sent: what memory has to tell it, if anything, then the message.
+fn prompt_of(known: Option<&str>, text: &str) -> Vec<PromptPart> {
+    known.into_iter().chain([text]).map(|part| PromptPart::Text(part.to_owned())).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_memory_knows_goes_to_a_coding_agent_ahead_of_the_message() {
+        let words = |parts: Vec<PromptPart>| -> Vec<String> {
+            parts.into_iter().map(|p| match p { PromptPart::Text(t) => t, other => panic!("{other:?}") }).collect()
+        };
+        assert_eq!(words(prompt_of(Some("<core_memory>"), "go")), ["<core_memory>", "go"]);
+        assert_eq!(words(prompt_of(None, "go")), ["go"]);
+    }
 
     #[test]
     fn a_late_agent_is_told_what_the_user_and_assistant_said_and_nothing_else() {

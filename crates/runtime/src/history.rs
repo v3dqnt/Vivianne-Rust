@@ -184,6 +184,18 @@ pub fn without_desktop_content(history: &[Message]) -> Vec<Message> {
         .collect()
 }
 
+/// The messages a run added after `request`. Condensing during a run moves every position, so the request itself is
+/// looked for; if it was condensed away too, everything left came after it.
+#[must_use]
+pub fn since_request<'a>(history: &'a [Message], request: &str) -> &'a [Message] {
+    let typed = |m: &Message| m.role == Role::User && m.is_typed();
+    history
+        .iter()
+        .rposition(|m| typed(m) && m.text == request)
+        .or_else(|| history.iter().rposition(typed))
+        .map_or(history, |at| &history[at + 1..])
+}
+
 /// `name arg` for the call that `id` answers, e.g. `read src/main.rs`.
 fn call_of(before: &[Message], id: Option<&str>) -> Option<String> {
     let call = before
@@ -295,6 +307,20 @@ mod tests {
     use vivianne_core::ToolCall;
 
     use super::*;
+
+    #[test]
+    fn a_runs_messages_are_found_even_after_the_conversation_got_shorter() {
+        let history = vec![
+            Message::new(Role::User, "<compacted_history>"),
+            Message::new(Role::User, "fix it"),
+            Message::context("hidden", vivianne_core::context::ContextSource::Memory),
+            Message::assistant("done", vec![]),
+        ];
+        assert_eq!(since_request(&history, "fix it").len(), 2);
+        // The request is gone: the last thing typed, else everything.
+        assert_eq!(since_request(&history, "something else").len(), 2);
+        assert_eq!(since_request(&history[3..], "fix it").len(), 1);
+    }
 
     fn call(id: &str) -> ToolCall {
         ToolCall {

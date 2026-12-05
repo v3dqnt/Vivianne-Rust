@@ -262,6 +262,8 @@ impl Turn {
     async fn run(self, mut history: Vec<Message>, lease: Box<dyn Send>) {
         let (events, mut seen) = mpsc::unbounded_channel();
         let (agent, cancel) = (Arc::clone(&self.agent), self.cancel.clone());
+        let memory = crate::memory::ProjectMemory::new(std::path::Path::new(&self.folder), &self.built.0, &self.built.1);
+        let request = memory.bring(&mut history).await;
         let work = async {
             let outcome = agent
                 .run_until(&mut history, &events, Thinking::default(), &cancel)
@@ -287,6 +289,9 @@ impl Turn {
             last
         };
         let (outcome, last) = tokio::join!(work, tell);
+        if !self.cancel.is_cancelled() {
+            memory.note(&history, &request).await;
+        }
         let saved = self.host.threads.save(&record(
             &self.id,
             &self.folder,

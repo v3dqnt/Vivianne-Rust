@@ -1,5 +1,5 @@
-//! What the agent loop needs from memory: the tools the model uses (`remember`, `recall`, `reflect`), the small
-//! block of standing facts that goes into every prompt, and the note taken when a run that did real work ends.
+//! What the agent loop needs from memory: the tools the model uses (`remember`, `recall`, `reflect`, `forget`) and
+//! the small block of standing facts that goes into every prompt. What is written after a turn is in `capture`.
 //!
 //! Nothing bulky rides along with every message: recall runs on demand, and only core memory (standing
 //! instructions, deliberately saved facts, the user profile) is always in the prompt.
@@ -56,6 +56,18 @@ fn schema_recall() -> Value {
     })
 }
 
+fn schema_forget() -> Value {
+    json!({
+        "name": "forget",
+        "description": "Delete one memory that is wrong or that the user asks you to forget, by the id recall shows with it.",
+        "parameters": {
+            "type": "object",
+            "properties": { "id": { "type": "string", "description": "The id shown by recall." } },
+            "required": ["id"]
+        }
+    })
+}
+
 fn schema_reflect() -> Value {
     json!({
         "name": "reflect",
@@ -77,14 +89,32 @@ struct Context {
 }
 
 impl Context {
-    async fn auth(&self) -> Arc<AuthState> {
-        vivianne_ai::ai::auth::wait_for_state(&self.events).await
+    /// Sign-in, where the app has it. Without it memory is saved and searched by its words, and no model checks or
+    /// works over what is found.
+    fn auth(&self) -> Option<Arc<AuthState>> {
+        self.events.try_state::<Arc<AuthState>>().map(|state| (*state).clone())
+    }
+
+    /// Why the tools do nothing, while memory is off for the project.
+    async fn off(&self) -> Option<ToolResult> {
+        (!crate::state_snapshot(&self.root).await.enabled).then(|| {
+            text_result("Error: Memory is off for this project. The user can turn it on in Settings, under Memory.".to_owned())
+        })
+    }
+
+    /// The model this run works with, else the one that last worked here.
+    async fn thinker(&self) -> Option<ModelRef> {
+        if !self.model.id.is_empty() {
+            return Some(self.model.clone());
+        }
+        crate::state_snapshot(&self.root).await.last_model
     }
 }
 
 struct Remember(Context);
 struct Recall(Context);
 struct Reflect(Context);
+struct Forget(Context);
 
 #[async_trait]
 impl Tool for Remember {
@@ -99,9 +129,11 @@ impl Tool for Remember {
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
         let text = args["text"].as_str().unwrap_or_default();
         let key = args["key"].as_str().map(String::from);
-        let auth = self.0.auth().await;
+        if let Some(off) = self.0.off().await {
+            return off;
+        }
         text_result(
-            match crate::remember(&self.0.root, text, key, Some(auth)).await {
+            match crate::remember(&self.0.root, text, key, self.0.auth()).await {
                 Ok(entry) => format!("Remembered: {}", entry.text),
                 Err(e) => format!("Error: {e}"),
             },
@@ -121,8 +153,17 @@ impl Tool for Recall {
 
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
         let query = args["query"].as_str().unwrap_or_default();
-        let auth = self.0.auth().await;
-        let as_of = args["as_of"].as_str().and_then(crate::parse_as_of);
+        let as_of = match args["as_of"].as_str().filter(|s| !s.trim().is_empty()) {
+            Some(date) => match crate::parse_as_of(date) {
+                Some(at) => Some(at),
+                None => return text_result("Error: as_of must be YYYY-MM-DD or YYYY-MM".to_owned()),
+            },
+            None => None,
+        };
+        if let Some(off) = self.0.off().await {
+            return off;
+        }
+        let auth = self.0.auth();
         let depth = args["depth"]
             .as_str()
             .and_then(budget::Depth::parse)
@@ -133,18 +174,28 @@ impl Tool for Recall {
                 .and_then(|n| usize::try_from(n).ok()),
             depth,
         );
+        // A model checks the matches over, at the depths that call for it.
+        let thinker = match auth {
+            Some(_) => self.0.thinker().await,
+            None => None,
+        };
+        let reranker = thinker.as_ref().map(|model| crate::RerankerOptions {
+            app: &self.0.events,
+            model,
+            focused_query: Some(query),
+        });
         let hits =
-            crate::recall_with(&self.0.root, true, query, as_of, Some(&auth), None, depth).await;
+            crate::recall_with(&self.0.root, true, query, as_of, auth.as_ref(), reranker, depth).await;
         if hits.is_empty() {
             return text_result("No matching memories found.".to_owned());
         }
-        // Labelled by source, so the user's own words outrank an inference when two memories disagree. A belief or
-        // a page carries its id, which `reflect` can expand into what it rests on.
+        // Labelled by source, so the user's own words outrank an inference when two memories disagree. The id is what
+        // `forget` takes, and what `reflect` expands.
         let lines: Vec<String> = hits
             .iter()
             .map(|h| {
                 let scope = if h.user_wide { ", about you" } else { "" };
-                let id = if matches!(h.kind.as_str(), "observation" | "page") {
+                let id = if h.kind != "external" {
                     format!(" (id {})", h.id.get(..8).unwrap_or(&h.id))
                 } else {
                     String::new()
@@ -180,14 +231,42 @@ impl Tool for Reflect {
         if question.is_empty() {
             return text_result("Error: question must not be empty".to_owned());
         }
+        if let Some(off) = self.0.off().await {
+            return off;
+        }
+        let (Some(model), Some(_)) = (self.0.thinker().await, self.0.auth()) else {
+            return text_result("Error: there is no model to reflect with yet; use recall".to_owned());
+        };
         text_result(
-            match crate::reflect::answer(&self.0.events, &self.0.root, &self.0.model, question)
+            match crate::reflect::answer(&self.0.events, &self.0.root, &model, question)
                 .await
             {
                 Ok(answer) => answer,
                 Err(e) => format!("Error: {e}"),
             },
         )
+    }
+}
+
+#[async_trait]
+impl Tool for Forget {
+    fn name(&self) -> &str {
+        "forget"
+    }
+
+    fn definition(&self) -> Option<Value> {
+        Some(schema_forget())
+    }
+
+    async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
+        if let Some(off) = self.0.off().await {
+            return off;
+        }
+        let id = args["id"].as_str().unwrap_or_default();
+        text_result(match crate::forget_id(&self.0.root, id).await {
+            Ok(text) => format!("Forgot: {text}"),
+            Err(e) => format!("Error: {e}"),
+        })
     }
 }
 
@@ -200,22 +279,20 @@ pub fn add_tools(toolbox: &mut Toolbox, root: &str, events: &Events, model: Mode
     };
     toolbox.add(Remember(context.clone()));
     toolbox.add(Recall(context.clone()));
-    toolbox.add(Reflect(context));
+    toolbox.add(Reflect(context.clone()));
+    toolbox.add(Forget(context));
 }
 
-/// A short note on what a run did, when it did real work (changed a file or ran a command): deterministic, with no
-/// model call, so pure question-and-answer turns leave nothing behind.
-#[must_use]
-pub fn turn_summary(new_messages: &[Message]) -> Option<String> {
+/// What a turn did, from its messages: the files changed, the commands run, and the last thing said. Deterministic,
+/// with no model call.
+pub(crate) fn what_was_done(new_messages: &[Message]) -> Vec<String> {
     let mut touched: Vec<String> = Vec::new();
     let mut commands: Vec<String> = Vec::new();
-    let mut did_real_work = false;
     let mut final_text = String::new();
     for message in new_messages.iter().filter(|m| m.role == Role::Assistant) {
         for call in &message.tool_calls {
             match call.name.as_str() {
                 "write" | "edit" => {
-                    did_real_work = true;
                     if let Some(path) = call.args["path"].as_str()
                         && !touched.iter().any(|t| t == path)
                     {
@@ -223,7 +300,6 @@ pub fn turn_summary(new_messages: &[Message]) -> Option<String> {
                     }
                 }
                 "shell" => {
-                    did_real_work = true;
                     if let Some(command) = call.args["command"].as_str() {
                         commands.push(command.chars().take(80).collect());
                     }
@@ -235,9 +311,6 @@ pub fn turn_summary(new_messages: &[Message]) -> Option<String> {
         if !message.text.trim().is_empty() {
             final_text.clone_from(&message.text);
         }
-    }
-    if !did_real_work {
-        return None;
     }
     let mut parts = Vec::new();
     if !touched.is_empty() {
@@ -252,91 +325,23 @@ pub fn turn_summary(new_messages: &[Message]) -> Option<String> {
             final_text.trim().chars().take(400).collect::<String>()
         ));
     }
-    (!parts.is_empty()).then(|| parts.join(". "))
+    parts
 }
 
-/// When a run ends: note what it did, and start turning the notes into lasting facts once enough have built up.
-/// Does nothing while memory is off for the project.
-pub async fn after_run(root: &str, events: &Events, model: &ModelRef, new_messages: &[Message]) {
-    let Some(summary) = turn_summary(new_messages) else {
-        return;
-    };
-    let auth = vivianne_ai::ai::auth::wait_for_state(events).await;
-    crate::note_model(root, model).await;
-    if crate::auto_capture(root, &summary, Some(auth))
-        .await
-        .is_ok()
-    {
-        maybe_extract(events, root, model).await;
-    }
-}
-
-async fn maybe_extract(events: &Events, root: &str, model: &ModelRef) {
-    let state = crate::state_snapshot(root).await;
-    if !state.enabled || !state.extraction_enabled {
-        return;
-    }
-    let after = state.last_extraction_at.unwrap_or(0);
-    let Ok(count) = crate::store::count_since(root, "auto", after).await else {
-        return;
-    };
-    if count < i64::try_from(crate::EXTRACTION_BATCH_SIZE).unwrap_or(i64::MAX) {
-        return;
-    }
-    let (events, root, model) = (events.clone(), root.to_owned(), model.clone());
-    tokio::spawn(async move { crate::run_l1_extraction(events, root, model).await });
-}
-
-/// The standing facts for this project's prompt, or `None` when memory is off or empty.
+/// The standing facts for this project's prompt, or `None` when memory is off.
 pub async fn core_block(root: &str) -> Option<String> {
     crate::evolve::core_block(root).await
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-    use vivianne_core::ToolCall;
-
     use super::*;
-
-    fn call(name: &str, args: Value) -> ToolCall {
-        ToolCall {
-            id: "c".into(),
-            name: name.into(),
-            args,
-        }
-    }
-
-    #[test]
-    fn a_run_that_only_answered_leaves_no_note_and_one_that_worked_names_what_it_touched() {
-        let asked = vec![
-            Message::new(Role::User, "what is this?"),
-            Message::assistant("a parser", vec![]),
-        ];
-        assert_eq!(turn_summary(&asked), None);
-        let worked = vec![
-            Message::assistant(
-                "",
-                vec![
-                    call("edit", json!({"path": "a.rs"})),
-                    call("shell", json!({"command": "cargo test"})),
-                ],
-            ),
-            Message::tool_result("c", "ok"),
-            Message::assistant("Fixed the parser.", vec![]),
-        ];
-        let note = turn_summary(&worked).expect("it did real work");
-        assert_eq!(
-            note,
-            "Touched: a.rs. Ran: cargo test. Result: Fixed the parser."
-        );
-    }
 
     #[test]
     fn every_tool_carries_its_own_definition_so_the_toolbox_can_offer_it() {
         let mut toolbox = Toolbox::new(std::path::Path::new("."));
         add_tools(&mut toolbox, "/p", &Events::new(), ModelRef::default());
         let names: Vec<String> = toolbox.definitions().into_iter().map(|d| d.name).collect();
-        assert_eq!(names, ["remember", "recall", "reflect"]);
+        assert_eq!(names, ["remember", "recall", "reflect", "forget"]);
     }
 }

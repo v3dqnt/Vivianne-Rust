@@ -125,6 +125,8 @@ pub fn standard_build(folder: &Path, system: String) -> Result<Built, String> {
         // Standard output carries only the protocol.
         eprintln!("viv: {warning}");
     }
+    let memory = crate::memory::ProjectMemory::new(folder, &id, &model);
+    memory.equip(&mut toolbox);
     let mut agent = Agent::new(provider, &model, Some(system), toolbox)
         .with_max_steps(settings.max_agent_steps.value)
         .with_instructions(vec![folder.display().to_string()]);
@@ -132,7 +134,7 @@ pub fn standard_build(folder: &Path, system: String) -> Result<Built, String> {
     {
         agent = agent.with_changes(Arc::new(recorder));
     }
-    let agent = vivianne_runtime::edits::attach(agent, folder);
+    let agent = memory.attach(vivianne_runtime::edits::attach(agent, folder));
     Ok(Built {
         agent,
         provider: id,

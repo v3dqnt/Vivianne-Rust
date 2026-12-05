@@ -22,6 +22,7 @@ mod bodies;
 mod commands;
 mod controls;
 mod figures;
+mod remembering;
 mod run;
 mod steps;
 mod undo;

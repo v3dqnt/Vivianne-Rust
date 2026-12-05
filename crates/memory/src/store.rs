@@ -118,8 +118,20 @@ pub(crate) fn with_conn<T>(
     result
 }
 
+/// Lets go of a store's open connection, so its folder can be removed.
+pub(crate) fn close(root: &str) {
+    if let Some(cache) = DB_CACHE.get() {
+        cache.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
+    }
+}
+
 /// Where a store lives: a project's `.viv/memory`, or the user's own.
 pub(crate) fn memory_dir(root: &str) -> PathBuf {
+    // Tests never read or write the real user's memory.
+    #[cfg(test)]
+    if root == USER_ROOT {
+        return std::env::temp_dir().join(format!("viv-memory-tests-{}", std::process::id())).join("user-memory");
+    }
     if root == USER_ROOT {
         return vivianne_ai::paths::viv_home_path(&["user-memory"]);
     }
@@ -602,7 +614,7 @@ pub async fn entries_since(
     tokio::task::spawn_blocking(move || {
         with_conn(&root, |conn| {
             let mut stmt = conn
-                .prepare("SELECT id, key, text, kind, session_id, created_at FROM memories WHERE kind = ?1 AND created_at > ?2 ORDER BY created_at ASC LIMIT ?3")
+                .prepare("SELECT id, key, text, kind, session_id, created_at, confidence, access_count, last_accessed_at, embedding_model FROM memories WHERE kind = ?1 AND created_at > ?2 ORDER BY created_at ASC LIMIT ?3")
                 .map_err(|e| format!("failed to prepare query: {e}"))?;
             let rows = stmt
                 .query_map(params![kind, after_ms as i64, limit as i64], row_to_entry)
@@ -626,7 +638,7 @@ pub async fn recent_by_kind(
     tokio::task::spawn_blocking(move || {
         with_conn(&root, |conn| {
             let mut stmt = conn
-                .prepare("SELECT id, key, text, kind, session_id, created_at FROM memories WHERE kind = ?1 AND invalid_at IS NULL AND archived_at IS NULL ORDER BY created_at DESC LIMIT ?2")
+                .prepare("SELECT id, key, text, kind, session_id, created_at, confidence, access_count, last_accessed_at, embedding_model FROM memories WHERE kind = ?1 AND invalid_at IS NULL AND archived_at IS NULL ORDER BY created_at DESC LIMIT ?2")
                 .map_err(|e| format!("failed to prepare query: {e}"))?;
             let rows = stmt
                 .query_map(params![kind, limit as i64], row_to_entry)
@@ -672,7 +684,7 @@ pub async fn delete_matching(root: &str, query: &str) -> Result<usize, String> {
         with_conn(&root, |conn| {
             let n = conn
                 .execute(
-                    "DELETE FROM memories WHERE lower(text) LIKE '%' || ?1 || '%' OR lower(key) LIKE '%' || ?1 || '%'",
+                    "DELETE FROM memories WHERE instr(lower(text), ?1) > 0 OR instr(lower(key), ?1) > 0",
                     params![query],
                 )
                 .map_err(|e| format!("failed to delete memories: {e}"))?;
@@ -710,7 +722,7 @@ pub async fn all_entries(root: &str) -> Result<Vec<MemoryEntry>, String> {
     tokio::task::spawn_blocking(move || {
         with_conn(&root, |conn| {
             let mut stmt = conn
-                .prepare("SELECT id, key, text, kind, session_id, created_at FROM memories ORDER BY created_at ASC")
+                .prepare("SELECT id, key, text, kind, session_id, created_at, confidence, access_count, last_accessed_at, embedding_model FROM memories ORDER BY created_at ASC")
                 .map_err(|e| format!("failed to prepare query: {e}"))?;
             let rows = stmt
                 .query_map([], row_to_entry)
@@ -750,7 +762,7 @@ pub async fn search_fts_at(
         with_conn(&root, |conn| {
             let mut stmt = conn
                 .prepare(&format!(
-                    "SELECT m.id, m.key, m.text, m.kind, m.session_id, m.created_at
+                    "SELECT m.id, m.key, m.text, m.kind, m.session_id, m.created_at, m.confidence, m.access_count, m.last_accessed_at, m.embedding_model
                      FROM memories_fts
                      JOIN memories m ON m.rowid = memories_fts.rowid
                      WHERE memories_fts MATCH ?1 AND {valid}

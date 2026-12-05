@@ -119,7 +119,11 @@ pub async fn save_pages(root: &str, pages: Vec<MemoryPage>) -> Result<Vec<Memory
 }
 
 pub async fn search(root: &str, query: &str) -> Vec<MemoryHit> {
-    vivianne_memory::recall(root, query, None, None)
+    // With sign-in at hand the search is by meaning as well as by words.
+    let auth = crate::services::get()
+        .and_then(|s| s.events.try_state::<std::sync::Arc<vivianne_ai::ai::auth::AuthState>>())
+        .map(|state| (*state).clone());
+    vivianne_memory::recall(root, query, auth.as_ref(), None)
         .await
         .into_iter()
         .map(|e| MemoryHit { text: e.text, date: utc_date(e.created_at) })

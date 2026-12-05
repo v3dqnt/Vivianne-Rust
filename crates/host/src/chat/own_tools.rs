@@ -16,11 +16,15 @@ use vivianne_tools::Toolbox;
 use vivianne_tools::mcp::{McpServerConfig, McpTransportConfig};
 
 /// The tools offered, with what each is for (the agent's instructions are written from this).
-const OFFERED: [(&str, &str); 6] = [
+const OFFERED: [(&str, &str); 7] = [
     ("recall", "search the user's memory from earlier sessions"),
     (
         "remember",
         "save a lasting fact or correction to the user's memory",
+    ),
+    (
+        "reflect",
+        "answer a question that takes putting several memories together",
     ),
     (
         "list_threads",

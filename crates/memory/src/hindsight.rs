@@ -95,7 +95,36 @@ fn path() -> Result<std::path::PathBuf, String> {
     Ok(vivianne_ai::paths::viv_agent_dir()?.join("hindsight.json"))
 }
 
+/// In tests the connection is only ever one a test makes, on its own thread: never the user's.
+#[cfg(test)]
+pub(crate) mod stand_in {
+    use std::cell::RefCell;
+
+    use super::Config;
+
+    thread_local! {
+        pub(super) static CONNECTED: RefCell<Option<Config>> = const { RefCell::new(None) };
+    }
+
+    pub(crate) struct Connected;
+
+    pub(crate) fn connect(config: Config) -> Connected {
+        CONNECTED.with(|c| *c.borrow_mut() = Some(config));
+        Connected
+    }
+
+    impl Drop for Connected {
+        fn drop(&mut self) {
+            CONNECTED.with(|c| *c.borrow_mut() = None);
+        }
+    }
+}
+
 pub fn load() -> Config {
+    #[cfg(test)]
+    if true {
+        return stand_in::CONNECTED.with(|c| c.borrow().clone()).unwrap_or_default();
+    }
     path()
         .ok()
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -117,6 +146,11 @@ fn key_entry() -> Result<keyring::Entry, String> {
 }
 
 pub fn api_key() -> Option<String> {
+    // Tests never open the keychain.
+    #[cfg(test)]
+    if true {
+        return None;
+    }
     key_entry()
         .ok()?
         .get_password()
@@ -199,15 +233,23 @@ pub async fn recall(query: &str) -> Vec<MemoryEntry> {
     }
     let Ok(c) = client() else { return Vec::new() };
     let url = format!("{}/v1/default/banks/{}/memories/recall", cfg.url, cfg.bank);
-    let Ok(resp) = with_key(c.post(url).json(&recall_body(query))).send().await else {
-        return Vec::new();
+    let resp = match with_key(c.post(url).json(&recall_body(query))).send().await {
+        Ok(resp) if resp.status().is_success() => resp,
+        Ok(resp) => {
+            log::warn!("[memory] Hindsight answered a recall with {}", resp.status());
+            return Vec::new();
+        }
+        Err(e) => {
+            log::warn!("[memory] Hindsight did not answer a recall: {e}");
+            return Vec::new();
+        }
     };
-    if !resp.status().is_success() {
-        return Vec::new();
-    }
     match resp.json::<serde_json::Value>().await {
         Ok(v) => parse_recall(&v, super::now_ms()),
-        Err(_) => Vec::new(),
+        Err(e) => {
+            log::warn!("[memory] Hindsight's recall answer could not be read: {e}");
+            Vec::new()
+        }
     }
 }
 
@@ -221,7 +263,11 @@ pub async fn retain(text: &str) {
     let Ok(c) = client() else { return };
     let url = format!("{}/v1/default/banks/{}/memories", cfg.url, cfg.bank);
     let body = serde_json::json!({ "items": [{ "content": redacted, "context": "Vivianne" }], "async": true });
-    let _ = with_key(c.post(url).json(&body)).send().await;
+    match with_key(c.post(url).json(&body)).send().await {
+        Ok(resp) if resp.status().is_success() => {}
+        Ok(resp) => log::warn!("[memory] Hindsight did not keep a memory: it answered {}", resp.status()),
+        Err(e) => log::warn!("[memory] Hindsight did not keep a memory: {e}"),
+    }
 }
 
 /// Whether the server answers: for the settings page's "Test" button. The error says what to fix.

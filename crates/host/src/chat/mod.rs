@@ -9,6 +9,7 @@ mod harness;
 pub mod headers;
 pub mod items;
 pub mod models;
+mod remembering;
 mod own_tools;
 pub mod session;
 pub mod setup;

@@ -77,6 +77,8 @@ pub enum ContextSource {
     SessionReference(SessionReferenceSource),
     /// The loop's own word to the model, such as to check what it changed. Nobody typed it.
     Reminder,
+    /// What the project's memory had on a request, put in beside it.
+    Memory,
 }
 
 impl ContextSource {

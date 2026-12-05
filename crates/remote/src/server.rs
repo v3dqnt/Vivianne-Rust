@@ -397,6 +397,8 @@ fn start_run(
     if let Some(warning) = vivianne_runtime::surface::prepare(&mut toolbox, &workdir, &settings) {
         eprintln!("viv: {warning}");
     }
+    let memory = crate::memory::ProjectMemory::new(&workdir, &request.provider, &request.model);
+    memory.equip(&mut toolbox);
     let mut built = Agent::new(
         provider,
         &request.model,
@@ -411,7 +413,7 @@ fn start_run(
     {
         built = built.with_changes(Arc::new(recorder));
     }
-    let agent = Arc::new(vivianne_runtime::edits::attach(built, &workdir));
+    let agent = Arc::new(memory.attach(vivianne_runtime::edits::attach(built, &workdir)));
     agent.set_thread(&request.thread_id);
     agent.set_mode(mode_of(&request.mode));
     let cancel = CancellationToken::new();
@@ -469,6 +471,7 @@ fn start_run(
             .unwrap_or_default();
         let first = history.is_empty();
         history.push(Message::new(Role::User, request.prompt.clone()));
+        let asked = memory.bring(&mut history).await;
         let (tx, mut rx) = mpsc::unbounded_channel();
         let relay = {
             let shared = shared.clone();
@@ -484,6 +487,9 @@ fn start_run(
             .await;
         drop(tx);
         let _ = relay.await;
+        if !cancel.is_cancelled() {
+            memory.note(&history, &asked).await;
+        }
         vivianne_core::debuglog::log(
             "run",
             format!(

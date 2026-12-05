@@ -11,6 +11,7 @@ mod thread_query;
 use std::io::Write;
 
 use tokio::sync::mpsc::unbounded_channel;
+use vivianne_remote::memory::ProjectMemory;
 use vivianne_core::{Message, Mode, Role, Thinking};
 use vivianne_providers::env;
 use vivianne_runtime::{Agent, AgentEvent, coding_system_prompt};
@@ -118,8 +119,11 @@ async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
     if let Some(warning) = vivianne_runtime::surface::prepare(&mut toolbox, &workdir, &settings) {
         eprintln!("viv: {warning}");
     }
+    let provider = env::provider()?;
+    let memory = ProjectMemory::new(&workdir, provider.id(), &model);
+    memory.equip(&mut toolbox);
     let mut agent = Agent::new(
-        env::provider()?,
+        provider,
         &model,
         Some(coding_system_prompt(&workdir)),
         toolbox,
@@ -133,14 +137,14 @@ async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
     {
         agent = agent.with_changes(std::sync::Arc::new(recorder));
     }
-    agent = vivianne_runtime::edits::attach(agent, &workdir);
+    agent = memory.attach(vivianne_runtime::edits::attach(agent, &workdir));
     agent.set_thread(&vivianne_runtime::orchestration::new_thread_id());
     agent.set_mode(mode);
     let mut history = Vec::new();
 
     let prompt = args.join(" ");
     if !prompt.is_empty() {
-        return ask(&agent, &mut history, prompt).await;
+        return ask(&agent, &memory, &mut history, prompt).await;
     }
     // One line at a time, so a question to the person in the middle of a run can read its answer from the same input.
     let (mut planning, before) = (mode == Mode::Plan, Mode::Ask);
@@ -151,17 +155,18 @@ async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
             // As the Approve button does: plan mode off, then the agent is told to carry the plan out.
             planning = false;
             agent.set_mode(before);
-            ask(&agent, &mut history, vivianne_core::APPROVE_PLAN_MESSAGE.to_owned()).await?;
+            ask(&agent, &memory, &mut history, vivianne_core::APPROVE_PLAN_MESSAGE.to_owned()).await?;
         } else if !line.is_empty() {
-            ask(&agent, &mut history, line.to_owned()).await?;
+            ask(&agent, &memory, &mut history, line.to_owned()).await?;
         }
     }
     Ok(())
 }
 
 /// Runs one message to its end, printing what happens. A change that needs a yes is asked about on the terminal.
-async fn ask(agent: &Agent, history: &mut Vec<Message>, prompt: String) -> Result<(), String> {
+async fn ask(agent: &Agent, memory: &ProjectMemory, history: &mut Vec<Message>, prompt: String) -> Result<(), String> {
     history.push(Message::new(Role::User, prompt));
+    let request = memory.bring(history).await;
     let (tx, mut rx) = unbounded_channel();
     let run = async {
         let result = agent.run(history, &tx, Thinking::default()).await;
@@ -185,6 +190,7 @@ async fn ask(agent: &Agent, history: &mut Vec<Message>, prompt: String) -> Resul
         }
     };
     let (result, ()) = tokio::join!(run, events);
+    memory.note(history, &request).await;
     println!();
     result.map_err(|e| e.to_string())
 }

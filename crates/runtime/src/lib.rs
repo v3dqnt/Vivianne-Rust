@@ -39,6 +39,7 @@ pub mod resilience;
 pub mod review;
 pub mod schedule;
 pub mod sections;
+mod condensed;
 mod controls;
 pub mod mentions;
 pub mod secrets;
@@ -53,5 +54,6 @@ pub mod title;
 pub mod workspace_context;
 
 pub use agent::{Agent, AgentError, Checkpoint, ContextSource, ResultFilter, Target};
+pub use condensed::Condensed;
 pub use event::AgentEvent;
 pub use prompt::coding_system_prompt;

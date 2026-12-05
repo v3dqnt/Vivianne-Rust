@@ -1,0 +1,84 @@
+//! The project's memory for the agents run without a window: `viv`, `viv acp` and a machine's server. They have no
+//! sign-in of their own to embed with, so memory is searched by its words. Nothing happens while it is off for the
+//! project.
+
+use std::path::Path;
+
+use vivianne_ai::events::Events;
+use vivianne_ai::host::ModelRef;
+use vivianne_core::context::ContextSource as Source;
+use vivianne_core::{Message, Role};
+use vivianne_memory::capture;
+use vivianne_runtime::history::{since_request, without_desktop_content};
+use vivianne_runtime::{Agent, Condensed, ContextSource};
+use vivianne_tools::Toolbox;
+
+/// One project's memory, as one of these agents sees it.
+#[derive(Debug, Clone)]
+pub struct ProjectMemory {
+    folder: String,
+    model: ModelRef,
+}
+
+impl ProjectMemory {
+    #[must_use]
+    pub fn new(folder: &Path, provider: &str, model: &str) -> Self {
+        Self {
+            folder: folder.display().to_string(),
+            model: ModelRef {
+                id: model.to_owned(),
+                name: model.to_owned(),
+                provider: provider.to_owned(),
+                ..ModelRef::default()
+            },
+        }
+    }
+
+    /// Gives the toolbox the memory tools.
+    pub fn equip(&self, tools: &mut Toolbox) {
+        vivianne_memory::agent::add_tools(tools, &self.folder, &Events::new(), self.model.clone());
+    }
+
+    /// The standing facts in every prompt, and a note of what condensing a conversation takes out of it.
+    #[must_use]
+    pub fn attach(&self, agent: Agent) -> Agent {
+        let (folder, condensing) = (self.folder.clone(), self.clone());
+        agent
+            .with_context(ContextSource::new(move || {
+                let folder = folder.clone();
+                Box::pin(async move { vivianne_memory::agent::core_block(&folder).await })
+            }))
+            .with_condensed(Condensed::new(move |dropped, summary| {
+                // A summary of what the desktop showed would be keeping it.
+                if without_desktop_content(dropped) != dropped {
+                    return;
+                }
+                let (memory, summary) = (condensing.clone(), summary.to_owned());
+                tokio::spawn(async move {
+                    capture::after_condensing(&memory.folder, &Events::new(), None, &memory.model, &summary).await;
+                });
+            }))
+    }
+
+    /// Before a run: adds what earlier memory has on the request last typed, as context. Gives that request back.
+    pub async fn bring(&self, history: &mut Vec<Message>) -> String {
+        let request = history
+            .iter()
+            .rev()
+            .find(|m| m.role == Role::User && m.is_typed())
+            .map(|m| m.text.clone())
+            .unwrap_or_default();
+        if let Some(found) = capture::recall_context(&self.folder, &request, None).await
+            && !history.iter().any(|m| m.context == Some(Source::Memory) && m.text == found)
+        {
+            history.push(Message::context(found, Source::Memory));
+        }
+        request
+    }
+
+    /// After a run: notes the turn.
+    pub async fn note(&self, history: &[Message], request: &str) {
+        let new = without_desktop_content(since_request(history, request));
+        capture::after_turn(&self.folder, &Events::new(), None, &self.model, request, &new).await;
+    }
+}

@@ -154,6 +154,8 @@ pub struct Agent {
     /// Asked for a block of standing context (core memory) at the start of every run.
     context_source: Option<ContextSource>,
     context: Mutex<Option<String>>,
+    /// Told what leaves the conversation when it is condensed.
+    condensed: Option<crate::Condensed>,
     /// Where attached images and files are kept. Without it a message's attachments are not sent.
     attachments: Option<Arc<vivianne_attachments::Store>>,
 }
@@ -264,6 +266,7 @@ impl Agent {
             _notices: notices,
             checkpoint: Mutex::new(None),
             context_source: None,
+            condensed: None,
             context: Mutex::new(None),
             attachments: None,
         }
@@ -664,6 +667,13 @@ impl Agent {
     #[must_use]
     pub fn with_context(mut self, source: ContextSource) -> Self {
         self.context_source = Some(source);
+        self
+    }
+
+    /// Tells `condensed` what leaves the conversation each time its older part is condensed.
+    #[must_use]
+    pub fn with_condensed(mut self, condensed: crate::Condensed) -> Self {
+        self.condensed = Some(condensed);
         self
     }
 
@@ -1103,6 +1113,9 @@ impl Agent {
             return false;
         };
         self.summary_failed_at.store(0, Ordering::Relaxed);
+        if let Some(condensed) = &self.condensed {
+            condensed.tell(&history[..cut], &summary);
+        }
         compact::replace_head(history, cut, &summary);
         send(
             events,
@@ -1906,6 +1919,26 @@ mod tests {
         history.push(Message::new(Role::User, "again"));
         agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
         assert_eq!(provider.calls(), 4, "this time it went straight to the answer");
+    }
+
+    #[tokio::test]
+    async fn what_is_condensed_away_is_handed_on_with_its_summary() {
+        let provider = Scripted::new(vec![said("SUMMARY"), said("answer")]);
+        let handed: Arc<std::sync::Mutex<Vec<(usize, String)>>> = Arc::default();
+        let seen = handed.clone();
+        let agent = Agent::new(provider, "m", None, toolbox()).with_condensed(
+            crate::Condensed::new(move |dropped, summary| {
+                seen.lock().unwrap().push((dropped.len(), summary.to_owned()));
+            }),
+        );
+        agent.set_context_window(Some(1_000));
+        let (tx, _rx) = unbounded_channel();
+        let mut history = long_history(9);
+        agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
+        let handed = handed.lock().unwrap();
+        assert_eq!(handed.len(), 1);
+        assert!(handed[0].0 > 0, "the messages that left the conversation");
+        assert!(handed[0].1.contains("SUMMARY"));
     }
 
     #[tokio::test]

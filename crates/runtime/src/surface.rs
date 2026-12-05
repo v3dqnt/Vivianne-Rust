@@ -105,7 +105,7 @@ mod tests {
         // What only the app adds (agent_setup): the memory, automation and thread-messaging tools. This list is written by
         // hand and can go stale without this test noticing: when agent_setup adds a tool, add it here.
         let app_only = [
-            "remember", "recall", "reflect", "create_automation", "list_automations", "delete_automation",
+            "remember", "recall", "reflect", "forget", "create_automation", "list_automations", "delete_automation",
             "set_automation_enabled", "message_thread", "ask_thread", "spawn_thread",
         ];
         let mut known: HashSet<String> = definitions.iter().map(|d| d.name.clone()).collect();
