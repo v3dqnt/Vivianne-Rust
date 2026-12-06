@@ -243,7 +243,7 @@ pub struct Me {
 }
 
 /// `PUT /v1/me`: what to change about the caller's page. A field left out is left alone.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetProfile {
     #[serde(default)]

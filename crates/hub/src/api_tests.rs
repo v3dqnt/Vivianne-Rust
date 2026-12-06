@@ -383,6 +383,9 @@ fn a_person_edits_their_own_page_and_nobody_elses() {
     assert_eq!(put(&ann, json!({ "bio": "bell\u{7}" })).status, 400);
     let bobs = hub.send(&bob, "GET", "/v1/me", &json!({}));
     assert_eq!((bobs.status, bobs.body["name"].is_null()), (200, true));
-    assert_eq!(bobs.body["edited"], false, "a page nobody saved is not edited");
+    assert_eq!(
+        bobs.body["edited"], false,
+        "a page nobody saved is not edited"
+    );
     assert_eq!(put("vivs_forged", json!({ "bio": "x" })).status, 401);
 }

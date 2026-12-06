@@ -14,16 +14,22 @@ use crate::sessions::random_hex;
 const MIGRATION: &str = include_str!("../../../supabase/migrations/0002_hub.sql");
 const PROFILE: &str = include_str!("../../../supabase/migrations/0005_profile.sql");
 
-/// The migration's table definitions, which it shares with these tests.
-fn tables() -> &'static str {
-    let (_, after) = MIGRATION
-        .split_once("-- tables:begin")
+/// The part of a migration between its `-- <name>:begin` line and its `-- <name>:end` marker, which it shares with
+/// these tests.
+fn between(sql: &'static str, name: &str) -> &'static str {
+    let (_, after) = sql
+        .split_once(&format!("-- {name}:begin"))
         .expect("start marker");
-    let (_, from_next_line) = after.split_once('\n').expect("a line");
-    let (tables, _) = from_next_line
-        .split_once("-- tables:end")
+    let (_, from_next_line) = after.split_once("\n").expect("a line");
+    let (part, _) = from_next_line
+        .split_once(&format!("-- {name}:end"))
         .expect("end marker");
-    tables
+    part
+}
+
+/// The migration's table definitions.
+fn tables() -> &'static str {
+    between(MIGRATION, "tables")
 }
 
 fn connect(schema: &str) -> Postgres {
@@ -48,7 +54,7 @@ impl Schemas {
         batch(&db, &format!("CREATE SCHEMA {schema}")).expect("schema");
         self.0.borrow_mut().push(schema);
         batch(&db, tables()).expect("tables");
-        batch(&db, PROFILE).expect("profile columns");
+        batch(&db, between(PROFILE, "columns")).expect("profile columns");
         db
     }
 }

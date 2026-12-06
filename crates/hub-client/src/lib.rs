@@ -16,7 +16,7 @@ use vivianne_projects::model::{Lifecycle, Project, ProjectId, Visibility};
 use vivianne_projects::permission::Role;
 use vivianne_projects::wire::{
     Audit, Create, Directory, EditListing, Me, Members, Mine, OwnRequest, RealtimeToken, Requests,
-    Seen, SignIn, SignInSettings, SignedIn, Standing,
+    Seen, SetProfile, SignIn, SignInSettings, SignedIn, Standing,
 };
 
 pub use http::Http;
@@ -233,6 +233,13 @@ impl<T: Transport> Client<T> {
     /// Who the token belongs to.
     pub async fn me(&self) -> Result<Me, Error> {
         self.call(Request::get("/v1/me".to_owned()), true).await
+    }
+
+    /// Changes your own page (name, bio). A field left out is left alone. Answers with the page as it now is.
+    pub async fn set_profile(&self, change: &SetProfile) -> Result<Me, Error> {
+        let body = serde_json::to_value(change).map_err(|_| Error::BadReply)?;
+        self.call(Request::put("/v1/me".to_owned(), body), true)
+            .await
     }
 
     pub async fn mine(&self) -> Result<Mine, Error> {
