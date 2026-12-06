@@ -285,6 +285,8 @@ impl vivianne_hub::signin::IdentityProvider for StandInProvider {
         Ok(vivianne_hub::signin::Identity {
             subject: "user_1".to_owned(),
             name: None,
+            username: None,
+            avatar: None,
         })
     }
 }
@@ -428,4 +430,105 @@ async fn an_owner_runs_a_project_from_making_it_to_handing_it_on() {
     ann.set_lifecycle(&id, Lifecycle::Archived)
         .await
         .expect("archived");
+}
+
+/// Calls the service the way a host does (`answer`), so routes that are not in `api::handle` are reached too.
+#[derive(Clone)]
+struct ThroughAnswer {
+    db: Arc<Database>,
+    sign_ins: Arc<vivianne_hub::signin::SignIns>,
+    /// The service's clock, which the test moves.
+    now: Arc<std::sync::atomic::AtomicU64>,
+}
+
+#[async_trait]
+impl Transport for ThroughAnswer {
+    async fn send(&self, request: &Request, bearer: Option<&str>) -> Result<(u16, Value), String> {
+        let done = vivianne_hub::answer::answer(
+            Arc::clone(&self.db),
+            &self.sign_ins,
+            self.now.load(std::sync::atomic::Ordering::SeqCst),
+            vivianne_hub::answer::Incoming {
+                method: request.method.to_owned(),
+                path: request.path.clone(),
+                query: request.query.clone(),
+                authorization: bearer.map(|t| format!("Bearer {t}")),
+                idempotency_key: request.idempotency_key.clone(),
+                content_type: Some("application/json".to_owned()),
+                client: Some("127.0.0.1".to_owned()),
+                body: request
+                    .body
+                    .as_ref()
+                    .map(|b| b.to_string().into_bytes())
+                    .unwrap_or_default(),
+            },
+        )
+        .await;
+        Ok((done.status, done.body))
+    }
+}
+
+fn with_channel(on: bool) -> (ThroughAnswer, String) {
+    let db = Arc::new(Database::in_memory().expect("opens"));
+    let mut sign_ins = vivianne_hub::signin::SignIns::new(None);
+    if on {
+        let (private, _) = vivianne_hub::realtime::generate("k").expect("a key");
+        sign_ins = sign_ins
+            .with_realtime(vivianne_hub::realtime::Minter::from_jwk(&private).expect("reads"));
+    }
+    let token = db
+        .issue_token(&"user_2abc".into(), 0, 10_000_000)
+        .expect("issued");
+    (
+        ThroughAnswer {
+            db,
+            sign_ins: Arc::new(sign_ins),
+            now: Arc::new(std::sync::atomic::AtomicU64::new(NOW)),
+        },
+        token,
+    )
+}
+
+#[tokio::test]
+async fn the_channel_token_is_asked_once_and_again_only_when_nearly_over() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let (transport, token) = with_channel(true);
+    // One clock for the service and the supply, so a token asked for later is a different one.
+    let clock = Arc::clone(&transport.now);
+    let tick = Arc::clone(&clock);
+    let supply = realtime::RealtimeTokens::with_clock(
+        Client::new(transport, Some(token)),
+        Arc::new(move || tick.load(SeqCst)),
+    );
+    let (first, ends) = supply.token().await.expect("a token");
+    assert_eq!(first.split('.').count(), 3);
+    assert_eq!(ends, (NOW / 1000 + 15 * 60) * 1000);
+    // Well inside its life: the one it holds, not a new call.
+    clock.store(NOW + 5 * 60_000, SeqCst);
+    assert_eq!(supply.token().await.expect("held").0, first);
+    // Under a minute left: a new one, good for another fifteen minutes from now.
+    let late = NOW + 15 * 60_000 - 30_000;
+    clock.store(late, SeqCst);
+    let (second, ends) = supply.token().await.expect("renewed");
+    assert_ne!(second, first);
+    assert_eq!(ends, (late / 1000 + 15 * 60) * 1000);
+}
+
+#[tokio::test]
+async fn the_channel_token_needs_a_sign_in_and_a_channel() {
+    let (transport, _) = with_channel(true);
+    let signed_out = Client::new(transport.clone(), None);
+    assert_eq!(
+        signed_out.realtime_token().await.unwrap_err(),
+        Error::SignedOut
+    );
+    let (off, token) = with_channel(false);
+    let off = Client::new(off, Some(token));
+    assert_eq!(off.realtime_token().await.unwrap_err(), Error::NotFound);
+    // A token the service never issued.
+    let stranger = Client::new(transport, Some("vivs_nope".to_owned()));
+    assert_eq!(
+        stranger.realtime_token().await.unwrap_err(),
+        Error::SignedOut
+    );
 }

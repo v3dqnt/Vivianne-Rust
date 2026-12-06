@@ -75,6 +75,13 @@ impl Database {
     /// A new token for `user`, good until `now + lifetime_ms`.
     pub fn issue_token(&self, user: &UserId, now: u64, lifetime_ms: u64) -> Stored<String> {
         let token = new_token(user)?;
+        // Expired tokens are of no use to anyone: cleared as a new one is made, so the table does not grow.
+        self.connection()
+            .execute(
+                "DELETE FROM sessions WHERE expires_at <= ?1",
+                params![millis(now)],
+            )
+            .map_err(unavailable)?;
         self.connection()
             .execute(
                 "INSERT INTO sessions (hash, user, expires_at) VALUES (?1, ?2, ?3)",
@@ -162,6 +169,19 @@ mod tests {
         assert_ne!(stored, token.as_bytes());
         assert_eq!(db.revoke_user(&ann), Ok(1));
         assert_eq!(db.user_of(&token, 101), Ok(None));
+    }
+
+    #[test]
+    fn expired_tokens_are_cleared_when_a_new_one_is_issued() {
+        let db = Database::in_memory().expect("opens");
+        let ann = UserId::from("ann");
+        db.issue_token(&ann, 0, 10).expect("old");
+        db.issue_token(&ann, 100, 50).expect("new");
+        let rows: i64 = db
+            .connection()
+            .query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get(0))
+            .expect("count");
+        assert_eq!(rows, 1);
     }
 
     #[test]

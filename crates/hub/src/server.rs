@@ -44,6 +44,22 @@ fn respond(status: u16, body: &serde_json::Value) -> hyper::Response<Full<Bytes>
         CACHE_CONTROL,
         hyper::header::HeaderValue::from_static("no-store"),
     );
+    // Same as the hosted function: a reply is data, never a page, and says nothing of where it was asked from.
+    headers.insert(
+        hyper::header::X_CONTENT_TYPE_OPTIONS,
+        hyper::header::HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        hyper::header::REFERRER_POLICY,
+        hyper::header::HeaderValue::from_static("no-referrer"),
+    );
+    if status == 429 {
+        // The limiter says how long; other refusals (a cooldown) are told to try again in a few seconds.
+        let wait = body["retry_after"].as_u64().unwrap_or(5).to_string();
+        if let Ok(value) = hyper::header::HeaderValue::from_str(&wait) {
+            headers.insert(hyper::header::RETRY_AFTER, value);
+        }
+    }
     response
 }
 
@@ -51,9 +67,23 @@ fn error(status: u16, message: &str) -> hyper::Response<Full<Bytes>> {
     respond(status, &serde_json::json!({ "error": message }))
 }
 
+/// Who is asking. A proxy on this machine (the TLS front) reports the person in `X-Forwarded-For`, and its last entry is
+/// the one the proxy itself saw; anyone else is the connection's own address, whatever the headers say.
+fn client_of(peer: std::net::SocketAddr, forwarded: Option<&str>) -> String {
+    if peer.ip().is_loopback()
+        && let Some(last) = forwarded.and_then(|f| f.rsplit(',').next()).map(str::trim)
+        && !last.is_empty()
+        && last.len() <= 64
+    {
+        return last.to_owned();
+    }
+    peer.ip().to_string()
+}
+
 async fn serve_one(
     db: Arc<Database>,
     sign_ins: Arc<SignIns>,
+    peer: std::net::SocketAddr,
     request: hyper::Request<Incoming>,
 ) -> hyper::Response<Full<Bytes>> {
     let (head, body) = request.into_parts();
@@ -75,6 +105,8 @@ async fn serve_one(
         query: head.uri.query().unwrap_or("").to_owned(),
         authorization: header(AUTHORIZATION.as_str()),
         idempotency_key: header("idempotency-key"),
+        content_type: header("content-type"),
+        client: Some(client_of(peer, header("x-forwarded-for").as_deref())),
         body: body.to_vec(),
     };
     let done = answer::answer(db, &sign_ins, now_ms(), incoming).await;
@@ -104,8 +136,8 @@ pub async fn serve_with(
             () = &mut stop => return Ok(()),
             accepted = listener.accept() => accepted,
         };
-        let stream = match accepted {
-            Ok((stream, _)) => stream,
+        let (stream, peer) = match accepted {
+            Ok(found) => found,
             // One bad connection (or running out of handles for a moment) does not end the service.
             Err(e) => {
                 eprintln!("viv-hub: accept: {e}");
@@ -122,7 +154,7 @@ pub async fn serve_with(
         tokio::spawn(async move {
             let service = service_fn(move |request| {
                 let (db, sign_ins) = (Arc::clone(&db), Arc::clone(&sign_ins));
-                async move { Ok::<_, Infallible>(serve_one(db, sign_ins, request).await) }
+                async move { Ok::<_, Infallible>(serve_one(db, sign_ins, peer, request).await) }
             });
             let connection = http1::Builder::new()
                 .timer(TokioTimer::new())
