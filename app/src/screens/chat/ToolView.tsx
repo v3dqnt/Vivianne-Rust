@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import type { ToolBody } from '../../bridge'
 import { CodeLines } from '../../ui/code'
 import { Icon } from '../../ui/icon'
-import { sunk } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 
 /** Tallest a view gets before it scrolls. */
@@ -12,19 +11,19 @@ const TALL = 260
 const GUTTER = 44
 
 export function ToolView({ id, body, output }: { id: string; body: ToolBody; output: string }) {
-  const { colors, dark } = useLook()
+  const { colors } = useLook()
   return (
-    <div testId={`tool-body-${id}`} style={{ display: 'flex', flexDirection: 'column', maxHeight: TALL, overflowY: 'scroll', minWidth: 0, padding: 10, borderRadius: radius.surface, backgroundColor: colors.recess, boxShadow: sunk(dark) }}>
+    <div testId={`tool-body-${id}`} style={{ display: 'flex', flexDirection: 'column', maxHeight: TALL, overflowY: 'scroll', minWidth: 0, padding: 12, borderRadius: radius.surface, backgroundColor: colors.recess }}>
       <Inside body={body} output={output} />
     </div>
   )
 }
 
 /** A line of the box: plain words, or code. A long one wraps. */
-function Line({ children, color, mono = true, wide }: { children: string; color?: string; mono?: boolean; wide?: number }) {
+function Line({ children, color, mono = true, wide, wash }: { children: string; color?: string; mono?: boolean; wide?: number; wash?: string }) {
   const { colors, scale } = useLook()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, ...(wide ? { width: wide, flexShrink: 0 } : { flexShrink: 1 }) }}>
+    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, ...(wide ? { width: wide, flexShrink: 0 } : { flexShrink: 1 }), ...(wash ? { backgroundColor: wash, paddingLeft: 6, paddingRight: 6, borderRadius: 2 } : {}) }}>
       <text style={{ color: color ?? colors.ink, fontSize: 12 * scale, ...(mono ? { fontFamily: 'Consolas' } : {}) }}>{children}</text>
     </div>
   )
@@ -51,7 +50,7 @@ function Numbered({ number, text }: { number: number; text: string }) {
   const { colors } = useLook()
   return (
     <Across>
-      <Line wide={GUTTER} color={colors.inkMuted}>{String(number)}</Line>
+      <Line wide={GUTTER} color={colors.inkSubtle}>{String(number)}</Line>
       <Line>{text || ' '}</Line>
     </Across>
   )
@@ -161,8 +160,8 @@ function Inside({ body, output }: { body: ToolBody; output: string }) {
     case 'diff':
       return (
         <Down>
-          {body.value.removed.map((line, at) => <Line key={`-${at}`} color={colors.danger}>{`- ${line}`}</Line>)}
-          {body.value.added.map((line, at) => <Line key={`+${at}`} color={colors.success}>{`+ ${line}`}</Line>)}
+          {body.value.removed.map((line, at) => <Line key={`-${at}`} color={colors.danger} wash={colors.diffRemoved}>{`- ${line}`}</Line>)}
+          {body.value.added.map((line, at) => <Line key={`+${at}`} color={colors.success} wash={colors.diffAdded}>{`+ ${line}`}</Line>)}
         </Down>
       )
   }

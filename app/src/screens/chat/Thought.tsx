@@ -25,15 +25,18 @@ export function Thought({ text, index, live, open, store }: { text: string; inde
           aria-label={name}
           aria-expanded={open}
           onClick={() => store.unfold(`thought-${index}`)}
-          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4, paddingRight: 8, paddingTop: 2, paddingBottom: 2, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4, paddingRight: 8, paddingTop: 2, paddingBottom: 2, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface1 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
         >
           <Icon name={open ? 'chevronDown' : 'chevronRight'} color={colors.inkMuted} size={13} />
           <Text size="xs" tone="muted">{name}</Text>
         </Button>
       </div>
       {said !== null && (
-        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, paddingLeft: 21 }}>
-          <Text testId={`thought-said-${index}`} tone="muted">{said}</Text>
+        <div style={{ display: 'flex', flexDirection: 'row', minWidth: 0, gap: 10, paddingLeft: 10 }}>
+          <div style={{ display: 'flex', width: 1, flexShrink: 0, backgroundColor: colors.surface3 }} />
+          <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+            <Text testId={`thought-said-${index}`} tone="muted">{said}</Text>
+          </div>
         </div>
       )}
     </div>

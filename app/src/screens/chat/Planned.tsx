@@ -3,16 +3,14 @@ import type { ReactNode } from 'react'
 import { PressButton } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { Text } from '../../ui/text'
-import { paper, raised } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import type { ThreadStore } from './store'
 
 export function Planned({ plan, index, store, children }: { plan: boolean; index: number; store: ThreadStore; children: ReactNode }) {
-  const look = useLook()
-  const { colors, dark } = look
+  const { colors } = useLook()
   if (!plan) return children
   return (
-    <div testId={`plan-${index}`} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: radius.composer, backgroundColor: paper(look), boxShadow: raised(dark) }}>
+    <div testId={`plan-${index}`} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16, borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name="file" color={colors.warning} />
         <Text weight={600}>Plan, waiting for your approval</Text>

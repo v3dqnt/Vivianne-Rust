@@ -2,7 +2,6 @@
 import type { ReactNode } from 'react'
 import { Button } from '@gpuix/react'
 import { Text } from '../../ui/text'
-import { paper, soft } from '../../ui/raised'
 import { radius, SECONDARY, useLook } from '../../ui/theme'
 
 const STARTS = ['Summarise this project', 'Find and fix a bug', 'Write tests for a module']
@@ -28,7 +27,7 @@ export function Starts({ fill }: { fill: (text: string) => void }): ReactNode {
           testId={`start-${at}`}
           aria-label={text}
           onClick={() => fill(text)}
-          style={{ display: 'flex', alignItems: 'center', height: 30, paddingLeft: 12, paddingRight: 12, borderRadius: radius.control, backgroundColor: paper(look), boxShadow: soft(dark), cursor: 'pointer', hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+          style={{ display: 'flex', alignItems: 'center', height: 30, paddingLeft: 12, paddingRight: 12, borderRadius: radius.control, backgroundColor: colors.surface1, cursor: 'pointer', hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
         >
           <text style={{ color: colors.inkMuted, fontFamily: SECONDARY, fontSize: 13 * scale, fontWeight: 500 }}>{text}</text>
         </Button>

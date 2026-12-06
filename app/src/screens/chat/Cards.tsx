@@ -4,7 +4,6 @@ import { replyParts, type Passages, type Recommendation } from '../../bridge'
 import { PressButton, Row } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { Clipped, Text } from '../../ui/text'
-import { paper, raised, sunk } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import { ChartCard } from './ChartCard'
 import { Reply } from './Reply'
@@ -25,9 +24,9 @@ export function Cards({ source, index, cards, store }: { source: string; index: 
 }
 
 export function Card({ children, testId }: { children: ReactNode; testId?: string }) {
-  const look = useLook()
+  const { colors } = useLook()
   return (
-    <div testId={testId} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: 520, overflow: 'hidden', borderRadius: radius.composer, backgroundColor: paper(look), boxShadow: raised(look.dark) }}>
+    <div testId={testId} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: 520, overflow: 'hidden', borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
       {children}
     </div>
   )
@@ -97,7 +96,7 @@ function Choosing({ id, found, state, store }: { id: string; found: Recommendati
         <Text tone="muted">{active.body || active.short}</Text>
       </div>
       {open && several && (
-        <div style={{ display: 'flex', flexDirection: 'column', marginLeft: 8, marginRight: 8, padding: 6, borderRadius: radius.surface, backgroundColor: colors.recess, boxShadow: sunk(dark) }}>
+        <div style={{ display: 'flex', flexDirection: 'column', marginLeft: 8, marginRight: 8, padding: 6, borderRadius: radius.surface, backgroundColor: colors.recess }}>
           <div style={{ display: 'flex', paddingLeft: 8, paddingBottom: 2 }}>
             <Text size="xs" tone="subtle">Other options</Text>
           </div>

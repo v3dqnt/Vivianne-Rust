@@ -1,7 +1,6 @@
 // What `@` and `/` offer, under their headings. The marked one is what Enter takes.
 import { Row } from '../../ui/button'
 import { Text } from '../../ui/text'
-import { sunk } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import type { ThreadState } from './store'
 
@@ -14,7 +13,7 @@ export function Offered({ state, onTake }: { state: ThreadState; onTake: (at: nu
   const shown = state.offered.slice(first, first + SHOWN)
   return (
     // A well in the card, over the text.
-    <div role="listbox" aria-label="Suggestions" style={{ display: 'flex', flexDirection: 'column', gap: 1, padding: 4, borderRadius: radius.surface, backgroundColor: colors.recess, boxShadow: sunk(dark) }}>
+    <div role="listbox" aria-label="Suggestions" style={{ display: 'flex', flexDirection: 'column', gap: 1, padding: 4, borderRadius: radius.surface, backgroundColor: colors.recess }}>
       {shown.map((offer, index) => {
         const at = first + index
         return (

@@ -6,7 +6,6 @@ import { Floating, useOpener } from '../../ui/floating'
 import { Menu, type MenuEntry } from '../../ui/menu'
 import { Icon } from '../../ui/icon'
 import { MenuButton } from '../../ui/menuButton'
-import { sunk } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import type { ThreadState, ThreadStore } from './store'
 
@@ -60,7 +59,7 @@ function List({ choices, store, onSettings }: { choices: ModelChoice[]; store: T
   const take = (choice?: ModelChoice) => choice && store.selectModel(choice.provider, choice.id)
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, height: 34 * scale, margin: 6, marginBottom: 2, paddingLeft: 10, paddingRight: 10, borderRadius: radius.control, backgroundColor: colors.recess, boxShadow: sunk(dark) }}>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, height: 34 * scale, margin: 6, marginBottom: 2, paddingLeft: 10, paddingRight: 10, borderRadius: radius.control, backgroundColor: colors.recess }}>
         <Icon name="search" color={colors.inkMuted} size={13 * scale} />
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
           <input
