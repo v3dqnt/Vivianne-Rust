@@ -125,7 +125,8 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `POST /v1/sign-in` | `code`, `code_verifier`, `redirect_uri` (a loopback callback); returns a 30-day `token`, `user`, `name?` (the handle stands in when the account has no display name), `username?` and `avatar?` (an `https` picture address; no email is asked for) |
 | `POST /v1/realtime-token` | (no body; the session token asks) returns `token`, a JWT signed ES256 by the hub with `role` and `aud` `authenticated`, `sub` the caller, good 15 minutes, and `expires_at` in seconds; 401 without a session, 404 when the service has no `HUB_REALTIME_KEY` |
 | `POST /v1/sign-out` | (ends the token that asks) |
-| `GET /v1/me` | |
+| `GET /v1/me` | returns `user`, `name?`, `bio` (plain text, at most 500 characters), `avatar?` and `banner?` (paths in file storage, not web addresses) |
+| `PUT /v1/me` | `name?`, `bio?` (a field left out is left alone; any other field is a 400; the caller is always the token's user); returns the page as `GET /v1/me`. A later sign-in does not replace a name set here |
 | `POST /v1/projects` | `slug`, `name`, `summary?`, `visibility?`, `join_policy?`, `about?` |
 | `GET /v1/projects/{id}` | |
 | `PUT /v1/projects/{id}/visibility` | `visibility` |

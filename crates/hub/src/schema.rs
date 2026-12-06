@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use vivianne_projects::about::searchable;
 use vivianne_projects::model::Project;
 
-pub(crate) const SCHEMA_VERSION: i64 = 3;
+pub(crate) const SCHEMA_VERSION: i64 = 4;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE projects (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, listed INTEGER NOT NULL,
@@ -55,6 +55,16 @@ fn to_three(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     tx.execute_batch("CREATE TABLE people (user TEXT PRIMARY KEY, name TEXT NOT NULL);")
 }
 
+/// 3 to 4: what a person says about themselves, beside the name.
+fn to_four(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "ALTER TABLE people ADD COLUMN bio TEXT NOT NULL DEFAULT '';
+         ALTER TABLE people ADD COLUMN avatar TEXT;
+         ALTER TABLE people ADD COLUMN banner TEXT;
+         ALTER TABLE people ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;",
+    )
+}
+
 /// Makes the tables of a new file (`version` 0), or brings an older one up, in one transaction.
 pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Result<()> {
     if version >= SCHEMA_VERSION {
@@ -68,7 +78,10 @@ pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Re
     if version < 2 {
         to_two(&tx)?;
     }
-    to_three(&tx)?;
+    if version < 3 {
+        to_three(&tx)?;
+    }
+    to_four(&tx)?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()
 }
