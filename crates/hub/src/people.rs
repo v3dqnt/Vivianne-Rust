@@ -17,6 +17,8 @@ pub struct Person {
     /// Where a picture is kept in the service's file storage. Empty until a picture is set.
     pub avatar: Option<String>,
     pub banner: Option<String>,
+    /// Whether the person has ever saved this page themselves, as against a row made by signing in.
+    pub edited: bool,
 }
 
 /// What to change. A field left out is left alone.

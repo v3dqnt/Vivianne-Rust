@@ -27,6 +27,8 @@ const TOKENS_PER_ADDRESS: u32 = 30;
 const PER_SESSION: u32 = 300;
 /// Calls that make something new (a project, an invitation, a request, an offer), with one session.
 const MAKING_PER_SESSION: u32 = 20;
+/// Changes to a person's own page (`PUT /v1/me`), with one session.
+const PROFILE_WRITES_PER_SESSION: u32 = 30;
 /// Refused sign-ins and unknown tokens from one address, in five minutes, before it is told to wait.
 const FAILURES_PER_ADDRESS: u32 = 20;
 const FAILURE_WINDOW: u64 = 5 * MINUTE;
@@ -92,6 +94,11 @@ fn makes_something(method: &str, path: &str) -> bool {
                 | ["v1", "projects", _, "invitations" | "join-requests"]
                 | ["v1", "projects", _, "owner", "offer"]
         )
+}
+
+/// Changes to the caller's own page: rare for a person, so metered tighter than reading.
+fn writes_profile(method: &str, path: &str) -> bool {
+    method == "PUT" && path.trim_end_matches('/') == "/v1/me"
 }
 
 fn slow_down(wait: u64) -> Response {
@@ -166,6 +173,16 @@ fn limited(sign_ins: &SignIns, now: u64, request: &Incoming) -> Option<Response>
         if makes_something(&request.method, &request.path)
             && let Some(done) =
                 refuse(limits.hit(&format!("m:{session}"), MAKING_PER_SESSION, HOUR, now))
+        {
+            return Some(done);
+        }
+        if writes_profile(&request.method, &request.path)
+            && let Some(done) = refuse(limits.hit(
+                &format!("p:{session}"),
+                PROFILE_WRITES_PER_SESSION,
+                HOUR,
+                now,
+            ))
         {
             return Some(done);
         }

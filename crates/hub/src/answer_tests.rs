@@ -180,6 +180,28 @@ async fn making_things_is_metered_for_each_session() {
     assert_eq!(theirs.status, 200, "another session has its own allowance");
 }
 
+#[tokio::test]
+async fn changing_your_own_page_is_metered_tighter_than_reading_it() {
+    let rig = Rig::new();
+    let token = rig.token("ann");
+    for i in 0..PROFILE_WRITES_PER_SESSION {
+        let body = format!(r#"{{"bio":"v{i}"}}"#);
+        let done = rig.ask(request("PUT", "/v1/me", Some(&token), &body)).await;
+        assert_eq!(done.status, 200, "{i}: {:?}", done.body);
+    }
+    let over = rig
+        .ask(request(
+            "PUT",
+            "/v1/me",
+            Some(&token),
+            r#"{"bio":"one more"}"#,
+        ))
+        .await;
+    assert_eq!(over.status, 429, "{:?}", over.body);
+    let reading = rig.ask(request("GET", "/v1/me", Some(&token), "")).await;
+    assert_eq!(reading.status, 200, "reading is not metered like writing");
+}
+
 #[test]
 fn a_log_line_names_the_route_without_who_or_what() {
     assert_eq!(
