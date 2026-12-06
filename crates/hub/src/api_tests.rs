@@ -359,3 +359,28 @@ fn hostile_bodies_and_paths_are_refused_without_trouble() {
     }
     assert_eq!(raw("DELETE", "/v1/me", b""), 404);
 }
+
+#[test]
+fn a_person_edits_their_own_page_and_nobody_elses() {
+    let hub = Hub::new();
+    let (ann, bob) = (hub.token("ann"), hub.token("bob"));
+    let put = |token: &str, body: Value| hub.send(token, "PUT", "/v1/me", &body);
+    let shown = put(
+        &ann,
+        json!({ "name": "Ann", "bio": "Writes Rust.\nLikes maps." }),
+    );
+    assert_eq!(shown.status, 200);
+    assert_eq!(shown.body["name"], "Ann");
+    assert_eq!(shown.body["bio"], "Writes Rust.\nLikes maps.");
+    // A field left out is left alone.
+    assert_eq!(put(&ann, json!({ "bio": "" })).body["name"], "Ann");
+    // Whose page it is comes from the token: a body that names someone else is refused, not obeyed.
+    assert_eq!(put(&ann, json!({ "user": "bob", "bio": "x" })).status, 400);
+    assert_eq!(put(&ann, json!({ "avatar": "../../x" })).status, 400);
+    assert_eq!(put(&ann, json!({ "name": "  " })).status, 400);
+    assert_eq!(put(&ann, json!({ "bio": "a".repeat(501) })).status, 400);
+    assert_eq!(put(&ann, json!({ "bio": "bell\u{7}" })).status, 400);
+    let bobs = hub.send(&bob, "GET", "/v1/me", &json!({}));
+    assert_eq!((bobs.status, bobs.body["name"].is_null()), (200, true));
+    assert_eq!(put("vivs_forged", json!({ "bio": "x" })).status, 401);
+}

@@ -229,6 +229,24 @@ pub struct Me {
     /// The name they signed in with, when there is one. Not unique: the id is who they are.
     #[serde(default)]
     pub name: Option<String>,
+    /// What they wrote about themselves. Plain text; empty when nothing.
+    #[serde(default)]
+    pub bio: String,
+    /// Where their pictures are kept in the service's file storage, when set. Not a web address.
+    #[serde(default)]
+    pub avatar: Option<String>,
+    #[serde(default)]
+    pub banner: Option<String>,
+}
+
+/// `PUT /v1/me`: what to change about the caller's page. A field left out is left alone.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetProfile {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub bio: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

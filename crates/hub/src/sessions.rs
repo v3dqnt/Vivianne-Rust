@@ -108,14 +108,15 @@ impl Database {
             .map_err(unavailable)
     }
 
-    /// Keeps the name a person signed in with, if [`plain_name`] accepts it.
+    /// Keeps the name a person signed in with, if [`plain_name`] accepts it, and only if they have none yet: a name
+    /// they changed themselves is not put back by the next sign-in.
     pub fn set_name(&self, user: &UserId, name: &str) -> Stored<()> {
         let Some(name) = plain_name(name) else {
             return Ok(());
         };
         self.connection()
             .execute(
-                "INSERT OR REPLACE INTO people (user, name) VALUES (?1, ?2)",
+                "INSERT INTO people (user, name) VALUES (?1, ?2) ON CONFLICT (user) DO NOTHING",
                 params![user.0, name],
             )
             .map(|_| ())
@@ -146,6 +147,39 @@ impl Database {
     pub fn revoke_user(&self, user: &UserId) -> Stored<usize> {
         self.connection()
             .execute("DELETE FROM sessions WHERE user = ?1", [&user.0])
+            .map_err(unavailable)
+    }
+}
+
+#[cfg(feature = "sqlite")]
+impl crate::people::People for Database {
+    fn person_of(&self, user: &UserId) -> Stored<Option<crate::people::Person>> {
+        self.connection()
+            .query_row(
+                "SELECT name, bio, avatar, banner FROM people WHERE user = ?1",
+                [&user.0],
+                |r| {
+                    let name: String = r.get(0)?;
+                    Ok(crate::people::Person {
+                        name: Some(name).filter(|n| !n.is_empty()),
+                        bio: r.get(1)?,
+                        avatar: r.get(2)?,
+                        banner: r.get(3)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(unavailable)
+    }
+
+    fn save_person(&self, user: &UserId, patch: &crate::people::Patch, now: u64) -> Stored<()> {
+        self.connection()
+            .execute(
+                "INSERT INTO people (user, name, bio, updated_at) VALUES (?1, COALESCE(?2, ''), COALESCE(?3, ''), ?4) \
+                 ON CONFLICT (user) DO UPDATE SET name = COALESCE(?2, name), bio = COALESCE(?3, bio), updated_at = ?4",
+                params![user.0, patch.name, patch.bio, millis(now)],
+            )
+            .map(|_| ())
             .map_err(unavailable)
     }
 }
@@ -182,6 +216,34 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get(0))
             .expect("count");
         assert_eq!(rows, 1);
+    }
+
+    #[test]
+    fn a_name_the_person_changed_is_not_put_back_by_signing_in_again() {
+        use crate::people::{Patch, People as _};
+        let db = Database::in_memory().expect("opens");
+        let ann = UserId::from("ann");
+        db.set_name(&ann, "Ann Github").expect("first sign-in");
+        let mine = Patch {
+            name: Some("Ann".into()),
+            bio: Some("Writes Rust.".into()),
+        };
+        db.save_person(&ann, &mine, 5).expect("saved");
+        db.set_name(&ann, "Ann Github").expect("second sign-in");
+        let person = db.person_of(&ann).expect("read").expect("there");
+        assert_eq!(person.name.as_deref(), Some("Ann"));
+        assert_eq!(person.bio, "Writes Rust.");
+        let only_bio = Patch {
+            name: None,
+            bio: Some(String::new()),
+        };
+        db.save_person(&ann, &only_bio, 6).expect("cleared");
+        let person = db.person_of(&ann).expect("read").expect("there");
+        assert_eq!(
+            (person.name.as_deref(), person.bio.as_str()),
+            (Some("Ann"), "")
+        );
+        assert_eq!(db.person_of(&"nobody".into()), Ok(None));
     }
 
     #[test]

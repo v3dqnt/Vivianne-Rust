@@ -12,6 +12,7 @@ use super::*;
 use crate::sessions::random_hex;
 
 const MIGRATION: &str = include_str!("../../../supabase/migrations/0002_hub.sql");
+const PROFILE: &str = include_str!("../../../supabase/migrations/0005_profile.sql");
 
 /// The migration's table definitions, which it shares with these tests.
 fn tables() -> &'static str {
@@ -47,6 +48,7 @@ impl Schemas {
         batch(&db, &format!("CREATE SCHEMA {schema}")).expect("schema");
         self.0.borrow_mut().push(schema);
         batch(&db, tables()).expect("tables");
+        batch(&db, PROFILE).expect("profile columns");
         db
     }
 }
@@ -129,4 +131,43 @@ fn tokens_names_and_the_audit_log_behave_as_on_sqlite() {
     ] {
         assert!(batch(&db, sql).is_err(), "{sql}");
     }
+}
+
+#[test]
+#[ignore = "needs a Postgres database"]
+fn a_persons_page_is_kept_and_a_sign_in_does_not_put_their_name_back() {
+    use crate::people::{Patch, People as _};
+    let schemas = Schemas::default();
+    let db = schemas.fresh();
+    let ann = UserId::from("ann");
+    db.set_name(&ann, "Ann Github").expect("first sign-in");
+    let mine = Patch {
+        name: Some("Ann".into()),
+        bio: Some("Writes Rust.".into()),
+    };
+    db.save_person(&ann, &mine, 5).expect("saved");
+    db.set_name(&ann, "Ann Github").expect("second sign-in");
+    let person = db.person_of(&ann).expect("read").expect("there");
+    assert_eq!(
+        (person.name.as_deref(), person.bio.as_str()),
+        (Some("Ann"), "Writes Rust.")
+    );
+    db.save_person(
+        &ann,
+        &Patch {
+            name: None,
+            bio: Some(String::new()),
+        },
+        6,
+    )
+    .expect("cleared");
+    assert_eq!(
+        db.person_of(&ann)
+            .expect("read")
+            .expect("there")
+            .name
+            .as_deref(),
+        Some("Ann")
+    );
+    assert_eq!(db.person_of(&"nobody".into()), Ok(None));
 }

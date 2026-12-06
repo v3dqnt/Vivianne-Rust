@@ -4,6 +4,7 @@ pub mod answer;
 pub mod api;
 pub mod backend;
 pub mod limits;
+pub mod people;
 #[cfg(feature = "postgres")]
 pub mod postgres;
 #[cfg(feature = "postgres")]
