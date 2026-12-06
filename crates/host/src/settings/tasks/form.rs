@@ -22,7 +22,11 @@ const REPEATS: [(Repeat, &str); 7] = [
 const DESTINATIONS: [(Destination, &str, &str); 3] = [
     (Destination::Current, "current", "Current conversation"),
     (Destination::OneNew, "oneNew", "One new conversation"),
-    (Destination::NewEachTime, "newEachTime", "A new one every time"),
+    (
+        Destination::NewEachTime,
+        "newEachTime",
+        "A new one every time",
+    ),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,10 +75,19 @@ pub struct Choices {
 
 #[must_use]
 pub fn choices() -> Choices {
-    let choice = |id: &str, label: &str| Choice { id: id.to_owned(), label: label.to_owned() };
+    let choice = |id: &str, label: &str| Choice {
+        id: id.to_owned(),
+        label: label.to_owned(),
+    };
     Choices {
-        repeats: REPEATS.iter().map(|(r, id)| choice(id, r.label())).collect(),
-        destinations: DESTINATIONS.iter().map(|(_, id, label)| choice(id, label)).collect(),
+        repeats: REPEATS
+            .iter()
+            .map(|(r, id)| choice(id, r.label()))
+            .collect(),
+        destinations: DESTINATIONS
+            .iter()
+            .map(|(_, id, label)| choice(id, label))
+            .collect(),
     }
 }
 
@@ -82,7 +95,11 @@ fn fields_of(draft: &Draft) -> Fields {
     Fields {
         title: draft.title.clone(),
         prompt: draft.prompt.clone(),
-        repeat: REPEATS.iter().find(|(r, _)| *r == draft.repeat).map_or("once", |(_, id)| id).to_owned(),
+        repeat: REPEATS
+            .iter()
+            .find(|(r, _)| *r == draft.repeat)
+            .map_or("once", |(_, id)| id)
+            .to_owned(),
         date: draft.date.clone(),
         time: draft.time.clone(),
         every: draft.every.clone(),
@@ -136,7 +153,11 @@ fn filled(entry: Option<&Entry>, draft: &Draft, zone: &str) -> Form {
 }
 
 fn find(store: &Store, id: &str) -> Result<Entry, String> {
-    super::all(store).map_err(|e| e.to_string())?.into_iter().find(|e| e.task.id == id).ok_or_else(|| GONE.to_owned())
+    super::all(store)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|e| e.task.id == id)
+        .ok_or_else(|| GONE.to_owned())
 }
 
 /// The form for a new task (`None`) or an existing one.
@@ -183,7 +204,9 @@ pub fn save_in(store: &Store, form: &Form, at: i64) -> Result<Form, String> {
         other => other.to_string(),
     };
     let entry = match &form.id {
-        None => store.add(draft.create(&uuid::Uuid::new_v4().to_string(), at)?).map_err(said)?,
+        None => store
+            .add(draft.create(&uuid::Uuid::new_v4().to_string(), at)?)
+            .map_err(said)?,
         Some(id) => {
             let entry = find(store, id)?;
             if entry.task.updated_at != form.seen {
@@ -195,7 +218,11 @@ pub fn save_in(store: &Store, form: &Form, at: i64) -> Result<Form, String> {
             }
         }
     };
-    Ok(filled(Some(&entry), &Draft::of(&entry.task, &form.filled_in), &form.filled_in))
+    Ok(filled(
+        Some(&entry),
+        &Draft::of(&entry.task, &form.filled_in),
+        &form.filled_in,
+    ))
 }
 
 /// After a task changed elsewhere: the fields the person changed, put over the latest copy, to be looked at and saved.

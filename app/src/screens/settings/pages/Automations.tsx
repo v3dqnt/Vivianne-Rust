@@ -17,7 +17,7 @@ export function AutomationsPage(props: PageProps) {
       <Tasks {...props} />
       <Read of={of}>
         {rows => (
-          <Group title="Automations">
+          <Group title="Automations" hint="Run on a schedule or when files change.">
             {rows.length === 0 && <Text tone="subtle">None yet.</Text>}
             {rows.map(row => (
               <Line key={row.id} label={row.name} hint={[row.cron, row.glob, row.folder, row.prompt].filter(Boolean).join(' · ')}>

@@ -51,7 +51,11 @@ fn note(w: &mut World, quick: Quick) -> Note {
             Ok(_) => {}
             Err(_) => std::thread::sleep(Duration::from_millis(10)),
         }
-        assert!(Instant::now() < deadline, "no notification: {:?}", w.chat.items());
+        assert!(
+            Instant::now() < deadline,
+            "no notification: {:?}",
+            w.chat.items()
+        );
     }
 }
 
@@ -67,7 +71,11 @@ fn a_request_made_behind_the_window_is_notified_and_can_be_approved_there() {
     assert_eq!(asked.title, "Vivianne needs your approval");
     w.chat.chosen(&asked.tag, Choice::Approve);
     finished(&mut w.updates);
-    assert!(home().join("project").join("made.txt").exists(), "{:?}", w.chat.items());
+    assert!(
+        home().join("project").join("made.txt").exists(),
+        "{:?}",
+        w.chat.items()
+    );
 }
 
 #[test]
@@ -76,7 +84,11 @@ fn a_finished_reply_is_notified_behind_the_window_when_asked_for() {
         return;
     }
     std::fs::create_dir_all(home().join("agent")).unwrap();
-    std::fs::write(home().join("agent").join("settings.json"), r#"{"notifications":{"enabled":true}}"#).unwrap();
+    std::fs::write(
+        home().join("agent").join("settings.json"),
+        r#"{"notifications":{"enabled":true}}"#,
+    )
+    .unwrap();
     let mut w = world(Arc::new(WritesOnce));
     w.chat.set_mode(vivianne_core::Mode::Auto);
     w.chat.set_focused(false);

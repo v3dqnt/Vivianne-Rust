@@ -13,11 +13,11 @@ export function LayoutPage({ api }: PageProps) {
       {page => (
         <>
           <Group>
-            <Line label="Sidebar" hint="Moves when you leave Settings.">
+            <Line label="Sidebar" hint="Applies when you leave Settings.">
               <Choice testId="side" value={page.sidebarSide} onPick={side => void of.run('Saving', () => api.settings.setSidebarSide(side))} options={[{ id: 'left', label: 'Left' }, { id: 'right', label: 'Right' }] as const} />
             </Line>
           </Group>
-          <Group title="Shortcuts" hint="Saved here; the new interface does not act on them yet.">
+          <Group title="Shortcuts" hint="Saved here, but not used yet.">
             {page.shortcuts.map(shortcut => (
               <Line key={shortcut.id} label={shortcut.label} hint={shortcut.group}>
                 <Keep key={shortcut.keys} testId={`keys-${shortcut.id}`} width={150} label={shortcut.label} initial={shortcut.keys} action="Save" onKeep={keys => void of.run('Saving', () => api.settings.setShortcut(shortcut.id, keys.trim()))} />

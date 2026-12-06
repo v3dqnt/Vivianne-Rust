@@ -25,7 +25,10 @@ fn keys_of(layout: &Layout, id: &str) -> String {
 
 #[test]
 fn mod_is_ctrl_on_windows_and_cmd_on_a_mac() {
-    assert_eq!(chord("Mod+Shift+N", WINDOWS).expect("reads").keystroke(), "ctrl-shift-n");
+    assert_eq!(
+        chord("Mod+Shift+N", WINDOWS).expect("reads").keystroke(),
+        "ctrl-shift-n"
+    );
     assert_eq!(chord("Mod+,", MAC).expect("reads").keystroke(), "cmd-,");
 }
 
@@ -68,7 +71,10 @@ fn an_unknown_word_is_refused_and_named() {
 
 #[test]
 fn a_modifier_given_twice_is_refused() {
-    assert!(chord("Mod+Ctrl+B", WINDOWS).is_err(), "Mod and Ctrl are both Ctrl on Windows");
+    assert!(
+        chord("Mod+Ctrl+B", WINDOWS).is_err(),
+        "Mod and Ctrl are both Ctrl on Windows"
+    );
     assert!(chord("Ctrl+Ctrl+B", WINDOWS).is_err());
 }
 
@@ -83,23 +89,37 @@ fn the_keys_used_for_editing_text_are_refused() {
 #[test]
 fn every_default_in_the_table_reads() {
     for def in CATALOG {
-        assert!(chord(def.default, WINDOWS).is_ok(), "{} default {}", def.id, def.default);
+        assert!(
+            chord(def.default, WINDOWS).is_ok(),
+            "{} default {}",
+            def.id,
+            def.default
+        );
     }
 }
 
 #[test]
 fn the_terminal_toggle_is_in_the_table_on_mod_j() {
     assert_eq!(keys_of(&Layout::default(), "terminal.toggle"), "Mod+J");
-    assert_eq!(chord("Mod+J", WINDOWS).expect("reads").keystroke(), "ctrl-j");
+    assert_eq!(
+        chord("Mod+J", WINDOWS).expect("reads").keystroke(),
+        "ctrl-j"
+    );
 }
 
 #[test]
 fn a_saved_change_is_what_the_table_shows_and_a_reset_brings_the_default_back() {
     let path = temp_file("change");
     set_keys_at(&path, "chat.new", "Ctrl+Alt+K").expect("saved");
-    assert_eq!(keys_of(&layout_prefs::read_at(&path), "chat.new"), "Ctrl+Alt+K");
+    assert_eq!(
+        keys_of(&layout_prefs::read_at(&path), "chat.new"),
+        "Ctrl+Alt+K"
+    );
     reset_at(&path, "chat.new").expect("reset");
-    assert_eq!(keys_of(&layout_prefs::read_at(&path), "chat.new"), "Mod+Shift+N");
+    assert_eq!(
+        keys_of(&layout_prefs::read_at(&path), "chat.new"),
+        "Mod+Shift+N"
+    );
 }
 
 #[test]
@@ -107,7 +127,10 @@ fn a_key_already_used_by_another_row_is_refused_and_the_old_key_is_kept() {
     let path = temp_file("taken");
     let why = set_keys_at(&path, "chat.new", "Mod+B").expect_err("refused");
     assert!(why.contains("Show or hide the sidebar"), "{why}");
-    assert_eq!(keys_of(&layout_prefs::read_at(&path), "chat.new"), "Mod+Shift+N");
+    assert_eq!(
+        keys_of(&layout_prefs::read_at(&path), "chat.new"),
+        "Mod+Shift+N"
+    );
 }
 
 #[test]

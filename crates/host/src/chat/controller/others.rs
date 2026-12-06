@@ -75,7 +75,9 @@ impl Chat {
         if state.waiting.is_empty() {
             return;
         }
-        let reply = items::last_reply(&state.items).unwrap_or_default().to_owned();
+        let reply = items::last_reply(&state.items)
+            .unwrap_or_default()
+            .to_owned();
         for waiting in state.waiting.drain(..) {
             let _ = waiting.send(reply.clone());
         }

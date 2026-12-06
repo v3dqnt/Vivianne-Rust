@@ -32,7 +32,12 @@ pub fn model(settings: &Effective) -> Result<ModelRef, String> {
             (selection.provider, selection.model)
         }
     };
-    Ok(ModelRef { id: id.clone(), name: id, provider, ..ModelRef::default() })
+    Ok(ModelRef {
+        id: id.clone(),
+        name: id,
+        provider,
+        ..ModelRef::default()
+    })
 }
 
 /// The repository's pull request template, if it has a single default one.
@@ -62,7 +67,9 @@ fn said(settings: &Effective, subjects: &str, template: Option<&str>) -> String 
 /// What to add for a commit message, or with `pr` a pull request, in `root`.
 pub async fn guidance(root: &str, settings: &Effective, pr: bool) -> String {
     let subjects = if settings.writing == Writing::Conventions {
-        git(root, &["log", "-n20", "--no-merges", "--format=%s"]).await.unwrap_or_default()
+        git(root, &["log", "-n20", "--no-merges", "--format=%s"])
+            .await
+            .unwrap_or_default()
     } else {
         String::new()
     };

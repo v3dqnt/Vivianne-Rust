@@ -22,13 +22,13 @@ use super::diffs::{Diff, tool_content};
 use super::info::{apply_session_info, remember_context};
 use super::limits;
 use super::permission::{
-    Disposition, call_id, cancelled_outcome, disposition, options_of, permission_ask, permission_outcome,
-    tool_name,
+    Disposition, call_id, cancelled_outcome, disposition, options_of, permission_ask,
+    permission_outcome, tool_name,
 };
 use super::registry::Harness;
 use super::session::{
-    DELEGATE, Line, digest, forget_session, looks_unauthenticated, needs_sign_in,
-    save_session, session_key,
+    DELEGATE, Line, digest, forget_session, looks_unauthenticated, needs_sign_in, save_session,
+    session_key,
 };
 use super::stderr;
 use crate::Spent;
@@ -507,7 +507,9 @@ impl Updates {
         // A call announced with an empty input is still being written (Claude titles it "Terminal" or
         // "Preparing file"): its row waits for the update that says what it is.
         let blank = u["status"] == "pending"
-            && u["rawInput"].as_object().is_some_and(serde_json::Map::is_empty);
+            && u["rawInput"]
+                .as_object()
+                .is_some_and(serde_json::Map::is_empty);
         let mut events = Vec::new();
         if !call.started && !blank {
             events.push(call.opening(&id));

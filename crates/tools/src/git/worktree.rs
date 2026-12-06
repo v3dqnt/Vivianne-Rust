@@ -83,7 +83,11 @@ pub async fn work_files(dir: &str) -> Result<Vec<WorkFile>, String> {
         return Ok(Vec::new());
     }
     let top = top(dir).await;
-    let text = git(&top, &["status", "--porcelain=v1", "-z", "--untracked-files=all"]).await?;
+    let text = git(
+        &top,
+        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+    )
+    .await?;
     let mut files = parse_porcelain(&text);
     // A repository with no commit yet has no HEAD to count against: its files are listed without counts.
     let counts = git(&top, &["diff", "HEAD", "--numstat", "-z", "-M"])
@@ -176,7 +180,10 @@ pub async fn stage(dir: &str, files: &[String]) -> Result<(), String> {
 /// A path outside the repository, or git's own refusal.
 pub async fn unstage(dir: &str, files: &[String]) -> Result<(), String> {
     let (top, files) = checked(dir, files).await?;
-    if git(&top, &["rev-parse", "--verify", "-q", "HEAD"]).await.is_ok() {
+    if git(&top, &["rev-parse", "--verify", "-q", "HEAD"])
+        .await
+        .is_ok()
+    {
         return literal(&top, &with_paths(&["restore", "--staged"], &files))
             .await
             .map(|_| ());
@@ -195,9 +202,12 @@ pub async fn unstage(dir: &str, files: &[String]) -> Result<(), String> {
 /// A path outside the repository, or git's own refusal.
 pub async fn discard(dir: &str, files: &[String]) -> Result<(), String> {
     let (top, files) = checked(dir, files).await?;
-    let known = literal(&top, &with_paths(&["ls-tree", "-z", "--name-only", "HEAD"], &files))
-        .await
-        .unwrap_or_default();
+    let known = literal(
+        &top,
+        &with_paths(&["ls-tree", "-z", "--name-only", "HEAD"], &files),
+    )
+    .await
+    .unwrap_or_default();
     let in_head: Vec<&str> = known.split('\0').filter(|p| !p.is_empty()).collect();
     let (restore, remove): (Vec<String>, Vec<String>) = files
         .into_iter()
@@ -205,7 +215,10 @@ pub async fn discard(dir: &str, files: &[String]) -> Result<(), String> {
     if !restore.is_empty() {
         literal(
             &top,
-            &with_paths(&["restore", "--source=HEAD", "--staged", "--worktree"], &restore),
+            &with_paths(
+                &["restore", "--source=HEAD", "--staged", "--worktree"],
+                &restore,
+            ),
         )
         .await?;
     }
@@ -255,7 +268,15 @@ mod tests {
         let text = "M  staged.rs\0 M edited.rs\0MM both.rs\0A  new.rs\0?? untracked.rs\0 D gone.rs\0R  new name.rs\0old name.rs\0UU clash.rs\0!! ignored.log\0";
         let seen: Vec<_> = parse_porcelain(text)
             .iter()
-            .map(|f| (f.path.clone(), f.status, f.staged, f.unstaged, f.old_path.clone()))
+            .map(|f| {
+                (
+                    f.path.clone(),
+                    f.status,
+                    f.staged,
+                    f.unstaged,
+                    f.old_path.clone(),
+                )
+            })
             .collect();
         assert_eq!(
             seen,
@@ -266,14 +287,23 @@ mod tests {
                 ("new.rs".to_owned(), 'A', true, false, None),
                 ("untracked.rs".to_owned(), 'A', false, true, None),
                 ("gone.rs".to_owned(), 'D', false, true, None),
-                ("new name.rs".to_owned(), 'R', true, false, Some("old name.rs".to_owned())),
+                (
+                    "new name.rs".to_owned(),
+                    'R',
+                    true,
+                    false,
+                    Some("old name.rs".to_owned())
+                ),
                 ("clash.rs".to_owned(), 'U', false, true, None),
             ]
         );
         assert!(parse_porcelain("").is_empty());
         assert!(any_staged(&parse_porcelain("M  a\0")));
         assert!(!any_staged(&parse_porcelain("?? a\0 M b\0")));
-        assert!(!any_staged(&parse_porcelain("UU a\0AA b\0")), "a conflict is not staged");
+        assert!(
+            !any_staged(&parse_porcelain("UU a\0AA b\0")),
+            "a conflict is not staged"
+        );
     }
 
     #[test]
@@ -282,7 +312,13 @@ mod tests {
         std::fs::create_dir_all(top.join("src")).expect("made");
         assert!(inside(&top, "src/a.rs").is_ok());
         assert!(inside(&top, "./a.rs").is_ok());
-        for bad in ["", "  ", "../outside.txt", "src/../../outside.txt", "/etc/passwd"] {
+        for bad in [
+            "",
+            "  ",
+            "../outside.txt",
+            "src/../../outside.txt",
+            "/etc/passwd",
+        ] {
             assert!(inside(&top, bad).is_err(), "{bad:?} must be refused");
         }
         #[cfg(windows)]
@@ -360,9 +396,16 @@ mod tests {
             .expect("staged");
         let files = work_files(&d).await.expect("status");
         assert!(files.iter().filter(|f| f.staged).count() == 2);
-        unstage(&d, &["new.txt".to_owned()]).await.expect("unstaged");
+        unstage(&d, &["new.txt".to_owned()])
+            .await
+            .expect("unstaged");
         let files = work_files(&d).await.expect("status");
-        assert!(files.iter().find(|f| f.path == "new.txt").is_some_and(|f| !f.staged));
+        assert!(
+            files
+                .iter()
+                .find(|f| f.path == "new.txt")
+                .is_some_and(|f| !f.staged)
+        );
 
         // A path that escapes is refused whatever the move, and nothing outside changes.
         for escape in ["../outside.txt", "/etc/hostname"] {
@@ -371,12 +414,18 @@ mod tests {
             assert!(unstage(&d, &named).await.is_err());
             assert!(discard(&d, &named).await.is_err());
         }
-        assert_eq!(std::fs::read_to_string(base.join("outside.txt")).expect("kept"), "keep\n");
+        assert_eq!(
+            std::fs::read_to_string(base.join("outside.txt")).expect("kept"),
+            "keep\n"
+        );
 
         // Discard: a tracked file returns to the last commit, a new one is deleted, and only the named ones.
-        discard(&d, &["a.txt".to_owned(), "b.txt".to_owned(), "new.txt".to_owned()])
-            .await
-            .expect("discarded");
+        discard(
+            &d,
+            &["a.txt".to_owned(), "b.txt".to_owned(), "new.txt".to_owned()],
+        )
+        .await
+        .expect("discarded");
         // A checkout may turn line endings into the platform's.
         let back = std::fs::read_to_string(dir.join("a.txt")).expect("back");
         assert_eq!(back.replace("\r\n", "\n"), "one\ntwo\n");
@@ -393,7 +442,10 @@ mod tests {
         assert!(made.ends_with("Change a"), "{made}");
         // The file that was not staged is still waiting.
         let left = work_files(&d).await.expect("status");
-        assert_eq!(left.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["keep.txt"]);
+        assert_eq!(
+            left.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            ["keep.txt"]
+        );
         // A path is a name, not a pattern, and a file in a folder is found in HEAD.
         std::fs::create_dir_all(dir.join("sub")).expect("made");
         std::fs::write(dir.join("sub").join("deep.txt"), "d\n").expect("written");
@@ -412,17 +464,27 @@ mod tests {
         };
         assert_eq!(read("sub/deep.txt"), "d\n");
         assert_eq!(read("a[b].txt"), "star\n");
-        assert_eq!(read("ab.txt"), "plain2\n", "a file that was not named keeps its change");
+        assert_eq!(
+            read("ab.txt"),
+            "plain2\n",
+            "a file that was not named keeps its change"
+        );
         discard(&d, &three[2..]).await.expect("discarded");
         // A staged rename is two names: discarding both brings the original back and removes the new one.
         std::fs::write(dir.join("keep.txt"), "x\n").expect("written");
         stage(&d, &["keep.txt".to_owned()]).await.expect("staged");
         commit_staged(&d, "Add keep").await.expect("committed");
-        git(&d, &["mv", "keep.txt", "moved.txt"]).await.expect("moved");
+        git(&d, &["mv", "keep.txt", "moved.txt"])
+            .await
+            .expect("moved");
         let files = work_files(&d).await.expect("status");
         assert_eq!(files.len(), 1);
         assert_eq!(
-            (files[0].status, files[0].path.as_str(), files[0].old_path.as_deref()),
+            (
+                files[0].status,
+                files[0].path.as_str(),
+                files[0].old_path.as_deref()
+            ),
             ('R', "moved.txt", Some("keep.txt"))
         );
         discard(&d, &["moved.txt".to_owned(), "keep.txt".to_owned()])

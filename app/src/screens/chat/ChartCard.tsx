@@ -56,7 +56,7 @@ export function ChartCard({ id, found }: { id: string; found: Chart }) {
         {found.title !== '' && <Clipped weight={500}>{found.title}</Clipped>}
         <img src={`data:image/svg+xml;utf8,${encodeURIComponent(picture(found, colors))}`} objectFit="contain" style={{ width: '100%', height: HEIGHT }} />
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', borderTopWidth: 1, borderColor: colors.hairline }}>
+      <div style={{ display: 'flex', flexDirection: 'column', paddingTop: 4 }}>
         {found.labels.map((label, at) => (
           <div key={at} style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingLeft: 12, paddingRight: 12, paddingTop: 8, paddingBottom: 8 }}>
             <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>

@@ -1,8 +1,8 @@
 //! Settings, Source control. `project` is a key from the page, empty for all projects. A Linear key goes in and never
 //! comes back out.
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_host::settings::source_control::{self, tools};
 
@@ -44,7 +44,8 @@ pub fn set_source_control_writer(project: String, provider: String, model: Strin
 
 #[napi(catch_unwind)]
 pub fn set_reviewer(project: String, provider: String, model: String) -> Result<()> {
-    source_control::set_reviewer(of(&project), source_control::Pick { provider, model }).map_err(failed)
+    source_control::set_reviewer(of(&project), source_control::Pick { provider, model })
+        .map_err(failed)
 }
 
 #[napi(catch_unwind)]
@@ -65,7 +66,11 @@ pub fn source_control_tools() -> AsyncTask<Job> {
 /// Only after the person has seen the command and agreed. The promise gives what to say.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn install_source_control_tool(name: String) -> AsyncTask<Job> {
-    Job::task(move || crate::runtime()?.block_on(tools::install(&name)).map_err(failed))
+    Job::task(move || {
+        crate::runtime()?
+            .block_on(tools::install(&name))
+            .map_err(failed)
+    })
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]

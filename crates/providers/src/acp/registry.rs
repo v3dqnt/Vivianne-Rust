@@ -36,7 +36,9 @@ fn still_fresh(kept: &Kept, now: Instant) -> Option<&Vec<Harness>> {
 
 /// Something about an agent changed here (it was set up, or started for the first time).
 pub(super) fn forget_list() {
-    *LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    *LIST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 }
 
 /// A coding agent Vivianne can run.
@@ -311,7 +313,9 @@ async fn fetch_registry(cache: PathBuf) -> Option<String> {
 /// Every agent that can run here, the common ones first.
 pub async fn harnesses() -> Vec<Harness> {
     let kept = still_fresh(
-        &LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+        &LIST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
         Instant::now(),
     )
     .cloned();
@@ -320,8 +324,9 @@ pub async fn harnesses() -> Vec<Harness> {
     }
     super::limits::warm();
     let list = build_list().await;
-    *LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
-        Some((Instant::now(), list.clone()));
+    *LIST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((Instant::now(), list.clone()));
     list
 }
 
@@ -350,7 +355,11 @@ async fn build_list() -> Vec<Harness> {
                 harness.launcher = receipt.script;
             }
         } else if let Some(package) = harness.package.clone() {
-            local::settle(harness, node, &local::Fetched::look(&harness.id, &package, &npx));
+            local::settle(
+                harness,
+                node,
+                &local::Fetched::look(&harness.id, &package, &npx),
+            );
         }
     }
     list.sort_by_key(|h| {

@@ -67,7 +67,10 @@ pub fn list() -> Vec<Saved> {
     Hub::global().views().iter().map(saved).collect()
 }
 
-fn edit(file: &Path, change: impl FnOnce(&mut Catalog) -> Result<(), String>) -> Result<(), String> {
+fn edit(
+    file: &Path,
+    change: impl FnOnce(&mut Catalog) -> Result<(), String>,
+) -> Result<(), String> {
     let mut catalog = Catalog::load_from(file)?;
     change(&mut catalog)?;
     catalog.save_to(file)
@@ -77,7 +80,9 @@ fn edit(file: &Path, change: impl FnOnce(&mut Catalog) -> Result<(), String>) ->
 /// An address or label that is refused, or a machines file that cannot be read or written.
 pub fn add_in(file: &Path, target: &str, label: &str) -> Result<(), String> {
     let label = (!label.trim().is_empty()).then(|| label.trim());
-    edit(file, |catalog| catalog.add(target.trim(), label, None).map(drop))
+    edit(file, |catalog| {
+        catalog.add(target.trim(), label, None).map(drop)
+    })
 }
 
 /// # Errors
@@ -144,7 +149,13 @@ mod tests {
         let catalog = Catalog::load_from(&file).expect("read");
         let id = catalog.find("box").expect("the machine").id.clone();
         set_enabled_in(&file, &id, false).expect("turned off");
-        assert!(!Catalog::load_from(&file).expect("read").find(&id).expect("still there").enabled);
+        assert!(
+            !Catalog::load_from(&file)
+                .expect("read")
+                .find(&id)
+                .expect("still there")
+                .enabled
+        );
         remove_in(&file, &id).expect("removed");
         assert!(Catalog::load_from(&file).expect("read").find(&id).is_none());
         assert!(remove_in(&file, &id).is_err());

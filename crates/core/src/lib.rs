@@ -67,8 +67,9 @@ pub const APPROVE_PLAN_MESSAGE: &str = "Go ahead with the plan.";
 
 /// Tools that only look. Anything not named here (a new tool, an editing one such as `lsp_edit`) counts as one that
 /// changes things: a list of what is safe fails closed, a list of what is dangerous fails open.
-const LOOK_ONLY_TOOLS: [&str; 33] = [
+const LOOK_ONLY_TOOLS: [&str; 34] = [
     "debug",
+    "skill",
     "read",
     "ls",
     "grep",
@@ -373,7 +374,8 @@ impl Message {
     /// A result that merely begins with the word "error:" is not one when the loop recorded that it succeeded.
     #[must_use]
     pub fn failed(&self) -> bool {
-        self.failed.unwrap_or_else(|| self.text.starts_with("error:"))
+        self.failed
+            .unwrap_or_else(|| self.text.starts_with("error:"))
     }
 
     /// A user-role message the app adds (not the person), tagged with where it came from.
@@ -445,7 +447,17 @@ mod parallel_tests {
         for name in ["read", "grep", "glob", "ls", "read_thread"] {
             assert!(is_parallel_safe(name), "{name}");
         }
-        for name in ["write", "edit", "shell", "debug", "task", "lsp", "present", "mcp__x__y", "unknown"] {
+        for name in [
+            "write",
+            "edit",
+            "shell",
+            "debug",
+            "task",
+            "lsp",
+            "present",
+            "mcp__x__y",
+            "unknown",
+        ] {
             assert!(!is_parallel_safe(name), "{name}");
         }
         // Whatever may overlap also only looks: a call that needs approval is never one of them.
@@ -474,9 +486,14 @@ mod tests {
 
     #[test]
     fn a_recorded_outcome_beats_how_the_text_starts() {
-        let read_of_a_log = Message::tool_result("c", "error: disk full (a line of the file)").failing(false);
+        let read_of_a_log =
+            Message::tool_result("c", "error: disk full (a line of the file)").failing(false);
         assert!(!read_of_a_log.failed());
-        assert!(Message::tool_result("c", "error: no such file").failing(true).failed());
+        assert!(
+            Message::tool_result("c", "error: no such file")
+                .failing(true)
+                .failed()
+        );
         // Older threads carry no record: the text's start decides.
         assert!(Message::tool_result("c", "error: no such file").failed());
         assert!(!Message::tool_result("c", "fine").failed());
@@ -566,7 +583,11 @@ mod tests {
         );
         // Every mode says what it means for the model; Auto, which asks nobody, says to ask the person itself.
         assert!(Mode::Plan.prompt_section().is_some() && Mode::Ask.prompt_section().is_some());
-        assert!(Mode::Auto.prompt_section().is_some_and(|s| s.contains("ask them yourself")));
+        assert!(
+            Mode::Auto
+                .prompt_section()
+                .is_some_and(|s| s.contains("ask them yourself"))
+        );
     }
 
     #[test]

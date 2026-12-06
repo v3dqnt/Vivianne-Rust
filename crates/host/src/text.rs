@@ -71,7 +71,10 @@ mod tests {
         assert_eq!(initial("ada"), "A");
         assert_eq!(initial("  élodie"), "É");
         // A family emoji is seven code points and one character.
-        assert_eq!(initial("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} Smith"), "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}");
+        assert_eq!(
+            initial("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} Smith"),
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+        );
         // A letter and its combining accent stay together.
         assert_eq!(initial("e\u{301}tienne"), "E\u{301}");
         assert_eq!(initial(""), "?");

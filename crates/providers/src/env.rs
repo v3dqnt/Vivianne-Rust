@@ -107,6 +107,123 @@ pub fn set_auto_retry_in(settings: &mut Value, on: bool) {
     }
 }
 
+/// Whether tools tune themselves from recorded failures (`toolTuningEnabled`, off unless the user turned it on).
+pub fn tool_tuning() -> bool {
+    tool_tuning_in(&settings_blocking())
+}
+
+/// [`tool_tuning`] read from the given settings.
+#[must_use]
+pub fn tool_tuning_in(settings: &Value) -> bool {
+    settings
+        .get("toolTuningEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Turns tool tuning on or off in the settings (`toolTuningEnabled`).
+pub fn set_tool_tuning_in(settings: &mut Value, on: bool) {
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("toolTuningEnabled".to_owned(), Value::Bool(on));
+    }
+}
+
+/// Whether threads untouched for three months shrink to a context file (`archiveOldThreads`, on unless turned off).
+#[must_use]
+pub fn archive_old_threads_in(settings: &Value) -> bool {
+    settings
+        .get("archiveOldThreads")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// Turns archiving of old threads on or off in the settings.
+pub fn set_archive_old_threads_in(settings: &mut Value, on: bool) {
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("archiveOldThreads".to_owned(), Value::Bool(on));
+    }
+}
+
+/// Whether the computer and browser tools take notes on their runs and learn from them (`reflectOnUse`, on unless
+/// turned off).
+#[must_use]
+pub fn reflect_on_use_in(settings: &Value) -> bool {
+    settings
+        .get("reflectOnUse")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// Turns that on or off in the settings.
+pub fn set_reflect_on_use_in(settings: &mut Value, on: bool) {
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("reflectOnUse".to_owned(), Value::Bool(on));
+    }
+}
+
+/// Whether idle sessions are turned into training records on this machine (`hivemindEnabled`, off until turned on).
+#[must_use]
+pub fn hivemind_in(settings: &Value) -> bool {
+    settings
+        .get("hivemindEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Turns hivemind on or off in the settings.
+pub fn set_hivemind_in(settings: &mut Value, on: bool) {
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("hivemindEnabled".to_owned(), Value::Bool(on));
+    }
+}
+
+/// The model that reconstructs how the work went, chosen by the person (`hivemindModel`).
+#[must_use]
+pub fn hivemind_model_in(settings: &Value) -> Option<Selection> {
+    pair(
+        settings.pointer("/hivemindModel/provider"),
+        settings.pointer("/hivemindModel/id"),
+    )
+}
+
+/// Chooses the hivemind model in the settings, or clears the choice.
+pub fn set_hivemind_model_in(settings: &mut Value, model: Option<&Selection>) {
+    let Some(object) = settings.as_object_mut() else {
+        return;
+    };
+    match model {
+        Some(m) => object.insert(
+            "hivemindModel".to_owned(),
+            serde_json::json!({ "provider": m.provider, "id": m.model }),
+        ),
+        None => object.remove("hivemindModel"),
+    };
+}
+
+/// The model that writes tool patches while the app is idle (`toolTuningModel`). Chosen by the person, never guessed:
+/// without one nothing runs.
+#[must_use]
+pub fn tool_tuning_model_in(settings: &Value) -> Option<Selection> {
+    pair(
+        settings.pointer("/toolTuningModel/provider"),
+        settings.pointer("/toolTuningModel/id"),
+    )
+}
+
+/// Chooses the tool tuning model in the settings, or clears the choice.
+pub fn set_tool_tuning_model_in(settings: &mut Value, model: Option<&Selection>) {
+    let Some(object) = settings.as_object_mut() else {
+        return;
+    };
+    match model {
+        Some(m) => object.insert(
+            "toolTuningModel".to_owned(),
+            serde_json::json!({ "provider": m.provider, "id": m.model }),
+        ),
+        None => object.remove("toolTuningModel"),
+    };
+}
+
 /// Writes the fallback chain into the settings: `fallbackModels` holds exactly `models`, and the old single
 /// `fallbackModel` key is dropped, so a model that was removed does not come back.
 pub fn set_fallbacks_in(settings: &mut Value, models: &[Selection]) {
@@ -251,9 +368,19 @@ mod tests {
 
     #[test]
     fn saving_the_fallbacks_writes_the_list_and_drops_the_single_entry() {
-        let mut s = json!({"fallbackModel": {"provider": "openai", "id": "a"}, "defaultModel": "m"});
-        set_fallbacks_in(&mut s, &[Selection { provider: "google".into(), model: "b/c".into() }]);
-        assert_eq!(s, json!({"defaultModel": "m", "fallbackModels": [{"provider": "google", "id": "b/c"}]}));
+        let mut s =
+            json!({"fallbackModel": {"provider": "openai", "id": "a"}, "defaultModel": "m"});
+        set_fallbacks_in(
+            &mut s,
+            &[Selection {
+                provider: "google".into(),
+                model: "b/c".into(),
+            }],
+        );
+        assert_eq!(
+            s,
+            json!({"defaultModel": "m", "fallbackModels": [{"provider": "google", "id": "b/c"}]})
+        );
     }
 
     #[test]

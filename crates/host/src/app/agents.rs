@@ -17,7 +17,8 @@ const LOOK: Duration = Duration::from_millis(250);
 /// How long it waits before it is dropped.
 const HOLD: Duration = Duration::from_secs(30 * 60);
 const TITLE_CHARS: usize = 48;
-const DROPPED: &str = "A message from another conversation was dropped: this thread stayed busy for half an hour.";
+const DROPPED: &str =
+    "A message from another conversation was dropped: this thread stayed busy for half an hour.";
 
 /// The app's threads as the tools reach them.
 #[derive(Debug)]
@@ -45,7 +46,10 @@ impl App {
     /// Gives a thread a message from a page, such as a review's findings: it is opened if need be, and a busy one
     /// gets it when it is idle.
     pub async fn hand_over(self: &Arc<Self>, thread: &str, text: String) -> Result<(), String> {
-        self.threads_for_agents().deliver(thread, text).await.map(drop)
+        self.threads_for_agents()
+            .deliver(thread, text)
+            .await
+            .map(drop)
     }
 
     #[must_use]
@@ -56,7 +60,9 @@ impl App {
 
 impl Threads {
     fn app(&self) -> Result<Arc<App>, String> {
-        self.0.upgrade().ok_or_else(|| "the app is closing.".to_owned())
+        self.0
+            .upgrade()
+            .ok_or_else(|| "the app is closing.".to_owned())
     }
 
     fn reach(&self, to: &str) -> Result<Arc<Chat>, String> {
@@ -64,7 +70,9 @@ impl Threads {
         if let Some(chat) = app.thread(to) {
             return Ok(chat);
         }
-        let chat = app.open_saved(to).map_err(|why| format!("no conversation {to} could be opened: {why}"))?;
+        let chat = app
+            .open_saved(to)
+            .map_err(|why| format!("no conversation {to} could be opened: {why}"))?;
         app.tell(AppUpdate::Show(chat.thread_id()));
         Ok(chat)
     }
@@ -74,7 +82,10 @@ impl Threads {
 impl ThreadHub for Threads {
     async fn deliver(&self, to: &str, text: String) -> Result<Delivered, String> {
         let chat = self.reach(to)?;
-        if chat.send_when_idle(Message::words(&text, Thinking::default())).is_some() {
+        if chat
+            .send_when_idle(Message::words(&text, Thinking::default()))
+            .is_some()
+        {
             return Ok(Delivered::Woke);
         }
         tokio::spawn(async move {
@@ -111,12 +122,17 @@ impl ThreadHub for Threads {
             return Err("starting a thread on a coding agent is not available yet: leave `agent` out to use Vivianne's own agent.".to_owned());
         }
         let app = self.app()?;
-        let chat = app.new_thread().map_err(|why| format!("the new conversation could not start: {why}"))?;
+        let chat = app
+            .new_thread()
+            .map_err(|why| format!("the new conversation could not start: {why}"))?;
         // A thread a thread starts is held to the one that started it, before it is given anything to do.
         chat.hold_to(held.mode == Mode::Plan, held.sandbox);
         let title = title.unwrap_or_else(|| session_stats::preview(&prompt, TITLE_CHARS));
         chat.run_scheduled(&title, &prompt, true, Thinking::default());
         app.tell(AppUpdate::Opened(chat.thread_id()));
-        Ok(NewThread { id: chat.thread_id(), title })
+        Ok(NewThread {
+            id: chat.thread_id(),
+            title,
+        })
     }
 }

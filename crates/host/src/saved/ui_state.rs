@@ -120,10 +120,17 @@ mod tests {
         let path = std::env::temp_dir().join(format!("viv-ui-damaged-{}.json", std::process::id()));
         std::fs::write(&path, "{ not json").expect("writes");
         assert_eq!(read_at(&path), State::default());
-        std::fs::write(&path, r#"{"model":["a","b"],"appearance":{"visuals":"no-such"},"unknown":1}"#).expect("writes");
+        std::fs::write(
+            &path,
+            r#"{"model":["a","b"],"appearance":{"visuals":"no-such"},"unknown":1}"#,
+        )
+        .expect("writes");
         let state = read_at(&path);
         assert_eq!(state.model, Some(("a".to_owned(), "b".to_owned())));
-        assert_eq!(state.appearance, crate::saved::appearance::Appearance::default());
+        assert_eq!(
+            state.appearance,
+            crate::saved::appearance::Appearance::default()
+        );
         let _ = std::fs::remove_file(path);
     }
 

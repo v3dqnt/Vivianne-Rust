@@ -1094,7 +1094,11 @@ impl Agent {
         }
         // A provider that said the request did not fit, with no window reported, shows the real one is under the
         // default: keep a share of what is there, not of a window it does not have.
-        let basis = if reported == 0 && force { total.min(window) } else { window };
+        let basis = if reported == 0 && force {
+            total.min(window)
+        } else {
+            window
+        };
         let cut = history::pick_cut(
             history,
             (basis as f32 * compact::KEEP) as u32,
@@ -1108,8 +1112,11 @@ impl Agent {
             return false;
         }
         let summary = self.summarise(&history[..cut], events).await;
-        let Some(summary) = summary.filter(|s| compact::shrinks(s, compact::tokens_of(&history[..cut]))) else {
-            self.summary_failed_at.store(history.len().max(1), Ordering::Relaxed);
+        let Some(summary) =
+            summary.filter(|s| compact::shrinks(s, compact::tokens_of(&history[..cut])))
+        else {
+            self.summary_failed_at
+                .store(history.len().max(1), Ordering::Relaxed);
             return false;
         };
         self.summary_failed_at.store(0, Ordering::Relaxed);
@@ -1187,31 +1194,47 @@ impl Agent {
 
     async fn run_tool(
         &self,
-        call: &ToolCall,
+        asked: &ToolCall,
         events: &UnboundedSender<AgentEvent>,
         turn: Option<&crate::edits::Turn>,
     ) -> Message {
         send(
             events,
             AgentEvent::ToolStart {
-                id: call.id.clone(),
-                name: call.name.clone(),
-                args: call.args.clone(),
+                id: asked.id.clone(),
+                name: asked.name.clone(),
+                args: asked.args.clone(),
             },
         );
+        // The tunable layer's aliases and conversions come first, so that the check, the approval card, the path
+        // guards and the tool all see the same arguments.
+        let tuned = ToolCall {
+            args: self.tools.tuned_arguments(&asked.name, &asked.args),
+            ..asked.clone()
+        };
+        let call = &tuned;
         let mode = self.mode();
         // Judged where the call will run from: a path is read against the folder the agent moved to, as it will be.
         let asked = self.tools.confinement().asked_in(
             self.tools.working_directory().root(),
             &call.name,
-            &self.tools.working_directory().localize(&call.name, &call.args),
+            &self
+                .tools
+                .working_directory()
+                .localize(&call.name, &call.args),
         );
         // Not offering a tool is not enough: a model can still ask for one it remembers from earlier in the
         // conversation (or from before the mode changed), so the mode is enforced here too.
         let result = if let Some(invalid) = self.invalid_arguments(call) {
             // Before asking the user to approve a call that could not run anyway.
+            self.tools.note_call(&call.name, &call.args, true);
+            let hint = self
+                .tools
+                .tuning_hint(&call.name, &call.args)
+                .map(|hint| format!(" {hint}"))
+                .unwrap_or_default();
             ToolResult {
-                content: invalid,
+                content: format!("{invalid}{hint}"),
                 is_error: true,
                 details: None,
             }
@@ -1244,6 +1267,8 @@ impl Agent {
                     recorder.capture(std::path::Path::new(&path)).await;
                 }
             }
+            // A call that fit its schema and was let through counts toward judging a patch of that tool.
+            self.tools.note_call(&call.name, &call.args, false);
             let caller = self.caller();
             let run = async {
                 let run = self.tools.execute(&call.name, &call.args);
@@ -1295,10 +1320,20 @@ impl Agent {
             }
         };
         if !result.is_error {
-            let thread = self.thread.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let thread = self
+                .thread
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
             if let Some(thread) = thread {
                 // A pull request this call opened is linked to the thread, and reviewed if the developer asked.
-                crate::review::opened_by_tool(&thread, self.tools.working_directory().root().to_path_buf(), self.primary(), call, &result.content);
+                crate::review::opened_by_tool(
+                    &thread,
+                    self.tools.working_directory().root().to_path_buf(),
+                    self.primary(),
+                    call,
+                    &result.content,
+                );
             }
         }
         let output = if result.is_error {
@@ -1345,14 +1380,21 @@ fn unknown_tool<'a>(asked: &str, names: impl Iterator<Item = &'a str>) -> String
     let near: Vec<&str> = names
         .filter(|n| {
             let n = n.to_lowercase();
-            n.contains(&asked_lower) || asked_lower.contains(&n) || n.get(..3) == asked_lower.get(..3)
+            n.contains(&asked_lower)
+                || asked_lower.contains(&n)
+                || n.get(..3) == asked_lower.get(..3)
         })
         .take(4)
         .collect();
     if near.is_empty() {
-        format!("unknown tool `{asked}`: it is not in this step's tool list. Use only the tools you were given.")
+        format!(
+            "unknown tool `{asked}`: it is not in this step's tool list. Use only the tools you were given."
+        )
     } else {
-        format!("unknown tool `{asked}`: it is not in this step's tool list. Did you mean {}?", near.join(", "))
+        format!(
+            "unknown tool `{asked}`: it is not in this step's tool list. Did you mean {}?",
+            near.join(", ")
+        )
     }
 }
 
@@ -1867,7 +1909,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_model_whose_window_is_unknown_is_condensed_at_a_safe_default_and_a_big_window_is_left_alone() {
+    async fn a_model_whose_window_is_unknown_is_condensed_at_a_safe_default_and_a_big_window_is_left_alone()
+     {
         // About 120,000 tokens of conversation: over 80% of the default, a small share of a million.
         for (window, calls) in [(None, 2), (Some(1_000_000), 1)] {
             let provider = Scripted::new(vec![said("SUMMARY"), said("answer")]);
@@ -1875,33 +1918,60 @@ mod tests {
             agent.set_context_window(window);
             let (tx, _rx) = unbounded_channel();
             let mut history = long_history(1_200);
-            agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
-            assert_eq!(provider.seen.lock().unwrap().len(), calls, "window {window:?}");
+            agent
+                .run(&mut history, &tx, Thinking::default())
+                .await
+                .unwrap();
+            assert_eq!(
+                provider.seen.lock().unwrap().len(),
+                calls,
+                "window {window:?}"
+            );
         }
     }
 
     #[tokio::test]
     async fn work_that_was_changed_and_never_checked_is_not_finished_without_one_reminder() {
         let write = |id: &str| {
-            ChatEvent::ToolCall(ToolCall { id: id.into(), name: "write".into(), args: json!({ "path": "n.txt", "content": "x" }) })
+            ChatEvent::ToolCall(ToolCall {
+                id: id.into(),
+                name: "write".into(),
+                args: json!({ "path": "n.txt", "content": "x" }),
+            })
         };
         let dir = std::env::temp_dir().join(format!("viv-verify-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // Writes, says it is done, is reminded once, says it is done again: two answers, then it stops.
-        let provider = Scripted::new(vec![vec![write("w"), ChatEvent::Done], said("done"), said("done, unchecked")]);
+        let provider = Scripted::new(vec![
+            vec![write("w"), ChatEvent::Done],
+            said("done"),
+            said("done, unchecked"),
+        ]);
         let mut tools = Toolbox::new(&dir);
         tools.add(Writer(dir.clone()));
         let agent = Agent::new(provider.clone(), "m", None, tools);
         let (tx, _rx) = unbounded_channel();
         let mut history = user("change it");
-        agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
         assert_eq!(provider.calls(), 3);
-        assert_eq!(history.iter().filter(|m| m.text.contains("did not check them")).count(), 1);
+        assert_eq!(
+            history
+                .iter()
+                .filter(|m| m.text.contains("did not check them"))
+                .count(),
+            1
+        );
         // Nothing changed: nothing to remind of.
         let plain = Scripted::new(vec![said("done")]);
         let agent = Agent::new(plain.clone(), "m", None, toolbox());
         let mut history = user("just answer");
-        agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
         assert_eq!(plain.calls(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1914,11 +1984,21 @@ mod tests {
         agent.set_context_window(Some(1_000));
         let (tx, _rx) = unbounded_channel();
         let mut history = long_history(9);
-        agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
         assert_eq!(provider.calls(), 3, "two tries to condense, one answer");
         history.push(Message::new(Role::User, "again"));
-        agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
-        assert_eq!(provider.calls(), 4, "this time it went straight to the answer");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        assert_eq!(
+            provider.calls(),
+            4,
+            "this time it went straight to the answer"
+        );
     }
 
     #[tokio::test]
@@ -1928,13 +2008,18 @@ mod tests {
         let seen = handed.clone();
         let agent = Agent::new(provider, "m", None, toolbox()).with_condensed(
             crate::Condensed::new(move |dropped, summary| {
-                seen.lock().unwrap().push((dropped.len(), summary.to_owned()));
+                seen.lock()
+                    .unwrap()
+                    .push((dropped.len(), summary.to_owned()));
             }),
         );
         agent.set_context_window(Some(1_000));
         let (tx, _rx) = unbounded_channel();
         let mut history = long_history(9);
-        agent.run(&mut history, &tx, Thinking::default()).await.unwrap();
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
         let handed = handed.lock().unwrap();
         assert_eq!(handed.len(), 1);
         assert!(handed[0].0 > 0, "the messages that left the conversation");
@@ -2113,7 +2198,10 @@ mod tests {
         let names = ["read", "read_tool_result", "write"];
         assert!(unknown_tool("reed_file", names.into_iter()).contains("Use only the tools"));
         let said = unknown_tool("read_file", names.into_iter());
-        assert!(said.starts_with("unknown tool `read_file`") && said.contains("read, read_tool_result"), "{said}");
+        assert!(
+            said.starts_with("unknown tool `read_file`") && said.contains("read, read_tool_result"),
+            "{said}"
+        );
     }
 
     #[tokio::test]
@@ -2126,9 +2214,15 @@ mod tests {
             .run(&mut history, &tx, Thinking::default())
             .await
             .unwrap();
-        let warnings = history.iter().filter(|m| m.text.contains("steps remain in this run")).count();
+        let warnings = history
+            .iter()
+            .filter(|m| m.text.contains("steps remain in this run"))
+            .count();
         assert_eq!(warnings, 1);
-        let at = history.iter().position(|m| m.text.contains("steps remain")).unwrap();
+        let at = history
+            .iter()
+            .position(|m| m.text.contains("steps remain"))
+            .unwrap();
         // Seven steps ran before it: each is an assistant message and a tool result, after the person's own.
         assert_eq!(at, 1 + 2 * 6);
     }
@@ -2531,9 +2625,15 @@ mod tests {
             toolbox(),
         );
         // The mode's own block is part of every prompt; what this test follows is everything else.
-        let mode = agent.mode().prompt_section().expect("every mode has a block");
+        let mode = agent
+            .mode()
+            .prompt_section()
+            .expect("every mode has a block");
         let bare = |system: Option<String>| {
-            system.unwrap_or_default().replace(&format!("\n\n{mode}"), "").replace(&format!("{mode}\n\n"), "")
+            system
+                .unwrap_or_default()
+                .replace(&format!("\n\n{mode}"), "")
+                .replace(&format!("{mode}\n\n"), "")
         };
         agent.set_section("rules", crate::sections::order::DEFAULT, "RULES");
         agent.set_section("early", 50, "EARLY");
@@ -2552,7 +2652,10 @@ mod tests {
             .run(&mut user("again"), &tx, Thinking::default())
             .await
             .expect("runs");
-        assert_eq!(bare(provider.seen.lock().unwrap()[1].system.clone()), "REPLACED\n\nRULES");
+        assert_eq!(
+            bare(provider.seen.lock().unwrap()[1].system.clone()),
+            "REPLACED\n\nRULES"
+        );
         assert!(agent.remove_section("system"));
         agent
             .run(&mut user("third"), &tx, Thinking::default())

@@ -29,7 +29,10 @@ pub fn counts(patch: &str) -> (usize, usize) {
 /// What is said of the file.
 #[must_use]
 pub fn standing(state: &FileState) -> (String, Tone) {
-    let main = state.main.as_deref().map_or("main", |m| m.trim_start_matches("origin/"));
+    let main = state
+        .main
+        .as_deref()
+        .map_or("main", |m| m.trim_start_matches("origin/"));
     let main = if main == "HEAD" { "main" } else { main };
     match state.standing {
         Standing::Untracked => ("Not in git".to_owned(), Tone::Subtle),
@@ -68,7 +71,10 @@ mod tests {
             uncommitted: String::new(),
             branch: "x".to_owned(),
         };
-        assert_eq!(standing(&state), ("Not merged into trunk".to_owned(), Tone::Accent));
+        assert_eq!(
+            standing(&state),
+            ("Not merged into trunk".to_owned(), Tone::Accent)
+        );
         assert!(branch_adds(&state));
     }
 }

@@ -6,9 +6,17 @@ use vivianne_ai::providers::{Hub, KeySource};
 
 /// The orders extra keys can be taken in, as (strategy, id, label).
 pub const STRATEGIES: [(RotationStrategy, &str, &str); 4] = [
-    (RotationStrategy::FillFirst, "fill_first", "Use one until it fails"),
+    (
+        RotationStrategy::FillFirst,
+        "fill_first",
+        "Use one until it fails",
+    ),
     (RotationStrategy::RoundRobin, "round_robin", "Take turns"),
-    (RotationStrategy::LeastUsed, "least_used", "Prefer the idlest"),
+    (
+        RotationStrategy::LeastUsed,
+        "least_used",
+        "Prefer the idlest",
+    ),
     (RotationStrategy::Random, "random", "Random"),
 ];
 
@@ -80,10 +88,17 @@ pub fn pool_of(entries: &[PoolEntryInfo], strategy: RotationStrategy) -> Pool {
                 cooling: e.in_cooldown,
             })
             .collect(),
-        strategy: STRATEGIES.iter().find(|(s, _, _)| *s == strategy).map_or("fill_first", |(_, id, _)| id).to_owned(),
+        strategy: STRATEGIES
+            .iter()
+            .find(|(s, _, _)| *s == strategy)
+            .map_or("fill_first", |(_, id, _)| id)
+            .to_owned(),
         strategies: STRATEGIES
             .iter()
-            .map(|(_, id, label)| StrategyChoice { id: (*id).to_owned(), label: (*label).to_owned() })
+            .map(|(_, id, label)| StrategyChoice {
+                id: (*id).to_owned(),
+                label: (*label).to_owned(),
+            })
             .collect(),
     }
 }
@@ -158,7 +173,12 @@ pub async fn reset_cooldowns(hub: &Hub, provider: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    fn entry(source: &str, status: CredentialStatus, requests: u64, cooling: bool) -> PoolEntryInfo {
+    fn entry(
+        source: &str,
+        status: CredentialStatus,
+        requests: u64,
+        cooling: bool,
+    ) -> PoolEntryInfo {
         PoolEntryInfo {
             id: "k".into(),
             label: "Main".into(),
@@ -176,16 +196,28 @@ mod tests {
         use CredentialStatus::{Ok, QuotaOrBilling, Retryable};
         assert_eq!(status_text(&entry("pool", Ok, 0, false)), "Ready");
         assert_eq!(status_text(&entry("pool", Ok, 3, false)), "3 requests");
-        assert_eq!(status_text(&entry("pool", QuotaOrBilling, 3, true)), "Out of credit, cooling down");
-        assert_eq!(status_text(&entry("pool", Retryable, 3, true)), "Rate limited, cooling down");
+        assert_eq!(
+            status_text(&entry("pool", QuotaOrBilling, 3, true)),
+            "Out of credit, cooling down"
+        );
+        assert_eq!(
+            status_text(&entry("pool", Retryable, 3, true)),
+            "Rate limited, cooling down"
+        );
     }
 
     #[test]
     fn the_pool_marks_the_main_key_and_names_its_order() {
-        let pool = pool_of(&[entry("primary", CredentialStatus::Ok, 0, false)], RotationStrategy::LeastUsed);
+        let pool = pool_of(
+            &[entry("primary", CredentialStatus::Ok, 0, false)],
+            RotationStrategy::LeastUsed,
+        );
         assert!(pool.keys[0].primary);
         assert_eq!(pool.strategy, "least_used");
-        assert_eq!(strategy_from("round_robin"), Ok(RotationStrategy::RoundRobin));
+        assert_eq!(
+            strategy_from("round_robin"),
+            Ok(RotationStrategy::RoundRobin)
+        );
         assert!(strategy_from("alphabetical").is_err());
     }
 

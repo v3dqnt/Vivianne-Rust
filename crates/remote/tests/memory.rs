@@ -31,7 +31,10 @@ impl Provider for Recording {
 
     async fn stream(&self, request: &ChatRequest) -> Result<EventStream, ProviderError> {
         self.0.lock().unwrap().push(request.clone());
-        let reply = [ChatEvent::Text("We tag, then the pipeline publishes.".to_owned()), ChatEvent::Done];
+        let reply = [
+            ChatEvent::Text("We tag, then the pipeline publishes.".to_owned()),
+            ChatEvent::Done,
+        ];
         Ok(Box::pin(futures::stream::iter(reply.into_iter().map(Ok))))
     }
 }
@@ -105,15 +108,38 @@ async fn talk() {
     }
 
     ask!("initialize", json!({"protocolVersion": 1}));
-    let session = ask!("session/new", json!({"cwd": root, "mcpServers": []}))["result"]["sessionId"].clone();
-    ask!("session/prompt", json!({"sessionId": session, "prompt": [{"type": "text", "text": "how do we release?"}]}));
-    let session = ask!("session/new", json!({"cwd": root, "mcpServers": []}))["result"]["sessionId"].clone();
-    ask!("session/prompt", json!({"sessionId": session, "prompt": [{"type": "text", "text": "release the new version"}]}));
+    let session =
+        ask!("session/new", json!({"cwd": root, "mcpServers": []}))["result"]["sessionId"].clone();
+    ask!(
+        "session/prompt",
+        json!({"sessionId": session, "prompt": [{"type": "text", "text": "how do we release?"}]})
+    );
+    let session =
+        ask!("session/new", json!({"cwd": root, "mcpServers": []}))["result"]["sessionId"].clone();
+    ask!(
+        "session/prompt",
+        json!({"sessionId": session, "prompt": [{"type": "text", "text": "release the new version"}]})
+    );
 
-    let notes = vivianne_memory::store::recent_by_kind(&root, "auto", 9).await.unwrap();
-    assert!(notes.iter().any(|n| n.text.starts_with("Asked: how do we release?. Result: We tag")), "{notes:?}");
+    let notes = vivianne_memory::store::recent_by_kind(&root, "auto", 9)
+        .await
+        .unwrap();
+    assert!(
+        notes.iter().any(|n| n
+            .text
+            .starts_with("Asked: how do we release?. Result: We tag")),
+        "{notes:?}"
+    );
     let sent = provider.0.lock().unwrap();
     let last = sent.last().unwrap();
-    assert!(last.messages.iter().any(|m| m.context == Some(ContextSource::Memory) && m.text.contains("how do we release?")));
-    assert!(last.tools.iter().any(|t| t.name == "recall") && last.tools.iter().any(|t| t.name == "remember"));
+    assert!(
+        last.messages
+            .iter()
+            .any(|m| m.context == Some(ContextSource::Memory)
+                && m.text.contains("how do we release?"))
+    );
+    assert!(
+        last.tools.iter().any(|t| t.name == "recall")
+            && last.tools.iter().any(|t| t.name == "remember")
+    );
 }

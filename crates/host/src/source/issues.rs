@@ -22,7 +22,10 @@ fn labels(issue: &Value) -> Vec<Label> {
         .map(|l| {
             let color = s(l, "color");
             let hex = color.len() == 6 && color.bytes().all(|b| b.is_ascii_hexdigit());
-            Label { name: s(l, "name").to_owned(), color: if hex { color.to_owned() } else { String::new() } }
+            Label {
+                name: s(l, "name").to_owned(),
+                color: if hex { color.to_owned() } else { String::new() },
+            }
         })
         .collect()
 }
@@ -53,7 +56,11 @@ fn row(issue: &Value, now: i64) -> Row {
 /// A page of GitHub's issues, which lists pull requests among them.
 fn listing(found: &Value, now: i64) -> Listing<Row> {
     Listing {
-        rows: list(found).iter().filter(|i| i.get("pull_request").is_none()).map(|i| row(i, now)).collect(),
+        rows: list(found)
+            .iter()
+            .filter(|i| i.get("pull_request").is_none())
+            .map(|i| row(i, now))
+            .collect(),
         capped: hit_cap(list(found).len(), PER_PAGE),
     }
 }
@@ -72,18 +79,28 @@ pub struct Detail {
 
 pub async fn open_list(root: &str, closed: bool) -> Result<Listing<Row>, String> {
     let state = if closed { "closed" } else { "open" };
-    let found = get(root, format!("/repos/{{repo}}/issues?state={state}&per_page={PER_PAGE}&sort=updated")).await?;
+    let found = get(
+        root,
+        format!("/repos/{{repo}}/issues?state={state}&per_page={PER_PAGE}&sort=updated"),
+    )
+    .await?;
     Ok(listing(&found, time::now()))
 }
 
 pub async fn read(root: &str, number: u64) -> Result<Detail, String> {
     let (issue, comments) = futures::join!(
         get(root, format!("/repos/{{repo}}/issues/{number}")),
-        get(root, format!("/repos/{{repo}}/issues/{number}/comments?per_page=100")),
+        get(
+            root,
+            format!("/repos/{{repo}}/issues/{number}/comments?per_page=100")
+        ),
     );
     let (issue, now) = (issue?, time::now());
     let (comments, problem) = match comments {
-        Ok(v) => (list(&v).iter().map(|c| github::said(c, now)).collect(), None),
+        Ok(v) => (
+            list(&v).iter().map(|c| github::said(c, now)).collect(),
+            None,
+        ),
         Err(why) => (Vec::new(), Some(why)),
     };
     Ok(Detail {
@@ -103,7 +120,14 @@ pub async fn create(root: &str, title: &str) -> Result<i64, String> {
         return Err("Give the issue a title.".to_owned());
     }
     let body = serde_json::json!({ "title": title });
-    let made = call(root.to_owned(), "/repos/{repo}/issues".to_owned(), "POST", Some(body), false).await?;
+    let made = call(
+        root.to_owned(),
+        "/repos/{repo}/issues".to_owned(),
+        "POST",
+        Some(body),
+        false,
+    )
+    .await?;
     Ok(n(&made, "number"))
 }
 
@@ -126,12 +150,19 @@ mod tests {
         let page = listing(&found, 0);
         assert_eq!(page.rows.len(), 1);
         assert!(!page.capped);
-        let colors: Vec<&str> = page.rows[0].labels.iter().map(|l| l.color.as_str()).collect();
+        let colors: Vec<&str> = page.rows[0]
+            .labels
+            .iter()
+            .map(|l| l.color.as_str())
+            .collect();
         assert_eq!(colors, ["ff0000", ""]);
     }
 
     #[tokio::test]
     async fn an_issue_needs_a_title() {
-        assert_eq!(create(".", " ").await, Err("Give the issue a title.".to_owned()));
+        assert_eq!(
+            create(".", " ").await,
+            Err("Give the issue a title.".to_owned())
+        );
     }
 }

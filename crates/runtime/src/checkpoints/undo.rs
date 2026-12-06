@@ -44,12 +44,26 @@ async fn put(full: &Path, content: &[u8]) -> Result<(), String> {
 pub async fn undo_run(dir: &Path, scope: &str, before: u32) -> Result<Undone, String> {
     let _lease = Lease::take(dir)?;
     let all = list(dir, scope).await?;
-    let start = all.iter().position(|s| s.ordinal == before).ok_or_else(|| format!("No checkpoint {before}."))?;
-    let (start, end) = (&all[start], all.get(start + 1).ok_or("That run left no checkpoint to compare with.")?);
+    let start = all
+        .iter()
+        .position(|s| s.ordinal == before)
+        .ok_or_else(|| format!("No checkpoint {before}."))?;
+    let (start, end) = (
+        &all[start],
+        all.get(start + 1)
+            .ok_or("That run left no checkpoint to compare with.")?,
+    );
     let run = changed_files(dir, &start.commit, &end.commit).await?;
     let safety = capture(dir, scope).await?;
-    let since: HashSet<String> = changed_files(dir, &end.commit, &safety.commit).await?.into_iter().map(|(path, _)| path).collect();
-    let mut done = Undone { safety: Some(safety), ..Undone::default() };
+    let since: HashSet<String> = changed_files(dir, &end.commit, &safety.commit)
+        .await?
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect();
+    let mut done = Undone {
+        safety: Some(safety),
+        ..Undone::default()
+    };
     for (path, status) in run {
         let full = dir.join(&path);
         if since.contains(&path) {
@@ -70,7 +84,9 @@ pub async fn undo_run(dir: &Path, scope: &str, before: u32) -> Result<Undone, St
                     Ok(()) => done.restored.push(path),
                     Err(why) => done.failed.push((path, why)),
                 },
-                _ => done.failed.push((path, "it could not be read from the checkpoint".to_owned())),
+                _ => done
+                    .failed
+                    .push((path, "it could not be read from the checkpoint".to_owned())),
             }
         }
     }
@@ -81,12 +97,23 @@ impl Undone {
     /// What to tell the person.
     #[must_use]
     pub fn said(&self) -> String {
-        let mut said = format!("Undid the last run: restored {} files, removed {}.", self.restored.len(), self.removed.len());
+        let mut said = format!(
+            "Undid the last run: restored {} files, removed {}.",
+            self.restored.len(),
+            self.removed.len()
+        );
         if !self.kept.is_empty() {
-            said.push_str(&format!(" Left {} that changed again after it: {}.", self.kept.len(), self.kept.join(", ")));
+            said.push_str(&format!(
+                " Left {} that changed again after it: {}.",
+                self.kept.len(),
+                self.kept.join(", ")
+            ));
         }
         if let Some((path, why)) = self.failed.first() {
-            said.push_str(&format!(" {} could not be written ({path}: {why}).", self.failed.len()));
+            said.push_str(&format!(
+                " {} could not be written ({path}: {why}).",
+                self.failed.len()
+            ));
         }
         said
     }
@@ -98,8 +125,16 @@ mod tests {
     use super::*;
 
     fn run(dir: &Path, args: &[&str]) {
-        let out = vivianne_tools::proc::quiet_std("git").args(args).current_dir(dir).output().unwrap();
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        let out = vivianne_tools::proc::quiet_std("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     fn repo() -> std::path::PathBuf {
@@ -113,7 +148,9 @@ mod tests {
     }
 
     fn read(dir: &Path, name: &str) -> Option<String> {
-        std::fs::read_to_string(dir.join(name)).ok().map(|s| s.replace("\r\n", "\n"))
+        std::fs::read_to_string(dir.join(name))
+            .ok()
+            .map(|s| s.replace("\r\n", "\n"))
     }
 
     #[tokio::test]
@@ -133,14 +170,27 @@ mod tests {
         // The person then edits one of the run's files.
         std::fs::write(dir.join("touched.txt"), "I changed this\n").unwrap();
         let all = list(&dir, "t").await.unwrap();
-        let done = undo_run(&dir, "t", all[all.len() - 2].ordinal).await.unwrap();
+        let done = undo_run(&dir, "t", all[all.len() - 2].ordinal)
+            .await
+            .unwrap();
         assert_eq!(read(&dir, "a.txt").as_deref(), Some("one\n"));
         assert_eq!(read(&dir, "gone.txt").as_deref(), Some("gone\n"));
         assert_eq!(read(&dir, "made.txt"), None);
-        assert_eq!(read(&dir, "touched.txt").as_deref(), Some("I changed this\n"));
-        assert_eq!(read(&dir, "mine.txt").as_deref(), Some("my later work\n"), "work before the run is never reverted");
+        assert_eq!(
+            read(&dir, "touched.txt").as_deref(),
+            Some("I changed this\n")
+        );
+        assert_eq!(
+            read(&dir, "mine.txt").as_deref(),
+            Some("my later work\n"),
+            "work before the run is never reverted"
+        );
         assert_eq!(done.kept, ["touched.txt"]);
-        assert!(done.failed.is_empty() && done.said().contains("Left 1"), "{}", done.said());
+        assert!(
+            done.failed.is_empty() && done.said().contains("Left 1"),
+            "{}",
+            done.said()
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -38,7 +38,10 @@ pub struct MemoryFacts {
 }
 
 fn page_of(page: &PageDef) -> MemoryPage {
-    MemoryPage { name: page.name.clone(), question: page.question.clone() }
+    MemoryPage {
+        name: page.name.clone(),
+        question: page.question.clone(),
+    }
 }
 
 #[must_use]
@@ -81,13 +84,17 @@ pub async fn set_tidy(root: &str, on: bool) -> Result<(), String> {
 /// # Errors
 /// When the store could not be written.
 pub async fn set_extract(root: &str, on: bool) -> Result<(), String> {
-    vivianne_memory::configure_extraction(root, on).await.map(|_| ())
+    vivianne_memory::configure_extraction(root, on)
+        .await
+        .map(|_| ())
 }
 
 /// # Errors
 /// When the store could not be written.
 pub async fn set_refuse_secrets(root: &str, on: bool) -> Result<(), String> {
-    vivianne_memory::configure_defense(root, on).await.map(|_| ())
+    vivianne_memory::configure_defense(root, on)
+        .await
+        .map(|_| ())
 }
 
 /// One of the switches by name: `remember`, `tidy`, `extract` or `refuseSecrets`.
@@ -112,7 +119,10 @@ pub async fn save_pages(root: &str, pages: Vec<MemoryPage>) -> Result<Vec<Memory
     let defs = pages
         .into_iter()
         .filter(|p| !p.name.trim().is_empty() || !p.question.trim().is_empty())
-        .map(|p| PageDef { name: p.name, question: p.question })
+        .map(|p| PageDef {
+            name: p.name,
+            question: p.question,
+        })
         .collect();
     let state = vivianne_memory::configure_pages(root, defs).await?;
     Ok(state.pages.iter().map(page_of).collect())
@@ -121,12 +131,18 @@ pub async fn save_pages(root: &str, pages: Vec<MemoryPage>) -> Result<Vec<Memory
 pub async fn search(root: &str, query: &str) -> Vec<MemoryHit> {
     // With sign-in at hand the search is by meaning as well as by words.
     let auth = crate::services::get()
-        .and_then(|s| s.events.try_state::<std::sync::Arc<vivianne_ai::ai::auth::AuthState>>())
+        .and_then(|s| {
+            s.events
+                .try_state::<std::sync::Arc<vivianne_ai::ai::auth::AuthState>>()
+        })
         .map(|state| (*state).clone());
     vivianne_memory::recall(root, query, auth.as_ref(), None)
         .await
         .into_iter()
-        .map(|e| MemoryHit { text: e.text, date: utc_date(e.created_at) })
+        .map(|e| MemoryHit {
+            text: e.text,
+            date: utc_date(e.created_at),
+        })
         .collect()
 }
 
@@ -135,7 +151,9 @@ pub async fn search(root: &str, query: &str) -> Vec<MemoryHit> {
 /// # Errors
 /// When the services are not running.
 pub async fn tidy_now(root: &str) -> Result<String, String> {
-    let events = crate::services::get().map(|s| s.events.clone()).ok_or("The services are not running yet.")?;
+    let events = crate::services::get()
+        .map(|s| s.events.clone())
+        .ok_or("The services are not running yet.")?;
     Ok(describe_tidy(&sleep::sleep_now(&events, root).await))
 }
 
@@ -150,19 +168,35 @@ pub async fn purge(root: &str) -> Result<(), String> {
 #[must_use]
 pub fn describe_tidy(report: &SleepReport) -> String {
     let counted = [
-        (report.episodes, "session summary written", "session summaries written"),
+        (
+            report.episodes,
+            "session summary written",
+            "session summaries written",
+        ),
         (report.merged, "duplicate merged", "duplicates merged"),
-        (report.archived, "unused fact set aside", "unused facts set aside"),
+        (
+            report.archived,
+            "unused fact set aside",
+            "unused facts set aside",
+        ),
         (report.observations, "belief updated", "beliefs updated"),
         (report.pages, "page refreshed", "pages refreshed"),
-        (report.reembedded, "memory indexed again", "memories indexed again"),
+        (
+            report.reembedded,
+            "memory indexed again",
+            "memories indexed again",
+        ),
     ];
     let done: Vec<String> = counted
         .iter()
         .filter(|(n, _, _)| *n > 0)
         .map(|(n, one, many)| format!("{n} {}", if *n == 1 { one } else { many }))
         .collect();
-    if done.is_empty() { "Already tidy.".to_owned() } else { format!("{}.", done.join(", ")) }
+    if done.is_empty() {
+        "Already tidy.".to_owned()
+    } else {
+        format!("{}.", done.join(", "))
+    }
 }
 
 /// The UTC calendar date of a time in milliseconds since the Unix epoch, as `YYYY-MM-DD`.

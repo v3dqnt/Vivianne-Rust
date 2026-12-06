@@ -4,7 +4,6 @@ use serde_json::json;
 
 use super::{max_active_in, shell_timeout_in};
 
-
 #[test]
 fn the_shell_timeout_is_the_saved_one_kept_within_its_range() {
     assert_eq!(shell_timeout_in(&json!({})), 120);
@@ -25,7 +24,8 @@ fn the_subagent_limit_is_the_saved_one_kept_within_its_range() {
 
 #[test]
 fn a_repository_file_cannot_set_the_shell_timeout_or_the_subagent_limit() {
-    let project = crate::config::parse_project(r#"{"shellTimeoutSecs": 600, "maxActiveSubagents": 16}"#);
+    let project =
+        crate::config::parse_project(r#"{"shellTimeoutSecs": 600, "maxActiveSubagents": 16}"#);
     assert_eq!(project.warnings.len(), 2);
 }
 

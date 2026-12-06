@@ -2,8 +2,8 @@
 //! ```` ```recommendation ```` for a choice it puts to the person. Any model can write them; one that gets the JSON
 //! wrong has its block shown as the code it is.
 
-use serde::{Deserialize, Serialize};
 use crate::saved::appearance::Visuals;
+use serde::{Deserialize, Serialize};
 
 use super::chart::{self, Chart};
 
@@ -68,8 +68,14 @@ pub fn confidence(level: u8) -> &'static str {
 
 fn card(kind: &str, json: &str) -> Option<Part> {
     match kind {
-        "context" => serde_json::from_str::<Context>(json).ok().filter(|c| !c.chunks.is_empty()).map(Part::Context),
-        "recommendation" => serde_json::from_str::<Recommendation>(json).ok().filter(|r| !r.options.is_empty()).map(Part::Recommendation),
+        "context" => serde_json::from_str::<Context>(json)
+            .ok()
+            .filter(|c| !c.chunks.is_empty())
+            .map(Part::Context),
+        "recommendation" => serde_json::from_str::<Recommendation>(json)
+            .ok()
+            .filter(|r| !r.options.is_empty())
+            .map(Part::Recommendation),
         "chart" => chart::parse(json).map(Part::Chart),
         _ => None,
     }
@@ -89,7 +95,10 @@ pub fn parts_for(reply: &str, visuals: Visuals) -> Vec<Part> {
     let mut text = String::new();
     let mut lines = reply.split_inclusive('\n');
     while let Some(line) = lines.next() {
-        let Some(kind) = line.trim().strip_prefix("```").map(str::trim).filter(|k| matches!(*k, "context" | "recommendation" | "chart") && (visuals != Visuals::Never || *k != "chart")) else {
+        let Some(kind) = line.trim().strip_prefix("```").map(str::trim).filter(|k| {
+            matches!(*k, "context" | "recommendation" | "chart")
+                && (visuals != Visuals::Never || *k != "chart")
+        }) else {
             text.push_str(line);
             continue;
         };
@@ -140,7 +149,11 @@ mod tests {
         assert_eq!(parts.len(), 4);
         assert!(matches!(&parts[1], Part::Context(c) if c.chunks[0].source == "f.rs"));
         assert!(matches!(&parts[3], Part::Recommendation(r) if r.options[0].confidence == 3));
-        for broken in ["```context\n{oops}\n```", "```recommendation\n{\"question\":\"Q\",\"options\":[]}\n```", "```context\n{\"chunks\":["] {
+        for broken in [
+            "```context\n{oops}\n```",
+            "```recommendation\n{\"question\":\"Q\",\"options\":[]}\n```",
+            "```context\n{\"chunks\":[",
+        ] {
             assert_eq!(super::parts(broken), [Part::Text(broken.to_owned())]);
         }
         assert_eq!(confidence(9), "High confidence");
@@ -153,14 +166,23 @@ mod tests {
         assert_eq!(drawn.len(), 2);
         assert!(matches!(&drawn[1], Part::Chart(c) if c.values == [3.0] && c.title == "Sales"));
         assert_eq!(parts_for(reply, Visuals::Always), drawn);
-        assert_eq!(parts_for(reply, Visuals::Never), [Part::Text(reply.to_owned())]);
+        assert_eq!(
+            parts_for(reply, Visuals::Never),
+            [Part::Text(reply.to_owned())]
+        );
     }
 
     #[test]
     fn a_chart_still_being_written_or_not_drawable_stays_text() {
         let open = "Partly:\n```chart\n{\"kind\":\"bar\",";
-        assert_eq!(parts_for(open, Visuals::Always), [Part::Text(open.to_owned())]);
+        assert_eq!(
+            parts_for(open, Visuals::Always),
+            [Part::Text(open.to_owned())]
+        );
         let bad = "```chart\n{\"kind\":\"bar\",\"title\":\"t\",\"labels\":[\"a\"],\"values\":[1,2]}\n```\n";
-        assert_eq!(parts_for(bad, Visuals::Always), [Part::Text(bad.to_owned())]);
+        assert_eq!(
+            parts_for(bad, Visuals::Always),
+            [Part::Text(bad.to_owned())]
+        );
     }
 }

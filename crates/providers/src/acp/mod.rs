@@ -179,7 +179,10 @@ impl Acp {
             return;
         }
         if let Err(why) = self.connection(thread, &harness, cwd).await {
-            trace(&harness.name, format!("couldn't start ahead of time: {why}"));
+            trace(
+                &harness.name,
+                format!("couldn't start ahead of time: {why}"),
+            );
         }
     }
 

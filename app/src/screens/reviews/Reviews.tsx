@@ -1,12 +1,11 @@
 // The Reviews page: pull requests on the left, the picked one beside them. GitHub is asked when the page opens.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Text } from '../../ui/text'
+import { Nothing, Pane, Panes } from '../../ui/panes'
 import { MergeBox } from './MergeBox'
 import { Loaded } from './parts'
 import { PullList } from './PullList'
 import { PullView } from './PullView'
 import { createReviewsStore, type ReviewsRepository } from './store'
-import { fill } from '../../ui/layout'
 
 export function Reviews({ repository, deliver, at }: {
   repository: ReviewsRepository
@@ -24,13 +23,13 @@ export function Reviews({ repository, deliver, at }: {
     if (at !== undefined) store.pick(at)
   }, [store, at])
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', ...fill }}>
-      <PullList state={state} store={store} />
-      <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
+    <Panes>
+      <Pane testId="pane-list" width={340}>
+        <PullList state={state} store={store} />
+      </Pane>
+      <Pane testId="pane-detail">
         {state.picked === null ? (
-          <div style={{ display: 'flex', flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Text tone="subtle">Pick a pull request.</Text>
-          </div>
+          <Nothing title="Pick a pull request." hint="Its conversation, files and checks show here." />
         ) : state.detail && 'value' in state.detail ? (
           <PullView detail={state.detail.value} state={state} store={store} />
         ) : (
@@ -38,8 +37,8 @@ export function Reviews({ repository, deliver, at }: {
             <Loaded read={state.detail}>{() => null}</Loaded>
           </div>
         )}
-      </div>
+      </Pane>
       {state.merging && state.picked !== null && <MergeBox number={state.picked} box={state.merging} store={store} />}
-    </div>
+    </Panes>
   )
 }

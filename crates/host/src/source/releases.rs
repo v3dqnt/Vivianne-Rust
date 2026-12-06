@@ -32,7 +32,14 @@ pub struct Release {
 }
 
 fn release(v: &Value, now: i64) -> Release {
-    let or = |first: &str, second: &str| if s(v, first).is_empty() { s(v, second) } else { s(v, first) }.to_owned();
+    let or = |first: &str, second: &str| {
+        if s(v, first).is_empty() {
+            s(v, second)
+        } else {
+            s(v, first)
+        }
+        .to_owned()
+    };
     Release {
         id: n(v, "id"),
         name: or("name", "tag_name"),
@@ -55,9 +62,16 @@ fn release(v: &Value, now: i64) -> Release {
 }
 
 pub async fn open_list(root: &str) -> Result<Listing<Release>, String> {
-    let found = get(root, format!("/repos/{{repo}}/releases?per_page={PER_PAGE}")).await?;
+    let found = get(
+        root,
+        format!("/repos/{{repo}}/releases?per_page={PER_PAGE}"),
+    )
+    .await?;
     let now = time::now();
-    Ok(Listing { rows: list(&found).iter().map(|r| release(r, now)).collect(), capped: hit_cap(list(&found).len(), PER_PAGE) })
+    Ok(Listing {
+        rows: list(&found).iter().map(|r| release(r, now)).collect(),
+        capped: hit_cap(list(&found).len(), PER_PAGE),
+    })
 }
 
 #[cfg(test)]
@@ -68,8 +82,14 @@ mod tests {
 
     #[test]
     fn a_release_without_a_name_goes_by_its_tag() {
-        let found = release(&json!({ "tag_name": "v1", "assets": [{ "name": "a.zip", "size": 3_145_728, "download_count": 2 }] }), 0);
+        let found = release(
+            &json!({ "tag_name": "v1", "assets": [{ "name": "a.zip", "size": 3_145_728, "download_count": 2 }] }),
+            0,
+        );
         assert_eq!(found.name, "v1");
-        assert_eq!((found.assets[0].megabytes, found.assets[0].downloads), (3, 2));
+        assert_eq!(
+            (found.assets[0].megabytes, found.assets[0].downloads),
+            (3, 2)
+        );
     }
 }

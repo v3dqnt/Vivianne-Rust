@@ -34,7 +34,12 @@ impl Cell {
         if self.requests == 0 {
             format!("{}: no activity", self.date)
         } else {
-            format!("{}: {} requests, {} tokens processed", self.date, self.requests, super::format::thousands(self.tokens))
+            format!(
+                "{}: {} requests, {} tokens processed",
+                self.date,
+                self.requests,
+                super::format::thousands(self.tokens)
+            )
         }
     }
 }
@@ -117,13 +122,10 @@ pub fn figures(days: &BTreeMap<String, DayUsage>, today: i64) -> [(&'static str,
         .filter_map(|(date, _)| dates::epoch_day(date))
         .collect();
     let (current, longest) = streaks(&active, today);
-    let busiest = days
-        .iter()
-        .max_by_key(|(_, d)| processed(d))
-        .map_or_else(
-            || "—".to_owned(),
-            |(date, d)| format!("{} · {}", format::day(date), format::compact(processed(d))),
-        );
+    let busiest = days.iter().max_by_key(|(_, d)| processed(d)).map_or_else(
+        || "—".to_owned(),
+        |(date, d)| format!("{} · {}", format::day(date), format::compact(processed(d))),
+    );
     let said = |n: u32| {
         if n == 1 {
             "1 day".to_owned()
@@ -178,7 +180,10 @@ mod tests {
             assert_eq!((start + 4).rem_euclid(7), 0);
             let at: Vec<usize> = month_labels(start).iter().map(|(week, _)| *week).collect();
             assert!(at.len() >= 11, "{at:?}");
-            assert!(at.windows(2).all(|w| w[1] - w[0] >= 3), "{at:?} from {start}");
+            assert!(
+                at.windows(2).all(|w| w[1] - w[0] >= 3),
+                "{at:?} from {start}"
+            );
         }
     }
 

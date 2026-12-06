@@ -61,7 +61,10 @@ pub fn set(prefs: DiffPrefs) {
 }
 
 fn bare(line: &str) -> String {
-    line.chars().skip(1).filter(|c| !c.is_whitespace()).collect()
+    line.chars()
+        .skip(1)
+        .filter(|c| !c.is_whitespace())
+        .collect()
 }
 
 /// `patch` with edits that change only whitespace shown as unchanged lines: a run of removed lines followed by as
@@ -85,9 +88,18 @@ pub fn hide_whitespace(patch: &str) -> String {
             at += 1;
             continue;
         }
-        let removed = lines[at..].iter().take_while(|l| l.starts_with('-')).count();
-        let added = lines[at + removed..].iter().take_while(|l| l.starts_with('+')).count();
-        let (old, new) = (&lines[at..at + removed], &lines[at + removed..at + removed + added]);
+        let removed = lines[at..]
+            .iter()
+            .take_while(|l| l.starts_with('-'))
+            .count();
+        let added = lines[at + removed..]
+            .iter()
+            .take_while(|l| l.starts_with('+'))
+            .count();
+        let (old, new) = (
+            &lines[at..at + removed],
+            &lines[at + removed..at + removed + added],
+        );
         if removed == added && old.iter().zip(new).all(|(o, n)| bare(o) == bare(n)) {
             out.extend(new.iter().map(|n| format!(" {}", &n[1..])));
         } else {
@@ -112,11 +124,22 @@ mod tests {
         let hidden = hide_whitespace(patch);
         // The whole run of removed and added lines is one change, and one of its lines differs: nothing is hidden.
         assert_eq!(hidden, patch);
-        let patch = "--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n keep\n-  a(1);\n+    a( 1 );\n mid\n-old\n+new\n";
+        let patch =
+            "--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n keep\n-  a(1);\n+    a( 1 );\n mid\n-old\n+new\n";
         let hidden = hide_whitespace(patch);
-        assert_eq!(hidden, "--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n keep\n     a( 1 );\n mid\n-old\n+new\n");
+        assert_eq!(
+            hidden,
+            "--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n keep\n     a( 1 );\n mid\n-old\n+new\n"
+        );
         assert!(hide_whitespace("-- not in a hunk").starts_with("--"));
         assert_eq!(DiffPrefs::default().replaced(), None);
-        assert!(DiffPrefs { colors: Colors::BlueOrange, ..DiffPrefs::default() }.replaced().is_some());
+        assert!(
+            DiffPrefs {
+                colors: Colors::BlueOrange,
+                ..DiffPrefs::default()
+            }
+            .replaced()
+            .is_some()
+        );
     }
 }

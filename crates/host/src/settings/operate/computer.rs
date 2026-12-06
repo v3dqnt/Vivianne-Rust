@@ -62,5 +62,8 @@ pub async fn install(version: &str) -> Result<String, String> {
 pub async fn check() -> Result<String, String> {
     let program = computer::installed_binary().ok_or("agent-desktop is not installed.")?;
     let status = computer::status(&program).await?;
-    Ok(format!("Version {} on {}, accessibility: {}.", status.version, status.platform, status.accessibility))
+    Ok(format!(
+        "Version {} on {}, accessibility: {}.",
+        status.version, status.platform, status.accessibility
+    ))
 }

@@ -77,7 +77,10 @@ impl App {
     pub fn run_automation(&self, fired: Fired) {
         let automation = fired.automation;
         let prompt = match &fired.file {
-            Some(file) => format!("{}\n\nThe file that set this off: {file}", automation.prompt),
+            Some(file) => format!(
+                "{}\n\nThe file that set this off: {file}",
+                automation.prompt
+            ),
             None => automation.prompt.clone(),
         };
         let chat = match self.new_thread() {
@@ -88,7 +91,12 @@ impl App {
             }
         };
         vivianne_telemetry::track("automation.fired", serde_json::json!({}));
-        chat.run_automation(&automation.name, &prompt, automation.steps, Thinking::default());
+        chat.run_automation(
+            &automation.name,
+            &prompt,
+            automation.steps,
+            Thinking::default(),
+        );
         self.tell(AppUpdate::Opened(chat.thread_id()));
     }
 
@@ -98,12 +106,16 @@ impl App {
         let task = &due.entry.task;
         let named = match &task.target {
             domain::Target::Session { session_id } => Some(session_id.clone()),
-            domain::Target::NewOnce { session_id, .. } if !session_id.is_empty() => Some(session_id.clone()),
+            domain::Target::NewOnce { session_id, .. } if !session_id.is_empty() => {
+                Some(session_id.clone())
+            }
             _ => None,
         };
         let already = named.as_deref().and_then(|id| self.thread(id));
         let opened = already.is_none();
-        let saved = named.as_deref().is_some_and(vivianne_runtime::store::exists);
+        let saved = named
+            .as_deref()
+            .is_some_and(vivianne_runtime::store::exists);
         // The conversation it named, or a new one when that is gone.
         let chat = match already {
             Some(chat) => Ok(chat),
@@ -127,7 +139,11 @@ impl App {
         let _ = Store::standard().delivered(&due, &chat.thread_id(), now());
         if opened {
             // A saved conversation is opened in front of the person; a new one starts behind what they are looking at.
-            let said = if saved { AppUpdate::Show } else { AppUpdate::Opened };
+            let said = if saved {
+                AppUpdate::Show
+            } else {
+                AppUpdate::Opened
+            };
             self.tell(said(chat.thread_id()));
         }
         true

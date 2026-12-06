@@ -70,7 +70,9 @@ impl Chat {
                 let (next, at) = mentions::apply(text, &token, cursor, &pick.insert);
                 Suggestion {
                     group: pick.group.title(),
-                    cursor: next.get(..at).map_or(0, |before| before.encode_utf16().count()),
+                    cursor: next
+                        .get(..at)
+                        .map_or(0, |before| before.encode_utf16().count()),
                     text: next,
                     command: pick.command.is_some().then(|| pick.label.clone()),
                     label: pick.label,
@@ -114,7 +116,10 @@ impl Chat {
 
     /// Does what the named command's control does. What is left for the interface comes back.
     pub fn command(&self, name: &str) -> Option<Asked> {
-        let command = mentions::commands("").into_iter().find(|pick| pick.label == name)?.command?;
+        let command = mentions::commands("")
+            .into_iter()
+            .find(|pick| pick.label == name)?
+            .command?;
         match command {
             Command::Mode(mode) => self.set_mode(mode),
             Command::Sandbox(mode) => {

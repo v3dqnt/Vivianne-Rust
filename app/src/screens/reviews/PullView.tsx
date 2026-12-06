@@ -20,7 +20,7 @@ export function PullView({ detail, state, store }: { detail: PullDetail; state: 
   ]
   return (
     <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
-      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 8, padding: 16, paddingBottom: 8, borderBottomWidth: 1, borderColor: colors.hairline }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 8, padding: 16, paddingBottom: 4 }}>
         <Text size="lg" weight={600}>{`${pull.title} #${pull.number}`}</Text>
         <Text size="xs" tone="subtle">{`${pull.state} · ${pull.author} · ${pull.head} into ${pull.base} · +${pull.added} -${pull.removed}`}</Text>
         <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>

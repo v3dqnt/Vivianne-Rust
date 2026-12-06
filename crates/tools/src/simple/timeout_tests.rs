@@ -11,7 +11,10 @@ fn a_call_without_a_timeout_takes_the_default_it_was_given() {
 
 #[test]
 fn a_call_with_a_timeout_keeps_its_own() {
-    assert_eq!(requested_secs(&json!({"command": "ls", "timeout_secs": 45}), 300), 45);
+    assert_eq!(
+        requested_secs(&json!({"command": "ls", "timeout_secs": 45}), 300),
+        45
+    );
 }
 
 #[test]

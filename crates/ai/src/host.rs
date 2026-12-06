@@ -123,16 +123,28 @@ fn read_settings_file(path: &Path) -> Result<Value, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => match serde_json::from_str::<Value>(&text) {
             Ok(settings) if settings.is_object() => Ok(settings),
-            Ok(_) => Err(format!("{} is not a JSON object, so it was left unchanged", path.display())),
-            Err(e) => Err(format!("{} cannot be read ({e}), so it was left unchanged", path.display())),
+            Ok(_) => Err(format!(
+                "{} is not a JSON object, so it was left unchanged",
+                path.display()
+            )),
+            Err(e) => Err(format!(
+                "{} cannot be read ({e}), so it was left unchanged",
+                path.display()
+            )),
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
-        Err(e) => Err(format!("{} cannot be read ({e}), so it was left unchanged", path.display())),
+        Err(e) => Err(format!(
+            "{} cannot be read ({e}), so it was left unchanged",
+            path.display()
+        )),
     }
 }
 
 /// [`update_settings`] for the file at `path`.
-pub async fn update_settings_at(path: &Path, change: impl FnOnce(&mut Value) + Send) -> Result<(), String> {
+pub async fn update_settings_at(
+    path: &Path,
+    change: impl FnOnce(&mut Value) + Send,
+) -> Result<(), String> {
     let _guard = SETTINGS_WRITE.lock().await;
     let mut settings = read_settings_file(path)?;
     change(&mut settings);
@@ -501,7 +513,8 @@ mod tests {
         let path = scratch_file("missing-settings.json");
         let _ = std::fs::remove_file(&path);
         let result = update_settings_at(&path, |s| s["autoRetryEnabled"] = json!(false)).await;
-        let written: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let written: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let _ = std::fs::remove_file(&path);
         assert!(result.is_ok());
         assert_eq!(written, json!({"autoRetryEnabled": false}));
@@ -512,9 +525,13 @@ mod tests {
         let path = scratch_file("kept-settings.json");
         std::fs::write(&path, r#"{"sandbox": "read-only"}"#).unwrap();
         let result = update_settings_at(&path, |s| s["shellTimeoutSecs"] = json!(30)).await;
-        let written: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let written: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let _ = std::fs::remove_file(&path);
         assert!(result.is_ok());
-        assert_eq!(written, json!({"sandbox": "read-only", "shellTimeoutSecs": 30}));
+        assert_eq!(
+            written,
+            json!({"sandbox": "read-only", "shellTimeoutSecs": 30})
+        );
     }
 }

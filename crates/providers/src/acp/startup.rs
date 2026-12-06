@@ -9,8 +9,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::conn::Conn;
 use super::registry::Harness;
-use super::turn::{self, AcpEvent, Outcome, TurnEnd, TurnRequest};
 use super::session;
+use super::turn::{self, AcpEvent, Outcome, TurnEnd, TurnRequest};
 use serde_json::Value;
 
 /// `None` once `cancel` is pulled, dropping whatever `work` was waiting for.
@@ -87,8 +87,17 @@ mod tests {
                     own: None,
                 };
                 let thread = session::DELEGATE.to_owned() + "startup";
-                open_and_run(&conn, &harness("a"), &thread, ".", &[], &request, &events, &cancel)
-                    .await
+                open_and_run(
+                    &conn,
+                    &harness("a"),
+                    &thread,
+                    ".",
+                    &[],
+                    &request,
+                    &events,
+                    &cancel,
+                )
+                .await
             }
         });
         let asked = agent.recv().await;

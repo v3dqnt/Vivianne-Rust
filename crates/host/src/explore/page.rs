@@ -20,11 +20,17 @@ pub struct Chip {
 }
 
 pub(super) fn chip(text: impl Into<String>) -> Chip {
-    Chip { text: text.into(), warning: false }
+    Chip {
+        text: text.into(),
+        warning: false,
+    }
 }
 
 pub(super) fn warning(text: impl Into<String>) -> Chip {
-    Chip { text: text.into(), warning: true }
+    Chip {
+        text: text.into(),
+        warning: true,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -36,7 +42,11 @@ pub struct Button {
 }
 
 pub(super) fn button(label: &'static str, action: Action) -> Button {
-    Button { label, action, danger: false }
+    Button {
+        label,
+        action,
+        danger: false,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -157,7 +167,11 @@ fn form(state: &State) -> Option<FormStart> {
             (JoinPolicy::InviteOnly, "invite only"),
             (JoinPolicy::Closed, "closed"),
         ]
-        .map(|(policy, label)| Policy { policy, label, said: joining(policy) })
+        .map(|(policy, label)| Policy {
+            policy,
+            label,
+            said: joining(policy),
+        })
         .to_vec()
     };
     Some(FormStart {
@@ -195,8 +209,14 @@ fn front(state: &State) -> Front {
                 id: entry.project.id.0.clone(),
                 name: entry.project.name.clone(),
                 chips,
-                accept: (entry.status == Status::Invited)
-                    .then(|| button("Accept", Action::Accept { project: entry.project.id.0.clone() })),
+                accept: (entry.status == Status::Invited).then(|| {
+                    button(
+                        "Accept",
+                        Action::Accept {
+                            project: entry.project.id.0.clone(),
+                        },
+                    )
+                }),
             }
         })
         .collect();
@@ -206,11 +226,16 @@ fn front(state: &State) -> Front {
         .iter()
         .map(|asked| Asked {
             project: asked.project.as_ref().map(|p| p.id.0.clone()),
-            name: asked
-                .project
-                .as_ref()
-                .map_or_else(|| "A project you can no longer see".to_owned(), |p| p.name.clone()),
-            withdraw: button("Withdraw", Action::Withdraw { request: asked.request.id.clone() }),
+            name: asked.project.as_ref().map_or_else(
+                || "A project you can no longer see".to_owned(),
+                |p| p.name.clone(),
+            ),
+            withdraw: button(
+                "Withdraw",
+                Action::Withdraw {
+                    request: asked.request.id.clone(),
+                },
+            ),
         })
         .collect();
     Front {
@@ -235,7 +260,10 @@ pub(super) fn of(state: &State) -> Page {
         connecting: state.connecting,
         account: Account {
             user: state.user.clone(),
-            shown: state.user.as_ref().map(|user| person(user, state.name.as_deref())),
+            shown: state
+                .user
+                .as_ref()
+                .map(|user| person(user, state.name.as_deref())),
             sign_in_host: state
                 .sign_in
                 .as_ref()

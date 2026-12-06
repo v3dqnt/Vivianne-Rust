@@ -6,6 +6,7 @@ import type { Asked } from '../../bridge'
 import { IconButton } from '../../ui/button'
 import { AccessMenu, PlanChip } from './AccessMenu'
 import { MessageBoxContext } from '../../ui/messageBox'
+import { lifted, paper, ring } from '../../ui/raised'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Attachments } from './Attachments'
@@ -28,10 +29,13 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
   /** Drawn under the box. `fill` puts words in it and leaves the caret there. */
   under?: (fill: (text: string) => void) => ReactNode
 }) {
-  const { colors, scale, font } = useLook()
+  const look = useLook()
+  const { colors, scale, font, dark } = look
   const renderer = useGpuixRequired()
   const input = useRef<PublicInstance>(null)
   const box = useContext(MessageBoxContext)?.current
+  // A line around the box while the caret is in it, so it is plain where typing goes.
+  const [typing, setTyping] = useState(false)
 
   useEffect(() => {
     if (!box) return
@@ -67,7 +71,6 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
     else if (asked?.kind === 'new_thread') onNewThread?.()
   }
   const take = (at?: number) => done(store.accept(at))
-  const [focused, setFocused] = useState(false)
   const canSend = state.draft.trim() !== '' || state.attachments.length > 0
   const fill = (text: string) => {
     store.setDraft(text)
@@ -76,28 +79,28 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* The border is as wide focused or not, so nothing shifts. */}
+      {/* It stands off the page by its shadow; a thin line joins it while it is being typed into. */}
       <div
         testId="composer-card"
         onFileDrop={event => store.addAttachments(event.paths ?? [])}
-        style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingLeft: 14, paddingRight: 14, paddingTop: 12, paddingBottom: 8, borderRadius: radius.composer, borderWidth: 2, borderColor: focused ? colors.accentText : colors.hairlineStrong, backgroundColor: colors.surface1 }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 12, paddingRight: 12, paddingTop: 12, paddingBottom: 10, borderRadius: radius.composer + 4, backgroundColor: paper(look), boxShadow: typing ? [ring(colors.hairlineStrong), ...lifted(dark)] : lifted(dark) }}
       >
         {state.problem && <Text testId="composer-problem" tone="danger">{state.problem}</Text>}
         {state.quotes.length > 0 && <QuoteCards quotes={state.quotes} onRemove={store.unquote} />}
         {state.attachments.length > 0 && <Attachments files={state.attachments.map(path => state.files[path]!)} onRemove={store.detach} />}
         {state.offered.length > 0 && <Offered state={state} onTake={take} />}
-        {/* The text sits in from the card's edge as the old text box did. */}
-        <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 8, paddingRight: 8, paddingTop: 8, paddingBottom: 4 }}>
+        {/* The text starts over the words of the row under it. */}
+        <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 8, paddingRight: 8, paddingTop: 6, paddingBottom: 10 }}>
         <textarea
           ref={input}
           testId="composer"
           aria-label="Message"
           value={state.draft}
           placeholder={state.controls.mode === 'plan' ? PLAN_PLACEHOLDER : PLACEHOLDER}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
           minRows={1}
           maxRows={8}
+          onFocus={() => setTyping(true)}
+          onBlur={() => setTyping(false)}
           onChange={event => store.setDraft(event.value ?? '')}
           onSubmit={() => (state.offered.length > 0 ? take() : store.send())}
           onKeyDown={event => {
@@ -106,14 +109,13 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
             else if (event.key === 'up') store.move(-1)
             else if (event.key === 'escape') store.dismiss()
           }}
-          theme={{ caret: colors.accentText, textMuted: colors.inkMuted, textFaint: colors.inkMuted, textDim: colors.inkMuted }}
-          style={{ color: colors.ink, fontFamily: font, fontSize: 14 * scale, lineHeight: 20 * scale }}
+          theme={{ caret: colors.accentText, textMuted: colors.inkSubtle, textFaint: colors.inkSubtle, textDim: colors.inkSubtle }}
+          style={{ color: colors.ink, fontFamily: font, fontSize: 15 * scale, lineHeight: 22 * scale }}
         />
         </div>
-        {/* Sized as the old row: as tall as its model box, with small buttons centred in it. */}
-        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 2, minHeight: 30 * scale }}>
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2, minWidth: 0 }}>
-            <IconButton testId="attach" icon="plus" label="Attach files" box={20 * scale} glyph={12 * scale} color={colors.ink} onPress={() => void attach()} />
+            <IconButton testId="attach" icon="plus" label="Attach files" box={28 * scale} glyph={16 * scale} onPress={() => void attach()} />
             <AccessMenu state={state} store={store} />
             {state.controls.mode === 'plan' && <PlanChip onLeave={store.leavePlan} />}
             {place && <ProjectMenu place={place} branch={state.figures?.branch ?? null} />}
@@ -122,11 +124,11 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
             <ThinkingMenu state={state} store={store} />
             <ModelMenu state={state} store={store} onSettings={onSettings} />
             <AgentModelMenu state={state} store={store} />
-            <IconButton testId="voice" icon="mic" label="Voice input is not available yet" box={20 * scale} glyph={12 * scale} disabled onPress={() => {}} />
+            <IconButton testId="voice" icon="mic" label="Voice input is not available yet" box={28 * scale} glyph={16 * scale} disabled onPress={() => {}} />
             {state.running ? (
-              <IconButton testId="stop" icon="square" label="Stop" primary box={24 * scale} glyph={14 * scale} onPress={store.stop} />
+              <IconButton testId="stop" icon="stop" label="Stop" primary round box={28 * scale} glyph={16 * scale} onPress={store.stop} />
             ) : (
-              <IconButton testId="send" icon="arrowUp" label="Send" primary box={24 * scale} glyph={14 * scale} disabled={!canSend} onPress={store.send} />
+              <IconButton testId="send" icon="arrowUp" label="Send" primary round box={28 * scale} glyph={16 * scale} disabled={!canSend} onPress={store.send} />
             )}
           </div>
         </div>

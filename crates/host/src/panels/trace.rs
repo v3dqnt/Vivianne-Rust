@@ -69,13 +69,26 @@ pub fn outcome(record: &Record) -> String {
 /// What the inspector says about a record above its input and output.
 #[must_use]
 pub fn facts(record: &Record) -> Vec<String> {
-    let mut facts = vec![format!("{} · turn {}, step {}", record.kind.label(), record.turn, record.step)];
+    let mut facts = vec![format!(
+        "{} · turn {}, step {}",
+        record.kind.label(),
+        record.turn,
+        record.step
+    )];
     facts.extend(record.at.and_then(clock).map(|at| format!("at {at}")));
     facts.extend(record.took_ms.map(|ms| {
-        let waits = if record.kind == Kind::Tool { " (with any wait for you)" } else { "" };
+        let waits = if record.kind == Kind::Tool {
+            " (with any wait for you)"
+        } else {
+            ""
+        };
         format!("took {}{waits}", duration(ms))
     }));
-    facts.extend(record.first_token_ms.map(|ms| format!("first token after {}", duration(ms))));
+    facts.extend(
+        record
+            .first_token_ms
+            .map(|ms| format!("first token after {}", duration(ms))),
+    );
     if record.images > 0 {
         facts.push(plural(record.images as u64, "image", "images"));
     }
@@ -93,7 +106,11 @@ pub fn facts(record: &Record) -> Vec<String> {
 /// The heading of a turn.
 #[must_use]
 pub fn turn_title(turn: u32) -> String {
-    if turn == 0 { "Before the first message".to_owned() } else { format!("Turn {turn}") }
+    if turn == 0 {
+        "Before the first message".to_owned()
+    } else {
+        format!("Turn {turn}")
+    }
 }
 
 fn kind(kind: Kind) -> &'static str {
@@ -120,8 +137,20 @@ pub struct Ask {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "row", rename_all = "camelCase")]
 pub enum Row {
-    Turn { turn: u32, title: String, records: usize, folded: bool },
-    Record { index: usize, kind: &'static str, name: String, summary: String, outcome: String, failed: bool },
+    Turn {
+        turn: u32,
+        title: String,
+        records: usize,
+        folded: bool,
+    },
+    Record {
+        index: usize,
+        kind: &'static str,
+        name: String,
+        summary: String,
+        outcome: String,
+        failed: bool,
+    },
 }
 
 /// One bar of the strip, in fractions of the time its turn covers.
@@ -174,19 +203,28 @@ pub struct Trace {
 
 impl std::fmt::Debug for Trace {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Trace").field("thread", &self.thread).finish_non_exhaustive()
+        f.debug_struct("Trace")
+            .field("thread", &self.thread)
+            .finish_non_exhaustive()
     }
 }
 
 impl Trace {
     /// The trace of a saved conversation of this computer.
     pub fn open(thread: &str) -> Result<Self, String> {
-        Ok(Self::of(Query::standard().map_err(|error| error.to_string())?, thread))
+        Ok(Self::of(
+            Query::standard().map_err(|error| error.to_string())?,
+            thread,
+        ))
     }
 
     #[must_use]
     pub fn of(query: Query, thread: &str) -> Self {
-        Self { query: Arc::new(query), thread: thread.to_owned(), state: Mutex::default() }
+        Self {
+            query: Arc::new(query),
+            thread: thread.to_owned(),
+            state: Mutex::default(),
+        }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -196,7 +234,8 @@ impl Trace {
     /// Reads the conversation if it changed. `true` when the page should be drawn again.
     pub async fn refresh(&self, running: bool) -> bool {
         let (query, thread, seen) = (self.query.clone(), self.thread.clone(), self.state().seen);
-        let Ok(Some((stamp, found))) = tokio::task::spawn_blocking(move || read(&query, &thread, running, seen)).await
+        let Ok(Some((stamp, found))) =
+            tokio::task::spawn_blocking(move || read(&query, &thread, running, seen)).await
         else {
             return false;
         };
@@ -222,8 +261,11 @@ impl Trace {
             let state = self.state();
             (state.records.clone(), state.problem.clone())
         };
-        let strip_turn =
-            ask.selected.and_then(|i| records.get(i)).or_else(|| records.last()).map_or(0, |r| r.turn);
+        let strip_turn = ask
+            .selected
+            .and_then(|i| records.get(i))
+            .or_else(|| records.last())
+            .map_or(0, |r| r.turn);
         let rows = trajectory::lines(&records, &ask.folded, ask.calls, &ask.search)
             .into_iter()
             .filter_map(|line| match line {
@@ -252,14 +294,29 @@ impl Trace {
                     failed: record.failed,
                     start: span.start,
                     width: span.width,
-                    waited: if span.width > 0.0 { span.waited / span.width } else { 0.0 },
-                    label: format!("{} {}", record.name, record.took_ms.map(duration).unwrap_or_default()),
+                    waited: if span.width > 0.0 {
+                        span.waited / span.width
+                    } else {
+                        0.0
+                    },
+                    label: format!(
+                        "{} {}",
+                        record.name,
+                        record.took_ms.map(duration).unwrap_or_default()
+                    ),
                 })
             })
             .collect();
         let mut turns: Vec<u32> = records.iter().map(|r| r.turn).collect();
         turns.dedup();
-        View { rows, turns, strip_turn, bars, records: records.len(), problem }
+        View {
+            rows,
+            turns,
+            strip_turn,
+            bars,
+            records: records.len(),
+            problem,
+        }
     }
 
     /// The record picked, for the inspector.

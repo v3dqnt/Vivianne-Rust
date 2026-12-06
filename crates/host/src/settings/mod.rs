@@ -12,8 +12,10 @@ pub mod operate;
 pub mod providers;
 pub mod reliability;
 pub mod schedules;
+pub mod skills;
 pub mod source_control;
 pub mod tasks;
+pub mod updates;
 
 use serde_json::Value;
 

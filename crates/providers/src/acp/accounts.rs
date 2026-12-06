@@ -87,7 +87,10 @@ pub(super) fn note(harness: &str, params: &Value) {
         if take(all, harness, account)
             && let Err(why) = write_json_atomic(&path(), all)
         {
-            super::conn::trace("harness", format!("couldn't save the agent accounts: {why}"));
+            super::conn::trace(
+                "harness",
+                format!("couldn't save the agent accounts: {why}"),
+            );
         }
     });
 }
@@ -133,10 +136,29 @@ mod tests {
     #[test]
     fn a_later_word_replaces_the_account_and_the_same_one_changes_nothing() {
         let mut all = All::new();
-        let first = Account { kind: "account".into(), label: "ChatGPT Plus".into(), seen_at: 1, ..Account::default() };
+        let first = Account {
+            kind: "account".into(),
+            label: "ChatGPT Plus".into(),
+            seen_at: 1,
+            ..Account::default()
+        };
         assert!(take(&mut all, "codex-acp", first.clone()));
-        assert!(!take(&mut all, "codex-acp", Account { seen_at: 2, ..first.clone() }));
+        assert!(!take(
+            &mut all,
+            "codex-acp",
+            Account {
+                seen_at: 2,
+                ..first.clone()
+            }
+        ));
         assert_eq!(all["codex-acp"].seen_at, 2);
-        assert!(take(&mut all, "codex-acp", Account { label: "ChatGPT Pro".into(), ..first }));
+        assert!(take(
+            &mut all,
+            "codex-acp",
+            Account {
+                label: "ChatGPT Pro".into(),
+                ..first
+            }
+        ));
     }
 }

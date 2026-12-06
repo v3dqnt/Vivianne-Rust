@@ -28,7 +28,11 @@ pub const UNKNOWN_WINDOW: u32 = 128_000;
 /// The window to judge by: what the provider reported, or [`UNKNOWN_WINDOW`] when it reported none (0).
 #[must_use]
 pub fn effective_window(reported: u32) -> u32 {
-    if reported == 0 { UNKNOWN_WINDOW } else { reported }
+    if reported == 0 {
+        UNKNOWN_WINDOW
+    } else {
+        reported
+    }
 }
 
 pub const INSTRUCTION: &str = "You are compacting an AI coding agent's conversation so the agent can carry on from your summary alone: it will not see the original messages. Write one checkpoint in EXACTLY these sections, in this order, each starting with its name in bold. Use terse bullets, and write (none) for an empty section rather than dropping it.

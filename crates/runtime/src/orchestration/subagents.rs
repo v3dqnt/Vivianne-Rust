@@ -63,7 +63,10 @@ impl Handle {
     /// Whether it has stopped, without copying its answer.
     #[must_use]
     pub fn is_done(&self) -> bool {
-        self.status.lock().unwrap_or_else(PoisonError::into_inner).is_done()
+        self.status
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_done()
     }
 
     #[must_use]
@@ -251,7 +254,10 @@ fn prune(all: &mut Vec<Arc<Handle>>, keep: usize) {
 
 /// Sets how many subagents may work at once (the settings' `maxActiveSubagents`, from the surface that builds a run).
 pub fn set_max_active(limit: usize) {
-    ACTIVE_LIMIT.store(limit.clamp(MAX_ACTIVE_RANGE.0, MAX_ACTIVE_RANGE.1), Ordering::Relaxed);
+    ACTIVE_LIMIT.store(
+        limit.clamp(MAX_ACTIVE_RANGE.0, MAX_ACTIVE_RANGE.1),
+        Ordering::Relaxed,
+    );
 }
 
 /// How many subagents may work at once now.
@@ -472,7 +478,16 @@ mod tests {
         all.push(handle("running-late", false));
         prune(&mut all, 3);
         let names: Vec<_> = all.iter().map(|h| h.name.as_str()).collect();
-        assert_eq!(names, ["running-early", "done-5", "done-6", "done-7", "running-late"]);
+        assert_eq!(
+            names,
+            [
+                "running-early",
+                "done-5",
+                "done-6",
+                "done-7",
+                "running-late"
+            ]
+        );
         prune(&mut all, 3);
         assert_eq!(all.len(), 5, "nothing more to drop");
     }

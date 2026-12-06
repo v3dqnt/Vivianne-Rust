@@ -34,7 +34,7 @@ export function CharactersPage({ api }: PageProps) {
         const what = animation || offered.animations[0]
         if (!who || !what) return <Text tone="subtle">No characters.</Text>
         return (
-          <Group>
+          <Group hint="Preview each character and its animations.">
             <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               <Choice testId="character" options={offered.names} value={who} onPick={setName} />
             </div>

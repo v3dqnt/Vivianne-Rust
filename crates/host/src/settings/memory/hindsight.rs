@@ -51,8 +51,13 @@ pub async fn read() -> Result<HindsightSettings, String> {
 ///
 /// # Errors
 /// A connection the store refuses, or a failed write.
-pub async fn save(settings: HindsightSettings, key: Option<String>) -> Result<HindsightSettings, String> {
-    Ok(view(hindsight::cmd_hindsight_set(config(&settings), key).await?))
+pub async fn save(
+    settings: HindsightSettings,
+    key: Option<String>,
+) -> Result<HindsightSettings, String> {
+    Ok(view(
+        hindsight::cmd_hindsight_set(config(&settings), key).await?,
+    ))
 }
 
 /// # Errors

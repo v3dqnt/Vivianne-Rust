@@ -1,7 +1,7 @@
 //! The look: colours, size and typefaces.
 
-use napi::bindgen_prelude::Buffer;
 use napi::Result;
+use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 use vivianne_host::theme::{self, fonts};
 
@@ -16,5 +16,8 @@ pub fn theme_look(system_dark: bool) -> Result<String> {
 #[napi(catch_unwind)]
 #[must_use]
 pub fn font_files() -> Vec<Buffer> {
-    fonts::files().into_iter().map(|bytes| bytes.into_owned().into()).collect()
+    fonts::files()
+        .into_iter()
+        .map(|bytes| bytes.into_owned().into())
+        .collect()
 }

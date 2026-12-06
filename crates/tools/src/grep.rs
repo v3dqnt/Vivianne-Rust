@@ -7,8 +7,8 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use crate::builtin::{
-    MAX_GREP_BYTES, MAX_GREP_LINE_CHARS, MAX_GREP_MATCHES, MAX_SEARCH_FILES_SCANNED, Tool, ToolResult,
-    display_path, glob_to_regex, resolve_path, walk_files,
+    MAX_GREP_BYTES, MAX_GREP_LINE_CHARS, MAX_GREP_MATCHES, MAX_SEARCH_FILES_SCANNED, Tool,
+    ToolResult, display_path, glob_to_regex, resolve_path, walk_files,
 };
 
 /// The most lines shown around a match.
@@ -38,14 +38,19 @@ struct Options {
 
 impl Options {
     fn from_args(args: &Value) -> Result<Self, String> {
-        let glob = args["glob"].as_str().map(str::trim).filter(|g| !g.is_empty());
+        let glob = args["glob"]
+            .as_str()
+            .map(str::trim)
+            .filter(|g| !g.is_empty());
         let files = match glob {
             Some(g) => Some(glob_to_regex(g).map_err(|e| format!("Invalid glob: {e}"))?),
             None => None,
         };
         Ok(Self {
             ignore_case: args["ignore_case"].as_bool().unwrap_or(false),
-            context: usize::try_from(args["context"].as_u64().unwrap_or(0)).unwrap_or(MAX_CONTEXT).min(MAX_CONTEXT),
+            context: usize::try_from(args["context"].as_u64().unwrap_or(0))
+                .unwrap_or(MAX_CONTEXT)
+                .min(MAX_CONTEXT),
             files_by_name: glob.is_some_and(|g| !g.contains('/')),
             files,
             count_only: args["count_only"].as_bool().unwrap_or(false),
@@ -53,8 +58,14 @@ impl Options {
     }
 
     fn wants(&self, shown: &str) -> bool {
-        let Some(files) = &self.files else { return true };
-        let name = if self.files_by_name { shown.rsplit('/').next().unwrap_or(shown) } else { shown };
+        let Some(files) = &self.files else {
+            return true;
+        };
+        let name = if self.files_by_name {
+            shown.rsplit('/').next().unwrap_or(shown)
+        } else {
+            shown
+        };
         files.is_match(name)
     }
 }
@@ -105,7 +116,11 @@ impl Tool for GrepTool {
     }
 
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
-        let fail = |content: String| ToolResult { content, is_error: true, details: None };
+        let fail = |content: String| ToolResult {
+            content,
+            is_error: true,
+            details: None,
+        };
         let pattern = args["pattern"].as_str().unwrap_or("").to_string();
         let path = args["path"].as_str().unwrap_or(".").to_string();
         let search_path = resolve_path(&self.cwd, &path);
@@ -113,13 +128,21 @@ impl Tool for GrepTool {
             Ok(options) => options,
             Err(why) => return fail(why),
         };
-        let regex = match regex::RegexBuilder::new(&pattern).case_insensitive(options.ignore_case).build() {
+        let regex = match regex::RegexBuilder::new(&pattern)
+            .case_insensitive(options.ignore_case)
+            .build()
+        {
             Ok(r) => r,
             Err(e) => return fail(format!("Invalid regex pattern: {e}")),
         };
         let base = PathBuf::from(&self.cwd);
         let count_only = options.count_only;
-        let nothing = no_match(&pattern, &path, args["glob"].as_str().unwrap_or(""), options.ignore_case);
+        let nothing = no_match(
+            &pattern,
+            &path,
+            args["glob"].as_str().unwrap_or(""),
+            options.ignore_case,
+        );
         let result = tokio::task::spawn_blocking(move || {
             let mut found = Found::default();
             let mut scan_capped = false;
@@ -141,7 +164,11 @@ impl Tool for GrepTool {
                 let mut lines = found.lines;
                 let truncated = found.total > found.shown;
                 if truncated && !count_only {
-                    lines.push(format!("... {} more matches (limit {})", found.total - found.shown, MAX_GREP_MATCHES));
+                    lines.push(format!(
+                        "... {} more matches (limit {})",
+                        found.total - found.shown,
+                        MAX_GREP_MATCHES
+                    ));
                 } else if full {
                     // The walk stops when the output is full: say so, or the files after it look as if they had no match.
                     lines.push(format!("... stopped at the limit ({MAX_GREP_MATCHES} lines or {} KB); narrow `path` or `glob` to see the rest", MAX_GREP_BYTES / 1000));
@@ -160,7 +187,9 @@ impl Tool for GrepTool {
                 ToolResult {
                     content: lines.join("\n"),
                     is_error: false,
-                    details: Some(json!({ "pattern": pattern, "path": path, "matches": found.total, "truncated": truncated, "scan_capped": scan_capped })),
+                    details: Some(
+                        json!({ "pattern": pattern, "path": path, "matches": found.total, "truncated": truncated, "scan_capped": scan_capped }),
+                    ),
                 }
             }
             Err(e) => fail(format!("Internal error running grep: {e}")),
@@ -168,7 +197,13 @@ impl Tool for GrepTool {
     }
 }
 
-fn grep_one_file(path: &Path, base: &Path, regex: &regex::Regex, options: &Options, found: &mut Found) {
+fn grep_one_file(
+    path: &Path,
+    base: &Path,
+    regex: &regex::Regex,
+    options: &Options,
+    found: &mut Found,
+) {
     if found.full() {
         return;
     }
@@ -177,7 +212,11 @@ fn grep_one_file(path: &Path, base: &Path, regex: &regex::Regex, options: &Optio
         return;
     }
     // A binary file (a zero byte near the start, or bytes that are not UTF-8) is skipped.
-    let Ok(crate::read_text::Scan::Text { lines: owned, .. }) = crate::read_text::scan(path, 0, None, usize::MAX) else { return };
+    let Ok(crate::read_text::Scan::Text { lines: owned, .. }) =
+        crate::read_text::scan(path, 0, None, usize::MAX)
+    else {
+        return;
+    };
     let lines: Vec<&str> = owned.iter().map(String::as_str).collect();
     let hits: Vec<bool> = lines.iter().map(|line| regex.is_match(line)).collect();
     let (mut counted, mut next_unshown) = (0usize, 0usize);
@@ -215,13 +254,19 @@ mod tests {
     fn tree() -> PathBuf {
         let dir = std::env::temp_dir().join(format!("viv-grep-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(dir.join("src")).unwrap();
-        std::fs::write(dir.join("src/a.rs"), "one\nNeedle two\nthree\nfour\nneedle five\nsix\n").unwrap();
+        std::fs::write(
+            dir.join("src/a.rs"),
+            "one\nNeedle two\nthree\nfour\nneedle five\nsix\n",
+        )
+        .unwrap();
         std::fs::write(dir.join("notes.txt"), "a needle here\n").unwrap();
         dir
     }
 
     async fn grep(dir: &Path, args: Value) -> String {
-        let out = GrepTool::new(dir.display().to_string()).execute(&args, "").await;
+        let out = GrepTool::new(dir.display().to_string())
+            .execute(&args, "")
+            .await;
         assert!(!out.is_error, "{}", out.content);
         out.content
     }
@@ -229,8 +274,17 @@ mod tests {
     #[tokio::test]
     async fn an_empty_search_says_where_it_looked() {
         let dir = tree();
-        let none = grep(&dir, json!({"pattern": "absent", "glob": "*.rs", "path": "src"})).await;
-        assert!(none.contains("`absent` in `src`") && none.contains("`*.rs`") && none.contains("ignore_case"), "{none}");
+        let none = grep(
+            &dir,
+            json!({"pattern": "absent", "glob": "*.rs", "path": "src"}),
+        )
+        .await;
+        assert!(
+            none.contains("`absent` in `src`")
+                && none.contains("`*.rs`")
+                && none.contains("ignore_case"),
+            "{none}"
+        );
         let folded = grep(&dir, json!({"pattern": "absent", "ignore_case": true})).await;
         assert!(!folded.contains("case-sensitive"), "{folded}");
     }
@@ -239,39 +293,87 @@ mod tests {
     async fn case_files_context_and_counts_are_options() {
         let dir = tree();
         let plain = grep(&dir, json!({"pattern": "needle"})).await;
-        assert!(plain.contains("src/a.rs:5:needle five") && !plain.contains("Needle two"), "{plain}");
+        assert!(
+            plain.contains("src/a.rs:5:needle five") && !plain.contains("Needle two"),
+            "{plain}"
+        );
         let folded = grep(&dir, json!({"pattern": "needle", "ignore_case": true})).await;
         assert!(folded.contains("src/a.rs:2:Needle two"), "{folded}");
-        let only_rs = grep(&dir, json!({"pattern": "needle", "ignore_case": true, "glob": "*.rs"})).await;
-        assert!(only_rs.contains("a.rs") && !only_rs.contains("notes.txt"), "{only_rs}");
-        let around = grep(&dir, json!({"pattern": "five", "context": 1, "path": "src"})).await;
+        let only_rs = grep(
+            &dir,
+            json!({"pattern": "needle", "ignore_case": true, "glob": "*.rs"}),
+        )
+        .await;
+        assert!(
+            only_rs.contains("a.rs") && !only_rs.contains("notes.txt"),
+            "{only_rs}"
+        );
+        let around = grep(
+            &dir,
+            json!({"pattern": "five", "context": 1, "path": "src"}),
+        )
+        .await;
         let around: Vec<&str> = around.lines().collect();
-        assert_eq!(around, ["src/a.rs-4-four", "src/a.rs:5:needle five", "src/a.rs-6-six"]);
-        let counts = grep(&dir, json!({"pattern": "needle", "ignore_case": true, "count_only": true})).await;
-        assert!(counts.contains("src/a.rs:2") && counts.contains("notes.txt:1"), "{counts}");
+        assert_eq!(
+            around,
+            [
+                "src/a.rs-4-four",
+                "src/a.rs:5:needle five",
+                "src/a.rs-6-six"
+            ]
+        );
+        let counts = grep(
+            &dir,
+            json!({"pattern": "needle", "ignore_case": true, "count_only": true}),
+        )
+        .await;
+        assert!(
+            counts.contains("src/a.rs:2") && counts.contains("notes.txt:1"),
+            "{counts}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
     async fn a_count_over_more_files_than_the_limit_says_it_stopped() {
-        let dir = std::env::temp_dir().join(format!("viv-grepcap-{}", uuid::Uuid::new_v4().simple()));
+        let dir =
+            std::env::temp_dir().join(format!("viv-grepcap-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&dir).unwrap();
         for n in 0..130 {
-            std::fs::write(dir.join(format!("f{n}.txt")), "needle
-").unwrap();
+            std::fs::write(
+                dir.join(format!("f{n}.txt")),
+                "needle
+",
+            )
+            .unwrap();
         }
         let out = grep(&dir, json!({"pattern": "needle", "count_only": true})).await;
         assert!(out.contains("stopped at the limit"), "{out}");
-        assert!(out.lines().count() <= MAX_GREP_MATCHES + 1, "{}", out.lines().count());
+        assert!(
+            out.lines().count() <= MAX_GREP_MATCHES + 1,
+            "{}",
+            out.lines().count()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
     async fn a_match_inside_anothers_context_is_still_marked_as_a_match() {
         let dir = tree();
-        let out = grep(&dir, json!({"pattern": "eedle", "ignore_case": true, "context": 2, "path": "src"})).await;
-        assert!(out.contains("src/a.rs:2:Needle two") && out.contains("src/a.rs:5:needle five"), "{out}");
-        assert_eq!(out.lines().filter(|l| l.contains("-3-three")).count(), 1, "a line is shown once: {out}");
+        let out = grep(
+            &dir,
+            json!({"pattern": "eedle", "ignore_case": true, "context": 2, "path": "src"}),
+        )
+        .await;
+        assert!(
+            out.contains("src/a.rs:2:Needle two") && out.contains("src/a.rs:5:needle five"),
+            "{out}"
+        );
+        assert_eq!(
+            out.lines().filter(|l| l.contains("-3-three")).count(),
+            1,
+            "a line is shown once: {out}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

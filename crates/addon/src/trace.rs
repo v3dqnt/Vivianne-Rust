@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_host::panels::trace::{Ask, Trace};
 
@@ -19,7 +19,9 @@ pub struct NativeTrace {
 
 #[napi(catch_unwind)]
 pub fn open_trace(thread: String) -> Result<NativeTrace> {
-    Ok(NativeTrace { trace: Arc::new(Trace::open(&thread).map_err(failed)?) })
+    Ok(NativeTrace {
+        trace: Arc::new(Trace::open(&thread).map_err(failed)?),
+    })
 }
 
 #[napi]
@@ -34,7 +36,8 @@ impl NativeTrace {
     /// `ask` is a JSON object: `{folded, calls, search, selected}`.
     #[napi(catch_unwind)]
     pub fn view(&self, ask: String) -> Result<String> {
-        let ask: Ask = serde_json::from_str(&ask).map_err(|_| failed("That is not a view of this page.".to_owned()))?;
+        let ask: Ask = serde_json::from_str(&ask)
+            .map_err(|_| failed("That is not a view of this page.".to_owned()))?;
         json(&self.trace.view(&ask))
     }
 

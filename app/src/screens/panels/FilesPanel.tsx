@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import type { files } from '../../bridge'
 import { Row } from '../../ui/button'
+import { Icon } from '../../ui/icon'
 import { Scroll } from '../../ui/page'
 import { useResource } from '../../ui/resource'
 import { Text } from '../../ui/text'
@@ -27,7 +28,7 @@ export function FilesPanel({ root, calls }: { root: string; calls: typeof files 
         {rows?.map(row => (
           <Row key={row.path} testId={`file-${row.name}`} label={row.name} onPress={() => (row.dir ? toggle(row.path) : setPicked(row.path))}>
             <div style={{ display: 'flex', width: row.depth * 12, flexShrink: 0 }} />
-            <Text tone="subtle">{row.dir ? (row.expanded ? '▾' : '▸') : '·'}</Text>
+            {row.dir ? <Icon name={row.expanded ? 'chevronDown' : 'chevronRight'} color={colors.inkSubtle} size={13} /> : <Icon name="page" color={colors.inkSubtle} size={13} />}
             <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
               <Text oneLine>{row.name}</Text>
             </div>

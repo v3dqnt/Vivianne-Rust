@@ -39,7 +39,7 @@ function Graph({ id, title, said, marks, points, column, tip, children, wide }: 
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'end', flexShrink: 0, width: axis }}>
           {marks.map(mark => <Text key={mark.value} size="label" tone="subtle">{mark.label}</Text>)}
         </div>
-        <div style={{ display: 'flex', flexDirection: 'row', flexGrow: 1, minWidth: 0, borderBottomWidth: 1, borderColor: colors.hairline }}>
+        <div style={{ display: 'flex', flexDirection: 'row', flexGrow: 1, minWidth: 0 }}>
           {points.map((point, at) => (
             <div key={at} style={{ position: 'relative', display: 'flex', flexDirection: 'column', justifyContent: 'end', flexGrow: 1, flexBasis: 0, minWidth: 0, backgroundColor: over === at ? colors.surface2 : 'transparent' }}>
               {column(at)}

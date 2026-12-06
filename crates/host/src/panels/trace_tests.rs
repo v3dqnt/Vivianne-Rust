@@ -21,7 +21,10 @@ fn a_thread_never_saved_is_an_empty_trace_and_an_unchanged_one_is_not_read_again
     let (stamp, got) = read(&query, "t", false, None).expect("read");
     assert!(got.is_err());
     assert!(read(&query, "t", false, stamp).is_none());
-    assert!(read(&query, "t", true, stamp).is_some(), "a run starting changes what is shown");
+    assert!(
+        read(&query, "t", true, stamp).is_some(),
+        "a run starting changes what is shown"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 

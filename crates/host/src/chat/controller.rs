@@ -29,25 +29,26 @@ const BATCH: Duration = Duration::from_millis(40);
 
 mod agent_models;
 mod alerts;
-mod signin;
 mod commands;
 mod controls;
 mod figures;
 mod models;
 mod others;
+mod signin;
 mod steps;
 mod undo;
 mod work;
 pub use signin::SignIn;
 
+pub use agent_models::{AgentModelChoice, AgentModels, agent_menu};
 pub use commands::{Asked, Suggestion};
 pub use controls::{Choice, Choices, Controls, choices, choices_here, needs_risk_ok};
-pub use agent_models::{AgentModelChoice, AgentModels, agent_menu};
 pub use figures::Figures;
 pub use steps::Step;
 pub use undo::turn_to_cut;
 
-const CANNOT_STEER: &str = "This coding agent cannot be steered while it works; send it again when it has finished.";
+const CANNOT_STEER: &str =
+    "This coding agent cannot be steered while it works; send it again when it has finished.";
 
 /// How much of a sent message the thread took. The rest stays in the message box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -68,13 +69,19 @@ pub enum ChatUpdate {
     /// The whole transcript, replaced.
     Reset(Vec<Item>),
     Appended(Item),
-    Updated { index: usize, item: Item },
+    Updated {
+        index: usize,
+        item: Item,
+    },
     Running(bool),
     /// The model did not answer and is being asked again: which try, of how many. `None` once it is heard from.
     Retry(Option<(u32, u32)>),
     Title(String),
     /// What the newest run changed, per file, and whether it can be undone.
-    Changes { undoable: bool, summary: Option<ChangesSummary> },
+    Changes {
+        undoable: bool,
+        summary: Option<ChangesSummary>,
+    },
     /// The person clicked a notification: bring the window forward.
     Front,
     /// Something to say on the desktop.
@@ -88,7 +95,10 @@ pub enum ChatUpdate {
     /// The numbers and names beside the message box.
     Figures(Figures),
     /// Which model answers from the next message on.
-    Model { provider: String, model: String },
+    Model {
+        provider: String,
+        model: String,
+    },
     /// A coding agent has to be signed in with its command.
     SignIn(SignIn),
 }
@@ -107,7 +117,12 @@ impl Message {
     /// A message that is only its words.
     #[must_use]
     pub fn words(text: &str, thinking: Thinking) -> Self {
-        Self { text: text.to_owned(), quotes: Vec::new(), attachments: Vec::new(), thinking }
+        Self {
+            text: text.to_owned(),
+            quotes: Vec::new(),
+            attachments: Vec::new(),
+            thinking,
+        }
     }
 }
 
@@ -153,7 +168,9 @@ pub struct Chat {
 
 impl std::fmt::Debug for Chat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Chat").field("workspace", &self.workspace).finish_non_exhaustive()
+        f.debug_struct("Chat")
+            .field("workspace", &self.workspace)
+            .finish_non_exhaustive()
     }
 }
 
@@ -246,13 +263,22 @@ impl Chat {
 
     /// Starts a turn with a message and puts it in the transcript. `None` if nothing started.
     fn prepare(self: &Arc<Self>, state: &mut State, message: &Message) -> Option<Run> {
-        let files: Vec<AttachedFile> =
-            message.attachments.iter().filter_map(|p| AttachedFile::from_path(p)).collect();
+        let files: Vec<AttachedFile> = message
+            .attachments
+            .iter()
+            .filter_map(|p| AttachedFile::from_path(p))
+            .collect();
         if message.text.trim().is_empty() && files.is_empty() {
             return None;
         }
-        let quoted: String = message.quotes.iter().map(|q| vivianne_runtime::quotes::quote(q)).collect();
-        let sent = format!("{quoted}{}", compose_message(&message.text, &files));
+        let quoted: String = message
+            .quotes
+            .iter()
+            .map(|q| vivianne_runtime::quotes::quote(q))
+            .collect();
+        let typed = vivianne_tools::skill_tool::expand_slash(&message.text, &self.workspace)
+            .unwrap_or_else(|| message.text.clone());
+        let sent = format!("{quoted}{}", compose_message(&typed, &files));
         state.thinking = message.thinking;
         let Some(run) = state.session.send(sent, message.thinking) else {
             if let Some(why) = state.session.take_refusal() {
@@ -271,6 +297,7 @@ impl Chat {
     /// Follows a run the session has started.
     fn start(self: &Arc<Self>, mut state: MutexGuard<'_, State>, run: Run) {
         state.running = true;
+        crate::tuning::run_started();
         state.run += 1;
         self.tell(ChatUpdate::Running(true));
         let (chat, number) = (self.clone(), state.run);
@@ -293,7 +320,11 @@ impl Chat {
             };
             let mut state = chat.lock();
             // A name the person gave while the model was thinking wins.
-            if state.title.as_ref().is_none_or(|(_, by)| *by != title::USER) {
+            if state
+                .title
+                .as_ref()
+                .is_none_or(|(_, by)| *by != title::USER)
+            {
                 state.title = Some((better.clone(), title::AUTO));
                 chat.tell(ChatUpdate::Title(better));
             }
@@ -316,7 +347,11 @@ impl Chat {
                 }
                 for event in &batch {
                     let retry = match event {
-                        AgentEvent::Retrying { attempt, max_attempts, .. } => Some((*attempt, *max_attempts)),
+                        AgentEvent::Retrying {
+                            attempt,
+                            max_attempts,
+                            ..
+                        } => Some((*attempt, *max_attempts)),
                         _ => None,
                     };
                     if retry != waiting {
@@ -367,6 +402,7 @@ impl Chat {
         // Saved before the end is said, so whoever hears it finds the thread on disk.
         self.save(&state);
         state.running = false;
+        crate::tuning::run_ended();
         self.tell(ChatUpdate::Running(false));
         Self::release(&mut state);
         drop(state);
@@ -388,6 +424,7 @@ impl Chat {
         state.steps.clear();
         state.run += 1;
         state.running = false;
+        crate::tuning::run_ended();
         self.push(&mut state, Item::Notice("Stopped.".to_owned()));
         self.tell(ChatUpdate::Running(false));
         Self::release(&mut state);
@@ -417,7 +454,11 @@ impl Chat {
         state.session.set_mode(saved.mode);
         state.mode = saved.mode;
         let stored = crate::saved::ui_state::thread(state.session.thread_id());
-        let by = if saved.title_source == title::USER { title::USER } else { title::AUTO };
+        let by = if saved.title_source == title::USER {
+            title::USER
+        } else {
+            title::AUTO
+        };
         state.title = Some((saved.title.clone(), by));
         self.tell(ChatUpdate::Reset(state.items.clone()));
         self.tell(ChatUpdate::Title(saved.title));
@@ -432,7 +473,8 @@ impl Chat {
     /// # Errors
     /// When there is no such thread.
     pub fn open(self: &Arc<Self>, thread: &str) -> Result<(), String> {
-        let saved = vivianne_runtime::store::load(thread).ok_or_else(|| format!("no saved thread: {thread}"))?;
+        let saved = vivianne_runtime::store::load(thread)
+            .ok_or_else(|| format!("no saved thread: {thread}"))?;
         self.restore(saved);
         Ok(())
     }

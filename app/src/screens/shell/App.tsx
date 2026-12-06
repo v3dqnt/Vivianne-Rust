@@ -13,7 +13,7 @@ import type { ExploreCalls } from '../explore/Explore'
 import type { PickPicture } from './Banner'
 import { Body } from './Body'
 import type { Page } from './page'
-import type { PickFolder } from './ConversationMenu'
+import type { PickFolder } from './threadMoves'
 import type { DevCalls } from './DevServerControl'
 import type { Session } from './session'
 import { SettingsView, useSettingsPages } from '../settings/Settings'
@@ -95,7 +95,7 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
   )
   const settingsOpen = inSettings && !!folder
   const closeSettings = () => setInSettings(false)
-  const side = sidebarOpen && <Sidebar shell={shell} onLeft={onLeft} onCollapse={toggleSidebar} onSettings={() => setInSettings(true)} members={members} pickPicture={picture} settings={settingsOpen ? { pages: settingsPages, onClose: closeSettings } : undefined} />
+  const side = sidebarOpen && <Sidebar shell={shell} onLeft={onLeft} onCollapse={toggleSidebar} onSettings={() => setInSettings(true)} members={members} pickPicture={picture} pickFolder={pick} settings={settingsOpen ? { pages: settingsPages, onClose: closeSettings } : undefined} />
   return (
     <MessageBoxContext.Provider value={message}>
     <Surface>
@@ -111,7 +111,7 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
           />
         ) : (
         <>
-        <TitleStrip shell={shell} lights={framed && !(!onLeft && sidebarOpen && !!shell.sidebar)} sidebarOpen={sidebarOpen} onSidebar={toggleSidebar} pickFolder={pick} terminalOpen={terminalOpen} onTerminal={toggleTerminal} devServer={devServer} openAddress={openAddress} />
+        <TitleStrip shell={shell} lights={framed && !(!onLeft && sidebarOpen && !!shell.sidebar)} sidebarOpen={sidebarOpen} onSidebar={toggleSidebar} terminalOpen={terminalOpen} onTerminal={toggleTerminal} devServer={devServer} openAddress={openAddress} />
         {shell.problem && (
           <div role="alert" aria-label={shell.problem} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, margin: 8, padding: 8, borderRadius: radius.control, backgroundColor: colors.surface1 }}>
             <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>

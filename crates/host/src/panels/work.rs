@@ -36,7 +36,11 @@ pub fn running(now: &Activity) -> usize {
 #[must_use]
 pub fn job_under(job: &JobLine) -> String {
     let state = if job.stopping { "stopping" } else { "running" };
-    format!("{} \u{b7} {state} \u{b7} {}", job.kind, elapsed(job.seconds))
+    format!(
+        "{} \u{b7} {state} \u{b7} {}",
+        job.kind,
+        elapsed(job.seconds)
+    )
 }
 
 #[must_use]
@@ -46,7 +50,12 @@ pub fn subagent_title(agent: &SubagentLine) -> String {
 
 #[must_use]
 pub fn subagent_under(agent: &SubagentLine) -> String {
-    format!("{} \u{b7} {} tool calls \u{b7} {}", agent.state, agent.tool_calls, elapsed(agent.seconds))
+    format!(
+        "{} \u{b7} {} tool calls \u{b7} {}",
+        agent.state,
+        agent.tool_calls,
+        elapsed(agent.seconds)
+    )
 }
 
 #[must_use]
@@ -75,7 +84,10 @@ pub fn summary_title(summary: &ChangesSummary) -> String {
 /// The same when only the checkpoints saw it.
 #[must_use]
 pub fn run_title(run: &LastRun) -> String {
-    format!("Last run \u{b7} {}", plural(run.files.len() as u64, "file", "files"))
+    format!(
+        "Last run \u{b7} {}",
+        plural(run.files.len() as u64, "file", "files")
+    )
 }
 
 /// The words on the closed card.
@@ -86,7 +98,10 @@ pub fn said(running: usize, changed: usize) -> String {
         said.push(format!("{running} running"));
     }
     if changed > 0 {
-        said.push(format!("Last run changed {}", plural(changed as u64, "file", "files")));
+        said.push(format!(
+            "Last run changed {}",
+            plural(changed as u64, "file", "files")
+        ));
     }
     if said.is_empty() {
         said.push("Background work".to_owned());
@@ -127,7 +142,11 @@ pub fn last_run(run: Option<&LastRun>, summary: Option<&ChangesSummary>) -> Opti
             .iter()
             .take(FILES_SHOWN)
             .map(|file| {
-                let note = if file.binary { Some("binary") } else { file.oversized.then_some("large") };
+                let note = if file.binary {
+                    Some("binary")
+                } else {
+                    file.oversized.then_some("large")
+                };
                 File {
                     path: file.display.clone(),
                     mark: None,
@@ -138,17 +157,35 @@ pub fn last_run(run: Option<&LastRun>, summary: Option<&ChangesSummary>) -> Opti
             })
             .collect();
         let more = summary.total.saturating_sub(files.len());
-        return Some(Run { title: summary_title(summary), files, more, total: summary.total, undoable });
+        return Some(Run {
+            title: summary_title(summary),
+            files,
+            more,
+            total: summary.total,
+            undoable,
+        });
     }
     let run = run.filter(|run| !run.files.is_empty())?;
     let files: Vec<File> = run
         .files
         .iter()
         .take(FILES_SHOWN)
-        .map(|(path, mark)| File { path: path.clone(), mark: Some(mark.to_string()), added: None, removed: None, note: None })
+        .map(|(path, mark)| File {
+            path: path.clone(),
+            mark: Some(mark.to_string()),
+            added: None,
+            removed: None,
+            note: None,
+        })
         .collect();
     let more = run.files.len().saturating_sub(files.len());
-    Some(Run { title: run_title(run), files, more, total: run.files.len(), undoable })
+    Some(Run {
+        title: run_title(run),
+        files,
+        more,
+        total: run.files.len(),
+        undoable,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -173,9 +210,16 @@ pub struct Work {
 
 /// What to draw above the message box; nothing while there is neither work nor a change.
 #[must_use]
-pub fn work(now: &Activity, run: Option<&LastRun>, summary: Option<&ChangesSummary>) -> Option<Work> {
+pub fn work(
+    now: &Activity,
+    run: Option<&LastRun>,
+    summary: Option<&ChangesSummary>,
+) -> Option<Work> {
     let last_run = last_run(run, summary);
-    let idle = now.jobs.is_empty() && now.subagents.is_empty() && now.tasks.is_empty() && now.board_problem.is_none();
+    let idle = now.jobs.is_empty()
+        && now.subagents.is_empty()
+        && now.tasks.is_empty()
+        && now.board_problem.is_none();
     if idle && last_run.is_none() {
         return None;
     }
@@ -184,17 +228,32 @@ pub fn work(now: &Activity, run: Option<&LastRun>, summary: Option<&ChangesSumma
         jobs: now
             .jobs
             .iter()
-            .map(|job| Line { id: job.id.clone(), title: first_line(&job.label), under: job_under(job), stoppable: !job.stopping })
+            .map(|job| Line {
+                id: job.id.clone(),
+                title: first_line(&job.label),
+                under: job_under(job),
+                stoppable: !job.stopping,
+            })
             .collect(),
         subagents: now
             .subagents
             .iter()
-            .map(|a| Line { id: a.id.clone(), title: subagent_title(a), under: subagent_under(a), stoppable: a.running })
+            .map(|a| Line {
+                id: a.id.clone(),
+                title: subagent_title(a),
+                under: subagent_under(a),
+                stoppable: a.running,
+            })
             .collect(),
         tasks: now
             .tasks
             .iter()
-            .map(|t| Line { id: t.id.clone(), title: t.subject.clone(), under: task_under(t), stoppable: false })
+            .map(|t| Line {
+                id: t.id.clone(),
+                title: t.subject.clone(),
+                under: task_under(t),
+                stoppable: false,
+            })
             .collect(),
         problem: now.board_problem.clone(),
         last_run,
@@ -219,7 +278,10 @@ mod tests {
 
     #[test]
     fn a_run_the_checkpoints_saw_lists_its_files_and_can_be_undone() {
-        let run = LastRun { before: 1, files: (0..14).map(|i| (format!("f{i}"), 'M')).collect() };
+        let run = LastRun {
+            before: 1,
+            files: (0..14).map(|i| (format!("f{i}"), 'M')).collect(),
+        };
         let shown = work(&Activity::default(), Some(&run), None).expect("a card");
         assert_eq!(shown.said, "Last run changed 14 files");
         let last = shown.last_run.expect("a run");

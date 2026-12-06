@@ -87,8 +87,11 @@ pub async fn discover() -> Vec<ModelChoice> {
         vivianne_providers::acp::harnesses()
     );
     // Only agents whose launcher is here can run.
-    let agents: Vec<(String, String)> =
-        agents.into_iter().filter(|a| a.available).map(|a| (a.id, a.name)).collect();
+    let agents: Vec<(String, String)> = agents
+        .into_iter()
+        .filter(|a| a.available)
+        .map(|a| (a.id, a.name))
+        .collect();
     choices(&discovered, &agents)
 }
 
@@ -111,7 +114,10 @@ mod tests {
         let mut model = discovered("openrouter", "some/model", false);
         model.supports_tools = Some(false);
         assert_eq!(choices(&[model], &[])[0].tools, Some(false));
-        assert_eq!(choices(&[discovered("openai", "gpt-5", false)], &[])[0].tools, None);
+        assert_eq!(
+            choices(&[discovered("openai", "gpt-5", false)], &[])[0].tools,
+            None
+        );
     }
 
     #[test]
@@ -131,10 +137,16 @@ mod tests {
     #[test]
     fn coding_agents_follow_the_models_and_are_told_apart() {
         let found = [discovered("openai", "gpt-5", false)];
-        let list = choices(&found, &[("claude-acp".to_owned(), "Claude Code".to_owned())]);
+        let list = choices(
+            &found,
+            &[("claude-acp".to_owned(), "Claude Code".to_owned())],
+        );
         assert_eq!(list.len(), 2);
         assert!(list[1].is_agent() && !list[0].is_agent());
-        assert_eq!(ModelChoice::value_of(&list[1].provider, &list[1].id), "harness/claude-acp");
+        assert_eq!(
+            ModelChoice::value_of(&list[1].provider, &list[1].id),
+            "harness/claude-acp"
+        );
     }
 
     #[test]

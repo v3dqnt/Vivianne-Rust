@@ -17,7 +17,8 @@ pub fn interleave(moments_ms: &[u64], commits_secs: &[Option<i64>]) -> Vec<Entry
     let (mut m, mut c) = (0, 0);
     let mut all = Vec::with_capacity(moments_ms.len() + commits_secs.len());
     while m < moments_ms.len() || c < commits_secs.len() {
-        let take_moment = c >= commits_secs.len() || (m < moments_ms.len() && moment(m) >= commit(c));
+        let take_moment =
+            c >= commits_secs.len() || (m < moments_ms.len() && moment(m) >= commit(c));
         if take_moment {
             all.push(Entry::Moment(m));
             m += 1;
@@ -50,8 +51,6 @@ pub fn title(moment: &Moment) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    
 
     #[test]
     fn moments_and_commits_are_one_list_newest_first() {
@@ -88,8 +87,6 @@ mod tests {
             [Entry::Moment(0), Entry::Commit(0)]
         );
     }
-
-    
 
     #[test]
     fn a_time_reads_in_its_largest_unit() {

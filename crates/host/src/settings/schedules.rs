@@ -7,7 +7,12 @@ use super::tasks::{self, form};
 /// # Errors
 /// An unknown state, or a store that cannot be read.
 pub fn list(filter: Option<&str>, query: &str) -> Result<tasks::List, String> {
-    tasks::list_in(&Store::standard(), tasks::wanted(filter)?, query, tasks::now())
+    tasks::list_in(
+        &Store::standard(),
+        tasks::wanted(filter)?,
+        query,
+        tasks::now(),
+    )
 }
 
 /// # Errors

@@ -71,7 +71,10 @@ pub fn pickable(models: &[DiscoveredModel]) -> Vec<Pickable> {
     models
         .iter()
         .filter(|m| !m.is_image_model && !m.is_audio_model)
-        .map(|m| Pickable { value: token(&m.provider, &m.id), label: format!("{} ({})", m.name, m.provider) })
+        .map(|m| Pickable {
+            value: token(&m.provider, &m.id),
+            label: format!("{} ({})", m.name, m.provider),
+        })
         .collect()
 }
 
@@ -105,7 +108,12 @@ pub fn switch(config: &mut Config, which: &str, on: bool) -> Result<(), String> 
 ///
 /// # Errors
 /// An unknown slot, or a model no provider listed.
-pub fn pick(config: &mut Config, slot: &str, value: Option<&str>, listed: &[DiscoveredModel]) -> Result<(), String> {
+pub fn pick(
+    config: &mut Config,
+    slot: &str,
+    value: Option<&str>,
+    listed: &[DiscoveredModel],
+) -> Result<(), String> {
     let index = SLOTS
         .iter()
         .position(|(id, _)| *id == slot)
@@ -139,12 +147,18 @@ pub async fn read() -> Routing {
 static LISTED: Mutex<Vec<DiscoveredModel>> = Mutex::new(Vec::new());
 
 fn listed() -> Vec<DiscoveredModel> {
-    LISTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    LISTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
 
 async fn discover() -> Vec<DiscoveredModel> {
     let found = vivianne_ai::host::discover_models(false).await;
-    LISTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone_from(&found);
+    LISTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone_from(&found);
     found
 }
 
@@ -193,8 +207,14 @@ mod tests {
         let mut config = routing::parse_config(None);
         let models = [found("small")];
         pick(&mut config, "medium", Some("openai/small"), &models).expect("picked");
-        assert_eq!(config.tiers[1].as_ref().map(|m| m.context_window), Some(1000));
-        assert_eq!(view(&config).slots[2].value.as_deref(), Some("openai/small"));
+        assert_eq!(
+            config.tiers[1].as_ref().map(|m| m.context_window),
+            Some(1000)
+        );
+        assert_eq!(
+            view(&config).slots[2].value.as_deref(),
+            Some("openai/small")
+        );
         assert!(pick(&mut config, "medium", Some("openai/none"), &models).is_err());
         assert!(pick(&mut config, "huge", None, &models).is_err());
         pick(&mut config, "medium", None, &models).expect("emptied");
@@ -209,6 +229,12 @@ mod tests {
         assert!(switch(&mut config, "turbo", true).is_err());
         let mut picture = found("paint");
         picture.is_image_model = true;
-        assert_eq!(pickable(&[picture, found("small")]), [Pickable { value: "openai/small".into(), label: "SMALL (openai)".into() }]);
+        assert_eq!(
+            pickable(&[picture, found("small")]),
+            [Pickable {
+                value: "openai/small".into(),
+                label: "SMALL (openai)".into()
+            }]
+        );
     }
 }

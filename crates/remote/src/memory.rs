@@ -55,7 +55,14 @@ impl ProjectMemory {
                 }
                 let (memory, summary) = (condensing.clone(), summary.to_owned());
                 tokio::spawn(async move {
-                    capture::after_condensing(&memory.folder, &Events::new(), None, &memory.model, &summary).await;
+                    capture::after_condensing(
+                        &memory.folder,
+                        &Events::new(),
+                        None,
+                        &memory.model,
+                        &summary,
+                    )
+                    .await;
                 });
             }))
     }
@@ -68,7 +75,9 @@ impl ProjectMemory {
             .find(|m| m.role == Role::User && m.is_typed())
             .map(|m| m.text.clone())
             .unwrap_or_default();
-        if let Some(found) = capture::recall_context(&self.folder, Some(thread), history, &request, None).await {
+        if let Some(found) =
+            capture::recall_context(&self.folder, Some(thread), history, &request, None).await
+        {
             history.push(Message::context(found, Source::Memory));
         }
         request
@@ -77,6 +86,15 @@ impl ProjectMemory {
     /// After a run: notes the turn.
     pub async fn note(&self, history: &[Message], thread: &str, request: &str) {
         let new = without_desktop_content(since_request(history, request));
-        capture::after_turn(&self.folder, &Events::new(), None, &self.model, Some(thread), request, &new).await;
+        capture::after_turn(
+            &self.folder,
+            &Events::new(),
+            None,
+            &self.model,
+            Some(thread),
+            request,
+            &new,
+        )
+        .await;
     }
 }

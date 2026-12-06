@@ -13,17 +13,15 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use vivianne_ai::host::ModelRef;
 use vivianne_core::{Message, Mode, Role, Thinking};
-use vivianne_providers::acp::{
-    Acp, Line, PermissionRequest,
-};
+use vivianne_providers::acp::{Acp, Line, PermissionRequest};
 use vivianne_runtime::checkpoints;
 use vivianne_runtime::{Agent, AgentEvent};
 use vivianne_tools::confinement::{Confinement, SandboxMode};
 
 use super::harness::{HarnessTurn, lines_of};
 use super::remembering;
-use super::turn::{begin_task, note_outcome, watch_turn};
 pub use super::turn::RESUME_PROMPT;
+use super::turn::{begin_task, note_outcome, watch_turn};
 
 /// What answers the conversation.
 enum Engine {
@@ -369,7 +367,12 @@ impl Session {
                     let _ = done_tx.send(Finished { history, error });
                 }));
             }
-            Engine::Harness { id, acp, workspace, told } => {
+            Engine::Harness {
+                id,
+                acp,
+                workspace,
+                told,
+            } => {
                 let told = told.clone();
                 let stop = CancellationToken::new();
                 self.stop = Some(stop.clone());
@@ -407,7 +410,14 @@ impl Session {
                     if !stop.is_cancelled() && (error.is_none() || said.is_some()) {
                         // A coding agent's model is its own: notes are turned into facts by the last one that
                         // worked here.
-                        remembering::after_turn(&folder, &ModelRef::default(), &thread, &request, said.as_slice()).await;
+                        remembering::after_turn(
+                            &folder,
+                            &ModelRef::default(),
+                            &thread,
+                            &request,
+                            said.as_slice(),
+                        )
+                        .await;
                     }
                     history.extend(said);
                     let _ = done_tx.send(Finished { history, error });

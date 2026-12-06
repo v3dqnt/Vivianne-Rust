@@ -12,9 +12,9 @@ use vivianne_core::Thinking;
 use vivianne_host::app::{App, AppUpdate};
 use vivianne_host::chat::controller::{Chat, Message};
 
+mod agents;
 #[path = "../support/home.rs"]
 mod home;
-mod agents;
 mod schedule;
 mod threads;
 
@@ -43,7 +43,12 @@ pub fn world() -> World {
     let runtime = Arc::new(Runtime::new().unwrap());
     let (tx, updates) = unbounded_channel();
     let app = App::new(runtime.clone(), folder("alpha"), tx).unwrap();
-    World { app, updates, home: folder(""), runtime }
+    World {
+        app,
+        updates,
+        home: folder(""),
+        runtime,
+    }
 }
 
 pub fn until(what: &str, mut done: impl FnMut() -> bool) {

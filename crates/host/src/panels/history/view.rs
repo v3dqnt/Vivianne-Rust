@@ -97,11 +97,23 @@ pub(super) fn moment(moment: &Moment, now_ms: u64) -> MomentRow {
             found: thread.is_some() && file.source == Source::Run,
         })
         .collect();
-    MomentRow { id: moment.id, title: timeline::title(moment), when: timeline::ago(moment.at_ms, now_ms), thread, files }
+    MomentRow {
+        id: moment.id,
+        title: timeline::title(moment),
+        when: timeline::ago(moment.at_ms, now_ms),
+        thread,
+        files,
+    }
 }
 
 pub(super) fn commit_file(file: &CommitFile) -> File {
-    File { path: file.path.clone(), mark: file.status.to_string(), added: file.added, removed: file.removed, found: false }
+    File {
+        path: file.path.clone(),
+        mark: file.status.to_string(),
+        added: file.added,
+        removed: file.removed,
+        found: false,
+    }
 }
 
 fn commit(commit: &Commit, stat: Option<&CommitStat>, now_ms: u64) -> CommitRow {
@@ -170,20 +182,41 @@ mod tests {
     use super::*;
 
     fn named(hash: &str, message: &str, date: &str, merge: bool) -> Commit {
-        Commit { hash: hash.to_owned(), author: "a".to_owned(), date: date.to_owned(), message: message.to_owned(), merge }
+        Commit {
+            hash: hash.to_owned(),
+            author: "a".to_owned(),
+            date: date.to_owned(),
+            message: message.to_owned(),
+            merge,
+        }
     }
 
     #[test]
     fn a_pull_requests_commits_are_listed_inside_its_row() {
         let commits = [
-            named("m", "Merge pull request #7 from o/b", "2026-01-03T00:00:00Z", true),
+            named(
+                "m",
+                "Merge pull request #7 from o/b",
+                "2026-01-03T00:00:00Z",
+                true,
+            ),
             named("x", "Work", "2026-01-02T00:00:00Z", false),
             named("y", "Before", "2026-01-01T00:00:00Z", false),
         ];
         let branches = HashMap::from([("m".to_owned(), vec!["x".to_owned()])]);
         let rows = rows(&[], &commits, &HashMap::new(), &branches, 0);
         assert_eq!(rows.len(), 2);
-        let Row::Pull(pull) = &rows[0] else { panic!("a pull request first") };
-        assert_eq!((pull.number, pull.title.as_str(), pull.members.len(), pull.open_by_default), (7, "o/b", 1, true));
+        let Row::Pull(pull) = &rows[0] else {
+            panic!("a pull request first")
+        };
+        assert_eq!(
+            (
+                pull.number,
+                pull.title.as_str(),
+                pull.members.len(),
+                pull.open_by_default
+            ),
+            (7, "o/b", 1, true)
+        );
     }
 }

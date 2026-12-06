@@ -58,7 +58,9 @@ impl Explore {
             Ok(Some(ready)) => self.use_service(&ready.address, ready.token).await,
             // Nothing set up: ask for the address instead of waiting.
             Ok(None) => self.state().connecting = true,
-            Err(why) => self.state().problem = Some(format!("Couldn't open shared projects: {why}")),
+            Err(why) => {
+                self.state().problem = Some(format!("Couldn't open shared projects: {why}"))
+            }
         }
     }
 
@@ -115,7 +117,8 @@ impl Explore {
     }
 
     pub async fn use_default(&self) {
-        self.save_and_use(config::DEFAULT_ADDRESS.to_owned(), String::new()).await;
+        self.save_and_use(config::DEFAULT_ADDRESS.to_owned(), String::new())
+            .await;
     }
 
     async fn save_and_use(&self, address: String, token: String) {
@@ -176,7 +179,11 @@ impl Explore {
         match begun {
             Ok(attempt) => {
                 let (stop, stopped) = oneshot::channel();
-                state.waiting = Some(Waiting { url: attempt.url.clone(), attempt: Some((attempt, stopped)), _stop: stop });
+                state.waiting = Some(Waiting {
+                    url: attempt.url.clone(),
+                    attempt: Some((attempt, stopped)),
+                    _stop: stop,
+                });
             }
             Err(why) => state.problem = Some(why),
         }
@@ -191,7 +198,9 @@ impl Explore {
         let taken = {
             let mut state = self.state();
             let attempt = state.waiting.as_mut().and_then(|w| w.attempt.take());
-            attempt.zip(state.service.clone()).zip(state.address.clone())
+            attempt
+                .zip(state.service.clone())
+                .zip(state.address.clone())
         };
         let Some((((attempt, stopped), service), address)) = taken else {
             return;
@@ -246,7 +255,9 @@ impl Explore {
         if let Err(error) = ended
             && error != Error::SignedOut
         {
-            self.state().problem = Some(format!("Signed out here, but the service wasn't told: {error}"));
+            self.state().problem = Some(format!(
+                "Signed out here, but the service wasn't told: {error}"
+            ));
         }
     }
 }

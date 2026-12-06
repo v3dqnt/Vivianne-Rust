@@ -5,6 +5,7 @@ import { PressButton } from './button'
 import { Text } from './text'
 import { Appear } from './motion'
 import { useOverlay } from './overlays'
+import { floating } from './raised'
 import { radius, useLook } from './theme'
 
 export function Box({ title, onClose, children, width = 440, testId }: {
@@ -14,19 +15,19 @@ export function Box({ title, onClose, children, width = 440, testId }: {
   width?: number
   testId?: string
 }) {
-  const { colors, font } = useLook()
+  const { colors, font, dark } = useLook()
   useOverlay()
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>
       <DialogPortal>
         <Appear as="box" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>
-          <DialogBackdrop style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', backgroundColor: '#00000080' }} />
+          <DialogBackdrop style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', backgroundColor: '#0000008c' }} />
         </Appear>
         <Appear as="box" from={8}>
           <DialogPopup
             testId={testId}
             aria-label={title}
-            style={{ display: 'flex', flexDirection: 'column', gap: 12, width, padding: 16, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: colors.surface1, fontFamily: font }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 12, width, padding: 16, borderRadius: radius.composer, backgroundColor: colors.surface1, boxShadow: floating(dark), fontFamily: font }}
           >
             <Text size="base" weight={600}>{title}</Text>
             {children}

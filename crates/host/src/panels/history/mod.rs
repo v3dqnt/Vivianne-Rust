@@ -80,14 +80,20 @@ pub struct History {
 
 impl std::fmt::Debug for History {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("History").field("root", &self.root).finish_non_exhaustive()
+        f.debug_struct("History")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
     }
 }
 
 impl History {
     #[must_use]
     pub fn new(root: &Path) -> Self {
-        Self { root: root.display().to_string(), recording: Recording::for_folder(root), held: Mutex::default() }
+        Self {
+            root: root.display().to_string(),
+            recording: Recording::for_folder(root),
+            held: Mutex::default(),
+        }
     }
 
     fn held(&self) -> MutexGuard<'_, Held> {
@@ -98,7 +104,12 @@ impl History {
     pub async fn refresh(&self) -> bool {
         let (upto, stats, branches, github) = {
             let held = self.held();
-            (held.upto, held.stats.clone(), held.branches.clone(), held.github.clone())
+            (
+                held.upto,
+                held.stats.clone(),
+                held.branches.clone(),
+                held.github.clone(),
+            )
         };
         let recording = self.recording.clone();
         let moments = tokio::task::spawn_blocking(move || recording.moments_since(upto, MOMENTS))
@@ -142,7 +153,13 @@ impl History {
     pub fn view(&self) -> View {
         let held = self.held();
         View {
-            rows: view::rows(&held.moments, &held.commits, &held.stats, &held.branches, now_ms()),
+            rows: view::rows(
+                &held.moments,
+                &held.commits,
+                &held.stats,
+                &held.branches,
+                now_ms(),
+            ),
             work: held.work.iter().map(view::work).collect(),
             work_error: held.work_error.clone(),
             unreadable: held.unreadable.clone(),
@@ -155,7 +172,11 @@ impl History {
     /// # Errors
     /// What git said.
     pub async fn commit_files(&self, hash: &str) -> Result<Vec<File>, String> {
-        Ok(git::commits::commit_files(&self.root, hash).await?.iter().map(view::commit_file).collect())
+        Ok(git::commits::commit_files(&self.root, hash)
+            .await?
+            .iter()
+            .map(view::commit_file)
+            .collect())
     }
 
     fn pick(&self, ask: Ask) -> Result<diff::Pick, String> {
@@ -171,7 +192,11 @@ impl History {
             ),
             Ask::Commit { hash, path } => diff::Pick::Commit { hash, path },
             Ask::Work { path } => {
-                let staged = held.work.iter().find(|f| f.path == path).is_some_and(|f| f.staged && !f.unstaged);
+                let staged = held
+                    .work
+                    .iter()
+                    .find(|f| f.path == path)
+                    .is_some_and(|f| f.staged && !f.unstaged);
                 diff::Pick::Work { path, staged }
             }
         })
@@ -185,11 +210,20 @@ impl History {
         let pick = self.pick(ask)?;
         let empty = diff::nothing_to_draw(&pick);
         let patch = diff::read(self.recording.clone(), self.root.clone(), pick).await?;
-        if patch.trim().is_empty() { Err(empty.to_owned()) } else { Ok(patch) }
+        if patch.trim().is_empty() {
+            Err(empty.to_owned())
+        } else {
+            Ok(patch)
+        }
     }
 
     fn files(&self, paths: &[String]) -> Vec<WorkFile> {
-        self.held().work.iter().filter(|f| paths.contains(&f.path)).cloned().collect()
+        self.held()
+            .work
+            .iter()
+            .filter(|f| paths.contains(&f.path))
+            .cloned()
+            .collect()
     }
 
     /// What to ask before discarding these files.
@@ -197,7 +231,11 @@ impl History {
     pub fn discard_question(&self, paths: &[String]) -> Question {
         let files = self.files(paths);
         let files: Vec<&WorkFile> = files.iter().collect();
-        Question { title: moves::discard_title(&files), detail: moves::discard_detail(&files), paths: moves::paths_of(&files) }
+        Question {
+            title: moves::discard_title(&files),
+            detail: moves::discard_detail(&files),
+            paths: moves::paths_of(&files),
+        }
     }
 
     /// Stages, unstages or discards the listed files. Discarding is only for after the question was answered yes.

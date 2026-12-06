@@ -570,7 +570,9 @@ pub async fn status(root: &str) -> MemoryStatus {
     // neither is left without a store.
     let dir = memory_dir(root);
     let entries = if dir.join("memory.db").exists() || dir.join("entries.jsonl").exists() {
-        let mut live = self::store::list_live(root, 100_000).await.unwrap_or_default();
+        let mut live = self::store::list_live(root, 100_000)
+            .await
+            .unwrap_or_default();
         live.reverse();
         live
     } else {
@@ -835,7 +837,10 @@ pub(crate) async fn recall_in(
         as_of,
         auth,
         reranker,
-        Effort { depth: self::budget::Depth::Mid, patience: None },
+        Effort {
+            depth: self::budget::Depth::Mid,
+            patience: None,
+        },
     )
     .await
 }
@@ -849,7 +854,10 @@ pub(crate) struct Effort {
 }
 
 /// `work`'s answer, or nothing if it takes longer than `patience`.
-async fn within<T>(patience: Option<std::time::Duration>, work: impl std::future::Future<Output = T>) -> Option<T> {
+async fn within<T>(
+    patience: Option<std::time::Duration>,
+    work: impl std::future::Future<Output = T>,
+) -> Option<T> {
     match patience {
         Some(limit) => tokio::time::timeout(limit, work).await.ok(),
         None => Some(work.await),
@@ -876,10 +884,13 @@ pub(crate) async fn recall_with(
         return Vec::new();
     }
 
-    let embedding = within(patience, vivianne_ai::ai::embedding::embed_query(auth.map(|a| a.as_ref()), query))
-        .await
-        .and_then(Result::ok)
-        .flatten();
+    let embedding = within(
+        patience,
+        vivianne_ai::ai::embedding::embed_query(auth.map(|a| a.as_ref()), query),
+    )
+    .await
+    .and_then(Result::ok)
+    .flatten();
     // A time in the question ("last spring", "in March 2025") is a window: what happened in it is its own list, and a fact that fits it ranks higher.
     let window = as_of
         .is_none()
@@ -943,7 +954,9 @@ pub(crate) async fn recall_with(
         if as_of.is_some() {
             Vec::new()
         } else {
-            within(patience, self::hindsight::recall(query)).await.unwrap_or_default()
+            within(patience, self::hindsight::recall(query))
+                .await
+                .unwrap_or_default()
         }
     };
     let (project_lists, user_lists, external) =
@@ -1358,7 +1371,8 @@ pub async fn run_l3_persona_synthesis(
     let profile = match self::evolve::evolve_profile(&app, &model, &current, &persona_facts).await {
         Ok(Some(profile)) => profile,
         Ok(None) => {
-            let _ = writes::update_state(&root, |s| s.last_persona_synthesis_at = Some(read_up_to)).await;
+            let _ = writes::update_state(&root, |s| s.last_persona_synthesis_at = Some(read_up_to))
+                .await;
             return;
         }
         // The call failed: the same facts are read again next time.

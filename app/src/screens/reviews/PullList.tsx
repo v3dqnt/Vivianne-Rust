@@ -9,8 +9,8 @@ import { fill } from '../../ui/layout'
 export function PullList({ state, store }: { state: ReviewsState; store: ReviewsStore }) {
   const { colors } = useLook()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: 340, flexShrink: 0, minHeight: 0, borderRightWidth: 1, borderColor: colors.hairline }}>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 4, padding: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 4, padding: 10 }}>
         <PressButton testId="show-open" kind="quiet" selected={!state.closed} onPress={() => store.showClosed(false)}>Open</PressButton>
         <PressButton testId="show-closed" kind="quiet" selected={state.closed} onPress={() => store.showClosed(true)}>Closed</PressButton>
         <div style={{ display: 'flex', flexGrow: 1 }} />

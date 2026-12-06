@@ -131,18 +131,37 @@ fn tabs(open: &Open) -> Vec<Tab> {
 }
 
 fn membership_of(state: &State, open: &Open) -> Membership {
-    let said = |said: String| Membership { said, button: None, join: None, loading: false };
+    let said = |said: String| Membership {
+        said,
+        button: None,
+        join: None,
+        loading: false,
+    };
     if state.user.is_none() {
-        return said(format!("{} Sign in to ask to join.", joining(open.listing.join_policy)));
+        return said(format!(
+            "{} Sign in to ask to join.",
+            joining(open.listing.join_policy)
+        ));
     }
     let Some(standing) = &open.standing else {
-        return Membership { loading: true, ..said("Loading…".to_owned()) };
+        return Membership {
+            loading: true,
+            ..said("Loading…".to_owned())
+        };
     };
-    let with = |text: String, offered: Button| Membership { button: Some(offered), ..said(text) };
+    let with = |text: String, offered: Button| Membership {
+        button: Some(offered),
+        ..said(text)
+    };
     if let Some(request) = &standing.request {
         return with(
             "Your request to join is waiting.".to_owned(),
-            button("Withdraw", Action::Withdraw { request: request.id.clone() }),
+            button(
+                "Withdraw",
+                Action::Withdraw {
+                    request: request.id.clone(),
+                },
+            ),
         );
     }
     let role = standing.role.map(Role::label).unwrap_or_default();
@@ -159,19 +178,31 @@ fn membership_of(state: &State, open: &Open) -> Membership {
         Some(Status::Invited) => {
             return with(
                 format!("You're invited to join as {role}."),
-                button("Accept invitation", Action::Accept { project: open.listing.id.0.clone() }),
+                button(
+                    "Accept invitation",
+                    Action::Accept {
+                        project: open.listing.id.0.clone(),
+                    },
+                ),
             );
         }
         Some(Status::Removed) | None => {}
     }
     let policy = open.listing.join_policy;
-    let takes_requests =
-        matches!(policy, JoinPolicy::Open | JoinPolicy::Approval) && open.listing.lifecycle == Lifecycle::Active;
+    let takes_requests = matches!(policy, JoinPolicy::Open | JoinPolicy::Approval)
+        && open.listing.lifecycle == Lifecycle::Active;
     if !takes_requests {
         return said(joining(policy).to_owned());
     }
-    let label = if policy == JoinPolicy::Open { "Join" } else { "Ask to join" };
-    Membership { join: Some(label), ..said(joining(policy).to_owned()) }
+    let label = if policy == JoinPolicy::Open {
+        "Join"
+    } else {
+        "Ask to join"
+    };
+    Membership {
+        join: Some(label),
+        ..said(joining(policy).to_owned())
+    }
 }
 
 fn settings(open: &Open) -> Vec<Setting> {
@@ -184,27 +215,48 @@ fn settings(open: &Open) -> Vec<Setting> {
         } else {
             ("Only members can see it.", "Make public…")
         };
-        settings.push(Setting { what, button: button(label, Action::SetVisibility { public: !public }) });
+        settings.push(Setting {
+            what,
+            button: button(label, Action::SetVisibility { public: !public }),
+        });
     }
     if may(open, Permission::ChangeLifecycle) {
         let to = match listing.lifecycle {
-            Lifecycle::Active => Some((Lifecycle::Archived, "Archive…", "Freeze it: no new members or changes.")),
+            Lifecycle::Active => Some((
+                Lifecycle::Archived,
+                "Archive…",
+                "Freeze it: no new members or changes.",
+            )),
             Lifecycle::Archived => Some((Lifecycle::Active, "Restore", "Bring it back.")),
             _ => None,
         };
         if let Some((lifecycle, label, what)) = to {
-            settings.push(Setting { what, button: button(label, Action::SetLifecycle { lifecycle }) });
+            settings.push(Setting {
+                what,
+                button: button(label, Action::SetLifecycle { lifecycle }),
+            });
         }
     }
     if may(open, Permission::DeleteProject) {
         let (lifecycle, label, what) = if listing.lifecycle == Lifecycle::DeletionPending {
-            (Lifecycle::Archived, "Keep the project", "It is waiting to be deleted.")
+            (
+                Lifecycle::Archived,
+                "Keep the project",
+                "It is waiting to be deleted.",
+            )
         } else {
-            (Lifecycle::DeletionPending, "Delete project…", "Take it out of use, to be deleted.")
+            (
+                Lifecycle::DeletionPending,
+                "Delete project…",
+                "Take it out of use, to be deleted.",
+            )
         };
         let mut offered = button(label, Action::SetLifecycle { lifecycle });
         offered.danger = true;
-        settings.push(Setting { what, button: offered });
+        settings.push(Setting {
+            what,
+            button: offered,
+        });
     }
     settings
 }
@@ -216,9 +268,16 @@ fn waiting(open: &Open) -> Option<Vec<Waiting>> {
             .requests
             .iter()
             .map(|request| {
-                let decide = |role| Action::Decide { request: request.id.clone(), revision: request.revision, role };
+                let decide = |role| Action::Decide {
+                    request: request.id.clone(),
+                    revision: request.revision,
+                    role,
+                };
                 Waiting {
-                    who: person(&request.user.0, found.names.get(&request.user.0).map(String::as_str)),
+                    who: person(
+                        &request.user.0,
+                        found.names.get(&request.user.0).map(String::as_str),
+                    ),
                     note: request.note.trim().to_owned(),
                     approve: button("Approve as contributor", decide(Some(Role::Contributor))),
                     decline: button("Decline", decide(None)),
@@ -243,8 +302,11 @@ fn people(state: &State, open: &Open) -> Option<People> {
     // Your own membership, as the rules need it.
     let me = (|| {
         let standing = open.standing.as_ref()?;
-        let mut me =
-            membership::Membership::active(open.listing.id.clone(), UserId(state.user.clone()?), standing.role?);
+        let mut me = membership::Membership::active(
+            open.listing.id.clone(),
+            UserId(state.user.clone()?),
+            standing.role?,
+        );
         me.status = standing.status?;
         Some(me)
     })();
@@ -271,27 +333,55 @@ fn people(state: &State, open: &Open) -> Option<People> {
             .map(|me| role_choices(me, member))
             .unwrap_or_default()
             .into_iter()
-            .map(|role| button(role_label(role), Action::GiveRole { user: user.clone(), role }))
+            .map(|role| {
+                button(
+                    role_label(role),
+                    Action::GiveRole {
+                        user: user.clone(),
+                        role,
+                    },
+                )
+            })
             .collect();
         let removes = !myself
             && may(open, Permission::RemoveMembers)
-            && me.as_ref().is_some_and(|me| membership::check_removal(me, member).is_ok());
+            && me
+                .as_ref()
+                .is_some_and(|me| membership::check_removal(me, member).is_ok());
         if removes {
             if member.status == Status::Suspended {
-                menu.push(button("Reinstate", Action::Reinstate { user: user.clone() }));
+                menu.push(button(
+                    "Reinstate",
+                    Action::Reinstate { user: user.clone() },
+                ));
             } else if member.status == Status::Active {
                 menu.push(button("Suspend…", Action::Suspend { user: user.clone() }));
             }
             menu.push(button("Remove…", Action::Remove { user: user.clone() }));
-            menu.push(button("Remove and block…", Action::Block { user: user.clone() }));
+            menu.push(button(
+                "Remove and block…",
+                Action::Block { user: user.clone() },
+            ));
         }
         if may(open, Permission::TransferOwnership) && !myself && member.status == Status::Active {
-            menu.push(button("Hand over ownership…", Action::OfferOwnership { user: user.clone() }));
+            menu.push(button(
+                "Hand over ownership…",
+                Action::OfferOwnership { user: user.clone() },
+            ));
         }
         let who = if myself { format!("{who} (you)") } else { who };
-        members.push(Member { user, who, chips, menu });
+        members.push(Member {
+            user,
+            who,
+            chips,
+            menu,
+        });
     }
-    Some(People { members, left_out, can_invite: may(open, Permission::InviteMembers) })
+    Some(People {
+        members,
+        left_out,
+        can_invite: may(open, Permission::InviteMembers),
+    })
 }
 
 fn activity(open: &Open) -> Option<Vec<Activity>> {
@@ -310,9 +400,10 @@ fn activity(open: &Open) -> Option<Vec<Activity>> {
                     .unwrap_or_default(),
                 what: event.action.replace('.', " "),
                 by: match &event.actor {
-                    Actor::User(user) => {
-                        person(&user.0, names.and_then(|n| n.get(&user.0)).map(String::as_str))
-                    }
+                    Actor::User(user) => person(
+                        &user.0,
+                        names.and_then(|n| n.get(&user.0)).map(String::as_str),
+                    ),
                     Actor::AgentRun(_) => "an agent".to_owned(),
                     Actor::System => "the service".to_owned(),
                 },
@@ -330,8 +421,16 @@ pub(super) fn project(state: &State, open: &Open) -> ProjectPage {
         Lifecycle::DeletionPending => Some("being deleted"),
         Lifecycle::Active | Lifecycle::Deleted => None,
     };
-    let seen = if listing.visibility == Visibility::Public { "public" } else { "private" };
-    let mut chips: Vec<Chip> = lifecycle.map(warning).into_iter().chain([chip(seen)]).collect();
+    let seen = if listing.visibility == Visibility::Public {
+        "public"
+    } else {
+        "private"
+    };
+    let mut chips: Vec<Chip> = lifecycle
+        .map(warning)
+        .into_iter()
+        .chain([chip(seen)])
+        .collect();
     chips.extend(card(listing).chips);
     let draft = listing.lifecycle == Lifecycle::Draft && may(open, Permission::EditSettings);
     let offered = open.standing.as_ref().is_some_and(|s| s.offered_ownership);
@@ -360,7 +459,10 @@ pub(super) fn project(state: &State, open: &Open) -> ProjectPage {
         ]
         .into_iter()
         .filter(|(_, text)| !text.trim().is_empty())
-        .map(|(title, text)| Text { title, text: text.clone() })
+        .map(|(title, text)| Text {
+            title,
+            text: text.clone(),
+        })
         .collect(),
         requests: waiting(open),
         people: people(state, open),

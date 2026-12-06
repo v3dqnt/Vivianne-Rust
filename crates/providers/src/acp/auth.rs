@@ -151,7 +151,10 @@ async fn open_probe(conn: &Conn, harness: &Harness, cwd: &str) -> Result<String,
     if let Ok(session) = &opened {
         // Its modes: the question is asked in plan mode.
         super::info::apply_opened(
-            &mut conn.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+            &mut conn
+                .info
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
             session,
         );
     }

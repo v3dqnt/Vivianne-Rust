@@ -88,7 +88,8 @@ impl All {
         let own = self.projects.get(project);
         macro_rules! pick {
             ($field:ident) => {
-                own.and_then(|l| l.$field.clone()).or_else(|| self.all.$field.clone())
+                own.and_then(|l| l.$field.clone())
+                    .or_else(|| self.all.$field.clone())
             };
         }
         Effective {
@@ -125,20 +126,30 @@ pub fn project_key(folder: &Path) -> String {
     let wanted = normal(folder);
     crate::projects::list()
         .into_iter()
-        .find(|p| p.path.as_deref().is_some_and(|path| normal(Path::new(path)) == wanted))
+        .find(|p| {
+            p.path
+                .as_deref()
+                .is_some_and(|path| normal(Path::new(path)) == wanted)
+        })
         .map_or(wanted, |p| p.id)
 }
 
 fn normal(folder: &Path) -> String {
     let said = folder.to_string_lossy().replace('\\', "/");
     let said = said.trim_end_matches('/');
-    if cfg!(windows) { said.to_lowercase() } else { said.to_owned() }
+    if cfg!(windows) {
+        said.to_lowercase()
+    } else {
+        said.to_owned()
+    }
 }
 
 static WRITING: Mutex<()> = Mutex::new(());
 
 fn file() -> Option<PathBuf> {
-    vivianne_ai::paths::viv_home().ok().map(|home| home.join("agent").join("source-control.json"))
+    vivianne_ai::paths::viv_home()
+        .ok()
+        .map(|home| home.join("agent").join("source-control.json"))
 }
 
 #[must_use]
@@ -158,7 +169,11 @@ pub fn effective(folder: &Path) -> Effective {
 /// # Errors
 /// GitHub is turned off for the project in `folder`.
 pub fn github_allowed(folder: &Path) -> Result<(), String> {
-    if effective(folder).github { Ok(()) } else { Err("GitHub is turned off for this project in Settings > Source control.".to_owned()) }
+    if effective(folder).github {
+        Ok(())
+    } else {
+        Err("GitHub is turned off for this project in Settings > Source control.".to_owned())
+    }
 }
 
 /// Changes the settings of one project, or of all.
@@ -169,7 +184,10 @@ pub fn update(project: Option<&str>, change: impl FnOnce(&mut Layer)) -> Result<
     let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut all = load();
     all.change(project, change);
-    vivianne_ai::paths::write_json_atomic(&file().ok_or("There is no home folder to keep settings in.")?, &all)
+    vivianne_ai::paths::write_json_atomic(
+        &file().ok_or("There is no home folder to keep settings in.")?,
+        &all,
+    )
 }
 
 #[cfg(test)]
@@ -187,7 +205,9 @@ mod tests {
         assert!(a.remove_agent_credits && a.writing == Writing::Plain);
         assert_eq!(all.effective("b").writing, Writing::Conventions);
         all.change(Some("a"), |l| l.remove_agent_credits = Some(false));
-        assert!(!all.effective("a").remove_agent_credits && all.effective("b").remove_agent_credits);
+        assert!(
+            !all.effective("a").remove_agent_credits && all.effective("b").remove_agent_credits
+        );
         all.change(Some("a"), |l| *l = Layer::default());
         assert!(all.projects.is_empty());
     }
@@ -195,7 +215,12 @@ mod tests {
     #[test]
     fn a_project_may_say_no_writer_model_where_all_projects_have_one() {
         let mut all = All::default();
-        all.change(None, |l| l.writer = Some(Some(Pick { provider: "p".into(), model: "m".into() })));
+        all.change(None, |l| {
+            l.writer = Some(Some(Pick {
+                provider: "p".into(),
+                model: "m".into(),
+            }))
+        });
         all.change(Some("a"), |l| l.writer = Some(None));
         assert_eq!(all.effective("a").writer, None);
         assert!(all.effective("b").writer.is_some());

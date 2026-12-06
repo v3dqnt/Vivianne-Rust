@@ -334,7 +334,10 @@ mod tests {
             "Bearer s3cret".to_owned(),
         ] {
             let got = redact(&text);
-            assert!(got.contains(HIDDEN) && !got.contains("s3cret") && !got.contains(secret), "{got}");
+            assert!(
+                got.contains(HIDDEN) && !got.contains("s3cret") && !got.contains(secret),
+                "{got}"
+            );
         }
     }
 

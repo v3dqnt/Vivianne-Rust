@@ -6,7 +6,7 @@ use napi::{Env, JsFunction, Result};
 use napi_derive::napi;
 use serde::Deserialize;
 use tokio::sync::mpsc::unbounded_channel;
-use vivianne_host::panels::terminal::{keys::Press, Terminal};
+use vivianne_host::panels::terminal::{Terminal, keys::Press};
 
 use crate::chat::{failed, json, listener};
 
@@ -44,8 +44,14 @@ pub fn open_terminal(
         return Err(failed(format!("not a folder: {}", dir.display())));
     }
     let (tx, rx) = unbounded_channel();
-    let terminal =
-        Terminal::open(runtime.handle(), &dir, (columns, lines), command.as_deref(), tx).map_err(failed)?;
+    let terminal = Terminal::open(
+        runtime.handle(),
+        &dir,
+        (columns, lines),
+        command.as_deref(),
+        tx,
+    )
+    .map_err(failed)?;
     listener(env, &runtime, on_updates, rx, |_| {})?;
     Ok(TerminalHandle { terminal })
 }
@@ -55,7 +61,8 @@ impl TerminalHandle {
     /// A key press as JSON: `{key, text, ctrl, alt, shift}`. `false` when it means nothing to a terminal.
     #[napi(catch_unwind)]
     pub fn press(&self, key: String) -> Result<bool> {
-        let key: Key = serde_json::from_str(&key).map_err(|_| failed("That is not a key press.".to_owned()))?;
+        let key: Key = serde_json::from_str(&key)
+            .map_err(|_| failed("That is not a key press.".to_owned()))?;
         Ok(self.terminal.press(&Press {
             key: &key.key,
             text: key.text.as_deref(),

@@ -7,7 +7,10 @@ use std::process::{Command, Stdio};
 /// that says UTF-16.
 fn bytes(text: &str, windows: bool) -> Vec<u8> {
     if windows && !text.is_ascii() {
-        std::iter::once(0xFEFF).chain(text.encode_utf16()).flat_map(u16::to_le_bytes).collect()
+        std::iter::once(0xFEFF)
+            .chain(text.encode_utf16())
+            .flat_map(u16::to_le_bytes)
+            .collect()
     } else {
         text.as_bytes().to_vec()
     }
@@ -17,7 +20,11 @@ fn program() -> Command {
     if cfg!(windows) {
         // Named in full, so that nothing else called `clip` is run.
         let system = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
-        Command::new(std::path::Path::new(&system).join("System32").join("clip.exe"))
+        Command::new(
+            std::path::Path::new(&system)
+                .join("System32")
+                .join("clip.exe"),
+        )
     } else if cfg!(target_os = "macos") {
         Command::new("/usr/bin/pbcopy")
     } else if std::env::var_os("WAYLAND_DISPLAY").is_some() {
@@ -36,7 +43,10 @@ fn program() -> Command {
 pub fn copy(text: &str) -> Result<(), String> {
     let failed = |why: std::io::Error| format!("Couldn't copy: {why}");
     let mut command = program();
-    command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -45,10 +55,16 @@ pub fn copy(text: &str) -> Result<(), String> {
     }
     let mut child = command.spawn().map_err(failed)?;
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(&bytes(text, cfg!(windows))).map_err(failed)?;
+        stdin
+            .write_all(&bytes(text, cfg!(windows)))
+            .map_err(failed)?;
     }
     let ended = child.wait().map_err(failed)?;
-    if ended.success() { Ok(()) } else { Err(format!("Couldn't copy: {ended}")) }
+    if ended.success() {
+        Ok(())
+    } else {
+        Err(format!("Couldn't copy: {ended}"))
+    }
 }
 
 #[cfg(test)]

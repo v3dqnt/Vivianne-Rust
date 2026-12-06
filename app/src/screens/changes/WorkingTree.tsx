@@ -2,7 +2,6 @@
 import type { WorkFile } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
-import { useLook } from '../../ui/theme'
 import { Counts, FileRow, Item } from './parts'
 import type { ChangesState, ChangesStore } from './store'
 
@@ -11,7 +10,6 @@ const paths = (files: WorkFile[]) => files.map(file => file.path)
 const files = (count: number) => (count === 1 ? '1 file' : `${count} files`)
 
 export function WorkingTree({ state, store }: { state: ChangesState; store: ChangesStore }) {
-  const { colors } = useLook()
   const view = state.view
   if (!view || (view.work.length === 0 && !view.workError)) return null
   const work = view.work
@@ -67,9 +65,7 @@ export function WorkingTree({ state, store }: { state: ChangesState; store: Chan
           }
         />
       ))}
-      <div style={{ display: 'flex', width: '100%', paddingTop: 8, paddingBottom: 8 }}>
-        <div style={{ display: 'flex', width: '100%', height: 1, backgroundColor: colors.hairline }} />
-      </div>
+      <div style={{ display: 'flex', width: '100%', height: 20 }} />
     </>
   )
 }

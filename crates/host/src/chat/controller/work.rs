@@ -17,7 +17,10 @@ impl Chat {
     /// What to draw above the message box. It reads the task board from disk: ask on a timer, not at every frame.
     #[must_use]
     pub fn work(&self) -> Option<Work> {
-        let now = self.own_agent().map(|agent| agent.activity()).unwrap_or_default();
+        let now = self
+            .own_agent()
+            .map(|agent| agent.activity())
+            .unwrap_or_default();
         let state = self.lock();
         work::work(&now, state.changes.as_ref(), state.summary.as_ref())
     }

@@ -64,7 +64,10 @@ fn choosing_the_side_keeps_the_saved_shortcuts() {
     set_side_at(&path, Side::Right).expect("saved");
     let layout = read_at(&path);
     assert_eq!(layout.sidebar_side, Side::Right);
-    assert_eq!(layout.shortcuts.get("chat.new").map(String::as_str), Some("Mod+Shift+M"));
+    assert_eq!(
+        layout.shortcuts.get("chat.new").map(String::as_str),
+        Some("Mod+Shift+M")
+    );
 }
 
 #[test]

@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_host::saved::picture;
 use vivianne_host::saved::profile::{self, Kind};
@@ -24,7 +24,9 @@ fn kind(which: &str) -> std::result::Result<Kind, String> {
 pub fn profile_page() -> Result<String> {
     let shown = profile::current();
     let initials = profile::initials(&shown.name);
-    json(&serde_json::json!({ "name": shown.name, "initials": initials, "avatar": shown.avatar, "banner": shown.banner }))
+    json(
+        &serde_json::json!({ "name": shown.name, "initials": initials, "avatar": shown.avatar, "banner": shown.banner }),
+    )
 }
 
 #[napi(catch_unwind)]
@@ -55,7 +57,13 @@ pub fn keep_picture(which: String, path: String, zoom: f64, x: f64, y: f64) -> A
             let path = PathBuf::from(path);
             let (width, height) = picture::size(&path)?;
             #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-            let frame = picture::frame((width as f32, height as f32), picture::Shape::of(kind).aspect, zoom as f32, x as f32, y as f32);
+            let frame = picture::frame(
+                (width as f32, height as f32),
+                picture::Shape::of(kind).aspect,
+                zoom as f32,
+                x as f32,
+                y as f32,
+            );
             picture::keep(kind, &path, frame)
         })
         .await

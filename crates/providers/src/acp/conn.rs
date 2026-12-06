@@ -15,9 +15,9 @@ use tokio::sync::{mpsc, oneshot, watch};
 
 use super::accounts;
 use super::info::{self, SessionInfo};
+use super::local::NpxCache;
 use super::own_tools::{Bridge, Http, SERVER_NAME, serve};
 use super::permission::cancelled_outcome;
-use super::local::NpxCache;
 use super::registry::{Harness, mark_ready};
 
 /// The newest version of the agent protocol Vivianne speaks: v2.
@@ -980,10 +980,16 @@ pub(super) mod testing {
         /// [`Peer::open`] for a session that, as a real Claude one does, offers a mode: it is already in plan.
         pub async fn open_planning(&mut self, session: &str) -> Value {
             let msg = self.recv().await;
-            assert_eq!(msg["method"], "session/new", "expected session/new, got {msg}");
+            assert_eq!(
+                msg["method"], "session/new",
+                "expected session/new, got {msg}"
+            );
             let modes = serde_json::json!([{ "configId": "mode", "category": "mode", "currentValue": "plan", "options": [{ "value": "plan" }] }]);
-            self.answer(&msg["id"], serde_json::json!({ "sessionId": session, "configOptions": modes }))
-                .await;
+            self.answer(
+                &msg["id"],
+                serde_json::json!({ "sessionId": session, "configOptions": modes }),
+            )
+            .await;
             msg
         }
 

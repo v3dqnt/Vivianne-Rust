@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_host::source::{actions, github, issues, linear, overview, pulls, releases, review};
 
@@ -33,7 +33,9 @@ impl NativeRepository {
     #[napi(constructor)]
     #[must_use]
     pub fn new(root: String) -> Self {
-        Self { repository: Arc::new(overview::Repository::new(&root)) }
+        Self {
+            repository: Arc::new(overview::Repository::new(&root)),
+        }
     }
 
     #[napi(ts_return_type = "Promise<string>")]
@@ -46,7 +48,9 @@ impl NativeRepository {
     pub fn sync(&self, wanted: String) -> Result<AsyncTask<Job>> {
         let wanted: overview::Move = word(wanted).map_err(failed)?;
         let root = self.root();
-        Ok(read(move || async move { overview::sync(&root, wanted).await }))
+        Ok(read(
+            move || async move { overview::sync(&root, wanted).await },
+        ))
     }
 
     #[napi(ts_return_type = "Promise<string>")]
@@ -63,8 +67,8 @@ impl NativeRepository {
     pub fn open_pull(&self, draft: String) -> AsyncTask<Job> {
         let root = self.root();
         read(move || async move {
-            let draft: overview::PullDraft =
-                serde_json::from_str(&draft).map_err(|_| "That is not a pull request.".to_owned())?;
+            let draft: overview::PullDraft = serde_json::from_str(&draft)
+                .map_err(|_| "That is not a pull request.".to_owned())?;
             overview::open_pull(&root, &draft).await
         })
     }
@@ -164,10 +168,17 @@ impl NativeRepository {
     }
 
     #[napi(ts_return_type = "Promise<string>")]
-    pub fn change_run(&self, target: Option<String>, id: i64, wanted: String) -> Result<AsyncTask<Job>> {
+    pub fn change_run(
+        &self,
+        target: Option<String>,
+        id: i64,
+        wanted: String,
+    ) -> Result<AsyncTask<Job>> {
         let wanted: actions::Move = word(wanted).map_err(failed)?;
         let root = self.root();
-        Ok(change(move || async move { actions::change(&root, target.as_deref(), number(id)?, wanted).await }))
+        Ok(change(move || async move {
+            actions::change(&root, target.as_deref(), number(id)?, wanted).await
+        }))
     }
 
     #[napi(ts_return_type = "Promise<string>")]

@@ -73,8 +73,11 @@ pub fn agent_for(
         model: model.to_owned(),
     };
     // The offline provider is no saved key's: it is there whenever a thread is already on it.
-    let provider: Arc<dyn Provider> =
-        if provider == "demo" { Arc::new(Demo) } else { env::provider_for(provider)? };
+    let provider: Arc<dyn Provider> = if provider == "demo" {
+        Arc::new(Demo)
+    } else {
+        env::provider_for(provider)?
+    };
     Ok(build_agent(
         provider,
         model,
@@ -117,6 +120,9 @@ fn build_agent(
         RetryPolicy::once()
     };
     let mut tools = Toolbox::coding_under(workspace, access.clone().unwrap_or_default());
+    if env::tool_tuning() {
+        tools = tools.with_tuning(vivianne_tools::tuning::Tuning::load());
+    }
     tools.add(vivianne_runtime::automation::CreateAutomation);
     tools.add(vivianne_runtime::automation::ListAutomations);
     tools.add(vivianne_runtime::automation::DeleteAutomation);
@@ -130,13 +136,20 @@ fn build_agent(
         ..ModelRef::default()
     };
     if let Some(backend) = crate::services::get() {
-        vivianne_memory::agent::add_tools(&mut tools, &root, &backend.events, thinking_with.clone());
+        vivianne_memory::agent::add_tools(
+            &mut tools,
+            &root,
+            &backend.events,
+            thinking_with.clone(),
+        );
     }
     let condensed = super::remembering::when_condensed(root.clone(), thinking_with);
     let mut system = coding_system_prompt(workspace);
     // Only this chat draws cards, so only its agents are told of them.
     system.push_str(super::cards::parse::GUIDE);
-    system.push_str(super::cards::chart::guide(crate::saved::appearance::get().visuals));
+    system.push_str(super::cards::chart::guide(
+        crate::saved::appearance::get().visuals,
+    ));
     if vivianne_tools::computer::enabled() {
         system.push_str(
             "
@@ -144,6 +157,9 @@ fn build_agent(
 ",
         );
         system.push_str(vivianne_tools::computer::GUIDE);
+        system.push_str(&vivianne_tools::reflect::learned::guide(
+            vivianne_tools::reflect::Kind::Computer,
+        ));
     }
     if vivianne_tools::browser::enabled() {
         system.push_str(
@@ -152,6 +168,9 @@ fn build_agent(
 ",
         );
         system.push_str(vivianne_tools::browser::GUIDE);
+        system.push_str(&vivianne_tools::reflect::learned::guide(
+            vivianne_tools::reflect::Kind::Browser,
+        ));
     }
     // The layered settings (flag, environment, settings.json, the repository's .viv.json, default) for this project.
     let mut settings = vivianne_runtime::config::resolve(workspace, None);

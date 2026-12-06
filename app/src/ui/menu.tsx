@@ -53,7 +53,7 @@ export function Menu({ entries, trigger, grow, side = 'bottom', align = 'start',
                   setOpen(false)
                   entry.onPress()
                 }}
-                style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 * scale, minHeight: 26 * scale, paddingLeft: 8 * scale, paddingRight: 8 * scale, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+                style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 * scale, minHeight: 26 * scale, paddingLeft: 8 * scale, paddingRight: 8 * scale, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
               >
                 {marks && (
                   <div style={{ display: 'flex', width: 12 * scale, flexShrink: 0 }}>{entry.checked && <Icon name="check" color={colors.ink} size={12 * scale} />}</div>

@@ -5,6 +5,7 @@ import type { Pairing } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { Field } from '../../ui/field'
 import { Text } from '../../ui/text'
+import { Icon } from '../../ui/icon'
 import { radius, useLook } from '../../ui/theme'
 import { fill } from '../../ui/layout'
 
@@ -43,7 +44,12 @@ export function Paired({ page, connect, disconnect, dismiss, say }: {
       {page.problem && <Text tone="danger">{page.problem}</Text>}
       {page.notes.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4, padding: 10, borderRadius: radius.control, backgroundColor: colors.surface2 }}>
-          {page.notes.map((note, at) => <text key={at} style={{ color: colors.warning, fontSize: 13 * scale }}>{`⚠ ${note}`}</text>)}
+          {page.notes.map((note, at) => (
+            <div key={at} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Icon name="warning" color={colors.warning} size={14} />
+              <text style={{ color: colors.warning, fontSize: 13 * scale }}>{note}</text>
+            </div>
+          ))}
           <div style={{ display: 'flex', flexDirection: 'row' }}>
             <PressButton testId="dismiss-notes" kind="quiet" onPress={dismiss}>Dismiss</PressButton>
           </div>

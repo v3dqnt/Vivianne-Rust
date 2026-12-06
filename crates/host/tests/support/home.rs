@@ -11,7 +11,11 @@ pub fn in_own_home() -> bool {
     if std::env::var_os(CHILD).is_some() {
         return true;
     }
-    let home = std::env::temp_dir().join(format!("viv-host-{}-{}", test.replace(':', "-"), std::process::id()));
+    let home = std::env::temp_dir().join(format!(
+        "viv-host-{}-{}",
+        test.replace(':', "-"),
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let status = std::process::Command::new(std::env::current_exe().unwrap())

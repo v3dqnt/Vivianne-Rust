@@ -51,8 +51,19 @@ import pencil from './icons/pencil.svg' with { type: 'text' }
 import knob from './icons/knob.svg' with { type: 'text' }
 import arrowUp from './icons/arrow-up.svg' with { type: 'text' }
 import square from './icons/square.svg' with { type: 'text' }
+import stop from './icons/stop.svg' with { type: 'text' }
+import minus from './icons/minus.svg' with { type: 'text' }
+import link from './icons/link.svg' with { type: 'text' }
+import trophy from './icons/trophy.svg' with { type: 'text' }
+import chatBubble from './icons/chat-bubble.svg' with { type: 'text' }
+import rocket from './icons/rocket.svg' with { type: 'text' }
+import share from './icons/share-android.svg' with { type: 'text' }
+import medal from './icons/medal.svg' with { type: 'text' }
+import github from './icons/brand-github.svg' with { type: 'text' }
+import leetcode from './icons/brand-leetcode.svg' with { type: 'text' }
+import kaggle from './icons/brand-kaggle.svg' with { type: 'text' }
 
-const ICONS = { knob, user, palette, frame, heart, bookOpen, star, calendar, asterisk, bell, pencil, check, mic, arrowUp, square, failed, bot, dashboard, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
+const ICONS = { minus, link, trophy, chatBubble, rocket, share, medal, github, leetcode, kaggle, knob, user, palette, frame, heart, bookOpen, star, calendar, asterisk, bell, pencil, check, mic, arrowUp, square, stop, failed, bot, dashboard, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
 
 export type IconName = keyof typeof ICONS
 

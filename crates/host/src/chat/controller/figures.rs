@@ -46,7 +46,9 @@ impl Chat {
             chat.tell(ChatUpdate::Figures(Figures {
                 branch,
                 usage: usage::line(&total, agent),
-                plan: agent.then(|| vivianne_providers::acp::limit_line(&selection.model)).flatten(),
+                plan: agent
+                    .then(|| vivianne_providers::acp::limit_line(&selection.model))
+                    .flatten(),
                 context_window,
             }));
         });

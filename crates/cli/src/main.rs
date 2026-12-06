@@ -11,9 +11,9 @@ mod thread_query;
 use std::io::Write;
 
 use tokio::sync::mpsc::unbounded_channel;
-use vivianne_remote::memory::ProjectMemory;
 use vivianne_core::{Message, Mode, Role, Thinking};
 use vivianne_providers::env;
+use vivianne_remote::memory::ProjectMemory;
 use vivianne_runtime::{Agent, AgentEvent, coding_system_prompt};
 use vivianne_tools::Toolbox;
 
@@ -97,10 +97,14 @@ pub(crate) fn is_yes(answer: &str) -> bool {
 /// Takes `--plan`, `--ask` or `--auto` out of the arguments: what the agent may do. Without one it is Auto, as it
 /// always was here; Ask makes every change wait for a yes at the terminal.
 fn take_mode(args: &mut Vec<String>) -> Result<Mode, String> {
-    let named: Vec<(&str, Mode)> = [("--plan", Mode::Plan), ("--ask", Mode::Ask), ("--auto", Mode::Auto)]
-        .into_iter()
-        .filter(|(flag, _)| args.iter().any(|a| a == flag))
-        .collect();
+    let named: Vec<(&str, Mode)> = [
+        ("--plan", Mode::Plan),
+        ("--ask", Mode::Ask),
+        ("--auto", Mode::Auto),
+    ]
+    .into_iter()
+    .filter(|(flag, _)| args.iter().any(|a| a == flag))
+    .collect();
     args.retain(|a| !matches!(a.as_str(), "--plan" | "--ask" | "--auto"));
     match named.as_slice() {
         [] => Ok(Mode::Auto),
@@ -156,7 +160,14 @@ async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
             // As the Approve button does: plan mode off, then the agent is told to carry the plan out.
             planning = false;
             agent.set_mode(before);
-            ask(&agent, &memory, &thread, &mut history, vivianne_core::APPROVE_PLAN_MESSAGE.to_owned()).await?;
+            ask(
+                &agent,
+                &memory,
+                &thread,
+                &mut history,
+                vivianne_core::APPROVE_PLAN_MESSAGE.to_owned(),
+            )
+            .await?;
         } else if !line.is_empty() {
             ask(&agent, &memory, &thread, &mut history, line.to_owned()).await?;
         }

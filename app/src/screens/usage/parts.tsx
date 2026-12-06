@@ -1,7 +1,6 @@
 // Shapes the sections of the page share: a raised card, a section's heading, the headline numbers as tiles, and a
 // figure under its name.
 import type { ReactNode } from 'react'
-import { raised } from '../../ui/raised'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 
@@ -12,7 +11,7 @@ export function Card({ children, testId, wide, gap = 14 }: {
   wide?: number
   gap?: number
 }) {
-  const { colors, scale, dark } = useLook()
+  const { colors, scale } = useLook()
   return (
     <div
       testId={testId}
@@ -24,10 +23,7 @@ export function Card({ children, testId, wide, gap = 14 }: {
         gap: gap * scale,
         padding: 20 * scale,
         borderRadius: radius.surface,
-        borderWidth: 1,
-        borderColor: colors.hairline,
         backgroundColor: colors.surface1,
-        boxShadow: raised(dark),
         ...(wide ? { flexGrow: 1, flexBasis: wide * scale, minWidth: Math.min(wide * scale, 300) } : {}),
       }}
     >

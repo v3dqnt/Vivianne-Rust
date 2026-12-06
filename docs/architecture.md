@@ -14,24 +14,13 @@
 | `projects` | Shared projects: roles and the one permission check, membership and join-request rules, agent-run permissions, audit events. Pure, with storage behind a trait (`docs/plans/projects.md`). |
 | `hub` | `viv-hub`, the hosted service for shared projects: `projects` over SQLite, bearer sessions and an HTTP API. Nothing else depends on it. |
 | `hub-client` | A person's side of `viv-hub`: the calls, the saved address and the token in the keychain. |
-| `sandbox` | Starting, owning and confining other programs. The only crate besides the shell's window glue that uses `unsafe`. |
+| `sandbox` | Starting, owning and confining other programs. The only crate besides `addon`'s window glue that uses `unsafe`. |
 | `remote` | The machine-to-machine server and client, and `viv acp`, the Agent Client Protocol server. |
 | `app-api` | Local versioned API for micro-app processes. |
 | `addon` | The `napi-rs` add-on the TypeScript interface (`app/`) loads: bindings over `host`, no logic. |
-| `host` | The app's logic with no drawing code: services opened at start, and what both interfaces stand on. |
-| `ui-base` | What every screen stands on: the theme, the compiled-in icons, logos and fonts, the shared background runtime, saved interface state and notifications. No screen of its own. |
-| `ui-git` | The Git tab: pull requests, Actions, issues and releases on GitHub. (The working tree and the commits are on the Changes page, in `ui-panels`.) |
-| `ui-home` | The Home page: projects with their threads, and 24/7 agents. |
-| `ui-panels` | The panels beside and under the chat: files, changes, history, the terminal, the browser, the debugger and the trace. |
-| `ui-signin` | The sign-in window for a coding agent: it runs the agent's own login in a terminal. |
-| `ui-characters` | The 3D mini characters. |
-| `ui-settings` | Settings: providers, models, agents, tasks, connections, memory, diagnostics and the rest of the app's preferences. |
-| `ui-explore` | Explore: shared projects, to find, join, publish and manage. |
-| `ui-usage` | The Usage page: tokens, cache and estimated cost in tables and graphs, and each coding agent's account and limits. |
-| `ui-chat` | The chat: the conversation, the message box, the tool calls and the agent set-up behind them. |
-| `shell` | GPUI app: window and the other screens. With `ui-base`, the only crates that touch GPUI. |
+| `host` | The app's logic with no drawing code: services opened at start, and what the interface stands on. |
 
-Dependency direction: `shell` -> `ui-base` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
+Dependency direction: `app/` -> `addon` -> `host` -> `runtime` -> `providers`, `tools` -> `core`.
 
 ## Conversation storage and views
 
@@ -60,7 +49,6 @@ This is the graph `scripts/check-boundaries.sh` enforces. An arrow means "may de
 
 ```mermaid
 graph TD
-  shell --> memory & multiplayer & remote & runtime & providers & tools & telemetry & core & ai & attachments
   cli --> remote & runtime & providers & tools & core & ai & attachments
   remote --> runtime & providers & tools & core & ai & memory
   memory --> tools & core & ai
@@ -70,20 +58,8 @@ graph TD
   projects --> core
   hub --> projects
   hub-client --> projects & ai
-  shell --> host & hub-client & projects & ui-base & ui-git & ui-home & ui-panels & ui-signin & ui-characters & ui-settings & ui-explore & ui-chat & ui-usage
   addon --> host & core
   host --> core & ai & providers & tools & runtime & memory & multiplayer & remote & telemetry & attachments & projects & hub-client
-  ui-base --> host
-  ui-git --> ui-base & ai & tools & providers & runtime
-  ui-chat --> host & ui-base & ai & core & memory & multiplayer & providers & runtime & telemetry & tools & ui-settings & ui-signin
-  ui-explore --> ui-base & hub-client & projects
-  ui-usage --> ui-base & ai & providers
-  ui-settings --> ui-base & ai & core & providers & remote & runtime & telemetry & tools & ui-panels & ui-signin & ui-characters
-  ui-signin --> ui-base & providers & ui-panels
-  ui-characters --> ui-base
-  ui-panels --> ui-base & tools & runtime & core
-  ui-home --> ui-base & core & providers & remote & runtime
-  ui-base --> memory & multiplayer & remote & runtime & providers & tools & telemetry & core & ai
   tools --> sandbox
   context --> core
   providers --> core & ai
@@ -93,4 +69,4 @@ graph TD
   ai
 ```
 
-Known gaps between this graph and the documented layering above: `ai` is the real foundation of eight crates though it is not in the original table; `runtime` reads `ai` directly (paths, settings, failure kinds); `core` holds the tool-name lists that decide approvals although `tools` does not depend on `core`; `plugins`, `app-api` and `hub` have no dependents yet; only `hub` depends on `projects`.
+Known gaps between this graph and the documented layering above: `ai` is the real foundation of nine crates though it is not in the original table; `runtime` reads `ai` directly (paths, settings, failure kinds); `core` holds the tool-name lists that decide approvals although `tools` does not depend on `core`; `plugins`, `app-api` and `hub` have no dependents yet; `projects` is used by `hub`, `hub-client` and `host`.

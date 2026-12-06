@@ -23,7 +23,7 @@ export function UnderTerminal({ folder, open, beside, onClose }: {
   const { width } = useWindowSize()
   const columns = Math.max(20, Math.floor((width - beside - EDGES) / LETTER))
   return (
-    <div testId="terminal-strip" style={{ display: 'flex', flexDirection: 'column', height: HEIGHT, flexShrink: 0, borderTopWidth: 1, borderColor: colors.hairline, backgroundColor: colors.recess }}>
+    <div testId="terminal-strip" style={{ display: 'flex', flexDirection: 'column', height: HEIGHT, flexShrink: 0, backgroundColor: colors.recess }}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 12, paddingRight: 12, flexShrink: 0 }}>
         <Text size="label" tone="subtle" weight={600}>TERMINAL</Text>
         <IconButton testId="terminal-close" icon="close" label="Hide the terminal" onPress={onClose} />

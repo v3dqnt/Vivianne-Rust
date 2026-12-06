@@ -5,7 +5,7 @@ use serde::Serialize;
 use vivianne_runtime::source_control::settings as store;
 use vivianne_tools::connections::linear;
 
-pub use store::{project_key, Pick, ReviewThread, Writing};
+pub use store::{Pick, ReviewThread, Writing, project_key};
 
 pub mod tools;
 
@@ -58,7 +58,10 @@ pub fn page(project: Option<&str>) -> Page {
         .into_iter()
         .filter_map(|project| {
             let path = project.path?;
-            Some(ProjectChoice { key: project_key(std::path::Path::new(&path)), name: project.name })
+            Some(ProjectChoice {
+                key: project_key(std::path::Path::new(&path)),
+                name: project.name,
+            })
         })
         .collect();
     page_of(&store::load(), project, projects)
@@ -89,7 +92,8 @@ pub fn set_switch(project: Option<&str>, which: &str, on: bool) -> Result<(), St
 }
 
 fn named<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
-    serde_json::from_value(serde_json::Value::String(text.to_owned())).map_err(|_| format!("{text} is not a choice."))
+    serde_json::from_value(serde_json::Value::String(text.to_owned()))
+        .map_err(|_| format!("{text} is not a choice."))
 }
 
 /// `conventions` or `plain`.
@@ -146,7 +150,11 @@ pub async fn models() -> Vec<Model> {
         .await
         .into_iter()
         .filter(|m| !m.is_image_model && !m.is_audio_model)
-        .map(|m| Model { provider: m.provider, model: m.id, tools: m.supports_tools != Some(false) })
+        .map(|m| Model {
+            provider: m.provider,
+            model: m.id,
+            tools: m.supports_tools != Some(false),
+        })
         .collect()
 }
 

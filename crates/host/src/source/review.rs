@@ -9,7 +9,10 @@ use vivianne_runtime::review::{self, Outcome, PullRef, Request, Review, findings
 use crate::text::plural;
 
 async fn pull_ref(root: &str, number: u64) -> Result<PullRef, String> {
-    Ok(PullRef { repo: super::github::repository(root).await?, number })
+    Ok(PullRef {
+        repo: super::github::repository(root).await?,
+        number,
+    })
 }
 
 /// One line saying where the review stands against the pull request's newest commit.
@@ -19,7 +22,10 @@ fn standing(result: &Review, head: &str) -> String {
         said.push_str(" for an older commit");
     }
     if !result.left_out.is_empty() {
-        said.push_str(&format!(". Partial: {} changed file(s) were not shown to it", result.left_out.len()));
+        said.push_str(&format!(
+            ". Partial: {} changed file(s) were not shown to it",
+            result.left_out.len()
+        ));
     }
     said.push('.');
     said
@@ -45,12 +51,20 @@ fn found(result: &Review, head: &str) -> Found {
         Outcome::Failed(why) => (Vec::new(), Some(why.clone())),
         Outcome::Findings(all) => (
             all.iter()
-                .map(|f| Finding { severity: f.severity.label(), location: f.location.clone(), text: f.text.clone() })
+                .map(|f| Finding {
+                    severity: f.severity.label(),
+                    location: f.location.clone(),
+                    text: f.text.clone(),
+                })
                 .collect(),
             None,
         ),
     };
-    Found { standing: standing(result, head), findings, failed }
+    Found {
+        standing: standing(result, head),
+        findings,
+        failed,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -86,7 +100,13 @@ pub async fn pane(root: &str, number: u64, head: &str) -> Result<Pane, String> {
 
 pub async fn start(root: &str, number: u64) -> Result<(), String> {
     let pull = pull_ref(root, number).await?;
-    review::start(Request { folder: PathBuf::from(root), pull, opened_in: None, author: None }).await
+    review::start(Request {
+        folder: PathBuf::from(root),
+        pull,
+        opened_in: None,
+        author: None,
+    })
+    .await
 }
 
 pub async fn stop(root: &str, number: u64) -> Result<(), String> {
@@ -104,8 +124,15 @@ pub struct Handover {
 }
 
 fn handover(result: &Review, number: u64, chosen: &[usize]) -> Option<Handover> {
-    let Outcome::Findings(all) = &result.outcome else { return None };
-    let picked: Vec<_> = all.iter().enumerate().filter(|(at, _)| chosen.contains(at)).map(|(_, f)| f.clone()).collect();
+    let Outcome::Findings(all) = &result.outcome else {
+        return None;
+    };
+    let picked: Vec<_> = all
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| chosen.contains(at))
+        .map(|(_, f)| f.clone())
+        .collect();
     if picked.is_empty() {
         return None;
     }
@@ -113,7 +140,10 @@ fn handover(result: &Review, number: u64, chosen: &[usize]) -> Option<Handover> 
     Some(Handover {
         thread: result.thread.clone(),
         text: findings::to_author(number, &result.reviewer.model, &picked),
-        said: format!("Sent {} to the author's thread.", plural(count, "finding", "findings")),
+        said: format!(
+            "Sent {} to the author's thread.",
+            plural(count, "finding", "findings")
+        ),
     })
 }
 
@@ -127,7 +157,10 @@ pub async fn send(root: &str, number: u64, chosen: &[usize]) -> Result<Handover,
 /// A writer model's explanation of the change, in Markdown.
 pub async fn explain(root: &str, number: u64) -> Result<String, String> {
     let pull = pull_ref(root, number).await?;
-    let events = crate::services::get().ok_or("The background services did not start.")?.events.clone();
+    let events = crate::services::get()
+        .ok_or("The background services did not start.")?
+        .events
+        .clone();
     guide::explain(events, Path::new(root), &pull).await
 }
 
@@ -141,7 +174,10 @@ mod tests {
     fn result(outcome: Outcome) -> Review {
         Review {
             head: "a".into(),
-            reviewer: Reviewer { provider: "p".into(), model: "m".into() },
+            reviewer: Reviewer {
+                provider: "p".into(),
+                model: "m".into(),
+            },
             thread: "t".into(),
             at: 0,
             left_out: Vec::new(),
@@ -155,16 +191,30 @@ mod tests {
         assert_eq!(standing(&result, "a"), "Reviewed by m.");
         result.left_out.push("Cargo.lock".into());
         let said = standing(&result, "b");
-        assert!(said.contains("older commit") && said.contains("Partial"), "{said}");
+        assert!(
+            said.contains("older commit") && said.contains("Partial"),
+            "{said}"
+        );
     }
 
     #[test]
     fn only_the_chosen_findings_are_handed_to_the_author() {
-        let one = |location: &str| Raw { severity: Severity::High, location: location.into(), text: "x".into() };
+        let one = |location: &str| Raw {
+            severity: Severity::High,
+            location: location.into(),
+            text: "x".into(),
+        };
         let result = result(Outcome::Findings(vec![one("a.rs:1"), one("b.rs:2")]));
         let sent = handover(&result, 3, &[1]).expect("sent");
-        assert_eq!((sent.thread.as_str(), sent.said.as_str()), ("t", "Sent 1 finding to the author's thread."));
-        assert!(sent.text.contains("b.rs:2") && !sent.text.contains("a.rs:1"), "{}", sent.text);
+        assert_eq!(
+            (sent.thread.as_str(), sent.said.as_str()),
+            ("t", "Sent 1 finding to the author's thread.")
+        );
+        assert!(
+            sent.text.contains("b.rs:2") && !sent.text.contains("a.rs:1"),
+            "{}",
+            sent.text
+        );
         assert_eq!(handover(&result, 3, &[]), None);
     }
 }

@@ -20,10 +20,16 @@ fn status(state: MemoryState, entries: usize, tokens: usize, bytes: usize) -> Me
 #[test]
 fn a_new_store_shows_the_crates_own_defaults() {
     let facts = facts_from_status(&status(MemoryState::default(), 0, 0, 0));
-    assert!(!facts.remember, "remember across sessions is off by default");
+    assert!(
+        !facts.remember,
+        "remember across sessions is off by default"
+    );
     assert!(facts.tidy, "tidy up is on by default");
     assert!(!facts.extract, "picking up facts is off by default");
-    assert!(!facts.refuse_secrets, "secrets are hidden, not refused, by default");
+    assert!(
+        !facts.refuse_secrets,
+        "secrets are hidden, not refused, by default"
+    );
 }
 
 #[test]
@@ -81,5 +87,8 @@ fn a_tidy_up_says_what_it_did() {
         archived: 1,
         ..SleepReport::default()
     };
-    assert_eq!(describe_tidy(&report), "2 duplicates merged, 1 unused fact set aside.");
+    assert_eq!(
+        describe_tidy(&report),
+        "2 duplicates merged, 1 unused fact set aside."
+    );
 }

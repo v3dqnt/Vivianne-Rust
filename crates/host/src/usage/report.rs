@@ -147,7 +147,9 @@ pub fn build(
         let mut day = Sum::default();
         for (key, usage) in records {
             let (provider, agent, model) = split(key);
-            let sum = Sum::of(usage, || price(agent.map_or(provider, vendor), model, usage));
+            let sum = Sum::of(usage, || {
+                price(agent.map_or(provider, vendor), model, usage)
+            });
             day.add(&sum);
             models.entry(key).or_default().add(&sum);
         }
@@ -202,7 +204,9 @@ mod tests {
     fn history(rows: &[(&str, &str, DayUsage)]) -> BTreeMap<String, BTreeMap<String, DayUsage>> {
         let mut all: BTreeMap<String, BTreeMap<String, DayUsage>> = BTreeMap::new();
         for (day, key, usage) in rows {
-            all.entry((*day).to_owned()).or_default().insert((*key).to_owned(), usage.clone());
+            all.entry((*day).to_owned())
+                .or_default()
+                .insert((*key).to_owned(), usage.clone());
         }
         all
     }
@@ -215,33 +219,80 @@ mod tests {
     #[test]
     fn processed_tokens_are_the_agents_own_total() {
         let all = history(&[
-            ("2026-12-03", "harness/claude-acp/claude-opus-5-5", used(97, 130_554, 36_307, 139, None)),
-            ("2026-12-03", "harness/codex-acp/gpt-6-luna", used(20_878, 43_264, 0, 79, None)),
+            (
+                "2026-12-03",
+                "harness/claude-acp/claude-opus-5-5",
+                used(97, 130_554, 36_307, 139, None),
+            ),
+            (
+                "2026-12-03",
+                "harness/codex-acp/gpt-6-luna",
+                used(20_878, 43_264, 0, 79, None),
+            ),
         ]);
         let report = build(&all, None, no_price);
         let processed: Vec<u64> = report.models.iter().map(|m| m.sum.processed()).collect();
         assert_eq!(processed, [167_097, 64_221]);
         assert_eq!(report.total.processed(), 231_318);
-        assert_eq!((report.total.input, report.total.cache_read), (20_975, 173_818));
+        assert_eq!(
+            (report.total.input, report.total.cache_read),
+            (20_975, 173_818)
+        );
     }
 
     #[test]
     fn an_agents_models_are_gathered_under_it_and_a_provider_is_not_an_agent() {
         let all = history(&[
-            ("2026-12-02", "harness/claude-acp/claude-opus-5-5", used(10, 0, 0, 5, Some(0.5))),
-            ("2026-12-03", "harness/claude-acp/claude-opus-5-5", used(10, 0, 0, 5, Some(0.25))),
-            ("2026-12-03", "harness/claude-acp", used(1, 0, 0, 1, Some(0.0))),
-            ("2026-12-03", "openrouter/vendor/model", used(900, 0, 0, 1, Some(1.0))),
+            (
+                "2026-12-02",
+                "harness/claude-acp/claude-opus-5-5",
+                used(10, 0, 0, 5, Some(0.5)),
+            ),
+            (
+                "2026-12-03",
+                "harness/claude-acp/claude-opus-5-5",
+                used(10, 0, 0, 5, Some(0.25)),
+            ),
+            (
+                "2026-12-03",
+                "harness/claude-acp",
+                used(1, 0, 0, 1, Some(0.0)),
+            ),
+            (
+                "2026-12-03",
+                "openrouter/vendor/model",
+                used(900, 0, 0, 1, Some(1.0)),
+            ),
         ]);
         let report = build(&all, None, no_price);
-        let claude = &report.models.iter().find(|m| m.model == "claude-opus-5-5").map(|m| (m.agent.clone(), m.sum.requests, m.sum.cost));
-        assert_eq!(*claude, Some((Some("claude-acp".to_owned()), 2, Some(0.75))));
+        let claude = &report
+            .models
+            .iter()
+            .find(|m| m.model == "claude-opus-5-5")
+            .map(|m| (m.agent.clone(), m.sum.requests, m.sum.cost));
+        assert_eq!(
+            *claude,
+            Some((Some("claude-acp".to_owned()), 2, Some(0.75)))
+        );
         assert_eq!(report.agents.len(), 1);
-        assert_eq!((report.agents[0].id.as_str(), report.agents[0].sum.requests), ("claude-acp", 3));
-        assert!(report.models.iter().any(|m| m.provider == "openrouter" && m.model == "vendor/model" && m.agent.is_none()));
+        assert_eq!(
+            (report.agents[0].id.as_str(), report.agents[0].sum.requests),
+            ("claude-acp", 3)
+        );
+        assert!(
+            report.models.iter().any(|m| m.provider == "openrouter"
+                && m.model == "vendor/model"
+                && m.agent.is_none())
+        );
         assert!(report.models.iter().any(|m| m.model == UNKNOWN_MODEL));
-        assert_eq!(report.days.iter().map(|d| (d.date.as_str(), d.sum.processed())).collect::<Vec<_>>(),
-            [("2026-12-02", 15), ("2026-12-03", 918)]);
+        assert_eq!(
+            report
+                .days
+                .iter()
+                .map(|d| (d.date.as_str(), d.sum.processed()))
+                .collect::<Vec<_>>(),
+            [("2026-12-02", 15), ("2026-12-03", 918)]
+        );
     }
 
     #[test]
@@ -257,16 +308,30 @@ mod tests {
     #[test]
     fn a_cost_nobody_reported_is_estimated_where_a_price_is_known_and_said_to_be() {
         let all = history(&[
-            ("2026-12-03", "harness/codex-acp/gpt-x", used(1_000_000, 0, 0, 0, None)),
-            ("2026-12-03", "harness/codex-acp/unheard-of", used(5, 0, 0, 0, None)),
+            (
+                "2026-12-03",
+                "harness/codex-acp/gpt-x",
+                used(1_000_000, 0, 0, 0, None),
+            ),
+            (
+                "2026-12-03",
+                "harness/codex-acp/unheard-of",
+                used(5, 0, 0, 0, None),
+            ),
         ]);
         let report = build(&all, None, |vendor, model, usage| {
             (vendor == "openai" && model == "gpt-x").then(|| usage.input as f64 / 1_000_000.0 * 2.0)
         });
         let priced = &report.models[0].sum;
-        assert_eq!((priced.cost, priced.estimated, priced.unpriced), (Some(2.0), true, false));
+        assert_eq!(
+            (priced.cost, priced.estimated, priced.unpriced),
+            (Some(2.0), true, false)
+        );
         let unknown = &report.models[1].sum;
         assert_eq!((unknown.cost, unknown.unpriced), (None, true));
-        assert_eq!((report.total.cost, report.total.unpriced), (Some(2.0), true));
+        assert_eq!(
+            (report.total.cost, report.total.unpriced),
+            (Some(2.0), true)
+        );
     }
 }

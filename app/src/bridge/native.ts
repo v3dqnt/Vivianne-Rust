@@ -68,8 +68,21 @@ export const native = require('../../native/vivianne.node') as {
   watchWindow(): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
   openApp(workspace: string, onUpdates: (json: string) => void): NativeApp
+  updateStatus(): string
+  checkForUpdate(): Promise<string>
+  downloadUpdate(): Promise<string>
+  openUpdateInstaller(): void
   reliabilityPage(): string
   setAutoRetry(on: boolean): Promise<string>
+  setArchiveOldThreads(on: boolean): Promise<string>
+  restoreArchivedThread(id: string): Promise<string>
+  setReflectOnUse(on: boolean): Promise<string>
+  setHivemind(on: boolean): Promise<string>
+  setHivemindModel(text: string): Promise<string>
+  exportHivemind(): string
+  setToolTuning(on: boolean): Promise<string>
+  setToolTuningModel(text: string): Promise<string>
+  revertTunedTool(tool: string): Promise<string>
   addFallback(text: string): Promise<string>
   removeFallback(index: number): Promise<string>
   setLimit(key: string, value: number): Promise<string>
@@ -148,6 +161,8 @@ export const native = require('../../native/vivianne.node') as {
   removeMachine(id: string): void
   reconnectMachine(id: string): void
   sharingPage(): Promise<string>
+  skillsPage(workspace?: string | null): string
+  setSkillEnabled(name: string, on: boolean): void
   setSharing(on: boolean): Promise<string>
   setReportAddress(address: string): Promise<string>
   recordedPage(): Promise<string>

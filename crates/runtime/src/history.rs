@@ -32,7 +32,13 @@ pub fn calls_with_outcomes(history: &[Message]) -> Vec<(String, serde_json::Valu
         .iter()
         .filter(|m| m.role == Role::Assistant)
         .flat_map(|m| m.tool_calls.iter())
-        .map(|call| (call.name.clone(), call.args.clone(), results.get(call.id.as_str()).copied().unwrap_or(false)))
+        .map(|call| {
+            (
+                call.name.clone(),
+                call.args.clone(),
+                results.get(call.id.as_str()).copied().unwrap_or(false),
+            )
+        })
         .collect()
 }
 
@@ -146,7 +152,9 @@ fn mask_by_size(history: &mut [Message]) -> bool {
             history[i].text.len() / 1024 + 1
         );
         if let Some(id) = saved_id(&history[i].text) {
-            note.push_str(&format!("\nThe whole result is still saved: read_tool_result with id {id}."));
+            note.push_str(&format!(
+                "\nThe whole result is still saved: read_tool_result with id {id}."
+            ));
         }
         if history[i].failed() {
             note.push_str("\nIt failed:\n");
@@ -217,7 +225,11 @@ fn call_of(before: &[Message], id: Option<&str>) -> Option<String> {
 fn saved_id(text: &str) -> Option<&str> {
     let after = text.rsplit_once("saved as tool result ")?.1;
     let id = after.split(';').next()?;
-    (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then_some(id)
+    (!id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+    .then_some(id)
 }
 
 /// The lines of a failure that say what failed: the first few and the last few, under about 800 characters.
@@ -287,15 +299,27 @@ mod outcome_tests {
 
     #[test]
     fn each_call_comes_back_with_whether_it_worked() {
-        let call = |id: &str, name: &str| ToolCall { id: id.into(), name: name.into(), args: json!({ "path": id }) };
+        let call = |id: &str, name: &str| ToolCall {
+            id: id.into(),
+            name: name.into(),
+            args: json!({ "path": id }),
+        };
         let history = vec![
             Message::new(Role::User, "go"),
-            Message::assistant(String::new(), vec![call("a", "x"), call("b", "y"), call("c", "z")]),
+            Message::assistant(
+                String::new(),
+                vec![call("a", "x"), call("b", "y"), call("c", "z")],
+            ),
             Message::tool_result("a", "fine".to_owned()),
             Message::tool_result("b", "error: no".to_owned()),
         ];
         let got = calls_with_outcomes(&history);
-        assert_eq!(got.iter().map(|(n, _, ok)| (n.as_str(), *ok)).collect::<Vec<_>>(), [("x", true), ("y", false), ("z", false)]);
+        assert_eq!(
+            got.iter()
+                .map(|(n, _, ok)| (n.as_str(), *ok))
+                .collect::<Vec<_>>(),
+            [("x", true), ("y", false), ("z", false)]
+        );
         assert_eq!(got[0].1["path"], "a");
         assert!(calls_with_outcomes(&[]).is_empty());
     }
@@ -368,7 +392,10 @@ mod tests {
 
     #[test]
     fn a_masked_result_that_was_saved_keeps_the_way_to_read_it_back() {
-        let saved = format!("{}\n\n[Result too large: 99999 bytes. It is saved as tool result abc123; read more with read_tool_result (id, offset, limit).]", "x".repeat(20_000));
+        let saved = format!(
+            "{}\n\n[Result too large: 99999 bytes. It is saved as tool result abc123; read more with read_tool_result (id, offset, limit).]",
+            "x".repeat(20_000)
+        );
         let mut history = vec![Message::new(Role::User, "go")];
         history.extend(big("c0", 20_000));
         history[2].text = saved;
@@ -376,8 +403,15 @@ mod tests {
             history.extend(big(&format!("c{i}"), 20_000));
         }
         assert!(mask_old_results(&mut history));
-        assert!(history[2].text.contains("read_tool_result with id abc123"), "{}", history[2].text);
-        assert!(!history[4].text.contains("read_tool_result"), "a result that was never cut has nothing to read back");
+        assert!(
+            history[2].text.contains("read_tool_result with id abc123"),
+            "{}",
+            history[2].text
+        );
+        assert!(
+            !history[4].text.contains("read_tool_result"),
+            "a result that was never cut has nothing to read back"
+        );
         assert_eq!(saved_id("no note here"), None);
         assert_eq!(saved_id("saved as tool result ../etc; x"), None);
     }

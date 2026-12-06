@@ -7,7 +7,8 @@ use serde::Serialize;
 use vivianne_runtime::source_control::merge::{self, Prepared};
 use vivianne_runtime::source_control::settings;
 
-const SWITCHED_OFF: &str = "Removing agent credits is off for this project, so GitHub writes the message.";
+const SWITCHED_OFF: &str =
+    "Removing agent credits is off for this project, so GitHub writes the message.";
 
 /// A merge being looked at. Keep it and call `merge` once the person has confirmed.
 #[derive(Debug, Clone)]
@@ -34,7 +35,10 @@ pub async fn prepare(root: &str, number: u64) -> Result<Merging, String> {
     if !strip && prepared.left_alone.is_none() {
         prepared.left_alone = Some(SWITCHED_OFF);
     }
-    Ok(Merging { root: root.to_owned(), prepared })
+    Ok(Merging {
+        root: root.to_owned(),
+        prepared,
+    })
 }
 
 impl Merging {
@@ -72,10 +76,19 @@ mod tests {
 
     #[test]
     fn edits_go_out_only_when_the_message_is_ours() {
-        let draft = Draft { headline: "h".to_owned(), body: "b".to_owned(), removed: 1 };
+        let draft = Draft {
+            headline: "h".to_owned(),
+            body: "b".to_owned(),
+            removed: 1,
+        };
         let mut merging = Merging {
             root: ".".to_owned(),
-            prepared: Prepared { id: "i".to_owned(), head: "s".to_owned(), draft, left_alone: None },
+            prepared: Prepared {
+                id: "i".to_owned(),
+                head: "s".to_owned(),
+                draft,
+                left_alone: None,
+            },
         };
         assert_eq!(merging.edited("new", "text").draft.headline, "new");
         merging.prepared.left_alone = Some(SWITCHED_OFF);

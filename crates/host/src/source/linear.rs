@@ -30,7 +30,13 @@ pub async fn assigned() -> Result<Assigned, String> {
         issues: found
             .issues
             .into_iter()
-            .map(|i| Issue { identifier: i.identifier, title: i.title, url: i.url, state: i.state, priority: i.priority })
+            .map(|i| Issue {
+                identifier: i.identifier,
+                title: i.title,
+                url: i.url,
+                state: i.state,
+                priority: i.priority,
+            })
             .collect(),
         more: found.more,
     })

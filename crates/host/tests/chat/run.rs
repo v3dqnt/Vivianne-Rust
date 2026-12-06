@@ -35,8 +35,13 @@ fn a_message_is_answered_and_the_thread_is_saved() {
     finished(&mut w.updates);
     let items = w.chat.items();
     assert_eq!(items[0], Item::User("hi".to_owned()));
-    assert_eq!(items.iter().filter(|i| matches!(i, Item::Tool(_))).count(), 8);
-    assert!(matches!(items.last(), Some(Item::Assistant(t)) if t.starts_with("That is the lay of the land")));
+    assert_eq!(
+        items.iter().filter(|i| matches!(i, Item::Tool(_))).count(),
+        8
+    );
+    assert!(
+        matches!(items.last(), Some(Item::Assistant(t)) if t.starts_with("That is the lay of the land"))
+    );
     assert!(!w.chat.is_running());
     let saved = vivianne_runtime::store::load(&w.chat.thread_id()).expect("saved");
     assert!(saved.history.iter().any(|m| m.text == "hi"));
@@ -76,7 +81,12 @@ fn a_run_finishes_and_saves_when_nobody_listens() {
         std::thread::sleep(Duration::from_millis(10));
     }
     let saved = vivianne_runtime::store::load(&w.chat.thread_id()).expect("saved");
-    assert!(saved.history.iter().any(|m| m.text.starts_with("That is the lay of the land")));
+    assert!(
+        saved
+            .history
+            .iter()
+            .any(|m| m.text.starts_with("That is the lay of the land"))
+    );
 }
 
 #[test]
@@ -90,7 +100,12 @@ fn a_second_send_while_running_steers() {
     assert_eq!(w.chat.send(text("  ")), Taken::Nothing);
     assert_eq!(w.chat.send(text("second")), Taken::Words);
     let seen = finished(&mut w.updates);
-    assert_eq!(seen.iter().filter(|u| **u == ChatUpdate::Running(true)).count(), 1);
+    assert_eq!(
+        seen.iter()
+            .filter(|u| **u == ChatUpdate::Running(true))
+            .count(),
+        1
+    );
     let items = w.chat.items();
     assert!(items.contains(&Item::User("first".to_owned())));
     assert!(items.contains(&Item::User("second".to_owned())));
@@ -106,7 +121,10 @@ fn a_stopped_run_says_so_and_stays_stopped() {
     w.chat.cancel();
     finished(&mut w.updates);
     std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(w.chat.items().last(), Some(&Item::Notice("Stopped.".to_owned())));
+    assert_eq!(
+        w.chat.items().last(),
+        Some(&Item::Notice("Stopped.".to_owned()))
+    );
     assert!(!w.chat.is_running());
 }
 
@@ -125,10 +143,17 @@ impl vivianne_providers::Provider for BusyOnce {
         request: &vivianne_providers::ChatRequest,
     ) -> Result<vivianne_providers::EventStream, vivianne_providers::ProviderError> {
         // The thread's name is asked for beside the run, without tools: only the run's own call is refused.
-        if !request.tools.is_empty() && self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
-            return Err(vivianne_providers::ProviderError::Failed("429 Too Many Requests: rate limit exceeded".into()));
+        if !request.tools.is_empty()
+            && self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0
+        {
+            return Err(vivianne_providers::ProviderError::Failed(
+                "429 Too Many Requests: rate limit exceeded".into(),
+            ));
         }
-        let events = [Ok(vivianne_providers::ChatEvent::Text("There now.".into())), Ok(vivianne_providers::ChatEvent::Done)];
+        let events = [
+            Ok(vivianne_providers::ChatEvent::Text("There now.".into())),
+            Ok(vivianne_providers::ChatEvent::Done),
+        ];
         Ok(Box::pin(futures::stream::iter(events)))
     }
 }

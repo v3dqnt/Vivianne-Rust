@@ -92,7 +92,9 @@ mod tests {
         };
         assert_eq!(
             line(&cached, true).as_deref(),
-            Some("this thread: 12.0K in · 400 out · 80.0K from cache · 2.0K cached · $0.034 at API prices · cache saved $0.21")
+            Some(
+                "this thread: 12.0K in · 400 out · 80.0K from cache · 2.0K cached · $0.034 at API prices · cache saved $0.21"
+            )
         );
     }
 }

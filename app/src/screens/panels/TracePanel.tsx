@@ -6,6 +6,8 @@ import { Field } from '../../ui/field'
 import { words } from '../../ui/resource'
 import { Scroll } from '../../ui/page'
 import { Text } from '../../ui/text'
+import { Icon } from '../../ui/icon'
+import { useLook } from '../../ui/theme'
 import { TraceRecord } from './TraceRecord'
 
 const SHOWN = 400
@@ -13,6 +15,7 @@ const SHOWN = 400
 type Saved = ReturnType<typeof trace>
 
 export function TracePanel({ thread, open }: { thread: string | null; open: typeof trace }) {
+  const { colors } = useLook()
   const [ask, setAsk] = useState<TraceAsk>({ folded: [], calls: false, search: '', selected: null })
   const [page, setPage] = useState<TracePage | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -69,7 +72,8 @@ export function TracePanel({ thread, open }: { thread: string | null; open: type
         {page?.rows.slice(-SHOWN).map(row =>
           row.row === 'turn' ? (
             <Row key={`turn-${row.turn}`} testId={`turn-${row.turn}`} label={row.title} onPress={() => fold(row.turn)}>
-              <Text weight={600} oneLine>{`${row.folded ? '▸' : '▾'} ${row.title} (${row.records})`}</Text>
+              <Icon name={row.folded ? 'chevronRight' : 'chevronDown'} color={colors.inkSubtle} size={13} />
+              <Text weight={600} oneLine>{`${row.title} (${row.records})`}</Text>
             </Row>
           ) : (
             <Row key={`record-${row.index}`} testId={`record-${row.index}`} label={`${row.name} ${row.summary}`} onPress={() => setAsk(now => ({ ...now, selected: row.index }))}>

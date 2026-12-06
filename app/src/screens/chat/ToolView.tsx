@@ -2,7 +2,9 @@
 // holds itself to a modest height and scrolls.
 import type { ReactNode } from 'react'
 import type { ToolBody } from '../../bridge'
+import { CodeLines } from '../../ui/code'
 import { Icon } from '../../ui/icon'
+import { sunk } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 
 /** Tallest a view gets before it scrolls. */
@@ -10,30 +12,30 @@ const TALL = 260
 const GUTTER = 44
 
 export function ToolView({ id, body, output }: { id: string; body: ToolBody; output: string }) {
-  const { colors } = useLook()
+  const { colors, dark } = useLook()
   return (
-    <div testId={`tool-body-${id}`} style={{ display: 'flex', flexDirection: 'column', maxHeight: TALL, overflowY: 'scroll', overflowX: 'scroll', padding: 10, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: colors.recess }}>
+    <div testId={`tool-body-${id}`} style={{ display: 'flex', flexDirection: 'column', maxHeight: TALL, overflowY: 'scroll', minWidth: 0, padding: 10, borderRadius: radius.surface, backgroundColor: colors.recess, boxShadow: sunk(dark) }}>
       <Inside body={body} output={output} />
     </div>
   )
 }
 
-/** A line of the box: plain words, or code that is never wrapped. */
+/** A line of the box: plain words, or code. A long one wraps. */
 function Line({ children, color, mono = true, wide }: { children: string; color?: string; mono?: boolean; wide?: number }) {
   const { colors, scale } = useLook()
   return (
-    <div style={{ display: 'flex', flexShrink: 0, ...(wide ? { width: wide } : {}) }}>
-      <text style={{ color: color ?? colors.ink, fontSize: 12 * scale, ...(mono ? { fontFamily: 'Consolas', whiteSpace: 'nowrap' as const } : {}) }}>{children}</text>
+    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, ...(wide ? { width: wide, flexShrink: 0 } : { flexShrink: 1 }) }}>
+      <text style={{ color: color ?? colors.ink, fontSize: 12 * scale, ...(mono ? { fontFamily: 'Consolas' } : {}) }}>{children}</text>
     </div>
   )
 }
 
 const Across = ({ gap = 12, indent = 0, children }: { gap?: number; indent?: number; children: ReactNode }) => (
-  <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap, paddingLeft: indent }}>{children}</div>
+  <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'start', flexShrink: 0, width: '100%', minWidth: 0, gap, paddingLeft: indent }}>{children}</div>
 )
 
 const Down = ({ gap = 0, children }: { gap?: number; children: ReactNode }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap }}>{children}</div>
+  <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', minWidth: 0, gap }}>{children}</div>
 )
 
 function Notes({ notes }: { notes: string[] }) {
@@ -63,7 +65,7 @@ function Inside({ body, output }: { body: ToolBody; output: string }) {
     case 'failed':
       return (
         <div role="document" aria-label={output} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
-          <code code={output} theme={{ text: body.kind === 'failed' ? colors.danger : colors.ink, codeText: body.kind === 'failed' ? colors.danger : colors.ink, fontMono: 'Consolas' }} />
+          <CodeLines code={output} color={body.kind === 'failed' ? colors.danger : colors.ink} tall={TALL - 20} />
         </div>
       )
     case 'read':

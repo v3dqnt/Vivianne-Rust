@@ -21,9 +21,10 @@ pub struct Server {
 #[must_use]
 pub fn server_view(config: &McpServerConfig, tools: usize) -> Server {
     let (kind, detail) = match &config.transport {
-        McpTransportConfig::Stdio { command, args, .. } => {
-            ("Program", format!("{command} {}", args.join(" ")).trim().to_owned())
-        }
+        McpTransportConfig::Stdio { command, args, .. } => (
+            "Program",
+            format!("{command} {}", args.join(" ")).trim().to_owned(),
+        ),
         McpTransportConfig::Http { url, .. } => ("Web address", url.clone()),
         McpTransportConfig::Native { connector } => ("Built in", connector.clone()),
     };
@@ -70,7 +71,9 @@ pub async fn disconnect(id: String) -> Result<(), String> {
 /// # Errors
 /// A name that is no site, or a site with no icon.
 pub async fn icon(domain: &str) -> Result<String, String> {
-    apps::icon_file(domain).await.map(|path| path.display().to_string())
+    apps::icon_file(domain)
+        .await
+        .map(|path| path.display().to_string())
 }
 
 /// The connected servers and how many tools each offers, by name.
@@ -79,7 +82,15 @@ pub async fn servers() -> Vec<Server> {
     let tools = mcp::list_all_tools().await;
     let mut servers: Vec<Server> = configs
         .iter()
-        .map(|config| server_view(config, tools.iter().filter(|(server, _)| *server == config.name).count()))
+        .map(|config| {
+            server_view(
+                config,
+                tools
+                    .iter()
+                    .filter(|(server, _)| *server == config.name)
+                    .count(),
+            )
+        })
         .collect();
     servers.sort_by(|a, b| a.name.cmp(&b.name));
     servers
@@ -185,6 +196,9 @@ mod tests {
     #[test]
     fn a_server_is_shown_by_how_it_is_reached() {
         let shown = server_view(&server_from("npx -y server-memory").expect("a server"), 3);
-        assert_eq!((shown.kind.as_str(), shown.detail.as_str(), shown.tools), ("Program", "npx -y server-memory", 3));
+        assert_eq!(
+            (shown.kind.as_str(), shown.detail.as_str(), shown.tools),
+            ("Program", "npx -y server-memory", 3)
+        );
     }
 }

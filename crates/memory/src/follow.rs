@@ -34,6 +34,9 @@ mod tests {
         vivianne_ai::host::reembed_everywhere(&app);
         let got = tokio::time::timeout(std::time::Duration::from_secs(5), asked.recv()).await;
         assert!(got.is_ok_and(|v| v.is_some()));
-        assert!(asked.try_recv().is_err(), "only the engine's own event counts");
+        assert!(
+            asked.try_recv().is_err(),
+            "only the engine's own event counts"
+        );
     }
 }

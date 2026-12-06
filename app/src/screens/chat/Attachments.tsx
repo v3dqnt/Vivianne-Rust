@@ -5,6 +5,7 @@ import { Button } from '@gpuix/react'
 import type { AttachedFile } from '../../bridge'
 import { Icon } from '../../ui/icon'
 import { Clipped, Text } from '../../ui/text'
+import { soft } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 
 export function Attachments({ files, onRemove }: { files: AttachedFile[]; onRemove: (path: string) => void }) {
@@ -16,12 +17,12 @@ export function Attachments({ files, onRemove }: { files: AttachedFile[]; onRemo
 }
 
 function Card({ file, onRemove }: { file: AttachedFile; onRemove: () => void }) {
-  const { colors, scale } = useLook()
+  const { colors, scale, dark } = useLook()
   const [over, setOver] = useState(false)
   return (
     // The take-off disc rides on the card's corner, so there is room for it above and beside.
     <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', position: 'relative', paddingTop: 6, paddingRight: 6 }}>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 * scale, width: 200 * scale, height: 48 * scale, paddingLeft: 6 * scale, paddingRight: 8 * scale, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.canvas }}>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 * scale, width: 200 * scale, height: 48 * scale, paddingLeft: 6 * scale, paddingRight: 8 * scale, borderRadius: radius.surface, backgroundColor: colors.surface2, boxShadow: soft(dark) }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32 * scale, height: 32 * scale, flexShrink: 0, borderRadius: radius.control, backgroundColor: colors.recess }}>
           <Icon name="file" color={colors.ink} size={16 * scale} />
         </div>
@@ -34,7 +35,7 @@ function Card({ file, onRemove }: { file: AttachedFile; onRemove: () => void }) 
         testId={`detach-${file.path}`}
         aria-label={`Remove ${file.name}`}
         onClick={onRemove}
-        style={{ position: 'absolute', top: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.canvas, opacity: over ? 1 : 0, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { opacity: 1, outlineWidth: 1, outlineColor: colors.accentText } }}
+        style={{ position: 'absolute', top: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', width: 18, height: 18, borderRadius: 9, backgroundColor: colors.surface3, boxShadow: soft(dark), opacity: over ? 1 : 0, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { opacity: 1, outlineWidth: 2, outlineColor: colors.accentText } }}
       >
         <Icon name="close" color={colors.ink} size={10} />
       </Button>

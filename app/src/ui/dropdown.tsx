@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { Button } from '@gpuix/react'
 import { Icon } from './icon'
 import { Menu } from './menu'
+import { soft } from './raised'
 import { radius, useLook } from './theme'
 
 export function Dropdown<T extends string>({ testId, label, options, value, onPick }: {
@@ -13,7 +14,7 @@ export function Dropdown<T extends string>({ testId, label, options, value, onPi
   value: T
   onPick: (value: T) => void
 }) {
-  const { colors, scale } = useLook()
+  const { colors, scale, dark } = useLook()
   const shown = options.find(option => option.id === value)?.label ?? value
   return (
     <Menu
@@ -25,7 +26,7 @@ export function Dropdown<T extends string>({ testId, label, options, value, onPi
           aria-label={`${label}: ${shown}`}
           aria-expanded={open}
           onClick={press}
-          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 * scale, height: 28 * scale, paddingLeft: 10, paddingRight: 8, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: open ? colors.surface2 : 'transparent', cursor: 'pointer', hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 * scale, height: 28 * scale, paddingLeft: 10, paddingRight: 8, borderRadius: radius.control, backgroundColor: open ? colors.surface3 : colors.surface2, boxShadow: soft(dark), cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
         >
           <text style={{ color: colors.ink, fontSize: 13 * scale, whiteSpace: 'nowrap' }}>{shown}</text>
           <Icon name="chevronDown" color={colors.inkMuted} size={13 * scale} />
@@ -48,7 +49,7 @@ export function Stepper({ testId, label, value, min, max, step, onChange }: {
   step: number
   onChange: (value: number) => void
 }) {
-  const { colors, scale, font } = useLook()
+  const { colors, scale, font, dark } = useLook()
   /** What is being typed, until Enter or leaving the box keeps it. */
   const [typed, setTyped] = useState<string | null>(null)
   // Also held outside the drawing, so an Enter that arrives before the next frame still sees the last letter.
@@ -64,19 +65,19 @@ export function Stepper({ testId, label, value, min, max, step, onChange }: {
     hold(null)
     if (text !== '' && Number.isFinite(Number(text))) to(Number(text))
   }
-  const end = (id: 'less' | 'more', words: string, next: number) => (
+  const end = (id: 'less' | 'more', next: number) => (
     <Button
       testId={`${testId}-${id}`}
       aria-label={`${label}: ${id}`}
       onClick={() => to(next)}
-      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 28 * scale, height: 26 * scale, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 28 * scale, height: 26 * scale, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
     >
-      <text style={{ color: colors.ink, fontSize: 14 * scale }}>{words}</text>
+      <Icon name={id === 'less' ? 'minus' : 'plus'} color={colors.ink} size={14} />
     </Button>
   )
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairlineStrong }}>
-      {end('less', '−', value - step)}
+    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2, borderRadius: radius.control, backgroundColor: colors.surface2, boxShadow: soft(dark) }}>
+      {end('less', value - step)}
       <div style={{ display: 'flex', flexDirection: 'column', width: 48 * scale }}>
         <input
           testId={testId}
@@ -89,7 +90,7 @@ export function Stepper({ testId, label, value, min, max, step, onChange }: {
           style={{ color: colors.ink, fontFamily: font, fontSize: 13 * scale, lineHeight: 20 * scale, textAlign: 'center' }}
         />
       </div>
-      {end('more', '+', value + step)}
+      {end('more', value + step)}
     </div>
   )
 }

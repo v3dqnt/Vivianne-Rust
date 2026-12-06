@@ -23,5 +23,5 @@ export function ThinkingMenu({ state, store }: { state: ThreadState; store: Thre
     entries.push('separator', { id: 'team', label: 'Enable agent teamwork', checked: team, onPress: store.toggleTeam }, { heading: 'A shared task board; uses more tokens' })
   }
   const label = LEVELS.find(entry => entry.level === state.thinking)!.label
-  return <Menu side="top" align="end" entries={entries} trigger={(press, open) => <MenuButton testId="thinking" label={label} tip="Thinking: how much the model thinks before answering" caret={false} open={open} press={press} />} />
+  return <Menu side="top" align="end" entries={entries} trigger={(press, open) => <MenuButton testId="thinking" label={label} tip="Thinking: how much the model thinks before answering" open={open} press={press} />} />
 }

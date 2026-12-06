@@ -92,7 +92,9 @@ impl Context {
     /// Sign-in, where the app has it. Without it memory is saved and searched by its words, and no model checks or
     /// works over what is found.
     fn auth(&self) -> Option<Arc<AuthState>> {
-        self.events.try_state::<Arc<AuthState>>().map(|state| (*state).clone())
+        self.events
+            .try_state::<Arc<AuthState>>()
+            .map(|state| (*state).clone())
     }
 
     /// Why the tools do nothing, while memory is off for the project.
@@ -156,7 +158,9 @@ impl Tool for Recall {
         let as_of = match args["as_of"].as_str().filter(|s| !s.trim().is_empty()) {
             Some(date) => match crate::parse_as_of(date) {
                 Some(at) => Some(at),
-                None => return text_result("Error: as_of must be YYYY-MM-DD or YYYY-MM".to_owned()),
+                None => {
+                    return text_result("Error: as_of must be YYYY-MM-DD or YYYY-MM".to_owned());
+                }
             },
             None => None,
         };
@@ -184,8 +188,19 @@ impl Tool for Recall {
             model,
             focused_query: Some(query),
         });
-        let hits =
-            crate::recall_with(&self.0.root, true, query, as_of, auth.as_ref(), reranker, crate::Effort { depth, patience: None }).await;
+        let hits = crate::recall_with(
+            &self.0.root,
+            true,
+            query,
+            as_of,
+            auth.as_ref(),
+            reranker,
+            crate::Effort {
+                depth,
+                patience: None,
+            },
+        )
+        .await;
         if hits.is_empty() {
             return text_result("No matching memories found.".to_owned());
         }
@@ -235,12 +250,12 @@ impl Tool for Reflect {
             return off;
         }
         let (Some(model), Some(_)) = (self.0.thinker().await, self.0.auth()) else {
-            return text_result("Error: there is no model to reflect with yet; use recall".to_owned());
+            return text_result(
+                "Error: there is no model to reflect with yet; use recall".to_owned(),
+            );
         };
         text_result(
-            match crate::reflect::answer(&self.0.events, &self.0.root, &model, question)
-                .await
-            {
+            match crate::reflect::answer(&self.0.events, &self.0.root, &model, question).await {
                 Ok(answer) => answer,
                 Err(e) => format!("Error: {e}"),
             },

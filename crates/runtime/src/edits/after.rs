@@ -38,10 +38,16 @@ fn summary(tool: &str, args: &Value) -> String {
     let text = if tool == "shell" {
         args.get("command").and_then(Value::as_str)
     } else {
-        FILE_ARGUMENTS.iter().find_map(|key| args.get(*key)?.as_str())
+        FILE_ARGUMENTS
+            .iter()
+            .find_map(|key| args.get(*key)?.as_str())
     };
     let masked = crate::secrets::mask(text.unwrap_or_default());
-    let line = masked.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
+    let line = masked
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
     if line.chars().count() > SUMMARY_MOST {
         let kept: String = line.chars().take(SUMMARY_MOST - 1).collect();
         format!("{kept}…")
@@ -66,8 +72,14 @@ pub fn after_last_edit(turn: &[Message]) -> AfterEdits {
             (call.name.as_str(), &call.args, failed)
         })
         .collect();
-    let Some(last) = calls.iter().rposition(|(tool, _, failed)| EDITS.contains(tool) && !failed) else {
-        return AfterEdits { edited: false, ran: Vec::new() };
+    let Some(last) = calls
+        .iter()
+        .rposition(|(tool, _, failed)| EDITS.contains(tool) && !failed)
+    else {
+        return AfterEdits {
+            edited: false,
+            ran: Vec::new(),
+        };
     };
     let ran = calls[last + 1..]
         .iter()
@@ -83,9 +95,17 @@ pub fn after_last_edit(turn: &[Message]) -> AfterEdits {
 /// The messages of turn `turn` (counted from 1 at each message the person typed, as the history's origins are):
 /// from its typed message up to the next one.
 fn messages_of(history: &[Message], turn: u64) -> Option<(usize, &[Message])> {
-    let typed: Vec<usize> = history.iter().enumerate().filter(|(_, m)| m.is_typed()).map(|(i, _)| i).collect();
+    let typed: Vec<usize> = history
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.is_typed())
+        .map(|(i, _)| i)
+        .collect();
     let start = *typed.get(usize::try_from(turn.checked_sub(1)?).ok()?)?;
-    let end = typed.get(usize::try_from(turn).ok()?).copied().unwrap_or(history.len());
+    let end = typed
+        .get(usize::try_from(turn).ok()?)
+        .copied()
+        .unwrap_or(history.len());
     Some((start, &history[start..end]))
 }
 

@@ -41,7 +41,10 @@ impl Drop for Held<'_> {
         self.guard = None;
         let mut map = self.gates.map();
         // Only the map still points at it: nobody holds or waits.
-        if map.get(&self.key).is_some_and(|g| Arc::strong_count(g) == 1) {
+        if map
+            .get(&self.key)
+            .is_some_and(|g| Arc::strong_count(g) == 1)
+        {
             map.remove(&self.key);
         }
     }

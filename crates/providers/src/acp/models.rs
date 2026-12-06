@@ -65,7 +65,10 @@ fn update_at(path: &Path, harness: &str, change: impl FnOnce(&mut Entry)) {
         return;
     }
     if let Err(e) = write_json_atomic(path, &all) {
-        trace("harness", format!("couldn't save what is known of the agent: {e}"));
+        trace(
+            "harness",
+            format!("couldn't save what is known of the agent: {e}"),
+        );
     }
 }
 
@@ -82,7 +85,10 @@ pub(super) fn set_preferred(harness: &str, model: &str) {
 /// The slash commands this agent offered last time it was running.
 #[must_use]
 pub fn known_commands(harness: &str) -> Vec<AgentCommand> {
-    read().remove(harness).map(|e| e.commands).unwrap_or_default()
+    read()
+        .remove(harness)
+        .map(|e| e.commands)
+        .unwrap_or_default()
 }
 
 /// Keeps the commands a running agent offers, so they can be picked before its next session opens.

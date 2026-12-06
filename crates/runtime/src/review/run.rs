@@ -58,7 +58,10 @@ pub fn creator(folder: &std::path::Path, pull: &PullRef) -> Option<String> {
     let found = crate::store::list(&folder.display().to_string())
         .into_iter()
         .take(SEARCHED)
-        .find(|t| crate::store::load(&t.id).is_some_and(|saved| super::author::opened(&saved.history, pull)))?;
+        .find(|t| {
+            crate::store::load(&t.id)
+                .is_some_and(|saved| super::author::opened(&saved.history, pull))
+        })?;
     let _ = store::set_link(pull, &found.id);
     Some(found.id)
 }
@@ -74,8 +77,15 @@ fn place(mode: ReviewThread, opened_in: Option<String>) -> Result<Option<String>
 }
 
 /// Saves an empty thread in `folder` for a review of pull request `number`, answering with the app's default model.
-fn new_thread(folder: &std::path::Path, number: u64, reviewer: &Reviewer) -> Result<String, String> {
-    let (provider, model) = env::selection().map_or_else(|_| (reviewer.provider.clone(), reviewer.model.clone()), |s| (s.provider, s.model));
+fn new_thread(
+    folder: &std::path::Path,
+    number: u64,
+    reviewer: &Reviewer,
+) -> Result<String, String> {
+    let (provider, model) = env::selection().map_or_else(
+        |_| (reviewer.provider.clone(), reviewer.model.clone()),
+        |s| (s.provider, s.model),
+    );
     let saved = crate::store::SavedThread {
         id: crate::orchestration::new_thread_id(),
         workspace: folder.display().to_string(),
@@ -107,7 +117,10 @@ pub fn running(pull: &PullRef) -> bool {
 
 /// Stops the review of `pull`, if one is under way.
 pub fn stop(pull: &PullRef) -> bool {
-    all().get(&key(pull)).and_then(Option::as_ref).is_some_and(|handle| handle.kill(Some("stopped on the Reviews page".to_owned())))
+    all()
+        .get(&key(pull))
+        .and_then(Option::as_ref)
+        .is_some_and(|handle| handle.kill(Some("stopped on the Reviews page".to_owned())))
 }
 
 /// Takes the one place there is for a review of `pull`; the place is given back when this is dropped without `keep`.
@@ -145,11 +158,24 @@ struct Reviewing;
 impl Spawner for Reviewing {
     fn build(&self, spec: &AgentSpec) -> Result<Agent, String> {
         let (provider, model) = spec.model.clone().ok_or("there is no reviewer model")?;
-        let provider = env::provider_for(if provider == "local" { "openai" } else { &provider })?;
-        let system = format!("{}\nThe project is in {}.", spec.system, spec.folder.display());
-        let agent = Agent::new(provider, &model, Some(system), Toolbox::reviewing(&spec.folder))
-            .with_max_steps(MOST_STEPS)
-            .with_instructions(vec![spec.folder.display().to_string()]);
+        let provider = env::provider_for(if provider == "local" {
+            "openai"
+        } else {
+            &provider
+        })?;
+        let system = format!(
+            "{}\nThe project is in {}.",
+            spec.system,
+            spec.folder.display()
+        );
+        let agent = Agent::new(
+            provider,
+            &model,
+            Some(system),
+            Toolbox::reviewing(&spec.folder),
+        )
+        .with_max_steps(MOST_STEPS)
+        .with_instructions(vec![spec.folder.display().to_string()]);
         agent.set_mode(Mode::Plan);
         // The person's Plan mode text would ask for a plan.
         agent.set_section("mode", order::MODE, READ_ONLY);
@@ -159,18 +185,27 @@ impl Spawner for Reviewing {
 
 /// The author's model, when a thread is known to have opened the pull request.
 fn author_model(author: Option<&(String, String)>, opened_in: Option<&str>) -> Option<String> {
-    author.map(|(_, model)| model.clone()).or_else(|| crate::store::load(opened_in?).map(|saved| saved.model))
+    author
+        .map(|(_, model)| model.clone())
+        .or_else(|| crate::store::load(opened_in?).map(|saved| saved.model))
 }
 
 fn text(value: &serde_json::Value, pointer: &str) -> String {
-    value.pointer(pointer).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned()
+    value
+        .pointer(pointer)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// The pull request and its diff as a model gets them.
 ///
 /// # Errors
 /// GitHub is off for the project or cannot be reached, or there is no text change.
-pub(super) async fn change(folder: &std::path::Path, wanted: &PullRef) -> Result<(Pull, prompt::Cut), String> {
+pub(super) async fn change(
+    folder: &std::path::Path,
+    wanted: &PullRef,
+) -> Result<(Pull, prompt::Cut), String> {
     crate::source_control::settings::github_allowed(folder)?;
     let cwd = folder.display().to_string();
     let token = vivianne_ai::host::stored_api_key("github");
@@ -186,7 +221,10 @@ pub(super) async fn change(folder: &std::path::Path, wanted: &PullRef) -> Result
         title: text(&found, "/title"),
         body: text(&found, "/body"),
         head: text(&found, "/head/sha"),
-        local_head: git(&cwd, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_owned()),
+        local_head: git(&cwd, &["rev-parse", "HEAD"])
+            .await
+            .ok()
+            .map(|s| s.trim().to_owned()),
     };
     Ok((pull, cut))
 }
@@ -197,12 +235,19 @@ pub(super) async fn change(folder: &std::path::Path, wanted: &PullRef) -> Result
 /// No reviewer is chosen, it is the author's own model, one is under way, or GitHub or the model cannot be reached.
 pub async fn start(request: Request) -> Result<(), String> {
     let settings = store::settings(&request.folder);
-    let reviewer: Reviewer = settings.reviewer.ok_or("Choose a reviewer model in Settings > Source control.")?;
-    let opened_in = request.opened_in.clone().or_else(|| creator(&request.folder, &request.pull));
+    let reviewer: Reviewer = settings
+        .reviewer
+        .ok_or("Choose a reviewer model in Settings > Source control.")?;
+    let opened_in = request
+        .opened_in
+        .clone()
+        .or_else(|| creator(&request.folder, &request.pull));
     if let Some(model) = author_model(request.author.as_ref(), opened_in.as_deref())
         && same_model(&model, &reviewer.model)
     {
-        return Err(format!("{model} opened this pull request. Choose a different reviewer model in Settings > Source control."));
+        return Err(format!(
+            "{model} opened this pull request. Choose a different reviewer model in Settings > Source control."
+        ));
     }
     let existing = place(settings.thread, opened_in)?;
     let claim = Claim::take(&request.pull)?;
@@ -232,7 +277,10 @@ pub async fn start(request: Request) -> Result<(), String> {
         &caller,
         Start {
             name: format!("review-{}", request.pull.number),
-            description: format!("Review of pull request #{} by {}", request.pull.number, reviewer.model),
+            description: format!(
+                "Review of pull request #{} by {}",
+                request.pull.number, reviewer.model
+            ),
             profile: "code-reviewer".to_owned(),
             prompt: prompt::build(&pull, &cut),
             spec: AgentSpec {
@@ -249,7 +297,9 @@ pub async fn start(request: Request) -> Result<(), String> {
     let key = claim.keep(handle.clone());
     tokio::spawn(async move {
         let outcome = match handle.wait(LIMIT).await {
-            Status::Completed(answer) => findings::parse(&answer).map_or_else(Outcome::Failed, Outcome::Findings),
+            Status::Completed(answer) => {
+                findings::parse(&answer).map_or_else(Outcome::Failed, Outcome::Findings)
+            }
             Status::Failed(why) => Outcome::Failed(why),
             Status::Cancelled(_) => Outcome::Failed("The review was stopped.".to_owned()),
             Status::Running => {
@@ -257,7 +307,14 @@ pub async fn start(request: Request) -> Result<(), String> {
                 Outcome::Failed("The review took more than 15 minutes and was stopped.".to_owned())
             }
         };
-        let review = Review { head, reviewer, thread, at: now(), left_out: cut.left_out, outcome };
+        let review = Review {
+            head,
+            reviewer,
+            thread,
+            at: now(),
+            left_out: cut.left_out,
+            outcome,
+        };
         if let Err(why) = store::set_review(&request.pull, review) {
             vivianne_core::debuglog::log("review", why);
         }
@@ -267,24 +324,43 @@ pub async fn start(request: Request) -> Result<(), String> {
 }
 
 fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// Called after a tool of a thread's agent succeeded. A call that opened a pull request links it to the thread, and,
 /// when the developer asked for it, starts the review.
-pub fn opened_by_tool(thread: &str, folder: PathBuf, author: (String, String), call: &ToolCall, output: &str) {
+pub fn opened_by_tool(
+    thread: &str,
+    folder: PathBuf,
+    author: (String, String),
+    call: &ToolCall,
+    output: &str,
+) {
     if thread.is_empty() {
         return;
     }
-    let Some(pull) = created_by(call, output) else { return };
+    let Some(pull) = created_by(call, output) else {
+        return;
+    };
     if let Err(why) = store::set_link(&pull, thread) {
         vivianne_core::debuglog::log("review", why);
     }
     let settings = store::settings(&folder);
-    if !settings.automatic || settings.reviewer.is_none() || crate::source_control::settings::github_allowed(&folder).is_err() || store::review(&pull).is_some() {
+    if !settings.automatic
+        || settings.reviewer.is_none()
+        || crate::source_control::settings::github_allowed(&folder).is_err()
+        || store::review(&pull).is_some()
+    {
         return;
     }
-    let request = Request { folder, pull, opened_in: Some(thread.to_owned()), author: Some(author) };
+    let request = Request {
+        folder,
+        pull,
+        opened_in: Some(thread.to_owned()),
+        author: Some(author),
+    };
     let thread = thread.to_owned();
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         runtime.spawn(async move {
@@ -294,7 +370,14 @@ pub fn opened_by_tool(thread: &str, folder: PathBuf, author: (String, String), c
                 && let Some(reviewer) = store::settings(&request.folder).reviewer
             {
                 // An automatic review that cannot start says why on the pull request.
-                let review = Review { head, reviewer, thread, at: now(), left_out: Vec::new(), outcome: Outcome::Failed(why) };
+                let review = Review {
+                    head,
+                    reviewer,
+                    thread,
+                    at: now(),
+                    left_out: Vec::new(),
+                    outcome: Outcome::Failed(why),
+                };
                 let _ = store::set_review(&pull, review);
             }
         });
@@ -309,19 +392,36 @@ mod tests {
     fn the_review_runs_where_the_setting_says() {
         assert_eq!(place(ReviewThread::New, Some("t".into())), Ok(None));
         assert_eq!(place(ReviewThread::New, None), Ok(None));
-        assert_eq!(place(ReviewThread::Author, Some("t".into())), Ok(Some("t".into())));
+        assert_eq!(
+            place(ReviewThread::Author, Some("t".into())),
+            Ok(Some("t".into()))
+        );
         assert!(place(ReviewThread::Author, None).is_err_and(|why| why.contains("Settings")));
     }
 
     #[test]
     fn a_reviewer_can_only_read_and_a_second_review_of_the_same_pull_request_waits() {
-        let tools: Vec<String> = Toolbox::reviewing(&std::env::temp_dir()).definitions().into_iter().map(|d| d.name).collect();
+        let tools: Vec<String> = Toolbox::reviewing(&std::env::temp_dir())
+            .definitions()
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
         assert!(!tools.is_empty());
         for tool in &tools {
             assert!(Mode::Plan.allows(tool), "{tool}");
-            assert!(!["shell", "write", "edit", "lsp_edit", "task", "run_code", "debug"].contains(&tool.as_str()) && !tool.starts_with("mcp__"), "{tool}");
+            assert!(
+                ![
+                    "shell", "write", "edit", "lsp_edit", "task", "run_code", "debug"
+                ]
+                .contains(&tool.as_str())
+                    && !tool.starts_with("mcp__"),
+                "{tool}"
+            );
         }
-        let pull = PullRef { repo: "me/claimed".into(), number: 1 };
+        let pull = PullRef {
+            repo: "me/claimed".into(),
+            number: 1,
+        };
         let first = Claim::take(&pull).unwrap();
         assert!(running(&pull) && Claim::take(&pull).is_err());
         drop(first);

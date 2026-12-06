@@ -61,7 +61,12 @@ pub fn choices(enforceable: bool) -> Choices {
         .into_iter()
         .map(|mode| {
             let refused = mode != SandboxMode::DangerFullAccess && !enforceable;
-            choice(mode.as_str(), confinement::label(mode), confinement::hint(mode), refused)
+            choice(
+                mode.as_str(),
+                confinement::label(mode),
+                confinement::hint(mode),
+                refused,
+            )
         })
         .collect();
     Choices { modes, access }
@@ -81,7 +86,11 @@ pub fn needs_risk_ok(from: SandboxMode, to: SandboxMode) -> bool {
 
 /// The mode that approving a plan goes to: the one before planning, never Plan itself.
 fn after_plan(before: Mode) -> Mode {
-    if before == Mode::Plan { Mode::Ask } else { before }
+    if before == Mode::Plan {
+        Mode::Ask
+    } else {
+        before
+    }
 }
 
 /// The narrower of two file modes.
@@ -126,7 +135,8 @@ impl Chat {
         let state = self.lock();
         state.mode == Mode::Plan
             && !state.running
-            && crate::chat::items::last_reply(&state.items).is_some_and(|text| !text.trim().is_empty())
+            && crate::chat::items::last_reply(&state.items)
+                .is_some_and(|text| !text.trim().is_empty())
     }
 
     /// Leaves plan mode for the one before it.
@@ -147,7 +157,10 @@ impl Chat {
         if state.session.sandbox().is_none() {
             self.push(
                 &mut state,
-                Item::Notice("A coding agent runs its own tools: file access modes don't hold it.".to_owned()),
+                Item::Notice(
+                    "A coding agent runs its own tools: file access modes don't hold it."
+                        .to_owned(),
+                ),
             );
             return;
         }
@@ -196,13 +209,26 @@ impl Chat {
             if state.session.team().is_none() {
                 return;
             }
-            let jobs = state.session.agent().is_some_and(|agent| agent.background_running());
-            (state.selection.clone(), state.session.access(), state.running || jobs)
+            let jobs = state
+                .session
+                .agent()
+                .is_some_and(|agent| agent.background_running());
+            (
+                state.selection.clone(),
+                state.session.access(),
+                state.running || jobs,
+            )
         };
         let built = if busy {
             Err("wait for the reply and its background jobs to finish".to_owned())
         } else {
-            setup::agent_for(&selection.provider, &selection.model, &self.workspace, Some(on), Some(access))
+            setup::agent_for(
+                &selection.provider,
+                &selection.model,
+                &self.workspace,
+                Some(on),
+                Some(access),
+            )
         };
         let mut state = self.lock();
         match built {
@@ -215,7 +241,10 @@ impl Chat {
             }
             Err(why) => self.push(
                 &mut state,
-                Item::Alert(NoticeKind::Error, format!("Couldn't change agent teamwork: {why}.")),
+                Item::Alert(
+                    NoticeKind::Error,
+                    format!("Couldn't change agent teamwork: {why}."),
+                ),
             ),
         }
     }
@@ -229,7 +258,9 @@ impl Chat {
     pub(super) fn restore_controls(&self, stored: &ThreadControls) {
         if let Some(stored) = stored.sandbox.as_deref() {
             // A name that is no mode means the person meant to restrict.
-            self.lock().session.set_sandbox(confinement::mode_from_setting(Some(stored)).0);
+            self.lock()
+                .session
+                .set_sandbox(confinement::mode_from_setting(Some(stored)).0);
         }
         let has = self.lock().session.team();
         if let Some(on) = stored.team
@@ -249,7 +280,11 @@ mod tests {
     fn full_access_is_asked_about_and_narrowing_is_not() {
         use SandboxMode::{DangerFullAccess as Full, ReadOnly, WorkspaceWrite};
         assert!(needs_risk_ok(ReadOnly, Full) && needs_risk_ok(WorkspaceWrite, Full));
-        assert!(!needs_risk_ok(Full, Full) && !needs_risk_ok(Full, ReadOnly) && !needs_risk_ok(ReadOnly, WorkspaceWrite));
+        assert!(
+            !needs_risk_ok(Full, Full)
+                && !needs_risk_ok(Full, ReadOnly)
+                && !needs_risk_ok(ReadOnly, WorkspaceWrite)
+        );
         assert_eq!(narrower(Full, ReadOnly), ReadOnly);
         assert_eq!(narrower(ReadOnly, Full), ReadOnly);
     }

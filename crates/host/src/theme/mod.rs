@@ -6,8 +6,8 @@ use serde::Serialize;
 use crate::saved::appearance::{self, Appearance, Density, Width};
 
 mod derive;
-pub mod motion;
 pub mod fonts;
+pub mod motion;
 
 pub use derive::{Palette, Seed, contrast_ratio, derive};
 
@@ -21,7 +21,10 @@ pub fn palette_for(look: Appearance, system_dark: bool) -> Palette {
     if look.dark(system_dark) {
         derive(seed)
     } else {
-        derive(Seed { background: LIGHT_BACKGROUND, ..seed })
+        derive(Seed {
+            background: LIGHT_BACKGROUND,
+            ..seed
+        })
     }
 }
 
@@ -43,9 +46,30 @@ macro_rules! colors {
 }
 
 colors!(
-    canvas, sidebar, recess, surface_1, surface_2, surface_3, hairline, hairline_strong, ink, ink_muted, ink_subtle,
-    ink_disabled, accent, accent_text, on_accent, primary, primary_hover, primary_pressed, on_primary, success, warning,
-    danger, diff_added, diff_removed
+    canvas,
+    sidebar,
+    recess,
+    surface_1,
+    surface_2,
+    surface_3,
+    hairline,
+    hairline_strong,
+    ink,
+    ink_muted,
+    ink_subtle,
+    ink_disabled,
+    accent,
+    accent_text,
+    on_accent,
+    primary,
+    primary_hover,
+    primary_pressed,
+    on_primary,
+    success,
+    warning,
+    danger,
+    diff_added,
+    diff_removed
 );
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -93,10 +117,19 @@ mod tests {
         assert!(dark.dark);
         assert_eq!(dark.colors.canvas, "#141415");
         assert_eq!(dark.colors.sidebar, "#0c0c0d");
-        let light = describe(Appearance { mode: Mode::Light, ..Appearance::default() }, true);
+        let light = describe(
+            Appearance {
+                mode: Mode::Light,
+                ..Appearance::default()
+            },
+            true,
+        );
         assert!(!light.dark);
         assert_eq!(light.colors.canvas, "#ffffff");
-        let system = Appearance { mode: Mode::System, ..Appearance::default() };
+        let system = Appearance {
+            mode: Mode::System,
+            ..Appearance::default()
+        };
         assert!(describe(system, true).dark);
         assert!(!describe(system, false).dark);
     }

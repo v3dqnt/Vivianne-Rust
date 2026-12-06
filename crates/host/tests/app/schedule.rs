@@ -10,7 +10,9 @@ fn task(id: &str, target: Target) -> Task {
         id: id.to_owned(),
         title: "Morning check".to_owned(),
         prompt: "check the build".to_owned(),
-        timing: Timing::Every { every_seconds: 3600 },
+        timing: Timing::Every {
+            every_seconds: 3600,
+        },
         scheduled_at: 4_000_000_000_000,
         target,
         active: true,
@@ -32,7 +34,9 @@ fn an_automation_runs_in_a_new_thread_under_its_name() {
         ..automation::New::default()
     })
     .unwrap();
-    world.app.run_automation(automation::run_now(&made.id).unwrap());
+    world
+        .app
+        .run_automation(automation::run_now(&made.id).unwrap());
     let ids = opened(&mut world.updates);
     assert_eq!(ids.len(), 1);
     let chat = world.app.thread(&ids[0]).unwrap();
@@ -48,7 +52,14 @@ fn a_task_asked_to_run_now_is_sent_once_and_the_next_run_stays() {
     }
     let mut world = world();
     let store = Store::standard();
-    store.add(task("t1", Target::New { create: CreateSpec::default() })).unwrap();
+    store
+        .add(task(
+            "t1",
+            Target::New {
+                create: CreateSpec::default(),
+            },
+        ))
+        .unwrap();
     board::ask_to_run("t1");
     world.app.run_queued();
     assert!(!board::is_queued("t1"));
@@ -63,16 +74,29 @@ fn a_task_asked_to_run_now_is_sent_once_and_the_next_run_stays() {
     assert_eq!(entry.task.scheduled_at, 4_000_000_000_000);
 
     // A task for a busy conversation waits.
-    store.add(task("t2", Target::Session { session_id: ids[0].clone() })).unwrap();
+    store
+        .add(task(
+            "t2",
+            Target::Session {
+                session_id: ids[0].clone(),
+            },
+        ))
+        .unwrap();
     until("the first run ends", || !chat.is_running());
-    chat.send(vivianne_host::chat::controller::Message::words("busy", vivianne_core::Thinking::default()));
+    chat.send(vivianne_host::chat::controller::Message::words(
+        "busy",
+        vivianne_core::Thinking::default(),
+    ));
     board::ask_to_run("t2");
     world.app.run_queued();
     assert!(board::is_queued("t2"));
     until("the turn ends", || !chat.is_running());
     world.app.run_queued();
     assert!(!board::is_queued("t2"));
-    assert!(opened(&mut world.updates).is_empty(), "it went to the open thread");
+    assert!(
+        opened(&mut world.updates).is_empty(),
+        "it went to the open thread"
+    );
 
     // A deleted one just leaves the queue.
     board::ask_to_run("gone");

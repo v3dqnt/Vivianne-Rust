@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_host::panels::history::{Ask, History, Move};
 
@@ -29,7 +29,9 @@ impl NativeHistory {
     #[napi(constructor)]
     #[must_use]
     pub fn new(root: String) -> Self {
-        Self { history: Arc::new(History::new(&PathBuf::from(root))) }
+        Self {
+            history: Arc::new(History::new(&PathBuf::from(root))),
+        }
     }
 
     /// The promise gives whether anything changed.
@@ -55,7 +57,8 @@ impl NativeHistory {
     pub fn diff(&self, ask: String) -> AsyncTask<Job> {
         let history = self.history.clone();
         read(move || async move {
-            let ask: Ask = serde_json::from_str(&ask).map_err(|_| "That is not a file of this page.".to_owned())?;
+            let ask: Ask = serde_json::from_str(&ask)
+                .map_err(|_| "That is not a file of this page.".to_owned())?;
             history.diff(ask).await
         })
     }
@@ -69,7 +72,9 @@ impl NativeHistory {
     pub fn work_move(&self, kind: String, paths: Vec<String>) -> Result<AsyncTask<Job>> {
         let kind: Move = word(kind).map_err(failed)?;
         let history = self.history.clone();
-        Ok(change(move || async move { history.work_move(kind, &paths).await }))
+        Ok(change(move || async move {
+            history.work_move(kind, &paths).await
+        }))
     }
 
     #[napi(ts_return_type = "Promise<string>")]

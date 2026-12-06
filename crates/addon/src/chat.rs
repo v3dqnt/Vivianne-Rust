@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
 
-use napi::threadsafe_function::{ErrorStrategy, ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi::bindgen_prelude::AsyncTask;
+use napi::threadsafe_function::{ErrorStrategy, ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi::{Env, Error, JsFunction, Result, Task};
 use napi_derive::napi;
 use serde::de::DeserializeOwned;
@@ -74,11 +74,17 @@ pub(crate) fn show(chat: &Weak<Chat>, update: &ChatUpdate) {
         return;
     };
     let (chat, tag) = (chat.clone(), note.tag.clone());
-    vivianne_host::notify::show(&note.tag, &note.title, &note.body, note.quick, move |choice| {
-        if let Some(chat) = chat.upgrade() {
-            chat.chosen(&tag, choice);
-        }
-    });
+    vivianne_host::notify::show(
+        &note.tag,
+        &note.title,
+        &note.body,
+        note.quick,
+        move |choice| {
+            if let Some(chat) = chat.upgrade() {
+                chat.chosen(&tag, choice);
+            }
+        },
+    );
 }
 
 /// What to offer while typing, looked up off the interface's thread: it walks the project.
@@ -151,7 +157,10 @@ pub(crate) fn listener<T: Serialize + Send + 'static>(
 }
 
 /// A new conversation in `workspace`. Listening does not keep the program running by itself.
-#[napi(catch_unwind, ts_args_type = "workspace: string, onUpdates: (json: string) => void")]
+#[napi(
+    catch_unwind,
+    ts_args_type = "workspace: string, onUpdates: (json: string) => void"
+)]
 pub fn open_chat(env: Env, workspace: String, on_updates: JsFunction) -> Result<ChatHandle> {
     let runtime = crate::runtime()?;
     let workspace = PathBuf::from(workspace);
@@ -162,7 +171,9 @@ pub fn open_chat(env: Env, workspace: String, on_updates: JsFunction) -> Result<
     let (tx, rx) = unbounded_channel();
     let chat = Chat::new(session, selection, workspace, tx);
     let shown = Arc::downgrade(&chat);
-    listener(env, &runtime, on_updates, rx, move |update| show(&shown, update))?;
+    listener(env, &runtime, on_updates, rx, move |update| {
+        show(&shown, update)
+    })?;
     Ok(ChatHandle { chat })
 }
 

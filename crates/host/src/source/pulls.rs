@@ -100,7 +100,10 @@ fn review(v: &Value, now: i64) -> Said {
         "CHANGES_REQUESTED" => "requested changes",
         _ => "reviewed",
     };
-    Said { when: format!("{verb} {}", time::ago(s(v, "submitted_at"), now)), ..github::said(v, now) }
+    Said {
+        when: format!("{verb} {}", time::ago(s(v, "submitted_at"), now)),
+        ..github::said(v, now)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -117,7 +120,10 @@ pub struct File {
 fn file(v: &Value) -> File {
     let name = s(v, "filename").to_owned();
     File {
-        diff: v.get("patch").and_then(Value::as_str).map(|patch| whole_patch(&name, patch)),
+        diff: v
+            .get("patch")
+            .and_then(Value::as_str)
+            .map(|patch| whole_patch(&name, patch)),
         status: s(v, "status").to_owned(),
         added: n(v, "additions"),
         removed: n(v, "deletions"),
@@ -159,8 +165,14 @@ pub struct Part<T> {
 
 fn part<T>(answer: Result<Value, String>, read: impl Fn(&Value) -> Vec<T>) -> Part<T> {
     match answer {
-        Ok(v) => Part { rows: read(&v), problem: None },
-        Err(why) => Part { rows: Vec::new(), problem: Some(why) },
+        Ok(v) => Part {
+            rows: read(&v),
+            problem: None,
+        },
+        Err(why) => Part {
+            rows: Vec::new(),
+            problem: Some(why),
+        },
     }
 }
 
@@ -174,26 +186,51 @@ pub struct Detail {
 
 pub async fn open_list(root: &str, closed: bool) -> Result<Listing<Row>, String> {
     let state = if closed { "closed" } else { "open" };
-    let path = format!("/repos/{{repo}}/pulls?state={state}&per_page={PER_PAGE}&sort=updated&direction=desc");
+    let path = format!(
+        "/repos/{{repo}}/pulls?state={state}&per_page={PER_PAGE}&sort=updated&direction=desc"
+    );
     let found = get(root, path).await?;
     let now = time::now();
-    Ok(Listing { rows: list(&found).iter().map(|v| row(v, now)).collect(), capped: hit_cap(list(&found).len(), PER_PAGE) })
+    Ok(Listing {
+        rows: list(&found).iter().map(|v| row(v, now)).collect(),
+        capped: hit_cap(list(&found).len(), PER_PAGE),
+    })
 }
 
 pub async fn read(root: &str, number: u64) -> Result<Detail, String> {
     let (found, files, reviews) = futures::join!(
         get(root, format!("/repos/{{repo}}/pulls/{number}")),
-        get(root, format!("/repos/{{repo}}/pulls/{number}/files?per_page=100")),
-        get(root, format!("/repos/{{repo}}/pulls/{number}/reviews?per_page=50")),
+        get(
+            root,
+            format!("/repos/{{repo}}/pulls/{number}/files?per_page=100")
+        ),
+        get(
+            root,
+            format!("/repos/{{repo}}/pulls/{number}/reviews?per_page=50")
+        ),
     );
     let now = time::now();
     let found = pull(&found?, now);
-    let checks = get(root, format!("/repos/{{repo}}/commits/{}/check-runs?per_page=100", found.sha)).await;
+    let checks = get(
+        root,
+        format!(
+            "/repos/{{repo}}/commits/{}/check-runs?per_page=100",
+            found.sha
+        ),
+    )
+    .await;
     Ok(Detail {
         pull: found,
-        reviews: part(reviews, |v| list(v).iter().map(|v| review(v, now)).collect()),
+        reviews: part(reviews, |v| {
+            list(v).iter().map(|v| review(v, now)).collect()
+        }),
         files: part(files, |v| list(v).iter().map(file).collect()),
-        checks: part(checks, |v| under(v, "check_runs").iter().map(|v| check(v, now)).collect()),
+        checks: part(checks, |v| {
+            under(v, "check_runs")
+                .iter()
+                .map(|v| check(v, now))
+                .collect()
+        }),
     })
 }
 

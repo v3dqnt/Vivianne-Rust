@@ -31,12 +31,19 @@ pub struct Axis {
 pub fn axis(most: f64, least: f64, said: impl Fn(f64) -> String) -> Vec<Axis> {
     let most = if most > 0.0 { most } else { least };
     let base = 10f64.powf(most.log10().floor());
-    let top = [1.0, 2.0, 4.0, 5.0, 10.0].into_iter().map(|step| step * base).find(|top| *top >= most).unwrap_or(most);
+    let top = [1.0, 2.0, 4.0, 5.0, 10.0]
+        .into_iter()
+        .map(|step| step * base)
+        .find(|top| *top >= most)
+        .unwrap_or(most);
     (0..=4)
         .rev()
         .map(|quarter| {
             let value = top * f64::from(quarter) / 4.0;
-            Axis { value, label: said(value) }
+            Axis {
+                value,
+                label: said(value),
+            }
         })
         .collect()
 }
@@ -69,8 +76,8 @@ pub fn points(report: &Report, since: Option<&str>, today: &str) -> Vec<Point> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::report::Day;
+    use super::*;
 
     #[test]
     fn quiet_days_are_drawn_as_zero_up_to_today() {

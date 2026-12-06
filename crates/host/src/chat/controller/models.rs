@@ -29,7 +29,10 @@ impl Chat {
     #[must_use]
     pub fn model(&self) -> (String, String) {
         let state = self.lock();
-        (state.selection.provider.clone(), state.selection.model.clone())
+        (
+            state.selection.provider.clone(),
+            state.selection.model.clone(),
+        )
     }
 
     /// How many tokens the chosen model holds, when its provider says.
@@ -50,11 +53,21 @@ impl Chat {
     pub fn select_model(self: &Arc<Self>, provider: &str, id: &str) {
         let (choice, team, access) = {
             let mut state = self.lock();
-            let Some(choice) = state.models.iter().find(|m| m.provider == provider && m.id == id).cloned() else {
+            let Some(choice) = state
+                .models
+                .iter()
+                .find(|m| m.provider == provider && m.id == id)
+                .cloned()
+            else {
                 return;
             };
             if state.running {
-                self.push(&mut state, Item::Notice("Wait for the reply to finish before switching models.".to_owned()));
+                self.push(
+                    &mut state,
+                    Item::Notice(
+                        "Wait for the reply to finish before switching models.".to_owned(),
+                    ),
+                );
                 return;
             }
             (choice, state.session.team_wanted(), state.session.access())
@@ -63,7 +76,13 @@ impl Chat {
             self.use_coding_agent(choice);
             return;
         }
-        match setup::agent_for(&choice.provider, &choice.id, &self.workspace, team, Some(access)) {
+        match setup::agent_for(
+            &choice.provider,
+            &choice.id,
+            &self.workspace,
+            team,
+            Some(access),
+        ) {
             Ok(agent) => {
                 // The next thread starts on this model.
                 crate::saved::ui_state::save_model(&choice.provider, &choice.id);
@@ -79,13 +98,19 @@ impl Chat {
     }
 
     fn now_on(&self, state: &mut State, choice: &ModelChoice) {
-        state.selection = Selection { provider: choice.provider.clone(), model: choice.id.clone() };
+        state.selection = Selection {
+            provider: choice.provider.clone(),
+            model: choice.id.clone(),
+        };
         vivianne_telemetry::track(
             "model.switch",
             serde_json::json!({ "provider": choice.provider, "model": choice.id }),
         );
         Self::fit_context(state);
-        self.tell(ChatUpdate::Model { provider: choice.provider.clone(), model: choice.id.clone() });
+        self.tell(ChatUpdate::Model {
+            provider: choice.provider.clone(),
+            model: choice.id.clone(),
+        });
         self.tell_controls(state);
     }
 
@@ -94,11 +119,19 @@ impl Chat {
         state.session.switch_agent(agent, choice.context_window);
         self.now_on(&mut state, choice);
         if choice.tools == Some(false) {
-            let warning = format!("{} does not list tool calling, so it may not be able to read or change anything here. Pick another model for work in the project.", choice.name);
+            let warning = format!(
+                "{} does not list tool calling, so it may not be able to read or change anything here. Pick another model for work in the project.",
+                choice.name
+            );
             self.push(&mut state, Item::Alert(NoticeKind::Warning, warning));
         }
         if let Err(problem) = vivianne_ai::host::remember_last_model(&choice.provider, &choice.id) {
-            self.push(&mut state, Item::Notice(format!("Switched, but couldn't remember the choice: {problem}")));
+            self.push(
+                &mut state,
+                Item::Notice(format!(
+                    "Switched, but couldn't remember the choice: {problem}"
+                )),
+            );
         }
     }
 

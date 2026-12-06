@@ -1,7 +1,7 @@
 //! The rest of a conversation's calls: what it is set to, its model, commands, workflows, undo and notifications.
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_core::Thinking;
 
@@ -75,7 +75,8 @@ impl ChatHandle {
     #[napi(catch_unwind)]
     pub fn look_up_models(&self) -> Result<()> {
         let chat = self.chat.clone();
-        crate::runtime()?.spawn(async move { chat.set_models(vivianne_host::chat::models::discover().await) });
+        crate::runtime()?
+            .spawn(async move { chat.set_models(vivianne_host::chat::models::discover().await) });
         Ok(())
     }
 
@@ -103,15 +104,30 @@ impl ChatHandle {
 
     /// `steps` as JSON: `[{prompt, askFirst}]`.
     #[napi(catch_unwind)]
-    pub fn run_automation(&self, name: String, prompt: String, steps: String, thinking: String) -> Result<()> {
-        let steps: Vec<vivianne_host::chat::controller::Step> = serde_json::from_str(&steps).map_err(failed)?;
-        self.chat.run_automation(&name, &prompt, steps, word(thinking)?);
+    pub fn run_automation(
+        &self,
+        name: String,
+        prompt: String,
+        steps: String,
+        thinking: String,
+    ) -> Result<()> {
+        let steps: Vec<vivianne_host::chat::controller::Step> =
+            serde_json::from_str(&steps).map_err(failed)?;
+        self.chat
+            .run_automation(&name, &prompt, steps, word(thinking)?);
         Ok(())
     }
 
     #[napi(catch_unwind)]
-    pub fn run_scheduled(&self, name: String, message: String, new: bool, thinking: String) -> Result<()> {
-        self.chat.run_scheduled(&name, &message, new, word(thinking)?);
+    pub fn run_scheduled(
+        &self,
+        name: String,
+        message: String,
+        new: bool,
+        thinking: String,
+    ) -> Result<()> {
+        self.chat
+            .run_scheduled(&name, &message, new, word(thinking)?);
         Ok(())
     }
 

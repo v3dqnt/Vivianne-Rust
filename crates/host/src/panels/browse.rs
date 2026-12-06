@@ -47,11 +47,16 @@ fn openable(address: &str) -> bool {
         return false;
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].iter().any(|host| {
-        authority.strip_prefix(host).is_some_and(|port| {
-            port.is_empty() || port.strip_prefix(':').is_some_and(|n| n.bytes().all(|c| c.is_ascii_digit()))
+    ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]
+        .iter()
+        .any(|host| {
+            authority.strip_prefix(host).is_some_and(|port| {
+                port.is_empty()
+                    || port
+                        .strip_prefix(':')
+                        .is_some_and(|n| n.bytes().all(|c| c.is_ascii_digit()))
+            })
         })
-    })
 }
 
 /// The rows to show under `root` with the folders in `expanded` open.
@@ -62,9 +67,16 @@ pub fn tree(root: &Path, expanded: &[PathBuf]) -> Vec<TreeRow> {
     files::visible_rows(root, &expanded)
         .into_iter()
         .map(|row| {
-            let look = if row.is_dir { file_icons::folder(&row.name, row.expanded) } else { file_icons::file(&row.name) };
+            let look = if row.is_dir {
+                file_icons::folder(&row.name, row.expanded)
+            } else {
+                file_icons::file(&row.name)
+            };
             TreeRow {
-                letters: (!row.is_dir).then(|| file_icons::language(&row.name)).flatten().map(|(letters, _)| letters),
+                letters: (!row.is_dir)
+                    .then(|| file_icons::language(&row.name))
+                    .flatten()
+                    .map(|(letters, _)| letters),
                 mark: marks.get(&row.path).map(|kind| kind.letter()),
                 path: row.path.display().to_string(),
                 name: row.name,
@@ -110,7 +122,11 @@ pub struct Diff {
 
 fn diff_of(patch: &str) -> Option<Diff> {
     let (added, removed) = standing::counts(patch);
-    (!patch.is_empty()).then(|| Diff { patch: patch.to_owned(), added, removed })
+    (!patch.is_empty()).then(|| Diff {
+        patch: patch.to_owned(),
+        added,
+        removed,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -131,7 +147,9 @@ pub async fn state(path: &str) -> State {
         said,
         tone,
         changes: diff_of(&read.uncommitted),
-        branch: standing::branch_adds(&read).then(|| diff_of(&read.branch)).flatten(),
+        branch: standing::branch_adds(&read)
+            .then(|| diff_of(&read.branch))
+            .flatten(),
     }
 }
 
@@ -144,7 +162,13 @@ pub struct App {
 /// The apps a file can be opened in. It searches the whole path.
 #[must_use]
 pub fn apps() -> Vec<App> {
-    open_apps::list().into_iter().map(|app| App { id: app.id, label: app.label }).collect()
+    open_apps::list()
+        .into_iter()
+        .map(|app| App {
+            id: app.id,
+            label: app.label,
+        })
+        .collect()
 }
 
 /// # Errors
@@ -163,7 +187,12 @@ mod tests {
         std::fs::create_dir_all(dir.join("src")).expect("a folder");
         std::fs::write(dir.join("src").join("main.rs"), "fn main() {}\n").expect("a file");
         let rows = tree(&dir, &[dir.join("src")]);
-        assert_eq!(rows.iter().map(|r| (r.name.as_str(), r.depth, r.dir)).collect::<Vec<_>>(), [("src", 0, true), ("main.rs", 1, false)]);
+        assert_eq!(
+            rows.iter()
+                .map(|r| (r.name.as_str(), r.depth, r.dir))
+                .collect::<Vec<_>>(),
+            [("src", 0, true), ("main.rs", 1, false)]
+        );
         assert!(rows[1].letters.is_some());
         let opened = open(&dir.join("src").join("main.rs"));
         assert_eq!(opened.kind, "text");
@@ -175,10 +204,24 @@ mod tests {
 
     #[test]
     fn only_https_and_this_computers_own_server_are_opened() {
-        for yes in ["https://example.com/a", "http://localhost:5173", "http://127.0.0.1:3000/x", "http://[::1]:8080", "http://0.0.0.0:4000", "http://localhost"] {
+        for yes in [
+            "https://example.com/a",
+            "http://localhost:5173",
+            "http://127.0.0.1:3000/x",
+            "http://[::1]:8080",
+            "http://0.0.0.0:4000",
+            "http://localhost",
+        ] {
             assert!(openable(yes), "{yes}");
         }
-        for no in ["http://example.com", "http://localhost.example.com", "http://localhost@example.com", "http://localhost:80@example.com", "file:///C:/x", "localhost:5173"] {
+        for no in [
+            "http://example.com",
+            "http://localhost.example.com",
+            "http://localhost@example.com",
+            "http://localhost:80@example.com",
+            "file:///C:/x",
+            "localhost:5173",
+        ] {
             assert!(!openable(no), "{no}");
         }
     }

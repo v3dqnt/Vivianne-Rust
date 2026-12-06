@@ -1,9 +1,9 @@
 // The button that opens a list of choices: its words, a mark that it opens, and what it is for under the pointer.
-// It is as small as the message box's row asks, and grows with the interface size.
+// Its words are quieter than what is typed over it, and it grows with the interface size.
 import { Button } from '@gpuix/react'
 import { Icon, type IconName } from './icon'
 import { Tip, useTip } from './text'
-import { radius, useLook } from './theme'
+import { radius, SECONDARY, useLook } from './theme'
 
 export function MenuButton({ testId, label, tip, open, press, caret = true, icon }: {
   testId: string
@@ -25,11 +25,11 @@ export function MenuButton({ testId, label, tip, open, press, caret = true, icon
         aria-label={tip ? `${label}. ${tip}` : label}
         aria-expanded={open}
         onClick={press}
-        style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 * scale, height: 20 * scale, minWidth: 0, paddingLeft: 4 * scale, paddingRight: 4 * scale, borderRadius: radius.control, cursor: 'pointer', backgroundColor: open ? colors.surface3 : 'transparent', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+        style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 6 * scale, height: 28 * scale, minWidth: 0, paddingLeft: 8 * scale, paddingRight: 8 * scale, borderRadius: radius.control, cursor: 'pointer', backgroundColor: open ? colors.surface3 : 'transparent', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
       >
-        {icon && <Icon name={icon} color={colors.ink} size={12 * scale} />}
-        <text style={{ color: colors.ink, fontSize: 12 * scale, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 }}>{label}</text>
-        {caret && <Icon name="chevronDown" color={colors.inkMuted} size={12 * scale} />}
+        {icon && <Icon name={icon} color={colors.inkMuted} size={14 * scale} />}
+        <text style={{ color: colors.inkMuted, fontFamily: SECONDARY, fontSize: 13 * scale, fontWeight: 500, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 }}>{label}</text>
+        {caret && <Icon name="chevronDown" color={colors.inkSubtle} size={12 * scale} />}
       </Button>
     </div>
   )

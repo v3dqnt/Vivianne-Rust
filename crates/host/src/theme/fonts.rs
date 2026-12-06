@@ -29,18 +29,36 @@ static OWN: LazyLock<Vec<Vec<u8>>> = LazyLock::new(|| {
 /// Every `.otf` and `.ttf` file in `folder`, the Regular weight first: GPUIX draws everything bold when another
 /// weight of a family is registered before it.
 fn read(folder: &Path) -> Vec<Vec<u8>> {
-    let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
     let mut files: Vec<_> = entries
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("otf") || x.eq_ignore_ascii_case("ttf")))
+        .filter(|p| {
+            p.extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("otf") || x.eq_ignore_ascii_case("ttf"))
+        })
         .collect();
-    files.sort_by_key(|p| (!p.file_stem().is_some_and(|s| s.to_string_lossy().ends_with("-Regular")), p.clone()));
-    files.into_iter().filter_map(|p| std::fs::read(p).ok()).collect()
+    files.sort_by_key(|p| {
+        (
+            !p.file_stem()
+                .is_some_and(|s| s.to_string_lossy().ends_with("-Regular")),
+            p.clone(),
+        )
+    });
+    files
+        .into_iter()
+        .filter_map(|p| std::fs::read(p).ok())
+        .collect()
 }
 
 fn family_for(own: &[Vec<u8>]) -> &'static str {
-    if own.is_empty() { ALTERNATE_FAMILY } else { FIRST_FAMILY }
+    if own.is_empty() {
+        ALTERNATE_FAMILY
+    } else {
+        FIRST_FAMILY
+    }
 }
 
 /// The family the app's text is set in.
@@ -52,7 +70,11 @@ pub fn family() -> &'static str {
 /// The font files to register at start: the compiled ones, then the person's own.
 #[must_use]
 pub fn files() -> Vec<Cow<'static, [u8]>> {
-    COMPILED.iter().map(|b| Cow::Borrowed(*b)).chain(OWN.iter().map(|b| Cow::Owned(b.clone()))).collect()
+    COMPILED
+        .iter()
+        .map(|b| Cow::Borrowed(*b))
+        .chain(OWN.iter().map(|b| Cow::Owned(b.clone())))
+        .collect()
 }
 
 #[cfg(test)]
@@ -64,7 +86,10 @@ mod tests {
         for bytes in COMPILED {
             // An OpenType file starts with its tag, and names its family in the name table (as UTF-16).
             assert_eq!(&bytes[..4], b"OTTO");
-            let family: Vec<u8> = ALTERNATE_FAMILY.encode_utf16().flat_map(u16::to_be_bytes).collect();
+            let family: Vec<u8> = ALTERNATE_FAMILY
+                .encode_utf16()
+                .flat_map(u16::to_be_bytes)
+                .collect();
             assert!(bytes.windows(family.len()).any(|w| w == family.as_slice()));
         }
         assert_eq!(family_for(&[]), "Quicksand");

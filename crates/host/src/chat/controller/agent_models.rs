@@ -28,11 +28,25 @@ pub struct AgentModels {
 pub fn agent_menu(list: Vec<AgentModel>, current: Option<String>) -> AgentModels {
     let label = current
         .as_ref()
-        .and_then(|id| list.iter().find(|model| &model.id == id).map(|model| model.name.clone()))
+        .and_then(|id| {
+            list.iter()
+                .find(|model| &model.id == id)
+                .map(|model| model.name.clone())
+        })
         .or_else(|| current.clone())
         .unwrap_or_else(|| "Default model".to_owned());
-    let models = list.into_iter().map(|model| AgentModelChoice { id: model.id, name: model.name }).collect();
-    AgentModels { label, current, models }
+    let models = list
+        .into_iter()
+        .map(|model| AgentModelChoice {
+            id: model.id,
+            name: model.name,
+        })
+        .collect();
+    AgentModels {
+        label,
+        current,
+        models,
+    }
 }
 
 impl Chat {
@@ -44,13 +58,17 @@ impl Chat {
             return None;
         }
         let thread = self.thread_id();
-        let live = crate::services::get().and_then(|services| services.acp.session_info(&thread, &harness));
+        let live = crate::services::get()
+            .and_then(|services| services.acp.session_info(&thread, &harness));
         let list = live
             .as_ref()
             .map(acp::models_of)
             .filter(|list| !list.is_empty())
             .unwrap_or_else(|| acp::known_models(&harness));
-        let current = live.as_ref().and_then(acp::current_model_id).or_else(|| acp::preferred_model(&harness));
+        let current = live
+            .as_ref()
+            .and_then(acp::current_model_id)
+            .or_else(|| acp::preferred_model(&harness));
         Some(agent_menu(list, current))
     }
 

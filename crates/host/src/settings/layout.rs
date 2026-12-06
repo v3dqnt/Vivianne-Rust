@@ -15,13 +15,17 @@ pub struct LayoutPage {
 #[must_use]
 pub fn read() -> LayoutPage {
     let saved = layout_prefs::get();
-    LayoutPage { sidebar_side: saved.sidebar_side, shortcuts: shortcuts::table(&saved) }
+    LayoutPage {
+        sidebar_side: saved.sidebar_side,
+        shortcuts: shortcuts::table(&saved),
+    }
 }
 
 /// # Errors
 /// A word that is neither side, or a failed write.
 pub fn set_sidebar_side(word: &str) -> Result<(), String> {
-    let side = Side::parse(word).ok_or_else(|| format!("The sidebar goes left or right, not {word}."))?;
+    let side =
+        Side::parse(word).ok_or_else(|| format!("The sidebar goes left or right, not {word}."))?;
     let mut layout = layout_prefs::get();
     layout.sidebar_side = side;
     layout_prefs::store(layout)

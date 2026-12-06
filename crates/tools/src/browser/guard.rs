@@ -84,9 +84,22 @@ where
 {
     let args = sanitised(args);
     if let Some(why) = refuse(tool, &args) {
+        crate::reflect::note(
+            crate::reflect::Kind::Browser,
+            tool,
+            &Value::Object(args),
+            &Err(why.clone()),
+        );
         return Err(why);
     }
-    let result = run(Value::Object(args)).await;
+    let result = run(Value::Object(args.clone())).await;
+    // Noted before the page's words are wrapped, and only as the kind of failure it was.
+    crate::reflect::note(
+        crate::reflect::Kind::Browser,
+        tool,
+        &Value::Object(args),
+        &result,
+    );
     result
         .map(|t| marked(capped(t)))
         .map_err(|e| marked(capped(e)))

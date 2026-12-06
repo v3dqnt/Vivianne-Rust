@@ -57,7 +57,11 @@ fn stage(v: &Value, started: &str, ended: &str, now: i64) -> Stage {
         name: s(v, "name").to_owned(),
         status: s(v, "status").to_owned(),
         conclusion: s(v, "conclusion").to_owned(),
-        took: time::duration(v.get(started).and_then(Value::as_str), v.get(ended).and_then(Value::as_str), now),
+        took: time::duration(
+            v.get(started).and_then(Value::as_str),
+            v.get(ended).and_then(Value::as_str),
+            now,
+        ),
     }
 }
 
@@ -104,7 +108,11 @@ fn run(v: &Value, now: i64) -> Run {
     } else {
         vec![Move::Rerun]
     };
-    let title = if s(v, "display_title").is_empty() { s(v, "name") } else { s(v, "display_title") };
+    let title = if s(v, "display_title").is_empty() {
+        s(v, "name")
+    } else {
+        s(v, "display_title")
+    };
     let ended = if live { "" } else { "updated_at" };
     Run {
         id: n(v, "id"),
@@ -134,7 +142,10 @@ fn job(v: &Value, now: i64) -> Job {
         id: n(v, "id"),
         url: s(v, "html_url").to_owned(),
         stage: stage(v, "started_at", "completed_at", now),
-        steps: under(v, "steps").iter().map(|st| stage(st, "started_at", "completed_at", now)).collect(),
+        steps: under(v, "steps")
+            .iter()
+            .map(|st| stage(st, "started_at", "completed_at", now))
+            .collect(),
     }
 }
 
@@ -151,25 +162,51 @@ pub struct Detail {
 
 fn detail(found: &Value, jobs: Result<Value, String>, now: i64) -> Detail {
     let (jobs, problem) = match jobs {
-        Ok(v) => (under(&v, "jobs").iter().map(|j| job(j, now)).collect(), None),
+        Ok(v) => (
+            under(&v, "jobs").iter().map(|j| job(j, now)).collect(),
+            None,
+        ),
         Err(why) => (Vec::new(), Some(why)),
     };
     let jobs: Vec<Job> = jobs;
-    let failed_job = jobs.iter().find(|j| j.stage.conclusion == "failure").map(|j| j.id);
-    Detail { run: run(found, now), jobs, problem, failed_job }
+    let failed_job = jobs
+        .iter()
+        .find(|j| j.stage.conclusion == "failure")
+        .map(|j| j.id);
+    Detail {
+        run: run(found, now),
+        jobs,
+        problem,
+        failed_job,
+    }
 }
 
 pub async fn runs(root: &str, target: Option<&str>) -> Result<Listing<Run>, String> {
     let path = path_in(target, &format!("runs?per_page={PER_PAGE}"))?;
     let found = call(root.to_owned(), path, "GET", None, false).await?;
     let (now, rows) = (time::now(), under(&found, "workflow_runs"));
-    Ok(Listing { rows: rows.iter().map(|r| run(r, now)).collect(), capped: hit_cap(rows.len(), PER_PAGE) })
+    Ok(Listing {
+        rows: rows.iter().map(|r| run(r, now)).collect(),
+        capped: hit_cap(rows.len(), PER_PAGE),
+    })
 }
 
 pub async fn read(root: &str, target: Option<&str>, id: u64) -> Result<Detail, String> {
     let (found, jobs) = futures::join!(
-        call(root.to_owned(), path_in(target, &format!("runs/{id}"))?, "GET", None, false),
-        call(root.to_owned(), path_in(target, &format!("runs/{id}/jobs?per_page=100"))?, "GET", None, false),
+        call(
+            root.to_owned(),
+            path_in(target, &format!("runs/{id}"))?,
+            "GET",
+            None,
+            false
+        ),
+        call(
+            root.to_owned(),
+            path_in(target, &format!("runs/{id}/jobs?per_page=100"))?,
+            "GET",
+            None,
+            false
+        ),
     );
     Ok(detail(&found?, jobs, time::now()))
 }
@@ -185,17 +222,30 @@ pub struct Log {
 
 fn log(text: &str) -> Log {
     let (tail, lines) = log_tail(text);
-    Log { cut: lines > super::logs::LOG_LINES, text: tail, lines }
+    Log {
+        cut: lines > super::logs::LOG_LINES,
+        text: tail,
+        lines,
+    }
 }
 
 pub async fn job_log(root: &str, target: Option<&str>, job: u64) -> Result<Log, String> {
-    let found = call(root.to_owned(), path_in(target, &format!("jobs/{job}/logs"))?, "GET", None, true).await?;
+    let found = call(
+        root.to_owned(),
+        path_in(target, &format!("jobs/{job}/logs"))?,
+        "GET",
+        None,
+        true,
+    )
+    .await?;
     Ok(log(found.as_str().unwrap_or("")))
 }
 
 pub async fn change(root: &str, target: Option<&str>, id: u64, wanted: Move) -> Result<(), String> {
     let path = path_in(target, &format!("runs/{id}/{}", wanted.tail()))?;
-    call(root.to_owned(), path, "POST", None, false).await.map(drop)
+    call(root.to_owned(), path, "POST", None, false)
+        .await
+        .map(drop)
 }
 
 #[cfg(test)]

@@ -123,7 +123,9 @@ pub(crate) mod stand_in {
 pub fn load() -> Config {
     #[cfg(test)]
     if true {
-        return stand_in::CONNECTED.with(|c| c.borrow().clone()).unwrap_or_default();
+        return stand_in::CONNECTED
+            .with(|c| c.borrow().clone())
+            .unwrap_or_default();
     }
     path()
         .ok()
@@ -236,7 +238,10 @@ pub async fn recall(query: &str) -> Vec<MemoryEntry> {
     let resp = match with_key(c.post(url).json(&recall_body(query))).send().await {
         Ok(resp) if resp.status().is_success() => resp,
         Ok(resp) => {
-            log::warn!("[memory] Hindsight answered a recall with {}", resp.status());
+            log::warn!(
+                "[memory] Hindsight answered a recall with {}",
+                resp.status()
+            );
             return Vec::new();
         }
         Err(e) => {
@@ -265,7 +270,10 @@ pub async fn retain(text: &str) {
     let body = serde_json::json!({ "items": [{ "content": redacted, "context": "Vivianne" }], "async": true });
     match with_key(c.post(url).json(&body)).send().await {
         Ok(resp) if resp.status().is_success() => {}
-        Ok(resp) => log::warn!("[memory] Hindsight did not keep a memory: it answered {}", resp.status()),
+        Ok(resp) => log::warn!(
+            "[memory] Hindsight did not keep a memory: it answered {}",
+            resp.status()
+        ),
         Err(e) => log::warn!("[memory] Hindsight did not keep a memory: {e}"),
     }
 }

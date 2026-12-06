@@ -1,7 +1,7 @@
 //! The Providers page. Keys go in through here and never come back out.
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use serde::Serialize;
 use vivianne_host::services::{self, Services};
@@ -78,15 +78,20 @@ pub fn custom_formats() -> Result<String> {
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn save_custom_provider(form: String) -> AsyncTask<Job> {
     Job::task(move || {
-        let form: custom::Form = serde_json::from_str(&form).map_err(|_| failed("That is not a provider form."))?;
+        let form: custom::Form =
+            serde_json::from_str(&form).map_err(|_| failed("That is not a provider form."))?;
         let hub = services::get().map(|s| &*s.hub);
-        crate::runtime()?.block_on(custom::save(hub, form)).map_err(failed)
+        crate::runtime()?
+            .block_on(custom::save(hub, form))
+            .map_err(failed)
     })
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn add_custom_model(provider: String, model: String, context: Option<u32>) -> AsyncTask<Job> {
-    change(move || async move { custom::add_model(&provider, &model, context.map(u64::from)).await })
+    change(
+        move || async move { custom::add_model(&provider, &model, context.map(u64::from)).await },
+    )
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]

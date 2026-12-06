@@ -16,21 +16,33 @@ use crate::chat::session::RESUME_PROMPT;
 /// How often an idle thread with running jobs looks for one that ended.
 const JOB_CHECK: Duration = Duration::from_secs(1);
 
-const STEP_WAITS: &str = "The next step waits for your OK: it is in the message box. Send it to go on.";
-const INTERRUPTED: &str =
-    "This task was interrupted when the app closed. Send the message below to carry on, or ignore it.";
+const STEP_WAITS: &str =
+    "The next step waits for your OK: it is in the message box. Send it to go on.";
+const INTERRUPTED: &str = "This task was interrupted when the app closed. Send the message below to carry on, or ignore it.";
 
 impl Chat {
     /// Starts an automation here: names the thread, sends its first prompt, and keeps its later steps to send as
     /// each reply ends.
-    pub fn run_automation(self: &Arc<Self>, name: &str, prompt: &str, steps: Vec<Step>, thinking: Thinking) {
+    pub fn run_automation(
+        self: &Arc<Self>,
+        name: &str,
+        prompt: &str,
+        steps: Vec<Step>,
+        thinking: Thinking,
+    ) {
         self.rename(name);
         self.lock().steps = steps.into();
         self.send(Message::words(prompt, thinking));
     }
 
     /// Sends a scheduled task's message here; a conversation it just made takes the task's name.
-    pub fn run_scheduled(self: &Arc<Self>, name: &str, message: &str, new: bool, thinking: Thinking) {
+    pub fn run_scheduled(
+        self: &Arc<Self>,
+        name: &str,
+        message: &str,
+        new: bool,
+        thinking: Thinking,
+    ) {
         if new {
             self.rename(name);
         }
@@ -102,7 +114,11 @@ impl Chat {
                     chat.wake(&agent);
                     return;
                 }
-                quiet = if agent.background_running() { 0 } else { quiet + 1 };
+                quiet = if agent.background_running() {
+                    0
+                } else {
+                    quiet + 1
+                };
                 if chat.is_running() {
                     return;
                 }

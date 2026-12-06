@@ -71,7 +71,12 @@ pub async fn capture_turn(
 }
 
 /// Notes what a conversation said before it was condensed, from the summary that replaced it.
-pub async fn capture_condensed(root: &str, thread: Option<&str>, summary: &str, auth: Option<Arc<AuthState>>) -> bool {
+pub async fn capture_condensed(
+    root: &str,
+    thread: Option<&str>,
+    summary: &str,
+    auth: Option<Arc<AuthState>>,
+) -> bool {
     let summary = head(summary, SUMMARY_CHARS);
     if summary.is_empty() {
         return false;
@@ -93,13 +98,19 @@ pub async fn recall_context(
         return None;
     }
     let query = head(request, 2_000);
-    let effort = crate::Effort { depth: Depth::Low, patience: Some(PATIENCE) };
+    let effort = crate::Effort {
+        depth: Depth::Low,
+        patience: Some(PATIENCE),
+    };
     let hits = crate::recall_with(root, true, &query, None, auth, None, effort).await;
     let mut lines = Vec::new();
     let mut size = 0;
     let said = |part: &str| history.iter().any(|m| m.text.contains(part));
     let news = hits.iter().filter(|h| {
-        let body = head(h.text.strip_prefix(CONDENSED).unwrap_or(&h.text), ECHO_CHARS);
+        let body = head(
+            h.text.strip_prefix(CONDENSED).unwrap_or(&h.text),
+            ECHO_CHARS,
+        );
         let carried = matches!(h.kind.as_str(), "fact" | "instruction");
         let own = thread.is_some() && h.session_id.as_deref() == thread;
         !(carried || own || said(&body))
@@ -141,7 +152,13 @@ pub async fn after_turn(
 }
 
 /// When a conversation is condensed: keep what the summary says before the detail is gone.
-pub async fn after_condensing(root: &str, events: &Events, auth: Option<Arc<AuthState>>, model: &ModelRef, summary: &str) {
+pub async fn after_condensing(
+    root: &str,
+    events: &Events,
+    auth: Option<Arc<AuthState>>,
+    model: &ModelRef,
+    summary: &str,
+) {
     crate::note_model(root, model).await;
     // The summary stays in the conversation, which is how it is kept from being brought back into it.
     if capture_condensed(root, None, summary, auth).await {
@@ -152,10 +169,15 @@ pub async fn after_condensing(root: &str, events: &Events, auth: Option<Arc<Auth
 async fn extract(root: &str, events: &Events, model: &ModelRef) {
     let state = crate::state_snapshot(root).await;
     // Turning notes into facts is a model call, which needs sign-in.
-    if !state.enabled || !state.extraction_enabled || events.try_state::<Arc<AuthState>>().is_none() {
+    if !state.enabled || !state.extraction_enabled || events.try_state::<Arc<AuthState>>().is_none()
+    {
         return;
     }
-    let model = if model.id.is_empty() { state.last_model } else { Some(model.clone()) };
+    let model = if model.id.is_empty() {
+        state.last_model
+    } else {
+        Some(model.clone())
+    };
     let Some(model) = model else { return };
     let (events, root) = (events.clone(), root.to_owned());
     tokio::spawn(async move { crate::run_l1_extraction(events, root, model).await });

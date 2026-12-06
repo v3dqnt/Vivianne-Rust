@@ -71,15 +71,24 @@ fn cloud(id: &str, name: &str, source: Option<KeySource>) -> Cloud {
 #[must_use]
 pub fn page_of(custom: &[CustomProvider], sources: &HashMap<String, KeySource>) -> Providers {
     Providers {
-        cloud: CLOUD_PROVIDERS.iter().map(|(id, name)| cloud(id, name, sources.get(*id).copied())).collect(),
-        custom: custom.iter().map(|p| custom::view(p, keys::connected(sources.get(&p.id).copied()))).collect(),
+        cloud: CLOUD_PROVIDERS
+            .iter()
+            .map(|(id, name)| cloud(id, name, sources.get(*id).copied()))
+            .collect(),
+        custom: custom
+            .iter()
+            .map(|p| custom::view(p, keys::connected(sources.get(&p.id).copied())))
+            .collect(),
     }
 }
 
 /// Reads the custom providers and asks the key store who has a key.
 pub async fn page(hub: &Hub) -> Providers {
     let custom = vivianne_ai::custom_providers::list().await;
-    let mut ids: Vec<String> = CLOUD_PROVIDERS.iter().map(|(id, _)| (*id).to_owned()).collect();
+    let mut ids: Vec<String> = CLOUD_PROVIDERS
+        .iter()
+        .map(|(id, _)| (*id).to_owned())
+        .collect();
     ids.extend(custom.iter().map(|p| p.id.clone()));
     page_of(&custom, &hub.sources(&ids).await)
 }
@@ -91,7 +100,10 @@ mod tests {
     #[test]
     fn the_catalog_matches_the_old_apps_provider_ids() {
         for (id, _) in CLOUD_PROVIDERS {
-            assert!(vivianne_ai::ai::provider_registry::provider_spec(id).is_some(), "{id} is not a known provider");
+            assert!(
+                vivianne_ai::ai::provider_registry::provider_spec(id).is_some(),
+                "{id} is not a known provider"
+            );
         }
     }
 
@@ -103,7 +115,13 @@ mod tests {
             ("google".to_owned(), KeySource::None),
         ]);
         let page = page_of(&[], &sources);
-        let of = |id: &str| page.cloud.iter().find(|c| c.id == id).expect("listed").clone();
+        let of = |id: &str| {
+            page.cloud
+                .iter()
+                .find(|c| c.id == id)
+                .expect("listed")
+                .clone()
+        };
         assert!(of("anthropic").connected && of("anthropic").saved);
         assert!(of("openai").connected && !of("openai").saved);
         assert!(!of("google").connected && !of("groq").connected);

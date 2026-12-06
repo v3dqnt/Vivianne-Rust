@@ -59,6 +59,7 @@ test('a switch is saved, a key is handed on and emptied, and erasing asks first'
   await screen.until(() => backend.settings.reliability().autoRetry !== before)
 
   await screen.press('settings-providers')
+  await screen.press('provider-sample')
   await screen.type('key-sample', 'a b c')
   // GPUIX has no password field: the letters are painted in no colour, and are no text element of their own.
   expect(screen.renderer.getAllText().join()).not.toContain('abc')
@@ -86,5 +87,18 @@ test('a scheduled task is written in the box and listed', async () => {
   await screen.until(() => backend.tasks.list(undefined, 'nightly').rows.length === 1)
   await screen.shows('nightly')
   backend.tasks.delete(backend.tasks.list(undefined, 'nightly').rows[0]!.id)
+  screen.unmount()
+}, 120_000)
+
+test('a wide window lays a page out as a grid of tiles', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'viv-settings-wide-'))
+  const { api } = standIn()
+  const screen = await mount(<Settings folder={folder} api={api} />, 1600, 900)
+  for (const id of ['diagnostics', 'reliability']) {
+    await screen.press(`settings-${id}`)
+    await screen.until(() => !screen.said().includes('Reading…'))
+    expect([id, await screen.window.getByTestId('problem').count()]).toEqual([id, 0])
+    if (process.env.SHOTS) await screen.window.screenshot({ path: join(process.env.SHOTS, `wide-${id}.png`) })
+  }
   screen.unmount()
 }, 120_000)

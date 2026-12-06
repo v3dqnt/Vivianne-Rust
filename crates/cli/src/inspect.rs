@@ -121,7 +121,11 @@ pub fn doctor(mut args: Vec<String>) -> Result<bool, Usage> {
         if unreadable.is_empty() {
             "all readable".to_owned()
         } else {
-            unreadable.iter().map(|p| format!("{}: {}", p.file, p.why)).collect::<Vec<_>>().join("; ")
+            unreadable
+                .iter()
+                .map(|p| format!("{}: {}", p.file, p.why))
+                .collect::<Vec<_>>()
+                .join("; ")
         },
     ));
     let (_, problems) = profiles::list(&ws);
@@ -327,7 +331,11 @@ pub fn profiles_cmd(mut args: Vec<String>) -> Result<(), Usage> {
 pub fn thread_cmd(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
     // These take flags of their own, so they read their arguments before any are taken here.
-    if let Some(sub) = args.first().cloned().filter(|s| ["search", "trace", "event", "export"].contains(&s.as_str())) {
+    if let Some(sub) = args
+        .first()
+        .cloned()
+        .filter(|s| ["search", "trace", "event", "export"].contains(&s.as_str()))
+    {
         let folder = workspace().display().to_string();
         return crate::thread_query::run(&sub, args, json_out, &folder);
     }
@@ -335,93 +343,186 @@ pub fn thread_cmd(mut args: Vec<String>) -> Result<(), Usage> {
     let to = take_value(&mut args, "--to")?;
     let before = take_value(&mut args, "--before")?;
     let number = |what: &str, text: Option<String>| -> Result<Option<usize>, Usage> {
-        text.map(|t| t.parse::<usize>().map_err(|_| Usage(format!("{what} needs a whole number, got `{t}`")))).transpose()
+        text.map(|t| {
+            t.parse::<usize>()
+                .map_err(|_| Usage(format!("{what} needs a whole number, got `{t}`")))
+        })
+        .transpose()
     };
-    let (from, to, before) = (number("--from", from)?, number("--to", to)?, number("--before", before)?);
+    let (from, to, before) = (
+        number("--from", from)?,
+        number("--to", to)?,
+        number("--before", before)?,
+    );
     let folder = workspace().display().to_string();
-    let id = |args: &[String]| args.get(1).cloned().ok_or_else(|| Usage("this thread command needs a thread id".to_owned()));
+    let id = |args: &[String]| {
+        args.get(1)
+            .cloned()
+            .ok_or_else(|| Usage("this thread command needs a thread id".to_owned()))
+    };
     match args.first().map(String::as_str) {
         Some("list") => {
-            let rows: Vec<Value> = store::list(&folder).into_iter().map(|t| json!({"id": t.id, "title": t.title, "updated_at": t.updated_at})).collect();
+            let rows: Vec<Value> = store::list(&folder)
+                .into_iter()
+                .map(|t| json!({"id": t.id, "title": t.title, "updated_at": t.updated_at}))
+                .collect();
             print(json_out, &json!({"threads": rows}), |s| {
-                s["threads"].as_array().into_iter().flatten().map(|t| format!("{}  {}\n", t["id"].as_str().unwrap_or_default(), t["title"].as_str().unwrap_or_default())).collect()
-            });
-            Ok(())
-        }
-        Some("events") => {
-            let id = id(&args)?;
-            let thread = store::load(&id).filter(|t| t.workspace == folder).ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
-            let events = session::range(&thread.history, from.unwrap_or(0), to.unwrap_or(usize::MAX));
-            let rows = serde_json::to_value(&events).unwrap_or(Value::Null);
-            print(json_out, &json!({"turns": session::turn_count(&thread.history), "events": rows}), |s| {
-                s["events"]
+                s["threads"]
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .map(|e| {
-                        let text = e["text"].as_str().unwrap_or_default().replace('\n', " ");
-                        let shown: String = text.chars().take(80).collect();
-                        format!("{:>4}  turn {}  {}  {shown}\n", e["seq"], e["turn"], e["type"].as_str().unwrap_or_default())
+                    .map(|t| {
+                        format!(
+                            "{}  {}\n",
+                            t["id"].as_str().unwrap_or_default(),
+                            t["title"].as_str().unwrap_or_default()
+                        )
                     })
                     .collect()
             });
             Ok(())
         }
+        Some("events") => {
+            let id = id(&args)?;
+            let thread = store::load(&id)
+                .filter(|t| t.workspace == folder)
+                .ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
+            let events =
+                session::range(&thread.history, from.unwrap_or(0), to.unwrap_or(usize::MAX));
+            let rows = serde_json::to_value(&events).unwrap_or(Value::Null);
+            print(
+                json_out,
+                &json!({"turns": session::turn_count(&thread.history), "events": rows}),
+                |s| {
+                    s["events"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|e| {
+                            let text = e["text"].as_str().unwrap_or_default().replace('\n', " ");
+                            let shown: String = text.chars().take(80).collect();
+                            format!(
+                                "{:>4}  turn {}  {}  {shown}\n",
+                                e["seq"],
+                                e["turn"],
+                                e["type"].as_str().unwrap_or_default()
+                            )
+                        })
+                        .collect()
+                },
+            );
+            Ok(())
+        }
         Some("fork") => {
             let id = id(&args)?;
             let before = before.ok_or_else(|| Usage("fork needs --before <turn>".to_owned()))?;
-            store::load(&id).filter(|t| t.workspace == folder).ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
+            store::load(&id)
+                .filter(|t| t.workspace == folder)
+                .ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
             let forked = store::fork(&id, before).map_err(Usage)?;
-            print(json_out, &json!({"id": forked.id, "title": forked.title, "messages": forked.history.len()}), |s| format!("{}\n", s["id"].as_str().unwrap_or_default()));
+            print(
+                json_out,
+                &json!({"id": forked.id, "title": forked.title, "messages": forked.history.len()}),
+                |s| format!("{}\n", s["id"].as_str().unwrap_or_default()),
+            );
             Ok(())
         }
         Some("stats") => {
             let id = id(&args)?;
-            let thread = store::load(&id).filter(|t| t.workspace == folder).ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
+            let thread = store::load(&id)
+                .filter(|t| t.workspace == folder)
+                .ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
             // Folded from the saved state when there is one, so a long conversation is not read from the start each time.
             let snapshot = vivianne_runtime::projection::project(&id, &thread.history)
                 .and_then(|p| p.views.get("stats").cloned())
-                .unwrap_or_else(|| serde_json::to_value(session_stats::stats(&thread.history)).unwrap_or(Value::Null));
+                .unwrap_or_else(|| {
+                    serde_json::to_value(session_stats::stats(&thread.history))
+                        .unwrap_or(Value::Null)
+                });
             print(json_out, &snapshot, |s| {
-                ["turns", "steps", "tool_calls", "failed_tool_calls", "context_messages", "llm_ms", "tool_ms", "first_token_ms", "decode_ms", "timed_steps"].iter().map(|k| format!("{k:<18} {}\n", s[*k])).collect()
+                [
+                    "turns",
+                    "steps",
+                    "tool_calls",
+                    "failed_tool_calls",
+                    "context_messages",
+                    "llm_ms",
+                    "tool_ms",
+                    "first_token_ms",
+                    "decode_ms",
+                    "timed_steps",
+                ]
+                .iter()
+                .map(|k| format!("{k:<18} {}\n", s[*k]))
+                .collect()
             });
             Ok(())
         }
         Some("outline") => {
             let id = id(&args)?;
-            let thread = store::load(&id).filter(|t| t.workspace == folder).ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
+            let thread = store::load(&id)
+                .filter(|t| t.workspace == folder)
+                .ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
             let rows = vivianne_runtime::projection::project(&id, &thread.history)
                 .and_then(|p| p.views.get("outline").cloned())
-                .unwrap_or_else(|| serde_json::to_value(session_stats::outline(&thread.history)).unwrap_or(Value::Null));
+                .unwrap_or_else(|| {
+                    serde_json::to_value(session_stats::outline(&thread.history))
+                        .unwrap_or(Value::Null)
+                });
             print(json_out, &json!({"turns": rows}), |s| {
                 s["turns"]
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .map(|t| format!("{:>3}  {}\n       {}\n", t["turn"], t["prompt"].as_str().unwrap_or_default(), t["response"].as_str().unwrap_or_default()))
+                    .map(|t| {
+                        format!(
+                            "{:>3}  {}\n       {}\n",
+                            t["turn"],
+                            t["prompt"].as_str().unwrap_or_default(),
+                            t["response"].as_str().unwrap_or_default()
+                        )
+                    })
                     .collect()
             });
             Ok(())
         }
         Some("generations") => {
             let id = id(&args)?;
-            store::load(&id).filter(|t| t.workspace == folder).ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
+            store::load(&id)
+                .filter(|t| t.workspace == folder)
+                .ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
             let rows: Vec<Value> = store::generations(&id)
                 .into_iter()
                 .map(|g| json!({"generation": g, "messages": store::load_generation(&id, g).ok().flatten().map(|t| t.history.len())}))
                 .collect();
             print(json_out, &json!({"generations": rows}), |s| {
-                s["generations"].as_array().into_iter().flatten().map(|g| format!("g{}  {} messages
-", g["generation"], g["messages"])).collect()
+                s["generations"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|g| {
+                        format!(
+                            "g{}  {} messages
+",
+                            g["generation"], g["messages"]
+                        )
+                    })
+                    .collect()
             });
             Ok(())
         }
         Some("mention") => {
             let id = id(&args)?;
-            let mention = thread_refs::mention_of(&id, &folder).ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
-            print(json_out, &json!({"mention": mention}), |s| format!("{}\n", s["mention"].as_str().unwrap_or_default()));
+            let mention = thread_refs::mention_of(&id, &folder)
+                .ok_or_else(|| Usage(format!("there is no saved thread {id} in this project")))?;
+            print(json_out, &json!({"mention": mention}), |s| {
+                format!("{}\n", s["mention"].as_str().unwrap_or_default())
+            });
             Ok(())
         }
-        other => Err(Usage(format!("thread needs `list`, `events`, `stats`, `outline`, `fork`, `search`, `trace`, `event`, `export`, `generations` or `mention`, got `{}`", other.unwrap_or("nothing")))),
+        other => Err(Usage(format!(
+            "thread needs `list`, `events`, `stats`, `outline`, `fork`, `search`, `trace`, `event`, `export`, `generations` or `mention`, got `{}`",
+            other.unwrap_or("nothing")
+        ))),
     }
 }

@@ -15,27 +15,106 @@ pub struct Def {
 }
 
 pub const CATALOG: &[Def] = &[
-    Def { id: "sidebar.toggle", label: "Show or hide the sidebar", group: "App", default: "Mod+B" },
-    Def { id: "terminal.toggle", label: "Show or hide the terminal", group: "App", default: "Mod+J" },
-    Def { id: "settings.open", label: "Open Settings", group: "App", default: "Mod+," },
-    Def { id: "chat.new", label: "New chat", group: "Chat", default: "Mod+Shift+N" },
-    Def { id: "chat.focus", label: "Focus the message box", group: "Chat", default: "Mod+L" },
-    Def { id: "chat.stop", label: "Stop the agent", group: "Chat", default: "Mod+Shift+." },
-    Def { id: "project.1", label: "Switch to project 1", group: "Projects", default: "Mod+1" },
-    Def { id: "project.2", label: "Switch to project 2", group: "Projects", default: "Mod+2" },
-    Def { id: "project.3", label: "Switch to project 3", group: "Projects", default: "Mod+3" },
-    Def { id: "project.4", label: "Switch to project 4", group: "Projects", default: "Mod+4" },
-    Def { id: "project.5", label: "Switch to project 5", group: "Projects", default: "Mod+5" },
-    Def { id: "project.6", label: "Switch to project 6", group: "Projects", default: "Mod+6" },
-    Def { id: "project.7", label: "Switch to project 7", group: "Projects", default: "Mod+7" },
-    Def { id: "project.8", label: "Switch to project 8", group: "Projects", default: "Mod+8" },
-    Def { id: "project.9", label: "Switch to project 9", group: "Projects", default: "Mod+9" },
+    Def {
+        id: "sidebar.toggle",
+        label: "Show or hide the sidebar",
+        group: "App",
+        default: "Mod+B",
+    },
+    Def {
+        id: "terminal.toggle",
+        label: "Show or hide the terminal",
+        group: "App",
+        default: "Mod+J",
+    },
+    Def {
+        id: "settings.open",
+        label: "Open Settings",
+        group: "App",
+        default: "Mod+,",
+    },
+    Def {
+        id: "chat.new",
+        label: "New chat",
+        group: "Chat",
+        default: "Mod+Shift+N",
+    },
+    Def {
+        id: "chat.focus",
+        label: "Focus the message box",
+        group: "Chat",
+        default: "Mod+L",
+    },
+    Def {
+        id: "chat.stop",
+        label: "Stop the agent",
+        group: "Chat",
+        default: "Mod+Shift+.",
+    },
+    Def {
+        id: "project.1",
+        label: "Switch to project 1",
+        group: "Projects",
+        default: "Mod+1",
+    },
+    Def {
+        id: "project.2",
+        label: "Switch to project 2",
+        group: "Projects",
+        default: "Mod+2",
+    },
+    Def {
+        id: "project.3",
+        label: "Switch to project 3",
+        group: "Projects",
+        default: "Mod+3",
+    },
+    Def {
+        id: "project.4",
+        label: "Switch to project 4",
+        group: "Projects",
+        default: "Mod+4",
+    },
+    Def {
+        id: "project.5",
+        label: "Switch to project 5",
+        group: "Projects",
+        default: "Mod+5",
+    },
+    Def {
+        id: "project.6",
+        label: "Switch to project 6",
+        group: "Projects",
+        default: "Mod+6",
+    },
+    Def {
+        id: "project.7",
+        label: "Switch to project 7",
+        group: "Projects",
+        default: "Mod+7",
+    },
+    Def {
+        id: "project.8",
+        label: "Switch to project 8",
+        group: "Projects",
+        default: "Mod+8",
+    },
+    Def {
+        id: "project.9",
+        label: "Switch to project 9",
+        group: "Projects",
+        default: "Mod+9",
+    },
 ];
 
 /// The key `Mod` means on this system: Cmd on a Mac, Ctrl elsewhere.
 #[must_use]
 pub fn platform_mod() -> &'static str {
-    if cfg!(target_os = "macos") { "cmd" } else { "ctrl" }
+    if cfg!(target_os = "macos") {
+        "cmd"
+    } else {
+        "ctrl"
+    }
 }
 
 /// A chord the person typed, read and checked. `flags` are Mod, Ctrl, Alt and Shift, in that order.
@@ -88,7 +167,11 @@ fn editing_keys(platform_mod: &str) -> Vec<String> {
         .iter()
         .map(|letter| format!("{platform_mod}-{letter}"))
         .collect();
-    keys.extend(["left", "right", "backspace", "delete"].iter().map(|key| format!("{platform_mod}-{key}")));
+    keys.extend(
+        ["left", "right", "backspace", "delete"]
+            .iter()
+            .map(|key| format!("{platform_mod}-{key}")),
+    );
     keys
 }
 
@@ -117,7 +200,10 @@ fn key_name(word: &str) -> Option<String> {
     if let Some(name) = named_key(word) {
         return Some(name.to_owned());
     }
-    if let Some(number) = word.strip_prefix(['F', 'f']).and_then(|rest| rest.parse::<u8>().ok()) {
+    if let Some(number) = word
+        .strip_prefix(['F', 'f'])
+        .and_then(|rest| rest.parse::<u8>().ok())
+    {
         return (1..=12).contains(&number).then(|| format!("F{number}"));
     }
     let mut chars = word.chars();
@@ -164,15 +250,23 @@ pub fn chord(text: &str, platform_mod: &'static str) -> Result<Chord, String> {
     }
     let key = key_name(key_word)
         .ok_or_else(|| format!("\u{201c}{key_word}\u{201d} is not a key I know."))?;
-    let chord = Chord { platform_mod, flags, key };
+    let chord = Chord {
+        platform_mod,
+        flags,
+        key,
+    };
     let is_function_key = chord.key.starts_with('F');
     if !chord.has_plain_modifier() && !is_function_key {
         return Err(
-            "Start with Mod, Ctrl or Alt, so typing is not taken over. Shift alone is typing.".to_owned(),
+            "Start with Mod, Ctrl or Alt, so typing is not taken over. Shift alone is typing."
+                .to_owned(),
         );
     }
     if editing_keys(platform_mod).contains(&chord.keystroke()) {
-        return Err(format!("{} is kept for editing text in a box.", chord.canonical()));
+        return Err(format!(
+            "{} is kept for editing text in a box.",
+            chord.canonical()
+        ));
     }
     Ok(chord)
 }
@@ -203,19 +297,27 @@ pub fn table(layout: &Layout) -> Vec<Row> {
         .map(|def| {
             let saved = layout.shortcuts.get(def.id).map(String::as_str);
             let usable = |keys: &str| {
-                keystroke_of(keys).filter(|stroke| !taken.contains(stroke)).map(|stroke| (keys.to_owned(), stroke))
+                keystroke_of(keys)
+                    .filter(|stroke| !taken.contains(stroke))
+                    .map(|stroke| (keys.to_owned(), stroke))
             };
-            let chosen = saved
-                .and_then(usable)
-                .or_else(|| usable(def.default));
+            let chosen = saved.and_then(usable).or_else(|| usable(def.default));
             let keys = match chosen {
                 Some((keys, stroke)) => {
                     taken.push(stroke);
-                    chord(&keys, platform_mod()).map(|c| c.canonical()).unwrap_or_default()
+                    chord(&keys, platform_mod())
+                        .map(|c| c.canonical())
+                        .unwrap_or_default()
                 }
                 None => String::new(),
             };
-            Row { id: def.id, label: def.label, group: def.group, default: def.default, keys }
+            Row {
+                id: def.id,
+                label: def.label,
+                group: def.group,
+                default: def.default,
+                keys,
+            }
         })
         .collect()
 }
@@ -241,14 +343,23 @@ pub fn set_keys_in(layout: &mut Layout, id: &str, text: &str) -> Result<(), Stri
         let moved = was.id != id && was.keys != now.keys;
         let mine = was.id == id && now.keys != typed.canonical();
         if moved {
-            return Err(format!("{} is already used by {}.", typed.canonical(), was.label));
+            return Err(format!(
+                "{} is already used by {}.",
+                typed.canonical(),
+                was.label
+            ));
         }
         if mine {
             let holder = after
                 .iter()
-                .find(|row| row.id != id && keystroke_of(&row.keys).as_deref() == Some(stroke.as_str()))
+                .find(|row| {
+                    row.id != id && keystroke_of(&row.keys).as_deref() == Some(stroke.as_str())
+                })
                 .map_or("another shortcut", |row| row.label);
-            return Err(format!("{} is already used by {holder}.", typed.canonical()));
+            return Err(format!(
+                "{} is already used by {holder}.",
+                typed.canonical()
+            ));
         }
     }
     *layout = next;

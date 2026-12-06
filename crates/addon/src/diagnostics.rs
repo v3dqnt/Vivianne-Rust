@@ -43,5 +43,20 @@ pub fn clear_recorded() -> AsyncTask<Job> {
 /// The promise gives what to say about where the report went.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn send_report(text: String, attach: bool) -> AsyncTask<Job> {
-    Job::task(move || crate::runtime()?.block_on(diagnostics::send(&text, attach)).map_err(failed))
+    Job::task(move || {
+        crate::runtime()?
+            .block_on(diagnostics::send(&text, attach))
+            .map_err(failed)
+    })
+}
+
+/// The skills found, as JSON rows; `workspace` is the open folder, whose own skills are included.
+#[napi(catch_unwind)]
+pub fn skills_page(workspace: Option<String>) -> napi::Result<String> {
+    crate::chat::json(&vivianne_host::settings::skills::list(workspace.as_deref()))
+}
+
+#[napi(catch_unwind)]
+pub fn set_skill_enabled(name: String, on: bool) -> napi::Result<()> {
+    vivianne_host::settings::skills::set_enabled(&name, on).map_err(failed)
 }

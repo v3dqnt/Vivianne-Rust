@@ -442,7 +442,9 @@ fn start_run(
             Err(why) => {
                 let _ = shared.events.send(ServerMessage::RunEvent {
                     thread_id: thread_id.clone(),
-                    event: WireEvent::Failed { message: why.to_string() },
+                    event: WireEvent::Failed {
+                        message: why.to_string(),
+                    },
                 });
                 shared.set_state(&thread_id, AgentState::Idle);
                 shared

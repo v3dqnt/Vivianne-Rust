@@ -48,7 +48,9 @@ pub struct Review {
 static WRITING: Mutex<()> = Mutex::new(());
 
 fn folder() -> Option<PathBuf> {
-    vivianne_ai::paths::viv_home().ok().map(|home| home.join("agent").join("reviews"))
+    vivianne_ai::paths::viv_home()
+        .ok()
+        .map(|home| home.join("agent").join("reviews"))
 }
 
 fn read<T: DeserializeOwned + Default>(dir: &Path, file: &str) -> T {
@@ -62,7 +64,9 @@ fn write<T: Serialize>(dir: &Path, file: &str, value: &T) -> Result<(), String> 
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     let aside = dir.join(format!("{file}.tmp"));
-    std::fs::write(&aside, text).and_then(|()| std::fs::rename(&aside, dir.join(file))).map_err(|e| e.to_string())
+    std::fs::write(&aside, text)
+        .and_then(|()| std::fs::rename(&aside, dir.join(file)))
+        .map_err(|e| e.to_string())
 }
 
 fn key(pull: &PullRef) -> String {
@@ -72,7 +76,11 @@ fn key(pull: &PullRef) -> String {
 #[must_use]
 pub fn settings(project: &Path) -> Settings {
     let held = crate::source_control::settings::effective(project);
-    Settings { reviewer: held.reviewer, automatic: held.automatic_review, thread: held.review_thread }
+    Settings {
+        reviewer: held.reviewer,
+        automatic: held.automatic_review,
+        thread: held.review_thread,
+    }
 }
 
 /// Saves them where they come from: the project's own settings if it has any, else those of all projects.
@@ -82,14 +90,22 @@ pub fn settings(project: &Path) -> Settings {
 pub fn set_settings(project: &Path, settings: &Settings) -> Result<(), String> {
     use crate::source_control::settings as held;
     let key = held::project_key(project);
-    let own = held::load().projects.get(&key).is_some_and(|l| l.reviewer.is_some() || l.automatic_review.is_some());
+    let own = held::load()
+        .projects
+        .get(&key)
+        .is_some_and(|l| l.reviewer.is_some() || l.automatic_review.is_some());
     held::update(own.then_some(key.as_str()), |layer| {
         layer.reviewer.clone_from(&settings.reviewer);
         layer.automatic_review = Some(settings.automatic);
     })
 }
 
-fn put<T: Serialize + DeserializeOwned>(dir: &Path, file: &str, pull: &PullRef, value: T) -> Result<(), String> {
+fn put<T: Serialize + DeserializeOwned>(
+    dir: &Path,
+    file: &str,
+    pull: &PullRef,
+    value: T,
+) -> Result<(), String> {
     let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut all: BTreeMap<String, T> = read(dir, file);
     all.insert(key(pull), value);
@@ -109,7 +125,12 @@ pub fn link(pull: &PullRef) -> Option<String> {
 /// # Errors
 /// It cannot be written.
 pub fn set_link(pull: &PullRef, thread: &str) -> Result<(), String> {
-    put(&folder().ok_or("There is no home folder.")?, "links.json", pull, thread.to_owned())
+    put(
+        &folder().ok_or("There is no home folder.")?,
+        "links.json",
+        pull,
+        thread.to_owned(),
+    )
 }
 
 #[must_use]
@@ -118,7 +139,12 @@ pub fn review(pull: &PullRef) -> Option<Review> {
 }
 
 pub(super) fn set_review(pull: &PullRef, review: Review) -> Result<(), String> {
-    put(&folder().ok_or("There is no home folder.")?, "reviews.json", pull, review)
+    put(
+        &folder().ok_or("There is no home folder.")?,
+        "reviews.json",
+        pull,
+        review,
+    )
 }
 
 #[cfg(test)]
@@ -127,12 +153,39 @@ mod tests {
 
     #[test]
     fn links_are_kept_by_repository_and_number_whatever_the_case() {
-        let dir = std::env::temp_dir().join(format!("viv-review-{}", uuid::Uuid::new_v4().simple()));
-        let pull = PullRef { repo: "Me/App".into(), number: 4 };
+        let dir =
+            std::env::temp_dir().join(format!("viv-review-{}", uuid::Uuid::new_v4().simple()));
+        let pull = PullRef {
+            repo: "Me/App".into(),
+            number: 4,
+        };
         put(&dir, "links.json", &pull, "t1".to_owned()).unwrap();
-        put(&dir, "links.json", &PullRef { number: 5, ..pull.clone() }, "t2".to_owned()).unwrap();
-        assert_eq!(get::<String>(&dir, "links.json", &PullRef { repo: "me/app".into(), number: 4 }).as_deref(), Some("t1"));
-        assert_eq!(get::<String>(&dir, "links.json", &PullRef { number: 6, ..pull }), None);
+        put(
+            &dir,
+            "links.json",
+            &PullRef {
+                number: 5,
+                ..pull.clone()
+            },
+            "t2".to_owned(),
+        )
+        .unwrap();
+        assert_eq!(
+            get::<String>(
+                &dir,
+                "links.json",
+                &PullRef {
+                    repo: "me/app".into(),
+                    number: 4
+                }
+            )
+            .as_deref(),
+            Some("t1")
+        );
+        assert_eq!(
+            get::<String>(&dir, "links.json", &PullRef { number: 6, ..pull }),
+            None
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

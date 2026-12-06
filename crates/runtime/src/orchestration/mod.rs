@@ -22,9 +22,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use vivianne_tools::confinement::Confinement;
 use vivianne_core::Mode;
 use vivianne_providers::Provider;
+use vivianne_tools::confinement::Confinement;
 
 use crate::Agent;
 

@@ -18,7 +18,9 @@ pub fn is_picture(path: &Path) -> bool {
 /// A hue from 0 to 1 that stays the same for a name, so each workspace without a picture has its own colour.
 #[must_use]
 pub fn hue(name: &str) -> f32 {
-    let sum = name.bytes().fold(0_u32, |sum, byte| sum.wrapping_mul(31).wrapping_add(u32::from(byte)));
+    let sum = name.bytes().fold(0_u32, |sum, byte| {
+        sum.wrapping_mul(31).wrapping_add(u32::from(byte))
+    });
     f32::from(u16::try_from(sum % 360).unwrap_or(0)) / 360.0
 }
 
@@ -42,7 +44,10 @@ impl App {
             return Err(NOT_A_PICTURE.to_owned());
         }
         let picture = picture.map(|p| p.display().to_string());
-        crate::saved::ui_state::save_banner(&self.workspace().display().to_string(), picture.as_deref());
+        crate::saved::ui_state::save_banner(
+            &self.workspace().display().to_string(),
+            picture.as_deref(),
+        );
         self.tell(AppUpdate::Lists);
         Ok(())
     }

@@ -123,7 +123,12 @@ pub fn spent(used: &Sum) -> String {
     if used.requests == 0 {
         return "nothing".to_owned();
     }
-    format!("{} · {} tokens · {}", requests(used.requests), format::compact(used.processed()), format::cost(used))
+    format!(
+        "{} · {} tokens · {}",
+        requests(used.requests),
+        format::compact(used.processed()),
+        format::cost(used)
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -155,12 +160,22 @@ fn card(id: String, said: &Said, used: &Sum, now: u64) -> Card {
         name: format::agent_name(&id),
         sign_in: account.map(|a| a.kind.clone()),
         // The card shows no account or plan, so it does not promise either.
-        unreported: account.is_none().then(|| if said.found.contains(&id) { "Signed in, as last found." } else { "Sign-in not reported yet." }),
+        unreported: account.is_none().then(|| {
+            if said.found.contains(&id) {
+                "Signed in, as last found."
+            } else {
+                "Sign-in not reported yet."
+            }
+        }),
         reported: account.map(|a| format::ago(a.seen_at, now)),
         spent: spent(used),
         limits: limits
             .iter()
-            .map(|l| LimitRow { name: acp::limit_name(&l.kind), share: share(l, now), state: state(l, now) })
+            .map(|l| LimitRow {
+                name: acp::limit_name(&l.kind),
+                share: share(l, now),
+                state: state(l, now),
+            })
             .collect(),
         id,
     }
@@ -172,7 +187,12 @@ pub fn cards(report: &Report, said: &Said, now: u64) -> Vec<Card> {
     ids(report, &said.accounts)
         .into_iter()
         .map(|id| {
-            let used = report.agents.iter().find(|a| a.id == id).map(|a| a.sum.clone()).unwrap_or_default();
+            let used = report
+                .agents
+                .iter()
+                .find(|a| a.id == id)
+                .map(|a| a.sum.clone())
+                .unwrap_or_default();
             card(id, said, &used, now)
         })
         .collect()
@@ -191,13 +211,23 @@ mod tests {
             used: Some(1.0),
             seen_at: 400,
         };
-        assert_eq!(state(&old, 1000), "Reset since it was last reported · as of 10m ago");
-        assert_eq!(share(&old, 1000), None, "what was used before the reset is not drawn");
+        assert_eq!(
+            state(&old, 1000),
+            "Reset since it was last reported · as of 10m ago"
+        );
+        assert_eq!(
+            share(&old, 1000),
+            None,
+            "what was used before the reset is not drawn"
+        );
         let current = Limit {
             resets_at: Some(1600),
             ..old
         };
-        assert_eq!(state(&current, 1000), "reached · resets in 10m · as of 10m ago");
+        assert_eq!(
+            state(&current, 1000),
+            "reached · resets in 10m · as of 10m ago"
+        );
         assert_eq!(share(&current, 1000), Some(1.0));
     }
 
@@ -223,7 +253,10 @@ mod tests {
             organization: Some("Org name".into()),
             seen_at: 0,
         };
-        let said = Said { accounts: BTreeMap::from([("claude-acp".to_owned(), account)]), ..Said::default() };
+        let said = Said {
+            accounts: BTreeMap::from([("claude-acp".to_owned(), account)]),
+            ..Said::default()
+        };
         let drawn = cards(&Report::default(), &said, 10);
         assert_eq!(drawn[0].sign_in.as_deref(), Some("account"));
         let sent = serde_json::to_string(&drawn).expect("json");

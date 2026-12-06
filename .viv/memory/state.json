@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "autoConsolidate": true,
+  "createdAt": 1796454702086,
+  "updatedAt": 1796454702711,
+  "extractionEnabled": true,
+  "lastExtractionAt": 1796543884778,
+  "lastPersonaSynthesisAt": null,
+  "lastModel": {
+    "id": "baidu/ernie-5.5-flash-preview:free",
+    "name": "baidu/ernie-5.5-flash-preview:free",
+    "api": "unknown",
+    "provider": "openrouter",
+    "base_url": null,
+    "reasoning": false,
+    "max_tokens": 0,
+    "context_window": 0
+  },
+  "lastEpisodeAt": 1796543884778,
+  "lastSleepAt": 1796547143642,
+  "blockSecrets": false,
+  "redactedCount": 0
+}

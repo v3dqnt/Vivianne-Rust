@@ -230,9 +230,18 @@ mod tests {
         async fn ask(&self, _: &str, _: String, _: Duration) -> Result<String, String> {
             Err("unused".to_owned())
         }
-        async fn spawn(&self, _: Option<String>, _: String, _: Option<String>, held: Held) -> Result<NewThread, String> {
+        async fn spawn(
+            &self,
+            _: Option<String>,
+            _: String,
+            _: Option<String>,
+            held: Held,
+        ) -> Result<NewThread, String> {
             self.0.lock().unwrap().push(held);
-            Ok(NewThread { id: "new".to_owned(), title: "t".to_owned() })
+            Ok(NewThread {
+                id: "new".to_owned(),
+                title: "t".to_owned(),
+            })
         }
     }
 
@@ -253,11 +262,18 @@ mod tests {
             member: None,
             depth: 0,
         };
-        let out = scope(caller, SpawnThread.execute(&json!({ "prompt": "do it" }), "")).await;
+        let out = scope(
+            caller,
+            SpawnThread.execute(&json!({ "prompt": "do it" }), ""),
+        )
+        .await;
         assert!(!out.is_error, "{}", out.content);
         assert_eq!(
             *records.0.lock().unwrap(),
-            [Held { mode: Mode::Plan, sandbox: SandboxMode::ReadOnly }]
+            [Held {
+                mode: Mode::Plan,
+                sandbox: SandboxMode::ReadOnly
+            }]
         );
     }
 

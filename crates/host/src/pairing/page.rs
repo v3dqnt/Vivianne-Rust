@@ -43,9 +43,15 @@ pub struct Pairing {
 
 fn status_line(status: &Status) -> (String, &'static str) {
     match status {
-        Status::Connected { peer_display_name, .. } => {
-            (format!("Connected to {}", peer_display_name.as_deref().unwrap_or("your partner")), "good")
-        }
+        Status::Connected {
+            peer_display_name, ..
+        } => (
+            format!(
+                "Connected to {}",
+                peer_display_name.as_deref().unwrap_or("your partner")
+            ),
+            "good",
+        ),
         Status::Connecting => ("Connecting…".to_owned(), "busy"),
         Status::Failed { reason } => (reason.clone(), "bad"),
         Status::Disconnected => ("Not connected".to_owned(), "idle"),
@@ -54,8 +60,14 @@ fn status_line(status: &Status) -> (String, &'static str) {
 
 /// What each side's agent did, newest first.
 fn feed(store: &Store) -> Vec<String> {
-    let mine = store.my_activity.iter().map(|e| (e.at, collab::entry_line(e), "You"));
-    let theirs = store.peer_activity.iter().map(|e| (e.at, collab::entry_line(e), "Partner"));
+    let mine = store
+        .my_activity
+        .iter()
+        .map(|e| (e.at, collab::entry_line(e), "You"));
+    let theirs = store
+        .peer_activity
+        .iter()
+        .map(|e| (e.at, collab::entry_line(e), "Partner"));
     let mut feed: Vec<_> = mine.chain(theirs).collect();
     feed.sort_by_key(|f| std::cmp::Reverse(f.0));
     feed.into_iter()
@@ -95,7 +107,14 @@ fn of(
         notes: store.notes.iter().map(|n| n.text.clone()).collect(),
         chat: chat
             .into_iter()
-            .map(|e| Said { who: if e.from_peer { partner.clone() } else { "You".to_owned() }, text: e.text })
+            .map(|e| Said {
+                who: if e.from_peer {
+                    partner.clone()
+                } else {
+                    "You".to_owned()
+                },
+                text: e.text,
+            })
             .collect(),
         activity: feed(store),
         last_sync: store.last_sync.clone(),
@@ -119,7 +138,10 @@ pub struct PairPage {
 impl PairPage {
     #[must_use]
     pub fn new(folder: PathBuf) -> Self {
-        Self { folder, problem: Mutex::new(None) }
+        Self {
+            folder,
+            problem: Mutex::new(None),
+        }
     }
 
     fn said(&self, result: Result<(), String>) {
@@ -133,22 +155,39 @@ impl PairPage {
     /// Reads what is shown from where it is kept.
     pub async fn read(&self) -> Pairing {
         let project = self.project();
-        let store = project.as_ref().map(|p| collab::read(&p.id)).unwrap_or_default();
+        let store = project
+            .as_ref()
+            .map(|p| collab::read(&p.id))
+            .unwrap_or_default();
         let (code, status, chat) = match connection() {
-            Some(mp) => (Some(mp.my_id.clone()), mp.status().await, mp.chat_log().await),
+            Some(mp) => (
+                Some(mp.my_id.clone()),
+                mp.status().await,
+                mp.chat_log().await,
+            ),
             None => (None, Status::Disconnected, Vec::new()),
         };
-        let problem = self.problem.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let problem = self
+            .problem
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         of(project.as_ref(), code, &status, chat, &store, problem)
     }
 
     /// Pairs the folder's project with the partner whose code was typed, then connects.
     pub async fn pair(&self, name: &str, code: &str, remote: &str) {
-        let (folder, code, remote) = (self.folder.clone(), code.trim().to_owned(), remote.trim().to_owned());
+        let (folder, code, remote) = (
+            self.folder.clone(),
+            code.trim().to_owned(),
+            remote.trim().to_owned(),
+        );
         // It writes files and runs git.
-        let paired = tokio::task::spawn_blocking(move || projects::pair(&folder, &code, None, Some(&remote)).map(drop))
-            .await
-            .unwrap_or_else(|_| Err("Pairing didn't finish.".to_owned()));
+        let paired = tokio::task::spawn_blocking(move || {
+            projects::pair(&folder, &code, None, Some(&remote)).map(drop)
+        })
+        .await
+        .unwrap_or_else(|_| Err("Pairing didn't finish.".to_owned()));
         match paired {
             Ok(()) => self.connect(name).await,
             Err(why) => self.said(Err(why)),
@@ -157,11 +196,17 @@ impl PairPage {
 
     /// Connects to the paired partner, under `name` when one is given.
     pub async fn connect(&self, name: &str) {
-        let Some(code) = self.project().as_ref().and_then(Project::pairing).map(|p| p.peer_id) else {
+        let Some(code) = self
+            .project()
+            .as_ref()
+            .and_then(Project::pairing)
+            .map(|p| p.peer_id)
+        else {
             return;
         };
         let result = async {
-            let mp = connection().ok_or("Multiplayer isn't running: it needs a network connection.")?;
+            let mp =
+                connection().ok_or("Multiplayer isn't running: it needs a network connection.")?;
             if !name.trim().is_empty() {
                 mp.set_display_name(Some(name.trim().to_owned())).await;
             }
@@ -182,7 +227,13 @@ impl PairPage {
         if text.is_empty() {
             return;
         }
-        let result = async { connection().ok_or("Not connected.".to_owned())?.send_chat(text).await }.await;
+        let result = async {
+            connection()
+                .ok_or("Not connected.".to_owned())?
+                .send_chat(text)
+                .await
+        }
+        .await;
         self.said(result);
     }
 
@@ -223,7 +274,14 @@ mod tests {
 
     #[test]
     fn an_unpaired_folder_has_nothing_to_show_yet() {
-        let page = of(None, None, &Status::Disconnected, Vec::new(), &Store::default(), None);
+        let page = of(
+            None,
+            None,
+            &Status::Disconnected,
+            Vec::new(),
+            &Store::default(),
+            None,
+        );
         assert!(!page.paired && !page.connected && page.my_code.is_none());
         assert_eq!((page.status.as_str(), page.tone), ("Not connected", "idle"));
         assert_eq!(page.usage, "Partner's usage: not reported yet");
@@ -232,10 +290,21 @@ mod tests {
     #[test]
     fn the_talk_says_who_said_what() {
         let chat = vec![
-            ChatEntry { from_peer: true, text: "hi".into(), at: 1 },
-            ChatEntry { from_peer: false, text: "hello".into(), at: 2 },
+            ChatEntry {
+                from_peer: true,
+                text: "hi".into(),
+                at: 1,
+            },
+            ChatEntry {
+                from_peer: false,
+                text: "hello".into(),
+                at: 2,
+            },
         ];
-        let status = Status::Connected { peer_id: "p".into(), peer_display_name: Some("Ann".into()) };
+        let status = Status::Connected {
+            peer_id: "p".into(),
+            peer_display_name: Some("Ann".into()),
+        };
         let page = of(None, None, &status, chat, &Store::default(), None);
         assert_eq!(page.status, "Connected to Ann");
         let who: Vec<_> = page.chat.iter().map(|s| s.who.as_str()).collect();

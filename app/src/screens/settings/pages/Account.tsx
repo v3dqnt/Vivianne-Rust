@@ -1,19 +1,39 @@
-// The name and pictures shown in the app.
-import { useState } from 'react'
+// Your profile as others will see it: the banner and picture, your name and bio, then grouped lists of what is yours.
+// Bio, links, connected accounts, contributions and achievements have nothing behind them yet: each says so.
 import { useGpuixRequired } from '@gpuix/react'
 import type { PictureKind } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { Keep } from '../../../ui/controls'
-import { Line, Read } from '../../../ui/page'
+import { Icon, type IconName } from '../../../ui/icon'
+import { Item, Mark, Section, Soon } from '../List'
+import { Read } from '../../../ui/page'
 import { useResource } from '../../../ui/resource'
 import { Text } from '../../../ui/text'
+import { radius, useLook } from '../../../ui/theme'
 import type { PageProps } from '../backend'
-import { Group } from '../Group'
+
+const BANNER = 148
+const FACE = 96
+
+const ACCOUNTS: { id: string; name: string; color: string; icon: IconName; about: string }[] = [
+  { id: 'github', name: 'GitHub', color: '#444c56', icon: 'github', about: 'Repositories and contributions' },
+  { id: 'leetcode', name: 'LeetCode', color: '#e8930c', icon: 'leetcode', about: 'Problems solved and contest rating' },
+  { id: 'kaggle', name: 'Kaggle', color: '#1fa8e0', icon: 'kaggle', about: 'Competitions, notebooks and datasets' },
+]
+
+const ACHIEVEMENTS: { name: string; about: string; icon: IconName }[] = [
+  { name: 'First thread', about: 'Start a conversation', icon: 'chatBubble' },
+  { name: 'Shipped', about: 'Land a change the agent made', icon: 'rocket' },
+  { name: 'Collaborator', about: 'Join someone’s project', icon: 'pair' },
+  { name: 'Open door', about: 'Share a project', icon: 'share' },
+  { name: 'Regular', about: 'Seven days in a row', icon: 'calendar' },
+  { name: 'Centurion', about: 'A hundred threads', icon: 'trophy' },
+]
 
 export function AccountPage({ api }: PageProps) {
+  const { colors, scale } = useLook()
   const of = useResource(() => api.profile.page())
   const renderer = useGpuixRequired()
-  const [chosen, setChosen] = useState<string | null>(null)
   // The picture is kept whole, centred: the largest frame that fits its shape.
   const pick = (which: PictureKind) =>
     of.run('Reading the picture', async () => {
@@ -21,23 +41,67 @@ export function AccountPage({ api }: PageProps) {
       if (!path) return
       const picture = api.profile.check(which, path)
       await api.profile.keep(which, path, 1, picture.width / 2, picture.height / 2)
-      setChosen(path)
     })
   return (
     <Read of={of}>
       {profile => (
-        <Group>
-          <Line label="Name" hint={`Shown as ${profile.initials}`}>
-            <Keep key={profile.name} testId="profile-name" label="Name" initial={profile.name} action="Save" onKeep={name => void of.run('Saving', () => api.profile.setName(name))} />
-          </Line>
-          <Line label="Pictures" hint="Kept from the middle of the file you pick.">
-            <PressButton testId="avatar" onPress={() => void pick('avatar')}>Choose a picture of you</PressButton>
-            <PressButton testId="banner" onPress={() => void pick('banner')}>Choose a banner</PressButton>
-            <PressButton testId="clear-pictures" kind="quiet" onPress={() => void of.run('Removing', () => api.profile.clearPictures())}>Remove both</PressButton>
-          </Line>
-          {profile.avatar && <img src={profile.avatar} style={{ width: 64, height: 64, borderRadius: 32 }} />}
-          {chosen && <Text size="xs" tone="subtle">Saved.</Text>}
-        </Group>
+        <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 28 }}>
+          {/* The header: the banner, your picture centred on its edge, your name and bio under it. */}
+          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
+            {/* Banner and picture share one box of fixed height; the picture sits absolutely on the banner's lower edge. */}
+            <div style={{ display: 'flex', position: 'relative', flexShrink: 0, height: BANNER + FACE / 2 + 5 }}>
+            <div testId="account-banner" style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, height: BANNER, borderRadius: radius.composer, overflow: 'hidden', backgroundColor: colors.surface2 }}>
+              {profile.banner && <img src={profile.banner} objectFit="cover" style={{ width: '100%', height: BANNER, borderRadius: radius.composer }} />}
+            </div>
+            <div style={{ display: 'flex', position: 'absolute', top: BANNER - FACE / 2 - 5, left: 0, right: 0, justifyContent: 'center' }}>
+            <div style={{ display: 'flex', flexShrink: 0, padding: 5, borderRadius: FACE / 2 + 5, backgroundColor: colors.canvas }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: colors.surface3 }}>
+                {profile.avatar ? <img src={profile.avatar} objectFit="cover" style={{ width: FACE, height: FACE, borderRadius: FACE / 2 }} /> : <text style={{ color: colors.ink, fontSize: 32 * scale, fontWeight: 600 }}>{profile.initials}</text>}
+              </div>
+            </div>
+            </div>
+            </div>
+            <div style={{ display: 'flex', flexShrink: 0, alignSelf: 'center', marginTop: 12 }}><text style={{ color: colors.ink, fontSize: 26 * scale, fontWeight: 700 }}>{profile.name || 'Your name'}</text></div>
+            <div style={{ display: 'flex', flexShrink: 0, alignSelf: 'center', marginTop: 4 }}><Text size="sm" tone="subtle">No bio yet.</Text></div>
+            <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', flexShrink: 0, gap: 8, marginTop: 16 }}>
+              <PressButton testId="avatar" onPress={() => void pick('avatar')}>{profile.avatar ? 'Change picture' : 'Add a picture'}</PressButton>
+              <PressButton testId="banner" onPress={() => void pick('banner')}>{profile.banner ? 'Change banner' : 'Add a banner'}</PressButton>
+              {(profile.avatar || profile.banner) && (
+                <PressButton testId="clear-pictures" kind="quiet" onPress={() => void of.run('Removing', () => api.profile.clearPictures())}>Remove both</PressButton>
+              )}
+            </div>
+          </div>
+
+          <Section title="Profile">
+            <Item mark={<Mark color="#5e6ad2" icon="user" />} title="Name" detail={`Initials ${profile.initials}`} end={<Keep key={profile.name} testId="profile-name" label="Name" initial={profile.name} action="Save" onKeep={name => void of.run('Saving', () => api.profile.setName(name))} />} />
+            <Item mark={<Mark color="#3f8f5f" icon="pencil" />} title="Bio" detail="A line or two about you" end={<Soon />} />
+            <Item mark={<Mark color="#c2573a" icon="link" />} title="Links" detail="Your site, socials, portfolio" end={<Soon />} />
+          </Section>
+
+          <Section title="Connected accounts" note="Show what you have built elsewhere">
+            {ACCOUNTS.map(account => (
+              <Item key={account.id} mark={<Mark color={account.color} icon={account.icon} />} title={account.name} detail={account.about} end={<Soon />} />
+            ))}
+          </Section>
+
+          <Section title="Contributions" note="To other people’s Vivianne projects">
+            <Item mark={<Mark color="#6b7280" icon="changes" />} title="No contributions yet" detail="Changes you land in shared projects are listed here" end={<Soon />} />
+          </Section>
+
+          <Section title="Achievements" note={`0 of ${ACHIEVEMENTS.length}`}>
+            <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 4, flexShrink: 0 }}>
+              {ACHIEVEMENTS.map(badge => (
+                <div key={badge.name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '32.6%', paddingTop: 16, paddingBottom: 14, paddingLeft: 8, paddingRight: 8, borderRadius: radius.composer - 4, backgroundColor: colors.surface2 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface3 }}>
+                    <Icon name={badge.icon} color={colors.inkSubtle} size={18} />
+                  </div>
+                  <text style={{ width: '100%', textAlign: 'center', color: colors.inkMuted, fontSize: 13 * scale, fontWeight: 600 }}>{badge.name}</text>
+                  <text style={{ width: '100%', textAlign: 'center', color: colors.inkSubtle, fontSize: 11 * scale }}>{badge.about}</text>
+                </div>
+              ))}
+            </div>
+          </Section>
+        </div>
       )}
     </Read>
   )

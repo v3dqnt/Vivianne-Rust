@@ -20,7 +20,12 @@ pub struct Engine {
 pub fn engine_in(settings: &Value) -> Engine {
     let text = |name: &str| settings[KEY][name].as_str().unwrap_or_default().to_owned();
     Engine {
-        prefer: if text("prefer") == "cloud" { "cloud" } else { "local" }.to_owned(),
+        prefer: if text("prefer") == "cloud" {
+            "cloud"
+        } else {
+            "local"
+        }
+        .to_owned(),
         provider: text("provider"),
         model: text("model"),
         providers: EMBED_PROVIDERS.iter().map(|p| (*p).to_owned()).collect(),
@@ -43,7 +48,10 @@ pub fn embedder_value(prefer: &str, provider: &str, model: &str) -> Result<Value
         return Ok(Value::Null);
     }
     if !EMBED_PROVIDERS.contains(&provider) {
-        return Err(format!("The cloud provider must be one of: {}.", EMBED_PROVIDERS.join(", ")));
+        return Err(format!(
+            "The cloud provider must be one of: {}.",
+            EMBED_PROVIDERS.join(", ")
+        ));
     }
     if model.is_empty() {
         return Err("Name the cloud model.".to_owned());
@@ -86,7 +94,9 @@ pub async fn save(prefer: &str, provider: &str, model: &str) -> Result<String, S
     super::super::save(move |s| write_engine(s, value))
         .await
         .map_err(|why| format!("The engine was not saved: {why}"))?;
-    let model = embedding::embedder_refresh().await.map_err(|why| format!("The engine was not saved: {why}"))?;
+    let model = embedding::embedder_refresh()
+        .await
+        .map_err(|why| format!("The engine was not saved: {why}"))?;
     if let Some(services) = crate::services::get() {
         vivianne_ai::host::reembed_everywhere(&services.events);
     }
@@ -98,7 +108,9 @@ pub async fn save(prefer: &str, provider: &str, model: &str) -> Result<String, S
 /// # Errors
 /// Why it could not be tried.
 pub async fn test() -> Result<String, String> {
-    let events = crate::services::get().map(|s| s.events.clone()).ok_or("The services are not running yet.")?;
+    let events = crate::services::get()
+        .map(|s| s.events.clone())
+        .ok_or("The services are not running yet.")?;
     Ok(describe_test(&embedding::test_embedder(events).await?))
 }
 
@@ -120,7 +132,10 @@ mod tests {
             assert!(embedder_value("cloud", provider, "m").is_ok(), "{provider}");
         }
         let refused = embedder_value("cloud", "anthropic", "m").expect_err("not an embedder");
-        assert!(refused.contains("openai"), "the error names what is accepted: {refused}");
+        assert!(
+            refused.contains("openai"),
+            "the error names what is accepted: {refused}"
+        );
     }
 
     #[test]
@@ -154,15 +169,22 @@ mod tests {
     #[test]
     fn saving_the_engine_keeps_every_other_setting() {
         let mut settings = json!({"autoRetry": false});
-        write_engine(&mut settings, embedder_value("cloud", "nebius", "bge").expect("accepted"));
+        write_engine(
+            &mut settings,
+            embedder_value("cloud", "nebius", "bge").expect("accepted"),
+        );
         assert_eq!(settings["autoRetry"], false);
         assert_eq!(settings["memoryEmbedder"]["model"], "bge");
     }
 
     #[test]
     fn going_back_to_this_computer_with_nothing_filled_in_removes_the_saved_engine() {
-        let mut settings = json!({"memoryEmbedder": {"provider": "openai", "model": "m", "prefer": "cloud"}});
-        write_engine(&mut settings, embedder_value("local", "", " ").expect("accepted"));
+        let mut settings =
+            json!({"memoryEmbedder": {"provider": "openai", "model": "m", "prefer": "cloud"}});
+        write_engine(
+            &mut settings,
+            embedder_value("local", "", " ").expect("accepted"),
+        );
         assert_eq!(settings, json!({}));
     }
 }

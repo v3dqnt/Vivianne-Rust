@@ -17,11 +17,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 use vivianne_hub_client::{Client, Error, Transport};
 use vivianne_projects::model::{Project, ProjectId};
-use vivianne_projects::wire::{Audit, Listing, Members, Mine, Requests, Seen, SignInSettings, Standing};
+use vivianne_projects::wire::{
+    Audit, Listing, Members, Mine, Requests, Seen, SignInSettings, Standing,
+};
 
 pub use actions::{Action, Draft, Question};
 pub use command::Command;
-pub use page::{Account, Asked, Button, Card, Chip, FormStart, Front as FrontPage, Page, Policy, Yours};
+pub use page::{
+    Account, Asked, Button, Card, Chip, FormStart, Front as FrontPage, Page, Policy, Yours,
+};
 pub use project::{Activity, Member, Membership, People, ProjectPage, Setting, Tab, Text, Waiting};
 pub use words::{allowed, host_of, joining, person, role_choices, slug_of, tags_of};
 
@@ -122,7 +126,10 @@ impl State {
             self.user = None;
             self.name = None;
             self.mine = Mine::default();
-            self.problem = Some("The service no longer accepts your sign-in. You're browsing; sign in again.".to_owned());
+            self.problem = Some(
+                "The service no longer accepts your sign-in. You're browsing; sign in again."
+                    .to_owned(),
+            );
             return;
         }
         self.problem = Some(error.to_string());
@@ -186,7 +193,12 @@ impl Explore {
     /// The projects you belong to, as listed.
     #[must_use]
     pub fn memberships(&self) -> Vec<Listing> {
-        self.state().mine.projects.iter().map(|entry| entry.project.clone()).collect()
+        self.state()
+            .mine
+            .projects
+            .iter()
+            .map(|entry| entry.project.clone())
+            .collect()
     }
 
     /// Reads the front page again and, when signed in, what is mine.
@@ -199,11 +211,16 @@ impl Explore {
             state.clear_messages();
             state.open.as_ref().map(|o| o.listing.id.clone())
         };
-        futures::join!(self.load_page(None), self.load_mine(), self.load_sign_in(), async {
-            if let Some(id) = open {
-                self.load_project(id).await;
+        futures::join!(
+            self.load_page(None),
+            self.load_mine(),
+            self.load_sign_in(),
+            async {
+                if let Some(id) = open {
+                    self.load_project(id).await;
+                }
             }
-        });
+        );
     }
 
     /// Searches the directory, which is also how a category is chosen.
@@ -222,7 +239,11 @@ impl Explore {
     pub async fn more(&self) {
         let after = {
             let state = self.state();
-            state.listings.last().filter(|_| state.more).map(|l| l.slug.clone())
+            state
+                .listings
+                .last()
+                .filter(|_| state.more)
+                .map(|l| l.slug.clone())
         };
         if let Some(after) = after {
             self.load_page(Some(after)).await;
@@ -243,9 +264,20 @@ impl Explore {
         let found = {
             let state = self.state();
             let mine = state.mine.projects.iter().map(|e| &e.project);
-            let asked = state.mine.requests.iter().filter_map(|r| r.project.as_ref());
+            let asked = state
+                .mine
+                .requests
+                .iter()
+                .filter_map(|r| r.project.as_ref());
             let open = state.open.as_ref().map(|o| &o.listing);
-            state.listings.iter().chain(mine).chain(asked).chain(open).find(|l| l.id.0 == id).cloned()
+            state
+                .listings
+                .iter()
+                .chain(mine)
+                .chain(asked)
+                .chain(open)
+                .find(|l| l.id.0 == id)
+                .cloned()
         };
         if let Some(listing) = found {
             self.show_listing(listing).await;
@@ -296,7 +328,8 @@ impl Explore {
             }
             // The directory is always there on a real service.
             Err(Error::NotFound) => {
-                state.problem = Some("No shared-projects service answers at this address yet.".to_owned());
+                state.problem =
+                    Some("No shared-projects service answers at this address yet.".to_owned());
             }
             Err(error) => state.failed(&error),
         }

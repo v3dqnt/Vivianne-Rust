@@ -1,8 +1,8 @@
 //! A ```` ```chart ```` block: one series of numbers the model writes, drawn as a bar, line or pie chart. Any model can
 //! write one; a block that is not a chart this app can draw stays shown as the code it is.
 
-use serde::{Deserialize, Serialize};
 use crate::saved::appearance::Visuals;
+use serde::{Deserialize, Serialize};
 
 /// The most points a chart draws; more would crowd the labels past reading.
 pub const MOST_POINTS: usize = 40;
@@ -44,16 +44,26 @@ struct Raw {
 pub fn parse(json: &str) -> Option<Chart> {
     let raw: Raw = serde_json::from_str(json).ok()?;
     let count = raw.labels.len();
-    if count == 0 || count > MOST_POINTS || raw.values.len() != count || raw.values.iter().any(|v| !v.is_finite()) {
+    if count == 0
+        || count > MOST_POINTS
+        || raw.values.len() != count
+        || raw.values.iter().any(|v| !v.is_finite())
+    {
         return None;
     }
-    if raw.kind == Kind::Pie && (raw.values.iter().any(|v| *v < 0.0) || raw.values.iter().sum::<f64>() <= 0.0) {
+    if raw.kind == Kind::Pie
+        && (raw.values.iter().any(|v| *v < 0.0) || raw.values.iter().sum::<f64>() <= 0.0)
+    {
         return None;
     }
     Some(Chart {
         kind: raw.kind,
         title: plain(&raw.title, TITLE_CHARS),
-        labels: raw.labels.iter().map(|label| plain(label, LABEL_CHARS)).collect(),
+        labels: raw
+            .labels
+            .iter()
+            .map(|label| plain(label, LABEL_CHARS))
+            .collect(),
         values: raw.values,
         unit: plain(&raw.unit, UNIT_CHARS),
     })
@@ -61,7 +71,12 @@ pub fn parse(json: &str) -> Option<Chart> {
 
 /// Model text as plain words: control and invisible formatting characters go, and it is cut to `most` characters.
 fn plain(text: &str, most: usize) -> String {
-    text.chars().filter(|c| !c.is_control() && !is_invisible(*c)).take(most).collect::<String>().trim().to_owned()
+    text.chars()
+        .filter(|c| !c.is_control() && !is_invisible(*c))
+        .take(most)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 /// Characters that change how text runs without showing anything: bidirectional overrides, zero-width marks, the byte
@@ -82,8 +97,12 @@ pub fn value_text(value: f64) -> String {
 pub fn guide(visuals: Visuals) -> &'static str {
     match visuals {
         Visuals::Never => "",
-        Visuals::Helps => "\n\nA ```chart block {\"kind\":\"bar\"|\"line\"|\"pie\",\"title\",\"labels\":[],\"values\":[],\"unit\"} draws a chart: one series, equal-length labels and numbers. Use one only when a chart explains the numbers better than prose.",
-        Visuals::Always => "\n\nA ```chart block {\"kind\":\"bar\"|\"line\"|\"pie\",\"title\",\"labels\":[],\"values\":[],\"unit\"} draws a chart: one series, equal-length labels and numbers. Include one whenever the reply compares numbers.",
+        Visuals::Helps => {
+            "\n\nA ```chart block {\"kind\":\"bar\"|\"line\"|\"pie\",\"title\",\"labels\":[],\"values\":[],\"unit\"} draws a chart: one series, equal-length labels and numbers. Use one only when a chart explains the numbers better than prose."
+        }
+        Visuals::Always => {
+            "\n\nA ```chart block {\"kind\":\"bar\"|\"line\"|\"pie\",\"title\",\"labels\":[],\"values\":[],\"unit\"} draws a chart: one series, equal-length labels and numbers. Include one whenever the reply compares numbers."
+        }
     }
 }
 
@@ -93,7 +112,10 @@ mod tests {
 
     #[test]
     fn a_well_formed_chart_is_read_in_full() {
-        let chart = parse(r#"{"kind":"bar","title":"Sales","labels":["Jan","Feb"],"values":[3,4.5],"unit":"k"}"#).expect("a chart");
+        let chart = parse(
+            r#"{"kind":"bar","title":"Sales","labels":["Jan","Feb"],"values":[3,4.5],"unit":"k"}"#,
+        )
+        .expect("a chart");
         assert_eq!(chart.kind, Kind::Bar);
         assert_eq!(chart.title, "Sales");
         assert_eq!(chart.labels, ["Jan", "Feb"]);
@@ -113,7 +135,11 @@ mod tests {
     fn forty_points_are_the_most_and_a_pie_slice_may_be_zero() {
         let labels: Vec<String> = (0..MOST_POINTS).map(|n| format!("\"p{n}\"")).collect();
         let values: Vec<String> = (0..MOST_POINTS).map(|n| n.to_string()).collect();
-        let forty = format!(r#"{{"kind":"bar","title":"t","labels":[{}],"values":[{}]}}"#, labels.join(","), values.join(","));
+        let forty = format!(
+            r#"{{"kind":"bar","title":"t","labels":[{}],"values":[{}]}}"#,
+            labels.join(","),
+            values.join(",")
+        );
         assert_eq!(parse(&forty).map(|c| c.values.len()), Some(MOST_POINTS));
         assert!(parse(r#"{"kind":"pie","title":"t","labels":["a","b"],"values":[0,5]}"#).is_some());
     }
@@ -122,7 +148,11 @@ mod tests {
     fn what_cannot_be_drawn_is_refused_whole() {
         let labels: Vec<String> = (0..=MOST_POINTS).map(|n| format!("\"p{n}\"")).collect();
         let values: Vec<String> = (0..=MOST_POINTS).map(|n| n.to_string()).collect();
-        let too_many = format!(r#"{{"kind":"bar","title":"t","labels":[{}],"values":[{}]}}"#, labels.join(","), values.join(","));
+        let too_many = format!(
+            r#"{{"kind":"bar","title":"t","labels":[{}],"values":[{}]}}"#,
+            labels.join(","),
+            values.join(",")
+        );
         let cases = [
             r#"{"kind":"bar","title":"t","labels":[],"values":[]}"#,
             too_many.as_str(),
@@ -152,7 +182,12 @@ mod tests {
         let chart = parse(&json).expect("a chart");
         assert_eq!(chart.title.chars().count(), TITLE_CHARS);
         assert!(chart.title.starts_with("ABct"), "{}", chart.title);
-        assert!(!chart.title.chars().any(|c| c.is_control() || is_invisible(c)));
+        assert!(
+            !chart
+                .title
+                .chars()
+                .any(|c| c.is_control() || is_invisible(c))
+        );
         assert_eq!(chart.labels, ["xy"]);
         assert_eq!(chart.unit.chars().count(), UNIT_CHARS);
     }
@@ -170,7 +205,11 @@ mod tests {
         assert_eq!(guide(Visuals::Never), "");
         for visuals in [Visuals::Helps, Visuals::Always] {
             let text = guide(visuals);
-            assert!(text.len() / 4 <= 90, "{visuals:?} about {} tokens", text.len() / 4);
+            assert!(
+                text.len() / 4 <= 90,
+                "{visuals:?} about {} tokens",
+                text.len() / 4
+            );
             assert!(text.contains("```chart"), "{visuals:?}");
         }
         assert!(guide(Visuals::Helps).contains("better than prose"));

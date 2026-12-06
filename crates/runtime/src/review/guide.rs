@@ -15,9 +15,21 @@ const SYSTEM: &str = "You explain a pull request to the person who is about to r
 pub async fn explain(events: Events, folder: &Path, pull: &PullRef) -> Result<String, String> {
     let settings = settings::effective(folder);
     if !settings.review_guides {
-        return Err("Review guides are off for this project in Settings > Source control.".to_owned());
+        return Err(
+            "Review guides are off for this project in Settings > Source control.".to_owned(),
+        );
     }
     let (found, cut) = run::change(folder, pull).await?;
-    let asked = format!("Explain pull request #{}.\n\n{}", found.number, prompt::data(&found, &cut));
-    vivianne_ai::ai::completion::complete_background(&events, &writing::model(&settings)?, SYSTEM, &asked).await
+    let asked = format!(
+        "Explain pull request #{}.\n\n{}",
+        found.number,
+        prompt::data(&found, &cut)
+    );
+    vivianne_ai::ai::completion::complete_background(
+        &events,
+        &writing::model(&settings)?,
+        SYSTEM,
+        &asked,
+    )
+    .await
 }

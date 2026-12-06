@@ -32,7 +32,7 @@ export function SidePanel({ folder, thread, activity, onClose, calls = panelCall
   const [tab, setTab] = useState<Tab>(at)
   const needsThread = <ActivityPanel chat={null} />
   return (
-    <div role="complementary" aria-label="Side panel" style={{ display: 'flex', flexDirection: 'column', width: 460, flexShrink: 0, height: '100%', minHeight: 0, borderLeftWidth: 1, borderColor: colors.hairline }}>
+    <div role="complementary" aria-label="Side panel" style={{ display: 'flex', flexDirection: 'column', width: 460, flexShrink: 0, height: '100%', minHeight: 0, backgroundColor: colors.sidebar }}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2, padding: 8, flexShrink: 0 }}>
         {TABS.map(([id, title]) => <PressButton key={id} testId={`panel-${id}`} kind="quiet" selected={tab === id} onPress={() => setTab(id)}>{title}</PressButton>)}
         <div style={{ display: 'flex', flexGrow: 1 }} />

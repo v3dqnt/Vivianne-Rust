@@ -73,7 +73,12 @@ fn run_of(view: &View, thread_id: &str) -> MachineRun {
     for (_, event) in view.activity.iter().filter(|(id, _)| id == thread_id) {
         match event {
             WireEvent::Text { text: piece } => text.push_str(piece),
-            WireEvent::Approval { id, title } => waiting = Some(Waiting { id: id.clone(), title: title.clone() }),
+            WireEvent::Approval { id, title } => {
+                waiting = Some(Waiting {
+                    id: id.clone(),
+                    title: title.clone(),
+                })
+            }
             WireEvent::ToolStart { name, summary } => {
                 text.push_str(&format!("\n[{name}] {summary}\n"));
                 waiting = None;
@@ -99,13 +104,25 @@ pub fn shown(view: &View) -> Machine {
         .iter()
         .take(THREADS_LISTED)
         .map(|thread| {
-            let state = view.runs.iter().find(|run| run.thread_id == thread.id).map_or("Saved", |run| match run.state {
-                AgentState::Working => "Working",
-                AgentState::Blocked => "Waiting for you",
-                AgentState::Idle | AgentState::Unknown => "Idle",
-            });
-            let state = if cached { format!("{state} · last seen") } else { state.to_owned() };
-            MachineThread { id: thread.id.clone(), title: thread.title.clone(), state }
+            let state = view
+                .runs
+                .iter()
+                .find(|run| run.thread_id == thread.id)
+                .map_or("Saved", |run| match run.state {
+                    AgentState::Working => "Working",
+                    AgentState::Blocked => "Waiting for you",
+                    AgentState::Idle | AgentState::Unknown => "Idle",
+                });
+            let state = if cached {
+                format!("{state} · last seen")
+            } else {
+                state.to_owned()
+            };
+            MachineThread {
+                id: thread.id.clone(),
+                title: thread.title.clone(),
+                state,
+            }
         })
         .collect();
     let mut seen = HashSet::new();
@@ -130,7 +147,11 @@ pub fn shown(view: &View) -> Machine {
                 AgentState::Unknown => "",
             }
             .to_owned(),
-            screen: view.frames.get(&pane.id).map(|(lines, _)| lines.join("\n")).unwrap_or_default(),
+            screen: view
+                .frames
+                .get(&pane.id)
+                .map(|(lines, _)| lines.join("\n"))
+                .unwrap_or_default(),
         })
         .collect();
     Machine {
@@ -161,7 +182,11 @@ pub fn set_on_screen(on: bool) {
 }
 
 fn send(machine: &str, message: ClientMessage) -> Result<(), String> {
-    if Hub::global().send(machine, message) { Ok(()) } else { Err(OFFLINE.to_owned()) }
+    if Hub::global().send(machine, message) {
+        Ok(())
+    } else {
+        Err(OFFLINE.to_owned())
+    }
 }
 
 /// An id that is not guessable by chance and does not repeat, for a thread or a pane. Not a secret.
@@ -178,7 +203,10 @@ fn run_messages(
     prompt: &str,
 ) -> Vec<ClientMessage> {
     let (provider, model) = selection;
-    let credential = key.map(|key| ClientMessage::SessionCredential { provider: provider.clone(), key });
+    let credential = key.map(|key| ClientMessage::SessionCredential {
+        provider: provider.clone(),
+        key,
+    });
     let run = ClientMessage::RunPrompt {
         thread_id: thread_id.to_owned(),
         workspace: workspace.trim().to_owned(),
@@ -201,7 +229,13 @@ pub fn run_prompt(machine: &str, workspace: &str, prompt: &str) -> Result<String
     let selection = vivianne_providers::env::selection()?;
     let key = vivianne_providers::env::key_for(&selection.provider);
     let thread = fresh_id();
-    for message in run_messages((selection.provider, selection.model), key, &thread, workspace, prompt) {
+    for message in run_messages(
+        (selection.provider, selection.model),
+        key,
+        &thread,
+        workspace,
+        prompt,
+    ) {
         send(machine, message)?;
     }
     Ok(thread)
@@ -212,7 +246,14 @@ pub fn run_prompt(machine: &str, workspace: &str, prompt: &str) -> Result<String
 /// # Errors
 /// When the machine is not connected.
 pub fn answer(machine: &str, thread_id: &str, id: &str, allow: bool) -> Result<(), String> {
-    send(machine, ClientMessage::ApprovalAnswer { thread_id: thread_id.to_owned(), id: id.to_owned(), allow })
+    send(
+        machine,
+        ClientMessage::ApprovalAnswer {
+            thread_id: thread_id.to_owned(),
+            id: id.to_owned(),
+            allow,
+        },
+    )
 }
 
 fn open_message(pane: &str, workspace: &str, command: &str) -> ClientMessage {
@@ -241,13 +282,24 @@ pub fn open_pane(machine: &str, workspace: &str, command: &str) -> Result<String
 /// # Errors
 /// When the machine is not connected.
 pub fn type_into(machine: &str, pane: &str, line: &str) -> Result<(), String> {
-    send(machine, ClientMessage::PaneInput { pane: pane.to_owned(), data: format!("{line}\r") })
+    send(
+        machine,
+        ClientMessage::PaneInput {
+            pane: pane.to_owned(),
+            data: format!("{line}\r"),
+        },
+    )
 }
 
 /// # Errors
 /// When the machine is not connected.
 pub fn close_pane(machine: &str, pane: &str) -> Result<(), String> {
-    send(machine, ClientMessage::PaneClose { pane: pane.to_owned() })
+    send(
+        machine,
+        ClientMessage::PaneClose {
+            pane: pane.to_owned(),
+        },
+    )
 }
 
 #[cfg(test)]

@@ -12,7 +12,8 @@ use crate::providers::read;
 #[must_use]
 pub fn usage_page(ask: String) -> AsyncTask<Job> {
     read(move || async move {
-        let ask = serde_json::from_str(&ask).map_err(|_| "That is not a view of this page.".to_owned())?;
+        let ask = serde_json::from_str(&ask)
+            .map_err(|_| "That is not a view of this page.".to_owned())?;
         Ok(usage::view(ask).await)
     })
 }

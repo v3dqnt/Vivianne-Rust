@@ -343,7 +343,8 @@ mod tests {
     #[test]
     fn a_long_text_in_any_script_is_cut_on_a_whole_character() {
         let long = "é".repeat(MAX_QUERY_CHARS);
-        let prompt = build_rerank_prompt(&format!("x{long}"), &[test_entry("a", &format!("x{long}"))]);
+        let prompt =
+            build_rerank_prompt(&format!("x{long}"), &[test_entry("a", &format!("x{long}"))]);
         assert!(prompt.is_none() || prompt.unwrap().contains("MEMORIES:"));
     }
 

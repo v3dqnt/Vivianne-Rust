@@ -6,9 +6,7 @@ use serde_json::json;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use vivianne_core::{Message, Role};
-use vivianne_providers::acp::{
-    Acp, AcpEvent, Line, Outcome, PromptPart, TurnRequest,
-};
+use vivianne_providers::acp::{Acp, AcpEvent, Line, Outcome, PromptPart, TurnRequest};
 use vivianne_runtime::AgentEvent;
 
 use super::session::Approvals;
@@ -202,7 +200,11 @@ pub(super) fn lines_of(history: &[Message]) -> Vec<Line> {
 
 /// What the agent is sent: what memory has to tell it, if anything, then the message.
 fn prompt_of(known: Option<&str>, text: &str) -> Vec<PromptPart> {
-    known.into_iter().chain([text]).map(|part| PromptPart::Text(part.to_owned())).collect()
+    known
+        .into_iter()
+        .chain([text])
+        .map(|part| PromptPart::Text(part.to_owned()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -212,9 +214,18 @@ mod tests {
     #[test]
     fn what_memory_knows_goes_to_a_coding_agent_ahead_of_the_message() {
         let words = |parts: Vec<PromptPart>| -> Vec<String> {
-            parts.into_iter().map(|p| match p { PromptPart::Text(t) => t, other => panic!("{other:?}") }).collect()
+            parts
+                .into_iter()
+                .map(|p| match p {
+                    PromptPart::Text(t) => t,
+                    other => panic!("{other:?}"),
+                })
+                .collect()
         };
-        assert_eq!(words(prompt_of(Some("<core_memory>"), "go")), ["<core_memory>", "go"]);
+        assert_eq!(
+            words(prompt_of(Some("<core_memory>"), "go")),
+            ["<core_memory>", "go"]
+        );
         assert_eq!(words(prompt_of(None, "go")), ["go"]);
     }
 

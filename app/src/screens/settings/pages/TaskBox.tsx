@@ -23,8 +23,12 @@ export function TaskBox({ api, form, onFields, onForm, onClose, onSaved }: {
   const [problem, setProblem] = useState<string | null>(null)
   const fields = form.fields
   const set = (change: Partial<TaskFields>) => onFields({ ...fields, ...change })
-  const text = (key: 'title' | 'prompt' | 'date' | 'time' | 'every' | 'monthDay' | 'cron' | 'zone', label: string, rows?: number) => (
-    <Field testId={`task-${key}`} label={label} placeholder={label} rows={rows} value={fields[key]} onChange={value => set({ [key]: value })} />
+  const note = (hint: string) => <Text size="xs" tone="subtle">{hint}</Text>
+  const text = (key: 'title' | 'prompt' | 'date' | 'time' | 'every' | 'monthDay' | 'cron' | 'zone', label: string, hint: string, rows?: number) => (
+    <>
+      <Field testId={`task-${key}`} label={label} placeholder={label} rows={rows} value={fields[key]} onChange={value => set({ [key]: value })} />
+      {note(hint)}
+    </>
   )
   const attempt = (work: () => void) => {
     try {
@@ -36,13 +40,14 @@ export function TaskBox({ api, form, onFields, onForm, onClose, onSaved }: {
   const every = fields.repeat === 'minutes' || fields.repeat === 'hours'
   return (
     <Box testId="task-box" width={520} title={form.id ? 'Change the task' : 'New task'} onClose={onClose}>
-      {text('title', 'Title')}
-      {text('prompt', 'What to ask', 3)}
+      {text('title', 'Title', 'Names the task in the list.')}
+      {text('prompt', 'What to ask', 'What the agent is asked each run.', 3)}
       <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
         <Choice testId="repeat" options={choices.repeats} value={fields.repeat} onPick={repeat => set({ repeat })} />
       </div>
-      {fields.repeat === 'once' && text('date', 'Date, as 2026-01-31')}
-      {every && text('every', 'Every how many')}
+      {note('How often it runs.')}
+      {fields.repeat === 'once' && text('date', 'Date, as 2026-01-31', 'The day it runs.')}
+      {every && text('every', 'Every how many', 'Minutes or hours between runs.')}
       {fields.repeat === 'weekly' && (
         <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
           {DAYS.map((day, at) => {
@@ -52,13 +57,15 @@ export function TaskBox({ api, form, onFields, onForm, onClose, onSaved }: {
           })}
         </div>
       )}
-      {fields.repeat === 'monthly' && text('monthDay', 'Day of the month')}
-      {fields.repeat === 'custom' && text('cron', 'Cron line')}
-      {!every && fields.repeat !== 'custom' && text('time', 'Time, as 09:30')}
-      {text('zone', 'Time zone')}
+      {fields.repeat === 'weekly' && note('The days it runs.')}
+      {fields.repeat === 'monthly' && text('monthDay', 'Day of the month', 'The day it runs each month.')}
+      {fields.repeat === 'custom' && text('cron', 'Cron line', 'A standard cron schedule.')}
+      {!every && fields.repeat !== 'custom' && text('time', 'Time, as 09:30', 'When it runs that day.')}
+      {text('zone', 'Time zone', 'The zone its times use.')}
       <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
         <Choice testId="destination" options={choices.destinations.filter(d => d.id !== 'current' || fields.destination === 'current')} value={fields.destination} onPick={destination => set({ destination })} />
       </div>
+      {note('Which conversation each run goes into.')}
       {problem && <Text testId="task-problem" tone="danger">{problem}</Text>}
       <BoxButtons>
         {form.id && <PressButton testId="task-review" kind="quiet" onPress={() => attempt(() => { onForm(api.tasks.review(form)); setProblem(null) })}>Read it again</PressButton>}

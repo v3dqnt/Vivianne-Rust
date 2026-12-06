@@ -49,7 +49,10 @@ pub fn standing(found: &Found, token: bool) -> String {
 pub fn about(found: &Found) -> String {
     let probe = found.probe;
     if probe.name == "GitHub" {
-        format!("{} Off: Pull requests, Issues, Actions and Releases here ask GitHub nothing and no review starts. Commands your agents run are not affected.", probe.hint)
+        format!(
+            "{} Off: Pull requests, Issues, Actions and Releases here ask GitHub nothing and no review starts. Commands your agents run are not affected.",
+            probe.hint
+        )
     } else {
         probe.hint.to_owned()
     }
@@ -58,18 +61,27 @@ pub fn about(found: &Found) -> String {
 /// What to say once a tool was installed.
 #[must_use]
 pub fn installed(name: &str) -> String {
-    let next = if name == "GitHub" { " Then sign in with `gh auth login` in a terminal, or add a token in Settings." } else { "" };
+    let next = if name == "GitHub" {
+        " Then sign in with `gh auth login` in a terminal, or add a token in Settings."
+    } else {
+        ""
+    };
     format!("Installed. Restart Vivianne to use it everywhere.{next}")
 }
 
 fn shown(found: &Found, manager: Option<Manager>, token: bool) -> Tool {
-    let plan = manager.filter(|_| found.version.is_none()).and_then(|m| Plan::of(m, found.probe.name));
+    let plan = manager
+        .filter(|_| found.version.is_none())
+        .and_then(|m| Plan::of(m, found.probe.name));
     Tool {
         name: found.probe.name.to_owned(),
         version: found.version.clone(),
         said: standing(found, token),
         about: about(found),
-        install: plan.map(|plan| Install { command: plan.command(), terms: plan.terms().to_owned() }),
+        install: plan.map(|plan| Install {
+            command: plan.command(),
+            terms: plan.terms().to_owned(),
+        }),
     }
 }
 
@@ -78,8 +90,16 @@ pub async fn list() -> Tools {
     let ((vcs, hosts), manager) = tokio::join!(detect::all(), install::manager());
     // Only whether a token is saved; the token itself goes nowhere.
     let token = vivianne_ai::host::stored_api_key("github").is_some();
-    let rows = |found: &[Found]| found.iter().map(|f| shown(f, manager, token && f.probe.name == "GitHub")).collect();
-    Tools { version_control: rows(&vcs), hosts: rows(&hosts) }
+    let rows = |found: &[Found]| {
+        found
+            .iter()
+            .map(|f| shown(f, manager, token && f.probe.name == "GitHub"))
+            .collect()
+    };
+    Tools {
+        version_control: rows(&vcs),
+        hosts: rows(&hosts),
+    }
 }
 
 /// Runs the command that was shown for `name`. What to say once it is done.
@@ -105,22 +125,46 @@ mod tests {
     use super::*;
 
     fn found(at: usize, version: Option<&str>, account: Option<&str>) -> Found {
-        Found { probe: detect::HOSTS[at], version: version.map(str::to_owned), account: account.map(str::to_owned) }
+        Found {
+            probe: detect::HOSTS[at],
+            version: version.map(str::to_owned),
+            account: account.map(str::to_owned),
+        }
     }
 
     #[test]
     fn a_row_says_who_is_signed_in_or_what_is_missing() {
-        assert_eq!(standing(&found(0, Some("gh 2"), Some("Logged in as a")), false), "Logged in as a");
-        assert_eq!(standing(&found(0, None, None), true), "Uses the token saved in Settings.");
-        assert_eq!(standing(&found(0, Some("gh 2"), None), false), "The GitHub CLI is not signed in.");
-        assert_eq!(standing(&found(1, None, None), false), "Not found. Vivianne does not work with it yet.");
+        assert_eq!(
+            standing(&found(0, Some("gh 2"), Some("Logged in as a")), false),
+            "Logged in as a"
+        );
+        assert_eq!(
+            standing(&found(0, None, None), true),
+            "Uses the token saved in Settings."
+        );
+        assert_eq!(
+            standing(&found(0, Some("gh 2"), None), false),
+            "The GitHub CLI is not signed in."
+        );
+        assert_eq!(
+            standing(&found(1, None, None), false),
+            "Not found. Vivianne does not work with it yet."
+        );
     }
 
     #[test]
     fn only_a_missing_tool_is_offered_with_its_command() {
         let missing = shown(&found(0, None, None), Some(Manager::Winget), false);
-        assert!(missing.install.is_some_and(|i| i.command.starts_with("winget install")));
-        assert!(shown(&found(0, Some("gh 2"), None), Some(Manager::Winget), false).install.is_none());
+        assert!(
+            missing
+                .install
+                .is_some_and(|i| i.command.starts_with("winget install"))
+        );
+        assert!(
+            shown(&found(0, Some("gh 2"), None), Some(Manager::Winget), false)
+                .install
+                .is_none()
+        );
         assert!(shown(&found(0, None, None), None, false).install.is_none());
     }
 }

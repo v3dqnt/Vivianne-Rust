@@ -78,7 +78,11 @@ impl App {
         arrive(&workspace);
         let watching = watch(&workspace);
         Ok(Arc::new(Self {
-            state: Mutex::new(State { workspace, threads: Vec::new(), watching }),
+            state: Mutex::new(State {
+                workspace,
+                threads: Vec::new(),
+                watching,
+            }),
             runtime,
             updates,
         }))
@@ -100,19 +104,30 @@ impl App {
     }
 
     fn open_chats(&self) -> Vec<Arc<Chat>> {
-        self.lock().threads.iter().map(|open| open.chat.clone()).collect()
+        self.lock()
+            .threads
+            .iter()
+            .map(|open| open.chat.clone())
+            .collect()
     }
 
     /// The open thread with this id.
     #[must_use]
     pub fn thread(&self, id: &str) -> Option<Arc<Chat>> {
-        self.open_chats().into_iter().find(|chat| chat.thread_id() == id)
+        self.open_chats()
+            .into_iter()
+            .find(|chat| chat.thread_id() == id)
     }
 
     /// The thread's stream of updates, from its first one. Given once.
     #[must_use]
     pub fn take_updates(&self, id: &str) -> Option<UnboundedReceiver<ChatUpdate>> {
-        self.lock().threads.iter_mut().find(|open| open.chat.thread_id() == id)?.updates.take()
+        self.lock()
+            .threads
+            .iter_mut()
+            .find(|open| open.chat.thread_id() == id)?
+            .updates
+            .take()
     }
 
     fn add(&self, folder: &Path) -> Result<Arc<Chat>, String> {
@@ -120,7 +135,10 @@ impl App {
         let (tx, rx) = unbounded_channel();
         let chat = Chat::new(session, selection, folder.to_path_buf(), tx);
         chat.refresh_figures();
-        self.lock().threads.push(Open { chat: chat.clone(), updates: Some(rx) });
+        self.lock().threads.push(Open {
+            chat: chat.clone(),
+            updates: Some(rx),
+        });
         vivianne_telemetry::track("thread.new", serde_json::json!({}));
         self.tell(AppUpdate::Lists);
         Ok(chat)
@@ -142,7 +160,8 @@ impl App {
         if let Some(chat) = self.thread(id) {
             return Ok(chat);
         }
-        let saved = vivianne_runtime::store::load(id).ok_or_else(|| format!("no saved thread: {id}"))?;
+        let saved =
+            vivianne_runtime::store::load(id).ok_or_else(|| format!("no saved thread: {id}"))?;
         let own = PathBuf::from(&saved.workspace);
         let chat = self.add(&if own.is_dir() { own } else { self.workspace() })?;
         chat.restore(saved);
@@ -156,7 +175,9 @@ impl App {
             return false;
         };
         chat.cancel();
-        self.lock().threads.retain(|open| !Arc::ptr_eq(&open.chat, &chat));
+        self.lock()
+            .threads
+            .retain(|open| !Arc::ptr_eq(&open.chat, &chat));
         self.tell(AppUpdate::Lists);
         true
     }
@@ -204,7 +225,9 @@ impl App {
     /// # Errors
     /// When it is not open, or its folder is gone.
     pub fn go_to(&self, id: &str) -> Result<Arc<Chat>, String> {
-        let chat = self.thread(id).ok_or_else(|| format!("that thread is not open: {id}"))?;
+        let chat = self
+            .thread(id)
+            .ok_or_else(|| format!("that thread is not open: {id}"))?;
         self.browse(chat.workspace())?;
         Ok(chat)
     }
@@ -220,7 +243,10 @@ impl App {
                 continue;
             };
             // Offered once: whether or not it is taken up, it is not a cut-off run on the next launch too.
-            ledger::finish(&task.key, ledger::Outcome::Paused("interrupted when the app closed".to_owned()));
+            ledger::finish(
+                &task.key,
+                ledger::Outcome::Paused("interrupted when the app closed".to_owned()),
+            );
             chat.offer_resume();
             self.tell(AppUpdate::Opened(task.key.clone()));
             offered.push(task.key);

@@ -118,7 +118,11 @@ fn all_commands() -> impl Iterator<Item = (String, String, Command)> {
     .map(|(name, detail, command)| (name.to_owned(), detail.to_owned(), command));
     let access = SandboxMode::ALL.map(|mode| {
         let name = label(mode).to_lowercase().replace(' ', "-");
-        (name, format!("File access: {}", hint(mode)), Command::Sandbox(mode))
+        (
+            name,
+            format!("File access: {}", hint(mode)),
+            Command::Sandbox(mode),
+        )
     });
     modes.into_iter().chain(levels).chain(access).chain(actions)
 }
@@ -282,7 +286,11 @@ mod tests {
             description: "does it".to_owned(),
             hint: None,
         };
-        let offered = [command("compact"), command("plugin:review"), command("init")];
+        let offered = [
+            command("compact"),
+            command("plugin:review"),
+            command("init"),
+        ];
         let found = agent_commands("PL", &offered);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].insert, "/plugin:review");
@@ -309,7 +317,10 @@ mod tests {
         assert_eq!(labels("pl"), ["/plan"]);
         assert_eq!(labels("a")[..2], ["/ask", "/auto"]);
         assert!(labels("zzz").is_empty());
-        assert_eq!(labels("").len(), Mode::ALL.len() + Thinking::ALL.len() + SandboxMode::ALL.len() + 3);
+        assert_eq!(
+            labels("").len(),
+            Mode::ALL.len() + Thinking::ALL.len() + SandboxMode::ALL.len() + 3
+        );
         assert_eq!(labels("full"), ["/full-access"]);
     }
 

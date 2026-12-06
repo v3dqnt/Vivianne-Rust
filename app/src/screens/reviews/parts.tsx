@@ -1,5 +1,6 @@
 // The pieces this page's list and tabs are made of.
 import type { ReactNode } from 'react'
+import { paper, raised } from '../../ui/raised'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import type { Read } from './store'
@@ -13,9 +14,9 @@ export function Loaded<T>({ read, children }: { read: Read<T>; children: (value:
 
 /** Something a person wrote. It is a stranger's text, so it is shown as written and never as markdown. */
 export function Comment({ who, when, text }: { who: string; when: string; text: string }) {
-  const { colors } = useLook()
+  const look = useLook()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 6, padding: 12, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface1 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 6, padding: 14, borderRadius: radius.composer, backgroundColor: look.dark ? look.colors.surface2 : paper(look), boxShadow: raised(look.dark) }}>
       <Text size="xs" tone="subtle">{`${who} · ${when}`}</Text>
       <Text tone={text ? 'ink' : 'subtle'}>{text || 'Nothing was written.'}</Text>
     </div>

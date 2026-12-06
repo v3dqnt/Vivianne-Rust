@@ -2,19 +2,21 @@
 import { useState } from 'react'
 import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
+import { paper, raised } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import { SignInBox } from '../panels/SignInBox'
 import type { ThreadState, ThreadStore } from './store'
 
 export function Standing({ state, store, folder }: { state: ThreadState; store: ThreadStore; folder?: string }) {
-  const { colors } = useLook()
+  const look = useLook()
+  const { colors, dark } = look
   const [signingIn, setSigningIn] = useState(false)
   const undo = state.undoable && !state.running
   if (!state.signIn && !undo) return null
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {state.signIn && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairlineStrong }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: radius.composer, backgroundColor: paper(look), boxShadow: raised(dark) }}>
           <Text>{`${state.signIn.name} is not signed in. Run this in a terminal:`}</Text>
           <text style={{ color: colors.ink, fontFamily: 'Consolas', fontSize: 13 }}>{state.signIn.command}</text>
           <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>

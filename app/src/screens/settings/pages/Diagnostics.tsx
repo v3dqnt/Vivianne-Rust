@@ -30,11 +30,11 @@ export function DiagnosticsPage({ api }: PageProps) {
     <>
       <Read of={sharing}>
         {page => (
-          <Group title="Sharing">
-            <Line label="Share usage and crash reports">
+          <Group title="Sharing" hint="Decide what is shared.">
+            <Line label="Share usage and crash reports" hint="Sends usage counts and crash reports.">
               <Switch testId="share" label="Share" on={page.share} onChange={on => void sharing.run('Saving', () => api.diagnostics.setSharing(on))} />
             </Line>
-            <Line label="Report address">
+            <Line label="Report address" hint="Where reports are sent.">
               <Keep key={page.endpoint} testId="endpoint" width={320} label="Report address" initial={page.endpoint} placeholder="https://" action="Save" onKeep={address => void sharing.run('Saving', () => api.diagnostics.setAddress(address.trim()))} />
             </Line>
           </Group>
@@ -46,16 +46,16 @@ export function DiagnosticsPage({ api }: PageProps) {
             {page.kinds.map(kind => <Line key={kind.name} label={kind.name}><Text tone="muted">{String(kind.count)}</Text></Line>)}
             {page.crashes.map((crash, at) => <Text key={at} size="xs" tone="muted">{`${crash.time} ${crash.message}`}</Text>)}
             <Actions>
-              <PressButton testId="clear-recorded" kind="quiet" onPress={() => confirm.ask({ title: 'Clear what is recorded?', detail: 'The recorded events and crashes are deleted.', yes: 'Clear', go: () => void recorded.run('Clearing', () => api.diagnostics.clear()) })}>Clear</PressButton>
+              <PressButton testId="clear-recorded" kind="quiet" onPress={() => confirm.ask({ title: 'Clear what is recorded?', detail: 'Recorded events and crashes are deleted.', yes: 'Clear', go: () => void recorded.run('Clearing', () => api.diagnostics.clear()) })}>Clear</PressButton>
             </Actions>
           </Group>
         )}
       </Read>
-      <Group title="Send a report">
-        <Labeled label="What happened">
+      <Group wide title="Send a report" hint="Tell us what went wrong.">
+        <Labeled label="What happened" hint="Describe the problem in your own words.">
           <Field testId="report" label="What happened" placeholder="What you did, what you expected, what you saw" rows={3} value={text} onChange={setText} />
         </Labeled>
-        <Line label="Attach the recorded events">
+        <Line label="Attach the recorded events" hint="Adds the events recorded here.">
           <Switch testId="attach" label="Attach" on={attach} onChange={setAttach} />
         </Line>
         <Actions>

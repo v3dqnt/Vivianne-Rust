@@ -15,13 +15,18 @@ export function Scroll({ children, id, padding = 20, width, gap = 16 }: { childr
   )
 }
 
+/** A card headed by its title. */
 export function Section({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
-  const { colors } = useLook()
+  const look = useLook()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 8 }}>
-      {title && <Text size="base" weight={600}>{title}</Text>}
-      {hint && <Text size="xs" tone="subtle">{hint}</Text>}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface1 }}>{children}</div>
+    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 16, padding: 20, borderRadius: radius.composer, backgroundColor: look.colors.surface1 }}>
+      {(title || hint) && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {title && <Text size="base" weight={600}>{title}</Text>}
+          {hint && <Text size="xs" tone="subtle">{hint}</Text>}
+        </div>
+      )}
+      {children}
     </div>
   )
 }

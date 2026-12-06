@@ -95,7 +95,11 @@ fn search_in(dir: &Path, id: &str, pattern: &str, max: usize) -> Result<String, 
     let text = std::fs::read_to_string(dir.join(format!("{id}.txt")))
         .map_err(|_| "No stored result has that id (it may have been removed).".to_owned())?;
     let (mut out, mut found, mut cut) = (String::new(), 0usize, false);
-    for (n, line) in text.lines().enumerate().filter(|(_, line)| regex.is_match(line)) {
+    for (n, line) in text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| regex.is_match(line))
+    {
         found += 1;
         if out.len() >= max {
             cut = true;
@@ -108,7 +112,10 @@ fn search_in(dir: &Path, id: &str, pattern: &str, max: usize) -> Result<String, 
         return Ok("[No line of the stored result matches.]".to_owned());
     }
     if cut {
-        let _ = write!(out, "[{found} lines match; the first ones are shown. Search again with a narrower pattern.]");
+        let _ = write!(
+            out,
+            "[{found} lines match; the first ones are shown. Search again with a narrower pattern.]"
+        );
     } else {
         let _ = write!(out, "[{found} matching lines.]");
     }
@@ -280,16 +287,41 @@ mod tests {
     #[test]
     fn a_stored_result_can_be_searched_for_the_lines_that_matter() {
         let dir = temp();
-        let log: String = (1..=500).map(|n| if n % 100 == 0 { format!("ERROR at {n}\n") } else { format!("ok {n}\n") }).collect();
+        let log: String = (1..=500)
+            .map(|n| {
+                if n % 100 == 0 {
+                    format!("ERROR at {n}\n")
+                } else {
+                    format!("ok {n}\n")
+                }
+            })
+            .collect();
         let shown = cap_in(&dir, log, 1024);
-        let id = shown.split("tool result ").nth(1).and_then(|s| s.split(';').next()).expect("a handle").to_owned();
+        let id = shown
+            .split("tool result ")
+            .nth(1)
+            .and_then(|s| s.split(';').next())
+            .expect("a handle")
+            .to_owned();
         let found = search_in(&dir, &id, "ERROR", 10_000).expect("searches");
-        assert!(found.starts_with("100:ERROR at 100\n200:ERROR at 200"), "{found}");
+        assert!(
+            found.starts_with("100:ERROR at 100\n200:ERROR at 200"),
+            "{found}"
+        );
         assert!(found.ends_with("[5 matching lines.]"), "{found}");
-        assert!(search_in(&dir, &id, "nothing like this", 100).unwrap().contains("No line"));
+        assert!(
+            search_in(&dir, &id, "nothing like this", 100)
+                .unwrap()
+                .contains("No line")
+        );
         let cut = search_in(&dir, &id, "ok", 40).expect("searches");
-        assert!(cut.contains("lines match; the first ones are shown"), "{cut}");
-        assert!(search_in(&dir, &id, "(", 100).is_err() && search_in(&dir, "../x", "a", 100).is_err());
+        assert!(
+            cut.contains("lines match; the first ones are shown"),
+            "{cut}"
+        );
+        assert!(
+            search_in(&dir, &id, "(", 100).is_err() && search_in(&dir, "../x", "a", 100).is_err()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

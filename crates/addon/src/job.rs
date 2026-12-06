@@ -24,7 +24,9 @@ impl Task for Job {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<String> {
-        self.0.take().map_or_else(|| Ok(String::new()), |work| work())
+        self.0
+            .take()
+            .map_or_else(|| Ok(String::new()), |work| work())
     }
 
     fn resolve(&mut self, _: Env, output: String) -> Result<String> {

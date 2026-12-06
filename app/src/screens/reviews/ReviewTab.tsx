@@ -1,6 +1,7 @@
 // A second model's review of the pull request, and the findings that can be sent back to the author's thread.
 import { useEffect } from 'react'
 import { PressButton, Row } from '../../ui/button'
+import { paper, raised } from '../../ui/raised'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Reply } from '../chat/Reply'
@@ -10,7 +11,8 @@ import type { ReviewsState, ReviewsStore } from './store'
 const POLL = 2000
 
 export function ReviewTab({ state, store }: { state: ReviewsState; store: ReviewsStore }) {
-  const { colors } = useLook()
+  const look = useLook()
+  const { colors } = look
   const running = state.pane !== null && 'value' in state.pane && state.pane.value.running
   useEffect(() => {
     if (!running) return
@@ -45,7 +47,7 @@ export function ReviewTab({ state, store }: { state: ReviewsState; store: Review
               {pane.found.findings.map((finding, at) => {
                 const ticked = state.chosen.includes(at)
                 return (
-                  <div key={at} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4, padding: 8, borderRadius: radius.surface, borderWidth: 1, borderColor: ticked ? colors.accentText : colors.hairline, backgroundColor: colors.surface1 }}>
+                  <div key={at} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4, padding: 10, borderRadius: radius.composer, backgroundColor: ticked ? colors.surface3 : look.dark ? colors.surface2 : paper(look), boxShadow: raised(look.dark) }}>
                     <Row testId={`finding-${at}`} label={`${finding.severity} ${finding.location}`} selected={ticked} onPress={() => store.tick(at)}>
                       <Text tone={ticked ? 'accent' : 'subtle'}>{ticked ? 'Chosen' : 'Choose'}</Text>
                       <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>

@@ -106,7 +106,10 @@ pub struct Draft {
 }
 
 fn mail_of(who: &str) -> String {
-    who.rsplit_once('<').map_or(who, |(_, m)| m.trim_end_matches('>')).trim().to_ascii_lowercase()
+    who.rsplit_once('<')
+        .map_or(who, |(_, m)| m.trim_end_matches('>'))
+        .trim()
+        .to_ascii_lowercase()
 }
 
 /// The squash message as the repository's settings have it, without agent credits, and with every person who wrote a
@@ -124,7 +127,9 @@ pub fn draft(squash: &Squash) -> Draft {
     let about = take(&squash.body);
     let said: Vec<String> = squash.commits.iter().map(|c| take(&c.message)).collect();
     for commit in &squash.commits {
-        if commit.mail.is_empty() || (!commit.login.is_empty() && commit.login.eq_ignore_ascii_case(&squash.merger)) {
+        if commit.mail.is_empty()
+            || (!commit.login.is_empty() && commit.login.eq_ignore_ascii_case(&squash.merger))
+        {
             continue;
         }
         if is_agent(&commit.mail) {
@@ -140,8 +145,14 @@ pub fn draft(squash: &Squash) -> Draft {
     };
     let mut body = match squash.body_from.as_str() {
         "PR_BODY" => about,
-        "COMMIT_MESSAGES" if said.len() == 1 => said[0].split_once('\n').map_or(String::new(), |(_, rest)| rest.trim().to_owned()),
-        "COMMIT_MESSAGES" => said.iter().map(|m| format!("* {}", m.trim())).collect::<Vec<_>>().join("\n\n"),
+        "COMMIT_MESSAGES" if said.len() == 1 => said[0]
+            .split_once('\n')
+            .map_or(String::new(), |(_, rest)| rest.trim().to_owned()),
+        "COMMIT_MESSAGES" => said
+            .iter()
+            .map(|m| format!("* {}", m.trim()))
+            .collect::<Vec<_>>()
+            .join("\n\n"),
         _ => String::new(),
     };
     let mut seen = Vec::new();
@@ -155,9 +166,19 @@ pub fn draft(squash: &Squash) -> Draft {
         if !body.is_empty() {
             body.push_str("\n\n");
         }
-        body.push_str(&people.iter().map(|who| format!("Co-authored-by: {who}")).collect::<Vec<_>>().join("\n"));
+        body.push_str(
+            &people
+                .iter()
+                .map(|who| format!("Co-authored-by: {who}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
     }
-    Draft { headline: format!("{title} (#{})", squash.number), body, removed }
+    Draft {
+        headline: format!("{title} (#{})", squash.number),
+        body,
+        removed,
+    }
 }
 
 #[cfg(test)]
@@ -169,10 +190,20 @@ mod tests {
         let message = "Fix it\n\nBody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: A <a@x.org>\nco-authored-by: Claude Opus <noreply@anthropic.com>\nCo-Authored-By: Claude Monet <claude@paint.fr>\nCo-authored-by: Ann <123+ann@users.noreply.github.com>\nCo-authored-by: Copilot <198982749+Copilot@users.noreply.github.com>\nCo-authored-by: Bot <someone@openai.com>";
         let found = strip(message);
         assert_eq!(found.removed, 3);
-        assert_eq!(found.people, ["Claude Monet <claude@paint.fr>", "Ann <123+ann@users.noreply.github.com>", "Bot <someone@openai.com>"]);
+        assert_eq!(
+            found.people,
+            [
+                "Claude Monet <claude@paint.fr>",
+                "Ann <123+ann@users.noreply.github.com>",
+                "Bot <someone@openai.com>"
+            ]
+        );
         assert_eq!(found.text, "Fix it\n\nBody.\n\nSigned-off-by: A <a@x.org>");
         let again = strip(&found.text);
-        assert_eq!((again.text.as_str(), again.removed), (found.text.as_str(), 0));
+        assert_eq!(
+            (again.text.as_str(), again.removed),
+            (found.text.as_str(), 0)
+        );
     }
 
     #[test]
@@ -185,16 +216,38 @@ mod tests {
             body_from: "COMMIT_MESSAGES".into(),
             merger: "me".into(),
             commits: vec![
-                Commit { message: "one\n\nCo-authored-by: Pat <pat@x.org>".into(), name: "Me".into(), mail: "me@x.org".into(), login: "me".into() },
-                Commit { message: "two".into(), name: "Sam".into(), mail: "sam@x.org".into(), login: "sam".into() },
-                Commit { message: "three".into(), name: "Cursor Agent".into(), mail: "cursoragent@cursor.com".into(), login: String::new() },
+                Commit {
+                    message: "one\n\nCo-authored-by: Pat <pat@x.org>".into(),
+                    name: "Me".into(),
+                    mail: "me@x.org".into(),
+                    login: "me".into(),
+                },
+                Commit {
+                    message: "two".into(),
+                    name: "Sam".into(),
+                    mail: "sam@x.org".into(),
+                    login: "sam".into(),
+                },
+                Commit {
+                    message: "three".into(),
+                    name: "Cursor Agent".into(),
+                    mail: "cursoragent@cursor.com".into(),
+                    login: String::new(),
+                },
             ],
         };
         let made = draft(&squash);
         assert_eq!(made.headline, "Add search (#7)");
         assert_eq!(made.removed, 2);
-        assert_eq!(made.body, "* one\n\n* two\n\n* three\n\nCo-authored-by: Pat <pat@x.org>\nCo-authored-by: Sam <sam@x.org>");
-        let one = draft(&Squash { commits: vec![squash.commits[1].clone()], body_from: "BLANK".into(), ..squash });
+        assert_eq!(
+            made.body,
+            "* one\n\n* two\n\n* three\n\nCo-authored-by: Pat <pat@x.org>\nCo-authored-by: Sam <sam@x.org>"
+        );
+        let one = draft(&Squash {
+            commits: vec![squash.commits[1].clone()],
+            body_from: "BLANK".into(),
+            ..squash
+        });
         assert_eq!(one.headline, "two (#7)");
         assert_eq!(one.body, "Co-authored-by: Sam <sam@x.org>");
     }

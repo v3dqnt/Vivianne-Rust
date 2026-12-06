@@ -1,8 +1,8 @@
 //! The moves on files of the working tree (stage, unstage, discard) and the commit.
 
 use serde::Deserialize;
-use vivianne_tools::git::worktree::{self, WorkFile};
 use vivianne_tools::git;
+use vivianne_tools::git::worktree::{self, WorkFile};
 
 use crate::text::plural;
 
@@ -60,7 +60,10 @@ pub fn discard_detail(files: &[&WorkFile]) -> String {
 pub fn discard_title(files: &[&WorkFile]) -> String {
     match files {
         [one] => format!("Discard the changes to {}?", one.path),
-        many => format!("Discard the changes to {}?", plural(many.len() as u64, "file", "files")),
+        many => format!(
+            "Discard the changes to {}?",
+            plural(many.len() as u64, "file", "files")
+        ),
     }
 }
 
@@ -84,7 +87,9 @@ pub async fn commit(root: &str, staged_only: bool, message: &str) -> Result<(), 
         return Err("Write a message first.".to_owned());
     }
     if staged_only {
-        worktree::commit_staged(root, message.trim()).await.map(drop)
+        worktree::commit_staged(root, message.trim())
+            .await
+            .map(drop)
     } else {
         git::commit(root, message.trim(), None).await.map(drop)
     }
@@ -111,7 +116,10 @@ mod tests {
         let renamed = file("b.rs", Some("a.rs"), 'R');
         let plain = file("c.rs", None, 'M');
         let same = file("b.rs", None, 'M');
-        assert_eq!(paths_of(&[&renamed, &plain, &same]), ["b.rs", "a.rs", "c.rs"]);
+        assert_eq!(
+            paths_of(&[&renamed, &plain, &same]),
+            ["b.rs", "a.rs", "c.rs"]
+        );
         assert!(paths_of(&[]).is_empty());
     }
 

@@ -864,7 +864,11 @@ mod tests {
         use super::super::conn::testing::{greeted, peer};
         let offered = |ways: Value| async move {
             let (conn, _agent) = peer("a");
-            greeted(&conn, 2, json!({ "capabilities": { "session": { "mcp": ways } } }));
+            greeted(
+                &conn,
+                2,
+                json!({ "capabilities": { "session": { "mcp": ways } } }),
+            );
             conn.own_mcp_server().await.map(|s| s["type"].clone())
         };
         assert_eq!(

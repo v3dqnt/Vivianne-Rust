@@ -41,8 +41,13 @@ pub fn by_model(report: &Report) -> Vec<Vec<String>> {
         .models
         .iter()
         .map(|m| {
-            let via = m.agent.as_deref().map_or_else(|| m.provider.clone(), format::agent_name);
-            std::iter::once(format!("{} · {via}", m.model)).chain(figures(&m.sum)).collect()
+            let via = m
+                .agent
+                .as_deref()
+                .map_or_else(|| m.provider.clone(), format::agent_name);
+            std::iter::once(format!("{} · {via}", m.model))
+                .chain(figures(&m.sum))
+                .collect()
         })
         .collect()
 }
@@ -55,6 +60,10 @@ pub fn by_day(report: &Report) -> Vec<Vec<String>> {
         .iter()
         .rev()
         .take(DAYS_LISTED)
-        .map(|d| std::iter::once(format::day(&d.date)).chain(figures(&d.sum)).collect())
+        .map(|d| {
+            std::iter::once(format::day(&d.date))
+                .chain(figures(&d.sum))
+                .collect()
+        })
         .collect()
 }

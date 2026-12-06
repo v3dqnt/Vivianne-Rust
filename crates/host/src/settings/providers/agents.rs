@@ -65,7 +65,11 @@ pub struct Method {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "state",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Auth {
     SignedIn,
     NeedsSignIn { methods: Vec<Method> },
@@ -103,12 +107,25 @@ pub fn note_sign_in(agent: &str, result: &Result<AuthState, String>) {
         Ok(AuthState::NeedsSignIn(_)) => "needs_sign_in",
         Ok(AuthState::Failed(_)) | Err(_) => "failed",
     };
-    vivianne_telemetry::track("agent.sign_in", serde_json::json!({ "agent": agent, "outcome": outcome }));
+    vivianne_telemetry::track(
+        "agent.sign_in",
+        serde_json::json!({ "agent": agent, "outcome": outcome }),
+    );
 }
 
 /// Asks the agent whether it is signed in. `thorough` asks it a real question, which takes a few seconds.
 pub async fn check(id: &str, thorough: bool) -> Auth {
-    auth_of(acp::check_auth(id, if thorough { Depth::Thorough } else { Depth::Quick }).await)
+    auth_of(
+        acp::check_auth(
+            id,
+            if thorough {
+                Depth::Thorough
+            } else {
+                Depth::Quick
+            },
+        )
+        .await,
+    )
 }
 
 /// Signs the agent in the way it offered, which may open a browser.
@@ -122,7 +139,9 @@ pub async fn sign_in(id: &str, method: &str) -> Auth {
 static PROGRESS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
 fn progress_map() -> std::sync::MutexGuard<'static, BTreeMap<String, String>> {
-    PROGRESS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    PROGRESS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[must_use]
@@ -180,7 +199,12 @@ pub async fn test(id: &str) -> Result<Report, String> {
             .map(|s| {
                 #[allow(clippy::cast_precision_loss)]
                 let seconds = s.millis as f64 / 1000.0;
-                Step { name: s.name, ok: s.ok, seconds, detail: s.detail }
+                Step {
+                    name: s.name,
+                    ok: s.ok,
+                    seconds,
+                    detail: s.detail,
+                }
             })
             .collect(),
         reply: report.reply,
@@ -212,13 +236,21 @@ mod tests {
 
     #[test]
     fn a_check_that_could_not_run_is_a_failure_with_its_reason() {
-        assert_eq!(auth_of(Err("no node".into())), Auth::Failed { why: "no node".into() });
+        assert_eq!(
+            auth_of(Err("no node".into())),
+            Auth::Failed {
+                why: "no node".into()
+            }
+        );
         assert_eq!(auth_of(Ok(AuthState::SignedIn)), Auth::SignedIn);
     }
 
     #[test]
     fn progress_says_the_line_and_how_much_is_on_disk() {
-        assert_eq!(progress_text("added 3 packages", 5 * 1_048_576), "added 3 packages (5 MB on disk)");
+        assert_eq!(
+            progress_text("added 3 packages", 5 * 1_048_576),
+            "added 3 packages (5 MB on disk)"
+        );
         assert_eq!(progress("nobody"), None);
     }
 }

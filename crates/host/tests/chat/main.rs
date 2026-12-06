@@ -15,13 +15,13 @@ use vivianne_host::chat::setup::agent_with;
 use vivianne_providers::Provider;
 use vivianne_providers::env::Selection;
 
-#[path = "../support/home.rs"]
-mod home;
 mod alerts;
 mod bodies;
 mod commands;
 mod controls;
 mod figures;
+#[path = "../support/home.rs"]
+mod home;
 mod remembering;
 mod run;
 mod steps;
@@ -42,19 +42,34 @@ impl std::fmt::Debug for World {
 }
 
 pub fn world(provider: Arc<dyn Provider>) -> World {
-    let workspace: PathBuf = std::env::var_os("VIV_HOME").map(PathBuf::from).unwrap().join("project");
+    let workspace: PathBuf = std::env::var_os("VIV_HOME")
+        .map(PathBuf::from)
+        .unwrap()
+        .join("project");
     std::fs::create_dir_all(&workspace).unwrap();
     let runtime = Arc::new(Runtime::new().unwrap());
     let agent = agent_with(provider, "demo", &workspace);
     let session = ChatSession::new(agent, runtime.clone(), workspace.clone());
     let (tx, updates) = unbounded_channel();
-    let selection = Selection { provider: "demo".to_owned(), model: "demo".to_owned() };
+    let selection = Selection {
+        provider: "demo".to_owned(),
+        model: "demo".to_owned(),
+    };
     let chat = Chat::new(session, selection, workspace, tx);
-    World { chat, updates, _runtime: runtime }
+    World {
+        chat,
+        updates,
+        _runtime: runtime,
+    }
 }
 
 pub fn text(words: &str) -> Message {
-    Message { text: words.to_owned(), quotes: Vec::new(), attachments: Vec::new(), thinking: Thinking::Off }
+    Message {
+        text: words.to_owned(),
+        quotes: Vec::new(),
+        attachments: Vec::new(),
+        thinking: Thinking::Off,
+    }
 }
 
 /// Everything sent up to and including the end of a run.

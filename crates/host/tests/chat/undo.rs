@@ -30,8 +30,17 @@ impl Provider for Writes {
         if last.role == Role::Tool {
             events.push(ChatEvent::Text("Written.".to_owned()));
         } else {
-            let asked = request.messages.iter().rev().find(|m| m.is_typed()).unwrap();
-            let name = if asked.text.contains("second") { "second.txt" } else { "first.txt" };
+            let asked = request
+                .messages
+                .iter()
+                .rev()
+                .find(|m| m.is_typed())
+                .unwrap();
+            let name = if asked.text.contains("second") {
+                "second.txt"
+            } else {
+                "first.txt"
+            };
             events.push(ChatEvent::ToolCall(ToolCall {
                 id: name.to_owned(),
                 name: "write".to_owned(),
@@ -49,7 +58,11 @@ fn project() -> PathBuf {
 
 fn writer() -> World {
     let w = world(Arc::new(Writes));
-    let made = std::process::Command::new("git").args(["init", "-q"]).current_dir(project()).status().unwrap();
+    let made = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(project())
+        .status()
+        .unwrap();
     assert!(made.success());
     w.chat.set_mode(Mode::Auto);
     w
@@ -63,7 +76,11 @@ fn next(w: &mut World, wanted: impl Fn(&ChatUpdate) -> bool) {
             Ok(_) => {}
             Err(_) => std::thread::sleep(Duration::from_millis(10)),
         }
-        assert!(Instant::now() < deadline, "it never came: {:?}", w.chat.items());
+        assert!(
+            Instant::now() < deadline,
+            "it never came: {:?}",
+            w.chat.items()
+        );
     }
 }
 
@@ -82,8 +99,14 @@ fn what_a_run_wrote_can_be_undone() {
     next(&mut w, undoable);
     assert!(project().join("first.txt").exists());
     w.chat.undo_last_run();
-    next(&mut w, |u| matches!(u, ChatUpdate::Appended(Item::Notice(_) | Item::Alert(..))));
-    assert!(!project().join("first.txt").exists(), "{:?}", w.chat.items());
+    next(&mut w, |u| {
+        matches!(u, ChatUpdate::Appended(Item::Notice(_) | Item::Alert(..)))
+    });
+    assert!(
+        !project().join("first.txt").exists(),
+        "{:?}",
+        w.chat.items()
+    );
 }
 
 #[test]
@@ -96,14 +119,26 @@ fn going_back_to_before_a_message_cuts_the_conversation_and_puts_its_files_back(
     finished(&mut w.updates);
     w.chat.send(text("second"));
     finished(&mut w.updates);
-    let at = w.chat.items().iter().position(|i| *i == Item::User("second".to_owned())).unwrap();
+    let at = w
+        .chat
+        .items()
+        .iter()
+        .position(|i| *i == Item::User("second".to_owned()))
+        .unwrap();
     assert_eq!(w.chat.message_text(at).as_deref(), Some("second"));
     w.chat.rewind(at);
     next(&mut w, |u| *u == ChatUpdate::Copy("second".to_owned()));
-    next(&mut w, |u| matches!(u, ChatUpdate::Appended(Item::Notice(said)) if said.starts_with("Went back.")));
+    next(
+        &mut w,
+        |u| matches!(u, ChatUpdate::Appended(Item::Notice(said)) if said.starts_with("Went back.")),
+    );
     assert!(!w.chat.items().contains(&Item::User("second".to_owned())));
     assert!(project().join("first.txt").exists(), "{:?}", w.chat.items());
-    assert!(!project().join("second.txt").exists(), "{:?}", w.chat.items());
+    assert!(
+        !project().join("second.txt").exists(),
+        "{:?}",
+        w.chat.items()
+    );
     let saved = vivianne_runtime::store::load(&w.chat.thread_id()).expect("saved");
     assert!(!saved.history.iter().any(|m| m.text == "second"));
 }

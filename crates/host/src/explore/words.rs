@@ -18,7 +18,11 @@ pub fn joining(policy: JoinPolicy) -> &'static str {
 
 /// Whether your standing in a project allows `permission`. Only a member is given the record.
 #[must_use]
-pub fn allowed(record: Option<&Project>, standing: Option<&Standing>, permission: Permission) -> bool {
+pub fn allowed(
+    record: Option<&Project>,
+    standing: Option<&Standing>,
+    permission: Permission,
+) -> bool {
     let (Some(record), Some(standing)) = (record, standing) else {
         return false;
     };
@@ -98,9 +102,20 @@ mod tests {
 
     #[test]
     fn a_link_name_is_made_from_any_name_and_is_always_accepted() {
-        for name in ["Chart Maker!", "  ", "a", "Ünïcode ☃ thing", "x".repeat(90).as_str(), "--a--b--"] {
+        for name in [
+            "Chart Maker!",
+            "  ",
+            "a",
+            "Ünïcode ☃ thing",
+            "x".repeat(90).as_str(),
+            "--a--b--",
+        ] {
             let slug = slug_of(name);
-            assert_eq!(vivianne_projects::model::check_listing(&slug, "Name", ""), Ok(()), "{name:?} -> {slug}");
+            assert_eq!(
+                vivianne_projects::model::check_listing(&slug, "Name", ""),
+                Ok(()),
+                "{name:?} -> {slug}"
+            );
         }
         assert_eq!(slug_of("Chart Maker!"), "chart-maker");
         assert_eq!(tags_of("Rust, cli  rust,"), ["rust", "cli"]);
@@ -108,7 +123,8 @@ mod tests {
 
     #[test]
     fn the_roles_offered_are_the_ones_the_rules_allow() {
-        let member = |user: &str, role| Membership::active(ProjectId("p".into()), UserId(user.into()), role);
+        let member =
+            |user: &str, role| Membership::active(ProjectId("p".into()), UserId(user.into()), role);
         let owner = member("o", Role::Owner);
         let admin = member("a", Role::Admin);
         let other = member("c", Role::Contributor);
@@ -117,14 +133,20 @@ mod tests {
             [Role::Viewer, Role::Maintainer, Role::Admin],
             "never owner, never the one held"
         );
-        assert_eq!(role_choices(&admin, &other), [Role::Viewer, Role::Maintainer]);
+        assert_eq!(
+            role_choices(&admin, &other),
+            [Role::Viewer, Role::Maintainer]
+        );
         assert!(role_choices(&admin, &owner).is_empty() && role_choices(&owner, &owner).is_empty());
     }
 
     #[test]
     fn the_sign_in_host_and_a_persons_name_are_shown_plainly() {
         assert_eq!(host_of("https://id.test/oauth/authorize"), "id.test");
-        assert_eq!(person("user_2abcdefghijklmnop", Some("Ann")), "Ann · …klmnop");
+        assert_eq!(
+            person("user_2abcdefghijklmnop", Some("Ann")),
+            "Ann · …klmnop"
+        );
         assert_eq!(person("owner", None), "owner");
     }
 }

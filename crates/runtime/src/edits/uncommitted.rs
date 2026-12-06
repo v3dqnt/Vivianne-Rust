@@ -19,15 +19,20 @@ fn plain(path: &str) -> String {
 /// (an untracked one), and holds every file under it.
 #[must_use]
 pub fn uncommitted(moment: &Moment, dirty_paths: &[String]) -> Vec<String> {
-    let (folders, files): (Vec<String>, Vec<String>) =
-        dirty_paths.iter().map(|path| plain(path)).partition(|path| path.ends_with('/'));
+    let (folders, files): (Vec<String>, Vec<String>) = dirty_paths
+        .iter()
+        .map(|path| plain(path))
+        .partition(|path| path.ends_with('/'));
     let files: HashSet<String> = files.into_iter().collect();
     moment
         .files
         .iter()
         .filter(|file| {
             let name = plain(&file.path);
-            files.contains(&name) || folders.iter().any(|folder| name.starts_with(folder.as_str()))
+            files.contains(&name)
+                || folders
+                    .iter()
+                    .any(|folder| name.starts_with(folder.as_str()))
         })
         .map(|file| file.path.clone())
         .collect()
@@ -36,7 +41,7 @@ pub fn uncommitted(moment: &Moment, dirty_paths: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::edits::{Changed, Origin, Source, Content};
+    use crate::edits::{Changed, Content, Origin, Source};
 
     fn moment(paths: &[&str]) -> Moment {
         Moment {
@@ -63,7 +68,10 @@ mod tests {
     #[test]
     fn only_the_moments_files_that_are_dirty_are_listed() {
         let m = moment(&["a.rs", "src/b.rs", "src/c.rs"]);
-        assert_eq!(uncommitted(&m, &dirty(&["src/c.rs", "other.rs", "a.rs"])), ["a.rs", "src/c.rs"]);
+        assert_eq!(
+            uncommitted(&m, &dirty(&["src/c.rs", "other.rs", "a.rs"])),
+            ["a.rs", "src/c.rs"]
+        );
         assert!(uncommitted(&m, &[]).is_empty());
         assert!(uncommitted(&moment(&[]), &dirty(&["a.rs"])).is_empty());
     }
@@ -71,8 +79,14 @@ mod tests {
     #[test]
     fn backslashes_and_a_leading_dot_slash_do_not_matter() {
         let m = moment(&["src/b.rs", "docs/x.md"]);
-        assert_eq!(uncommitted(&m, &dirty(&["src\\b.rs", "./docs/x.md"])), ["src/b.rs", "docs/x.md"]);
-        assert_eq!(uncommitted(&moment(&["src\\b.rs"]), &dirty(&["./src/b.rs"])), ["src\\b.rs"]);
+        assert_eq!(
+            uncommitted(&m, &dirty(&["src\\b.rs", "./docs/x.md"])),
+            ["src/b.rs", "docs/x.md"]
+        );
+        assert_eq!(
+            uncommitted(&moment(&["src\\b.rs"]), &dirty(&["./src/b.rs"])),
+            ["src\\b.rs"]
+        );
     }
 
     #[test]

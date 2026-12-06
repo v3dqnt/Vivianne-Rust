@@ -37,16 +37,26 @@ pub struct Prepared {
 }
 
 fn text(value: &Value, pointer: &str) -> String {
-    value.pointer(pointer).and_then(Value::as_str).unwrap_or_default().to_owned()
+    value
+        .pointer(pointer)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 async fn get(token: &Option<String>, cwd: &str, path: &str) -> Result<Value, String> {
     github::request(token.clone(), cwd, path, "GET", None, false).await
 }
 
-async fn graphql(token: &Option<String>, cwd: &str, query: &str, variables: Value) -> Result<Value, String> {
+async fn graphql(
+    token: &Option<String>,
+    cwd: &str,
+    query: &str,
+    variables: Value,
+) -> Result<Value, String> {
     let body = json!({ "query": query, "variables": variables });
-    let answer = github::request(token.clone(), cwd, "/graphql", "POST", Some(&body), false).await?;
+    let answer =
+        github::request(token.clone(), cwd, "/graphql", "POST", Some(&body), false).await?;
     // GraphQL says what went wrong in a successful response.
     match answer.pointer("/errors/0/message").and_then(Value::as_str) {
         Some(why) => Err(why.to_owned()),
@@ -91,7 +101,11 @@ pub async fn prepare(cwd: &str, number: u64) -> Result<Prepared, String> {
         json!({ "id": id }),
     )
     .await?;
-    let left_alone = if queue.pointer("/data/node/isMergeQueueEnabled").and_then(Value::as_bool) == Some(true) {
+    let left_alone = if queue
+        .pointer("/data/node/isMergeQueueEnabled")
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
         Some("The base branch has a merge queue, so GitHub writes the message itself.")
     } else if pull.get("stack").is_some_and(|s| !s.is_null()) {
         Some("This pull request is part of a stack, which is left as GitHub has it.")
@@ -107,7 +121,12 @@ pub async fn prepare(cwd: &str, number: u64) -> Result<Prepared, String> {
         merger: text(&me, "/login"),
         commits,
     });
-    Ok(Prepared { id, head: text(&pull, "/head/sha"), draft, left_alone })
+    Ok(Prepared {
+        id,
+        head: text(&pull, "/head/sha"),
+        draft,
+        left_alone,
+    })
 }
 
 const MERGE: &str = "mutation($input: MergePullRequestInput!) { mergePullRequest(input: $input) { pullRequest { mergeCommit { message } } } }";
@@ -126,7 +145,9 @@ fn input(prepared: &Prepared) -> Value {
 fn after(message: &str) -> String {
     match credits::strip(message).removed {
         0 => "Merged.".to_owned(),
-        n => format!("Merged, but GitHub kept {n} agent credit line(s) in the commit. Existing commits are not rewritten."),
+        n => format!(
+            "Merged, but GitHub kept {n} agent credit line(s) in the commit. Existing commits are not rewritten."
+        ),
     }
 }
 
@@ -140,10 +161,16 @@ pub async fn merge(cwd: &str, prepared: &Prepared, auto: bool) -> Result<String,
     let variables = json!({ "input": input(prepared) });
     if auto {
         graphql(&token, cwd, AUTO, variables).await?;
-        return Ok("Auto-merge is on. The message is as it was just now: later commits are not in it.".to_owned());
+        return Ok(
+            "Auto-merge is on. The message is as it was just now: later commits are not in it."
+                .to_owned(),
+        );
     }
     let answer = graphql(&token, cwd, MERGE, variables).await?;
-    Ok(after(&text(&answer, "/data/mergePullRequest/pullRequest/mergeCommit/message")))
+    Ok(after(&text(
+        &answer,
+        "/data/mergePullRequest/pullRequest/mergeCommit/message",
+    )))
 }
 
 #[cfg(test)]
@@ -159,11 +186,18 @@ mod tests {
         let mut prepared = Prepared {
             id: "PR_1".into(),
             head: "abc".into(),
-            draft: Draft { headline: "T (#1)".into(), body: "b".into(), removed: 1 },
+            draft: Draft {
+                headline: "T (#1)".into(),
+                body: "b".into(),
+                removed: 1,
+            },
             left_alone: None,
         };
         let sent = input(&prepared);
-        assert_eq!((sent["mergeMethod"].as_str(), sent["commitBody"].as_str()), (Some("SQUASH"), Some("b")));
+        assert_eq!(
+            (sent["mergeMethod"].as_str(), sent["commitBody"].as_str()),
+            (Some("SQUASH"), Some("b"))
+        );
         assert_eq!(sent["expectedHeadOid"], "abc");
         prepared.left_alone = Some("queue");
         assert!(input(&prepared).get("commitBody").is_none());

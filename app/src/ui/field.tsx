@@ -1,4 +1,6 @@
 // A box to type in: one line, or several.
+import { useState } from 'react'
+import { sunk } from './raised'
 import { radius, useLook } from './theme'
 
 export function Field({ label, value, onChange, onSubmit, placeholder, rows, testId }: {
@@ -12,7 +14,8 @@ export function Field({ label, value, onChange, onSubmit, placeholder, rows, tes
   rows?: number
   testId?: string
 }) {
-  const { colors, scale, font } = useLook()
+  const { colors, scale, font, dark } = useLook()
+  const [focused, setFocused] = useState(false)
   const shared = {
     testId,
     'aria-label': label,
@@ -20,11 +23,13 @@ export function Field({ label, value, onChange, onSubmit, placeholder, rows, tes
     placeholder,
     onChange: (event: { value?: string | null }) => onChange(event.value ?? ''),
     onSubmit,
+    onFocus: () => setFocused(true),
+    onBlur: () => setFocused(false),
     theme: { caret: colors.accentText },
     style: { color: colors.ink, fontFamily: font, fontSize: 13 * scale, lineHeight: 20 * scale },
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 10, paddingRight: 10, paddingTop: 7, paddingBottom: 7, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.recess }}>
+    <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6, borderRadius: radius.control, backgroundColor: colors.recess, boxShadow: sunk(dark), outlineWidth: focused ? 2 : 0, outlineColor: colors.accentText }}>
       {rows ? <textarea {...shared} minRows={rows} maxRows={12} /> : <input {...shared} />}
     </div>
   )

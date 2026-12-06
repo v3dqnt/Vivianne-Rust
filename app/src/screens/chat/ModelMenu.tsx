@@ -6,6 +6,7 @@ import { Floating, useOpener } from '../../ui/floating'
 import { Menu, type MenuEntry } from '../../ui/menu'
 import { Icon } from '../../ui/icon'
 import { MenuButton } from '../../ui/menuButton'
+import { sunk } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import type { ThreadState, ThreadStore } from './store'
 
@@ -35,8 +36,8 @@ export function ModelMenu({ state, store, onSettings }: { state: ThreadState; st
   const open = state.picker !== null
   const opener = useOpener(open, next => (next ? store.openPicker() : store.closePicker()))
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'end', justifyContent: 'center', height: 30 * scale, paddingLeft: 12 * scale, paddingRight: 12 * scale }}>
-      <MenuButton testId="model" label={shortened(state.model ?? 'Model')} tip="Model" caret={false} open={open} press={opener.press} />
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'end', justifyContent: 'center' }}>
+      <MenuButton testId="model" label={shortened(state.model ?? 'Model')} tip="Model" open={open} press={opener.press} />
       {open && (
         <Floating role="dialog" testId="model-list" side="top" align="end" width={WIDTH} padding={0} onEscape={store.closePicker} onOutside={opener.outside}>
           <List choices={state.picker!.choices} store={store} onSettings={onSettings} />
@@ -47,7 +48,7 @@ export function ModelMenu({ state, store, onSettings }: { state: ThreadState; st
 }
 
 function List({ choices, store, onSettings }: { choices: ModelChoice[]; store: ThreadStore; onSettings?: () => void }) {
-  const { colors, scale, font } = useLook()
+  const { colors, scale, font, dark } = useLook()
   const renderer = useGpuixRequired()
   const search = useRef<PublicInstance>(null)
   const [wanted, setWanted] = useState('')
@@ -59,7 +60,7 @@ function List({ choices, store, onSettings }: { choices: ModelChoice[]; store: T
   const take = (choice?: ModelChoice) => choice && store.selectModel(choice.provider, choice.id)
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, height: 34 * scale, paddingLeft: 12, paddingRight: 12, borderBottomWidth: 1, borderColor: colors.hairline }}>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, height: 34 * scale, margin: 6, marginBottom: 2, paddingLeft: 10, paddingRight: 10, borderRadius: radius.control, backgroundColor: colors.recess, boxShadow: sunk(dark) }}>
         <Icon name="search" color={colors.inkMuted} size={13 * scale} />
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
           <input
@@ -105,7 +106,7 @@ function List({ choices, store, onSettings }: { choices: ModelChoice[]; store: T
           ))}
         </virtual-list>
       )}
-      <div style={{ display: 'flex', flexDirection: 'column', padding: 4, borderTopWidth: 1, borderColor: colors.hairline }}>
+      <div style={{ display: 'flex', flexDirection: 'column', padding: 6, paddingTop: 4 }}>
         <Button
           testId="manage-models"
           aria-label="Manage models in Settings"
@@ -113,7 +114,7 @@ function List({ choices, store, onSettings }: { choices: ModelChoice[]; store: T
             store.closePicker()
             onSettings?.()
           }}
-          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 * scale, height: 28 * scale, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 * scale, height: 28 * scale, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
         >
           <Icon name="settings" color={colors.ink} size={14 * scale} />
           <text style={{ color: colors.ink, fontSize: 14 * scale }}>Manage models in Settings</text>

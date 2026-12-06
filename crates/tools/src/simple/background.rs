@@ -201,8 +201,7 @@ fn job(call: &Command<'_>, slot: &Slot, jobs: &Jobs) -> JobSpec {
     let mut spec = call.spec(spill);
     let stop = CancellationToken::new();
     spec.cancel = Some(stop.clone());
-    let (mode, signatures, failures) =
-        (call.mode, call.denial_signatures, call.failure_signatures);
+    let (mode, signatures, failures) = (call.mode, call.denial_signatures, call.failure_signatures);
     let source = |errors| {
         Box::new(Stream {
             slot: Arc::clone(slot),

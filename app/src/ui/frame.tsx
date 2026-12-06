@@ -34,7 +34,7 @@ export function DragArea({ children }: { children?: React.ReactNode }) {
 
 function Light({ testId, label, color, mark, marked, onPress }: { testId: string; label: string; color: string; mark: 'close' | 'minimize' | 'zoom'; marked: boolean; onPress: () => void }) {
   return (
-    <Button testId={testId} aria-label={label} onClick={onPress} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 32, flexShrink: 0, cursor: 'pointer', borderRadius: 6, focusVisible: { outlineWidth: 1, outlineColor: color } }}>
+    <Button testId={testId} aria-label={label} onClick={onPress} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 32, flexShrink: 0, cursor: 'pointer', borderRadius: 6, focusVisible: { outlineWidth: 2, outlineColor: color } }}>
       {/* The dot only shows: a filled box takes the press itself, so without this the dot was the one place not pressed. */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 12, height: 12, borderRadius: 6, backgroundColor: color, pointerEvents: 'none' }}>
         {marked && (mark === 'minimize' ? <div style={{ display: 'flex', width: 6, height: 2, backgroundColor: MARK, pointerEvents: 'none' }} /> : <Icon name={mark === 'close' ? 'close' : 'plus'} color={MARK} size={10} />)}

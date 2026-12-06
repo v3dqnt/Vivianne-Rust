@@ -5,6 +5,7 @@ import type { terminal, TerminalRun } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { words } from '../../ui/resource'
 import { Text } from '../../ui/text'
+import { sunk } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import { fill } from '../../ui/layout'
 
@@ -14,7 +15,7 @@ const LINES = 32
 type Shell = ReturnType<typeof terminal>
 
 export function TerminalPanel({ folder, open, command, columns = COLUMNS, lines: rows = LINES }: { folder: string; open: typeof terminal; command?: string; columns?: number; lines?: number }) {
-  const { colors } = useLook()
+  const { colors, dark } = useLook()
   const shell = useRef<Shell | null>(null)
   const [lines, setLines] = useState<TerminalRun[][]>([])
   const [ended, setEnded] = useState(false)
@@ -66,7 +67,7 @@ export function TerminalPanel({ folder, open, command, columns = COLUMNS, lines:
           }
         }}
         onScroll={event => shell.current?.scroll(Math.sign(event.deltaY ?? 0) * 3)}
-        style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, overflow: 'hidden', padding: 8, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.recess, focusVisible: { borderColor: colors.accentText } }}
+        style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, overflow: 'hidden', padding: 8, borderRadius: radius.control, backgroundColor: colors.recess, boxShadow: sunk(dark) }}
       >
         {lines.map((line, at) => (
           <div key={at} style={{ display: 'flex', flexDirection: 'row', flexShrink: 0, height: 16 }}>

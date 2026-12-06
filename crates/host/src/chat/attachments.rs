@@ -44,7 +44,11 @@ pub fn attached(paths: &[String]) -> Vec<Chip> {
         .iter()
         .filter_map(|path| {
             let file = AttachedFile::from_path(Path::new(path))?;
-            Some(Chip { path: path.clone(), name: file.name, size: size_label(file.size) })
+            Some(Chip {
+                path: path.clone(),
+                name: file.name,
+                size: size_label(file.size),
+            })
         })
         .collect()
 }
@@ -125,9 +129,20 @@ mod tests {
     fn what_is_attached_is_shown_by_name_and_size_and_only_files_are_taken() {
         let dir = scratch("chips");
         std::fs::write(dir.join("a.txt"), "hello").unwrap();
-        let given = [dir.join("a.txt").display().to_string(), dir.display().to_string(), "nowhere/at/all".to_owned()];
+        let given = [
+            dir.join("a.txt").display().to_string(),
+            dir.display().to_string(),
+            "nowhere/at/all".to_owned(),
+        ];
         let chips = attached(&given);
-        assert_eq!(chips, [Chip { path: given[0].clone(), name: "a.txt".into(), size: "5 B".into() }]);
+        assert_eq!(
+            chips,
+            [Chip {
+                path: given[0].clone(),
+                name: "a.txt".into(),
+                size: "5 B".into()
+            }]
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

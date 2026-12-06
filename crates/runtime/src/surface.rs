@@ -67,7 +67,8 @@ mod tests {
                     && !w.starts_with('_')
                     && !w.ends_with('_')
                     && w.chars().next().is_some_and(|c| c.is_ascii_lowercase())
-                    && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                    && w.chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
             })
             .map(str::to_owned)
             .collect()
@@ -83,8 +84,14 @@ mod tests {
 
     #[test]
     fn a_name_that_is_not_there_is_found() {
-        let known: HashSet<String> = ["ls", "read_thread"].iter().map(|s| (*s).to_owned()).collect();
-        assert_eq!(unknown_names("Use list_dirs or read_thread, then ls.", &known, &[]), ["list_dirs"]);
+        let known: HashSet<String> = ["ls", "read_thread"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        assert_eq!(
+            unknown_names("Use list_dirs or read_thread, then ls.", &known, &[]),
+            ["list_dirs"]
+        );
         assert!(unknown_names("Use list_dirs.", &known, &["list_dirs"]).is_empty());
     }
 
@@ -105,8 +112,17 @@ mod tests {
         // What only the app adds (agent_setup): the memory, automation and thread-messaging tools. This list is written by
         // hand and can go stale without this test noticing: when agent_setup adds a tool, add it here.
         let app_only = [
-            "remember", "recall", "reflect", "forget", "create_automation", "list_automations", "delete_automation",
-            "set_automation_enabled", "message_thread", "ask_thread", "spawn_thread",
+            "remember",
+            "recall",
+            "reflect",
+            "forget",
+            "create_automation",
+            "list_automations",
+            "delete_automation",
+            "set_automation_enabled",
+            "message_thread",
+            "ask_thread",
+            "spawn_thread",
         ];
         let mut known: HashSet<String> = definitions.iter().map(|d| d.name.clone()).collect();
         known.extend(app_only.iter().map(|n| (*n).to_owned()));
@@ -115,27 +131,76 @@ mod tests {
                 known.extend(properties.keys().cloned());
                 // The values a parameter takes (an operation or an action) are named in prose too.
                 for property in properties.values() {
-                    known.extend(property["enum"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)));
+                    known.extend(
+                        property["enum"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|v| v.as_str().map(str::to_owned)),
+                    );
                 }
             }
         }
         // updated_at is a field of what schedule_view returns, which schedule_edit's description tells the model to pass
         // back. This list cannot catch a parameter that is named wrongly but is a word that exists elsewhere.
-        let allowed = ["read_only", "look_only", "workspace_write", "danger_full_access", "updated_at"];
+        let allowed = [
+            "read_only",
+            "look_only",
+            "workspace_write",
+            "danger_full_access",
+            "updated_at",
+        ];
         // Every text the model is given about tools. The subagent profiles are left out: they can come from the person's own folder.
-        let mut texts: Vec<(String, String)> = definitions.iter().map(|d| (d.name.clone(), d.description.clone())).collect();
-        texts.push(("the system prompt".to_owned(), crate::prompt::coding_system_prompt(&dir)));
-        texts.push(("the Plan mode text".to_owned(), vivianne_core::Mode::Plan.prompt_section().unwrap_or_default().to_owned()));
-        texts.push(("the team board text".to_owned(), crate::orchestration::team::POLICY.to_owned()));
-        texts.push(("the background jobs text".to_owned(), vivianne_tools::jobs::GUIDANCE.to_owned()));
-        texts.push(("the file reference text".to_owned(), vivianne_context::file_ref::FILE_REFERENCE_PROMPT.to_owned()));
+        let mut texts: Vec<(String, String)> = definitions
+            .iter()
+            .map(|d| (d.name.clone(), d.description.clone()))
+            .collect();
+        texts.push((
+            "the system prompt".to_owned(),
+            crate::prompt::coding_system_prompt(&dir),
+        ));
+        texts.push((
+            "the Plan mode text".to_owned(),
+            vivianne_core::Mode::Plan
+                .prompt_section()
+                .unwrap_or_default()
+                .to_owned(),
+        ));
+        texts.push((
+            "the team board text".to_owned(),
+            crate::orchestration::team::POLICY.to_owned(),
+        ));
+        texts.push((
+            "the background jobs text".to_owned(),
+            vivianne_tools::jobs::GUIDANCE.to_owned(),
+        ));
+        texts.push((
+            "the file reference text".to_owned(),
+            vivianne_context::file_ref::FILE_REFERENCE_PROMPT.to_owned(),
+        ));
         // A test that checked nothing would pass. These floors are far under today's counts and far over an empty result.
-        assert!(definitions.len() >= 40, "only {} tools were found", definitions.len());
-        assert!(texts.iter().all(|(label, text)| !label.is_empty() && !text.trim().is_empty()), "an empty text was scanned");
-        assert!(vivianne_core::Mode::Plan.prompt_section().is_some(), "Plan mode has no text to scan");
+        assert!(
+            definitions.len() >= 40,
+            "only {} tools were found",
+            definitions.len()
+        );
+        assert!(
+            texts
+                .iter()
+                .all(|(label, text)| !label.is_empty() && !text.trim().is_empty()),
+            "an empty text was scanned"
+        );
+        assert!(
+            vivianne_core::Mode::Plan.prompt_section().is_some(),
+            "Plan mode has no text to scan"
+        );
         let stale: Vec<String> = texts
             .iter()
-            .flat_map(|(label, text)| unknown_names(text, &known, &allowed).into_iter().map(move |w| format!("{label}: {w}")))
+            .flat_map(|(label, text)| {
+                unknown_names(text, &known, &allowed)
+                    .into_iter()
+                    .map(move |w| format!("{label}: {w}"))
+            })
             .collect();
         assert!(stale.is_empty(), "named but not there: {stale:#?}");
     }

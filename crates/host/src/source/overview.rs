@@ -86,15 +86,23 @@ pub struct Overview {
 }
 
 fn folder_name(root: &str) -> String {
-    Path::new(root).file_name().map_or_else(|| root.to_owned(), |n| n.to_string_lossy().into_owned())
+    Path::new(root)
+        .file_name()
+        .map_or_else(|| root.to_owned(), |n| n.to_string_lossy().into_owned())
 }
 
 fn new_pull(s: &Summary, github: &Github) -> Option<NewPull> {
     let on_default = s.default_branch.as_deref() == Some(s.branch.as_str());
-    let open = github.pr.as_ref().is_some_and(|pr| pr.state == PrState::Open);
+    let open = github
+        .pr
+        .as_ref()
+        .is_some_and(|pr| pr.state == PrState::Open);
     (github.repo.is_some() && !on_default && !open && !s.branch.is_empty()).then(|| NewPull {
         branch: s.branch.clone(),
-        base: s.default_branch.clone().unwrap_or_else(|| "main".to_owned()),
+        base: s
+            .default_branch
+            .clone()
+            .unwrap_or_else(|| "main".to_owned()),
         needs_push: s.upstream.is_none() || s.ahead > 0,
     })
 }
@@ -110,7 +118,10 @@ fn fix_checks(github: &Github) -> Option<String> {
 }
 
 fn attention(s: &Summary, github: &Github) -> Option<&'static str> {
-    let failing = github.pr.as_ref().is_some_and(|pr| pr.checks == Checks::Failing);
+    let failing = github
+        .pr
+        .as_ref()
+        .is_some_and(|pr| pr.checks == Checks::Failing);
     s.attention(failing).map(|a| match a {
         Attention::Red => "red",
         Attention::Amber => "amber",
@@ -143,14 +154,19 @@ pub struct Repository {
 
 impl std::fmt::Debug for Repository {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Repository").field("root", &self.root).finish_non_exhaustive()
+        f.debug_struct("Repository")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
     }
 }
 
 impl Repository {
     #[must_use]
     pub fn new(root: &str) -> Self {
-        Self { root: root.to_owned(), kept: Mutex::default() }
+        Self {
+            root: root.to_owned(),
+            kept: Mutex::default(),
+        }
     }
 
     #[must_use]
@@ -177,7 +193,9 @@ impl Repository {
                 github
             }
         };
-        let on_github = remote.as_ref().and_then(|r| r.github_repo.clone().zip(r.github_url()));
+        let on_github = remote
+            .as_ref()
+            .and_then(|r| r.github_repo.clone().zip(r.github_url()));
         let local = Local {
             folder: folder_name(root),
             branch: summary.branch.clone(),
@@ -202,8 +220,19 @@ impl Repository {
     }
 
     /// Merges the pull request whose message was last prepared.
-    pub async fn merge(&self, number: u64, headline: &str, body: &str, auto: bool) -> Result<String, String> {
-        let merging = self.kept().merging.as_ref().filter(|(n, _)| *n == number).map(|(_, m)| m.clone());
+    pub async fn merge(
+        &self,
+        number: u64,
+        headline: &str,
+        body: &str,
+        auto: bool,
+    ) -> Result<String, String> {
+        let merging = self
+            .kept()
+            .merging
+            .as_ref()
+            .filter(|(n, _)| *n == number)
+            .map(|(_, m)| m.clone());
         let merging = merging.ok_or("Read the merge message first.")?;
         let said = merging.merge(headline, body, auto).await?;
         self.kept().merging = None;
@@ -213,7 +242,9 @@ impl Repository {
 
 /// Pulls, pushes or both, and says what happened.
 pub async fn sync(root: &str, wanted: Move) -> Result<String, String> {
-    git::sync(root, wanted.direction()).await.map(|said| format!("{}: {said}", wanted.label()))
+    git::sync(root, wanted.direction())
+        .await
+        .map(|said| format!("{}: {said}", wanted.label()))
 }
 
 /// Switches to a branch, or to pull request `pr`'s head. A branch another folder already has stays there.
@@ -249,9 +280,18 @@ pub async fn open_pull(root: &str, wanted: &PullDraft) -> Result<String, String>
     let body = serde_json::json!({
         "title": title, "body": wanted.body.trim(), "head": wanted.branch, "base": wanted.base, "draft": wanted.draft,
     });
-    let made =
-        super::github::call(root.to_owned(), "/repos/{repo}/pulls".to_owned(), "POST", Some(body), false).await?;
-    Ok(format!("Opened pull request #{}", super::github::n(&made, "number")))
+    let made = super::github::call(
+        root.to_owned(),
+        "/repos/{repo}/pulls".to_owned(),
+        "POST",
+        Some(body),
+        false,
+    )
+    .await?;
+    Ok(format!(
+        "Opened pull request #{}",
+        super::github::n(&made, "number")
+    ))
 }
 
 #[cfg(test)]
@@ -280,19 +320,32 @@ mod tests {
 
     #[test]
     fn a_pull_request_is_offered_off_the_default_branch_when_none_is_open() {
-        let github = Github { repo: Some("o/r".to_owned()), ..Github::default() };
+        let github = Github {
+            repo: Some("o/r".to_owned()),
+            ..Github::default()
+        };
         let offered = new_pull(&summary(true, 0, 0), &github).expect("offered");
         assert_eq!((offered.base.as_str(), offered.needs_push), ("main", false));
-        assert!(new_pull(&summary(false, 0, 0), &github).expect("offered").needs_push);
+        assert!(
+            new_pull(&summary(false, 0, 0), &github)
+                .expect("offered")
+                .needs_push
+        );
         assert_eq!(new_pull(&summary(true, 0, 0), &Github::default()), None);
-        let on_main = Summary { branch: "main".to_owned(), ..summary(true, 0, 0) };
+        let on_main = Summary {
+            branch: "main".to_owned(),
+            ..summary(true, 0, 0)
+        };
         assert_eq!(new_pull(&on_main, &github), None);
     }
 
     #[tokio::test]
     async fn nothing_is_merged_before_its_message_is_read() {
         let repository = Repository::new(".");
-        assert_eq!(repository.merge(1, "h", "b", false).await, Err("Read the merge message first.".to_owned()));
+        assert_eq!(
+            repository.merge(1, "h", "b", false).await,
+            Err("Read the merge message first.".to_owned())
+        );
     }
 
     #[test]
@@ -305,8 +358,16 @@ mod tests {
             checks: Checks::Failing,
             failing: vec!["test".to_owned(), "lint".to_owned()],
         };
-        let github = Github { repo: Some("o/r".to_owned()), pr: Some(pr), ..Github::default() };
-        assert!(fix_checks(&github).expect("asked").starts_with("The checks on pull request #4 are failing: test, lint."));
+        let github = Github {
+            repo: Some("o/r".to_owned()),
+            pr: Some(pr),
+            ..Github::default()
+        };
+        assert!(
+            fix_checks(&github)
+                .expect("asked")
+                .starts_with("The checks on pull request #4 are failing: test, lint.")
+        );
         assert_eq!(new_pull(&summary(true, 0, 0), &github), None);
         assert_eq!(attention(&summary(true, 0, 0), &github), Some("red"));
         assert_eq!(fix_checks(&Github::default()), None);

@@ -6,6 +6,7 @@ import { PressButton } from './button'
 import { Box, BoxButtons } from './dialog'
 import { Field } from './field'
 import { Icon } from './icon'
+import { sunk } from './raised'
 import { Text } from './text'
 import { radius, useLook } from './theme'
 
@@ -17,7 +18,7 @@ export function Switch({ on, onChange, label, testId }: { on: boolean; onChange:
       aria-label={`${label}: ${on ? 'on' : 'off'}`}
       aria-selected={on}
       onClick={() => onChange(!on)}
-      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: on ? 'end' : 'start', flexShrink: 0, width: 36 * scale, height: 20 * scale, paddingLeft: 2, paddingRight: 2, borderRadius: 10 * scale, cursor: 'pointer', backgroundColor: on ? colors.primary : colors.surface3, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: on ? 'end' : 'start', flexShrink: 0, width: 36 * scale, height: 20 * scale, paddingLeft: 2, paddingRight: 2, borderRadius: 10 * scale, cursor: 'pointer', backgroundColor: on ? colors.primary : colors.surface3, hover: { backgroundColor: on ? colors.primaryHover : colors.surface2 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
     >
       {/* Drawn, not boxed: a box here would take the press meant for the switch. */}
       <Icon name="knob" color={on ? colors.onPrimary : colors.ink} size={16 * scale} />
@@ -33,11 +34,11 @@ export function Choice<T extends string>({ options, value, onPick, testId }: {
   /** Each option is `<testId>-<id>`. */
   testId: string
 }) {
-  const { colors, scale } = useLook()
+  const { colors, scale, dark } = useLook()
   // The outer row keeps the track as wide as its options, whether it sits in a column or beside a label.
   return (
     <div style={{ display: 'flex', flexDirection: 'row', minWidth: 0 }}>
-    <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minWidth: 0, gap: 2, padding: 2, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.recess }}>
+    <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minWidth: 0, gap: 2, padding: 2, borderRadius: radius.control, backgroundColor: colors.recess, boxShadow: sunk(dark) }}>
       {options.map(option => {
         const { id, label } = typeof option === 'string' ? { id: option, label: option } : option
         const on = value === id
@@ -60,7 +61,7 @@ export function Choice<T extends string>({ options, value, onPick, testId }: {
               backgroundColor: on ? colors.surface3 : 'transparent',
               boxShadow: on ? { offsetX: 0, offsetY: 1, blurRadius: 3, spreadRadius: 0, color: '#00000059' } : [],
               hover: on ? {} : { backgroundColor: colors.surface2 },
-              focusVisible: { outlineWidth: 1, outlineColor: colors.accentText },
+              focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },
             }}
           >
             <text style={{ color: on ? colors.ink : colors.inkMuted, fontSize: 13 * scale, fontWeight: on ? 500 : 400, whiteSpace: 'nowrap' }}>{label}</text>

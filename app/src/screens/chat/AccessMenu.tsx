@@ -6,6 +6,7 @@ import { Icon } from '../../ui/icon'
 import { Menu, type MenuEntry } from '../../ui/menu'
 import { MenuButton } from '../../ui/menuButton'
 import { Text } from '../../ui/text'
+import { soft } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import type { ThreadState, ThreadStore } from './store'
 
@@ -41,16 +42,16 @@ export function AccessMenu({ state, store }: { state: ThreadState; store: Thread
 }
 
 export function PlanChip({ onLeave }: { onLeave: () => void }) {
-  const { colors, scale } = useLook()
+  const { colors, scale, dark } = useLook()
   return (
     <Button
       testId="plan-chip"
       aria-label="Leave plan mode"
       onClick={onLeave}
-      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 4 * scale, height: 20 * scale, paddingLeft: 4 * scale, paddingRight: 4 * scale, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairlineStrong, cursor: 'pointer', hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 4 * scale, height: 28 * scale, paddingLeft: 8 * scale, paddingRight: 8 * scale, borderRadius: radius.control, backgroundColor: colors.surface2, boxShadow: soft(dark), cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
     >
-      <Icon name="close" color={colors.ink} size={12 * scale} />
-      <Text size="xs">Plan</Text>
+      <Icon name="close" color={colors.inkMuted} size={12 * scale} />
+      <Text tone="muted" weight={500} second>Plan</Text>
     </Button>
   )
 }

@@ -10,13 +10,13 @@
 //! - A file that ends in half a line (the process died mid-write) reads as everything before it; the next save rewrites it
 //!   clean. A damaged line anywhere else is an error, and the file is set aside, never read as if it were whole.
 
-use vivianne_tools::files::guard::write_atomic_blocking;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::SystemTime;
+use vivianne_tools::files::guard::write_atomic_blocking;
 
 use flate2::Compression;
 use flate2::read::GzDecoder;

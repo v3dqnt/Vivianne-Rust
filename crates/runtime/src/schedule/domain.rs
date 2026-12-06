@@ -62,15 +62,35 @@ impl ScheduleError {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Timing {
-    After { after_seconds: u64 },
+    After {
+        after_seconds: u64,
+    },
     /// An RFC 3339 instant with its offset.
-    At { at: String },
+    At {
+        at: String,
+    },
     /// A local date and time in a named zone.
-    AtLocal { date: String, time: String, time_zone: String },
-    Every { every_seconds: u64 },
-    Daily { time: String, time_zone: String },
-    Weekly { time: String, time_zone: String, weekdays: Vec<u8> },
-    Cron { expression: String, time_zone: String },
+    AtLocal {
+        date: String,
+        time: String,
+        time_zone: String,
+    },
+    Every {
+        every_seconds: u64,
+    },
+    Daily {
+        time: String,
+        time_zone: String,
+    },
+    Weekly {
+        time: String,
+        time_zone: String,
+        weekdays: Vec<u8>,
+    },
+    Cron {
+        expression: String,
+        time_zone: String,
+    },
 }
 
 /// Where a fired task is delivered.
@@ -80,7 +100,10 @@ pub enum Target {
     /// An existing conversation.
     Session { session_id: String },
     /// A new conversation, made once and then reused.
-    NewOnce { session_id: String, create: CreateSpec },
+    NewOnce {
+        session_id: String,
+        create: CreateSpec,
+    },
     /// A new conversation for every run.
     New { create: CreateSpec },
 }
@@ -117,33 +140,46 @@ pub struct Occurrence {
 
 #[must_use]
 pub fn is_recurring(timing: &Timing) -> bool {
-    !matches!(timing, Timing::After { .. } | Timing::At { .. } | Timing::AtLocal { .. })
+    !matches!(
+        timing,
+        Timing::After { .. } | Timing::At { .. } | Timing::AtLocal { .. }
+    )
 }
 
 pub fn check_title(title: &str) -> Result<String, ScheduleError> {
     let title = title.trim();
     if title.is_empty() {
-        return Err(ScheduleError::InvalidPrompt("title is required and must be non-empty after trimming.".into()));
+        return Err(ScheduleError::InvalidPrompt(
+            "title is required and must be non-empty after trimming.".into(),
+        ));
     }
     if title.chars().count() > MAX_TITLE {
-        return Err(ScheduleError::InvalidPrompt(format!("title must be at most {MAX_TITLE} characters.")));
+        return Err(ScheduleError::InvalidPrompt(format!(
+            "title must be at most {MAX_TITLE} characters."
+        )));
     }
     if title.chars().any(char::is_control) {
-        return Err(ScheduleError::InvalidPrompt("title must not contain control characters.".into()));
+        return Err(ScheduleError::InvalidPrompt(
+            "title must not contain control characters.".into(),
+        ));
     }
     Ok(title.to_owned())
 }
 
 pub fn check_prompt(prompt: &str) -> Result<String, ScheduleError> {
     if prompt.trim().is_empty() {
-        return Err(ScheduleError::InvalidPrompt("prompt must be non-empty after trimming.".into()));
+        return Err(ScheduleError::InvalidPrompt(
+            "prompt must be non-empty after trimming.".into(),
+        ));
     }
     Ok(prompt.to_owned())
 }
 
 fn zone(name: &str) -> Result<Tz, ScheduleError> {
     Tz::from_str(name.trim()).map_err(|_| {
-        ScheduleError::InvalidTimeZone(format!("`{name}` is not a time zone name such as Europe/Paris or UTC."))
+        ScheduleError::InvalidTimeZone(format!(
+            "`{name}` is not a time zone name such as Europe/Paris or UTC."
+        ))
     })
 }
 
@@ -153,25 +189,37 @@ fn clock(value: &str, what: &str) -> Result<NaiveTime, ScheduleError> {
         && bytes[2] == b':'
         && bytes[5] == b':'
         && (value.len() == 8 || (bytes[8] == b'.' && (10..=12).contains(&value.len())))
-        && value.char_indices().all(|(i, c)| matches!(i, 2 | 5 | 8) && matches!(c, ':' | '.') || c.is_ascii_digit());
-    NaiveTime::parse_from_str(value, "%H:%M:%S%.f").ok().filter(|_| shaped).ok_or_else(|| {
-        ScheduleError::InvalidRule(format!("{what} must be a local time HH:MM:SS (optionally with .mmm), like 09:30:00."))
-    })
+        && value
+            .char_indices()
+            .all(|(i, c)| matches!(i, 2 | 5 | 8) && matches!(c, ':' | '.') || c.is_ascii_digit());
+    NaiveTime::parse_from_str(value, "%H:%M:%S%.f")
+        .ok()
+        .filter(|_| shaped)
+        .ok_or_else(|| {
+            ScheduleError::InvalidRule(format!(
+                "{what} must be a local time HH:MM:SS (optionally with .mmm), like 09:30:00."
+            ))
+        })
 }
 
 fn weekdays(list: &[u8]) -> Result<Vec<u8>, ScheduleError> {
     if list.is_empty() {
-        return Err(ScheduleError::InvalidRule("weekly.weekdays must be a non-empty array of ISO weekday numbers.".into()));
+        return Err(ScheduleError::InvalidRule(
+            "weekly.weekdays must be a non-empty array of ISO weekday numbers.".into(),
+        ));
     }
     let mut seen = std::collections::BTreeSet::new();
     for day in list {
         if !(1..=7).contains(day) {
             return Err(ScheduleError::InvalidRule(
-                "Each weekly.weekdays entry must be an integer from 1 (Monday) through 7 (Sunday).".into(),
+                "Each weekly.weekdays entry must be an integer from 1 (Monday) through 7 (Sunday)."
+                    .into(),
             ));
         }
         if !seen.insert(*day) {
-            return Err(ScheduleError::InvalidRule(format!("weekly.weekdays must not repeat weekday {day}.")));
+            return Err(ScheduleError::InvalidRule(format!(
+                "weekly.weekdays must not repeat weekday {day}."
+            )));
         }
     }
     Ok(seen.into_iter().collect())
@@ -189,7 +237,15 @@ fn crate_weekdays(field: &str) -> Result<String, ScheduleError> {
     let mut parts = Vec::new();
     for item in field.split(',') {
         let (range, step) = match item.split_once('/') {
-            Some((range, step)) => (range, Some(step.parse::<u32>().ok().filter(|s| *s > 0).ok_or_else(bad)?)),
+            Some((range, step)) => (
+                range,
+                Some(
+                    step.parse::<u32>()
+                        .ok()
+                        .filter(|s| *s > 0)
+                        .ok_or_else(bad)?,
+                ),
+            ),
             None => (item, None),
         };
         if range == "*" || !range.chars().next().is_some_and(|c| c.is_ascii_digit()) {
@@ -204,7 +260,11 @@ fn crate_weekdays(field: &str) -> Result<String, ScheduleError> {
         };
         // `5-7` is Friday to Sunday; Sunday is both 0 and 7.
         let to = if to < from { return Err(bad()) } else { to };
-        parts.extend((from..=to).step_by(step.unwrap_or(1) as usize).map(|n| mapped(n).to_string()));
+        parts.extend(
+            (from..=to)
+                .step_by(step.unwrap_or(1) as usize)
+                .map(|n| mapped(n).to_string()),
+        );
     }
     Ok(parts.join(","))
 }
@@ -219,8 +279,13 @@ pub fn cron_schedule(expression: &str) -> Result<Schedule, ScheduleError> {
         )));
     }
     let weekdays = crate_weekdays(fields[4])?;
-    let written = format!("0 {} {} {} {} {}", fields[0], fields[1], fields[2], fields[3], weekdays);
-    Schedule::from_str(&written).map_err(|e| ScheduleError::InvalidRule(format!("`{expression}` is not a cron expression: {e}")))
+    let written = format!(
+        "0 {} {} {} {} {}",
+        fields[0], fields[1], fields[2], fields[3], weekdays
+    );
+    Schedule::from_str(&written).map_err(|e| {
+        ScheduleError::InvalidRule(format!("`{expression}` is not a cron expression: {e}"))
+    })
 }
 
 /// Whether `ms` can be written as a four-digit-year instant.
@@ -242,7 +307,11 @@ fn local_instant(date: NaiveDate, time: NaiveTime, tz: Tz) -> Option<i64> {
 }
 
 fn local_date(ms: i64, tz: Tz) -> Option<NaiveDate> {
-    Some(DateTime::from_timestamp_millis(ms)?.with_timezone(&tz).date_naive())
+    Some(
+        DateTime::from_timestamp_millis(ms)?
+            .with_timezone(&tz)
+            .date_naive(),
+    )
 }
 
 /// The first occurrence of a daily/weekly rule strictly after `now` (and on a later local date than `after_date`).
@@ -260,7 +329,9 @@ fn next_matching(
         date = after.succ_opt()?;
     }
     for _ in 0..SEARCH_DAYS {
-        let wanted = days.is_none_or(|d| d.contains(&u8::try_from(date.weekday().number_from_monday()).unwrap_or(0)));
+        let wanted = days.is_none_or(|d| {
+            d.contains(&u8::try_from(date.weekday().number_from_monday()).unwrap_or(0))
+        });
         if wanted
             && let Some(at) = local_instant(date, time, tz)
             && at > now
@@ -276,18 +347,24 @@ fn next_matching(
 /// The latest occurrence at or before `accepted_at`, never earlier than the committed `saved` target.
 fn latest_due(time: NaiveTime, tz: Tz, days: Option<&[u8]>, accepted_at: i64, saved: i64) -> i64 {
     // One day past the decision's UTC date: zone offsets are under a day, so no due date is missed.
-    let Some(mut date) = DateTime::from_timestamp_millis(accepted_at).map(|t| t.date_naive() + Duration::days(1)) else {
+    let Some(mut date) =
+        DateTime::from_timestamp_millis(accepted_at).map(|t| t.date_naive() + Duration::days(1))
+    else {
         return saved;
     };
     for _ in 0..SEARCH_DAYS {
-        let wanted = days.is_none_or(|d| d.contains(&u8::try_from(date.weekday().number_from_monday()).unwrap_or(0)));
+        let wanted = days.is_none_or(|d| {
+            d.contains(&u8::try_from(date.weekday().number_from_monday()).unwrap_or(0))
+        });
         if wanted
             && let Some(at) = local_instant(date, time, tz)
             && at <= accepted_at
         {
             return at.max(saved);
         }
-        let Some(previous) = date.pred_opt() else { break };
+        let Some(previous) = date.pred_opt() else {
+            break;
+        };
         date = previous;
     }
     saved
@@ -295,12 +372,20 @@ fn latest_due(time: NaiveTime, tz: Tz, days: Option<&[u8]>, accepted_at: i64, sa
 
 fn cron_after(schedule: &Schedule, tz: Tz, ms: i64) -> Option<i64> {
     let from = DateTime::from_timestamp_millis(ms)?.with_timezone(&tz);
-    schedule.after(&from).next().map(|t| ms_of(&t)).filter(|t| representable(*t))
+    schedule
+        .after(&from)
+        .next()
+        .map(|t| ms_of(&t))
+        .filter(|t| representable(*t))
 }
 
 /// The first time `timing` fires after `now`.
 fn first_target(timing: &Timing, now: i64) -> Result<i64, ScheduleError> {
-    let out_of_range = |what: &str| ScheduleError::TimeOutOfRange(format!("No future {what} occurrence is representable as a four-digit-year UTC instant."));
+    let out_of_range = |what: &str| {
+        ScheduleError::TimeOutOfRange(format!(
+            "No future {what} occurrence is representable as a four-digit-year UTC instant."
+        ))
+    };
     let target = match timing {
         Timing::After { after_seconds } => now.saturating_add(i64::try_from(*after_seconds).unwrap_or(i64::MAX).saturating_mul(1000)),
         Timing::At { at } => DateTime::parse_from_rfc3339(at)
@@ -322,7 +407,10 @@ fn first_target(timing: &Timing, now: i64) -> Result<i64, ScheduleError> {
         }
     };
     if !representable(target) {
-        return Err(ScheduleError::TimeOutOfRange("The scheduled time must be representable as a four-digit-year RFC 3339 UTC instant.".into()));
+        return Err(ScheduleError::TimeOutOfRange(
+            "The scheduled time must be representable as a four-digit-year RFC 3339 UTC instant."
+                .into(),
+        ));
     }
     if target <= now {
         return Err(ScheduleError::NotFuture);
@@ -335,12 +423,22 @@ pub fn normalize(timing: &Timing) -> Result<Timing, ScheduleError> {
     Ok(match timing {
         Timing::After { after_seconds } => {
             if *after_seconds == 0 {
-                return Err(ScheduleError::InvalidRule("after_seconds must be a positive whole number.".into()));
+                return Err(ScheduleError::InvalidRule(
+                    "after_seconds must be a positive whole number.".into(),
+                ));
             }
             timing.clone()
         }
         Timing::At { .. } => timing.clone(),
-        Timing::AtLocal { date, time, time_zone } => Timing::AtLocal { date: date.clone(), time: time.clone(), time_zone: zone(time_zone)?.name().to_owned() },
+        Timing::AtLocal {
+            date,
+            time,
+            time_zone,
+        } => Timing::AtLocal {
+            date: date.clone(),
+            time: time.clone(),
+            time_zone: zone(time_zone)?.name().to_owned(),
+        },
         Timing::Every { every_seconds } => {
             if *every_seconds < MIN_EVERY_SECONDS {
                 return Err(ScheduleError::FrequencyTooHigh);
@@ -349,15 +447,32 @@ pub fn normalize(timing: &Timing) -> Result<Timing, ScheduleError> {
         }
         Timing::Daily { time, time_zone } => {
             clock(time, "daily.time")?;
-            Timing::Daily { time: time.clone(), time_zone: zone(time_zone)?.name().to_owned() }
+            Timing::Daily {
+                time: time.clone(),
+                time_zone: zone(time_zone)?.name().to_owned(),
+            }
         }
-        Timing::Weekly { time, time_zone, weekdays: days } => {
+        Timing::Weekly {
+            time,
+            time_zone,
+            weekdays: days,
+        } => {
             clock(time, "weekly.time")?;
-            Timing::Weekly { time: time.clone(), time_zone: zone(time_zone)?.name().to_owned(), weekdays: weekdays(days)? }
+            Timing::Weekly {
+                time: time.clone(),
+                time_zone: zone(time_zone)?.name().to_owned(),
+                weekdays: weekdays(days)?,
+            }
         }
-        Timing::Cron { expression, time_zone } => {
+        Timing::Cron {
+            expression,
+            time_zone,
+        } => {
             cron_schedule(expression)?;
-            Timing::Cron { expression: expression.split_whitespace().collect::<Vec<_>>().join(" "), time_zone: zone(time_zone)?.name().to_owned() }
+            Timing::Cron {
+                expression: expression.split_whitespace().collect::<Vec<_>>().join(" "),
+                time_zone: zone(time_zone)?.name().to_owned(),
+            }
         }
     })
 }
@@ -392,7 +507,12 @@ pub fn create(
 pub fn retime(task: &Task, timing: &Timing, now: i64) -> Result<Task, ScheduleError> {
     let timing = normalize(timing)?;
     let scheduled_at = first_target(&timing, now)?;
-    Ok(Task { timing, scheduled_at, updated_at: now, ..task.clone() })
+    Ok(Task {
+        timing,
+        scheduled_at,
+        updated_at: now,
+        ..task.clone()
+    })
 }
 
 /// What a recurring task delivers when decided at `accepted_at` (at or after its `scheduled_at`): the latest due
@@ -409,11 +529,23 @@ pub fn resolve(task: &Task, accepted_at: i64) -> Option<Occurrence> {
             let steps = (accepted_at - task.scheduled_at) / interval;
             let occurrence_at = task.scheduled_at + steps * interval;
             let next = occurrence_at + interval;
-            Some(Occurrence { occurrence_at, next_scheduled_at: representable(next).then_some(next) })
+            Some(Occurrence {
+                occurrence_at,
+                next_scheduled_at: representable(next).then_some(next),
+            })
         }
-        Timing::Daily { time, time_zone } => resolve_calendar(time, time_zone, None, task, accepted_at),
-        Timing::Weekly { time, time_zone, weekdays: days } => resolve_calendar(time, time_zone, Some(days), task, accepted_at),
-        Timing::Cron { expression, time_zone } => {
+        Timing::Daily { time, time_zone } => {
+            resolve_calendar(time, time_zone, None, task, accepted_at)
+        }
+        Timing::Weekly {
+            time,
+            time_zone,
+            weekdays: days,
+        } => resolve_calendar(time, time_zone, Some(days), task, accepted_at),
+        Timing::Cron {
+            expression,
+            time_zone,
+        } => {
             let schedule = cron_schedule(expression).ok()?;
             let tz = zone(time_zone).ok()?;
             let mut latest = task.scheduled_at;
@@ -435,17 +567,30 @@ pub fn resolve(task: &Task, accepted_at: i64) -> Option<Occurrence> {
                     at = next;
                 }
             }
-            Some(Occurrence { occurrence_at: latest, next_scheduled_at: cron_after(&schedule, tz, accepted_at) })
+            Some(Occurrence {
+                occurrence_at: latest,
+                next_scheduled_at: cron_after(&schedule, tz, accepted_at),
+            })
         }
     }
 }
 
-fn resolve_calendar(time: &str, tz_name: &str, days: Option<&Vec<u8>>, task: &Task, accepted_at: i64) -> Option<Occurrence> {
+fn resolve_calendar(
+    time: &str,
+    tz_name: &str,
+    days: Option<&Vec<u8>>,
+    task: &Task,
+    accepted_at: i64,
+) -> Option<Occurrence> {
     let (time, tz) = (clock(time, "time").ok()?, zone(tz_name).ok()?);
     let days = days.map(Vec::as_slice);
     let occurrence_at = latest_due(time, tz, days, accepted_at, task.scheduled_at);
-    let next_scheduled_at = next_matching(time, tz, accepted_at, days, local_date(occurrence_at, tz));
-    Some(Occurrence { occurrence_at, next_scheduled_at })
+    let next_scheduled_at =
+        next_matching(time, tz, accepted_at, days, local_date(occurrence_at, tz));
+    Some(Occurrence {
+        occurrence_at,
+        next_scheduled_at,
+    })
 }
 
 /// How a due task reads to the model.
@@ -468,13 +613,18 @@ pub fn reminder_batch(due: &[(&str, &str, &str)]) -> String {
         .iter()
         .map(|(id, prompt, at)| serde_json::json!({ "schedule_id": id, "occurrence_at": at, "reminder_prompt": prompt }))
         .collect();
-    format!("[SCHEDULE REMINDER BATCH]\n{FRAMING}\nreminders_json: {}", serde_json::Value::Array(payload))
+    format!(
+        "[SCHEDULE REMINDER BATCH]\n{FRAMING}\nreminders_json: {}",
+        serde_json::Value::Array(payload)
+    )
 }
 
 /// A canonical UTC instant: `2026-03-08T07:30:00.000Z`.
 #[must_use]
 pub fn iso(ms: i64) -> String {
-    DateTime::<Utc>::from_timestamp_millis(ms).map_or_else(String::new, |t| t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
+    DateTime::<Utc>::from_timestamp_millis(ms).map_or_else(String::new, |t| {
+        t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
+    })
 }
 
 #[cfg(test)]

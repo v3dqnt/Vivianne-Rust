@@ -25,17 +25,6 @@ declare -A ALLOWED=(
   [cli]="core providers runtime tools remote ai attachments"
   [addon]="host core"
   [host]="core ai providers tools runtime memory multiplayer remote telemetry attachments projects hub-client"
-  [ui-base]="host memory multiplayer remote core ai telemetry providers runtime tools"
-  [ui-git]="ui-base ai tools providers runtime"
-  [ui-home]="ui-base core providers remote runtime"
-  [ui-panels]="ui-base tools runtime core"
-  [ui-signin]="ui-base providers ui-panels"
-  [ui-characters]="ui-base"
-  [ui-settings]="ui-base ai core providers remote runtime telemetry tools ui-panels ui-signin ui-characters"
-  [ui-explore]="ui-base hub-client projects"
-  [ui-usage]="ui-base ai providers"
-  [ui-chat]="host ui-base ai core memory multiplayer providers runtime telemetry tools ui-settings ui-signin"
-  [shell]="host ui-usage ui-base ui-chat ui-explore ui-settings ui-characters ui-signin ui-panels ui-home ui-git hub-client projects memory multiplayer remote core ai telemetry providers runtime tools attachments"
 )
 
 fail=0

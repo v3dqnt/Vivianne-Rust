@@ -4,6 +4,7 @@ import { replyParts, type Passages, type Recommendation } from '../../bridge'
 import { PressButton, Row } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { Clipped, Text } from '../../ui/text'
+import { paper, raised, sunk } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import { ChartCard } from './ChartCard'
 import { Reply } from './Reply'
@@ -24,9 +25,9 @@ export function Cards({ source, index, cards, store }: { source: string; index: 
 }
 
 export function Card({ children, testId }: { children: ReactNode; testId?: string }) {
-  const { colors } = useLook()
+  const look = useLook()
   return (
-    <div testId={testId} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: 520, overflow: 'hidden', borderRadius: radius.surface, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface1 }}>
+    <div testId={testId} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: 520, overflow: 'hidden', borderRadius: radius.composer, backgroundColor: paper(look), boxShadow: raised(look.dark) }}>
       {children}
     </div>
   )
@@ -46,7 +47,7 @@ function Used({ found }: { found: Passages }) {
       </div>
       {found.chunks.map((chunk, at) => (
         <Card key={at}>
-          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 12, paddingTop: 8, paddingBottom: 8, borderBottomWidth: 1, borderColor: colors.hairline }}>
+          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 12, paddingTop: 10, paddingBottom: 2 }}>
             <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
               <Clipped weight={500}>{chunk.title}</Clipped>
             </div>
@@ -84,7 +85,7 @@ function Meter({ level }: { level: number }) {
 }
 
 function Choosing({ id, found, state, store }: { id: string; found: Recommendation; state: ThreadState['cards'][string] | undefined; store: ThreadStore }) {
-  const { colors } = useLook()
+  const { colors, dark } = useLook()
   const selected = Math.min(state?.selected ?? 0, found.options.length - 1)
   const active = found.options[selected]!
   const open = state?.open ?? false
@@ -96,7 +97,7 @@ function Choosing({ id, found, state, store }: { id: string; found: Recommendati
         <Text tone="muted">{active.body || active.short}</Text>
       </div>
       {open && several && (
-        <div style={{ display: 'flex', flexDirection: 'column', padding: 6, borderTopWidth: 1, borderColor: colors.hairline }}>
+        <div style={{ display: 'flex', flexDirection: 'column', marginLeft: 8, marginRight: 8, padding: 6, borderRadius: radius.surface, backgroundColor: colors.recess, boxShadow: sunk(dark) }}>
           <div style={{ display: 'flex', paddingLeft: 8, paddingBottom: 2 }}>
             <Text size="xs" tone="subtle">Other options</Text>
           </div>
@@ -113,7 +114,7 @@ function Choosing({ id, found, state, store }: { id: string; found: Recommendati
           )}
         </div>
       )}
-      <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingLeft: 14, paddingRight: 14, paddingTop: 10, paddingBottom: 10, borderTopWidth: 1, borderColor: colors.hairline }}>
+      <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingLeft: 14, paddingRight: 14, paddingTop: 10, paddingBottom: 12 }}>
         <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Meter level={active.confidence} />
           <Text tone="muted">{sure(active.confidence)}</Text>

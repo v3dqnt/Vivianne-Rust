@@ -19,12 +19,18 @@ pub enum Body {
     Glob(toolcalls::GlobView),
     Search(toolcalls::SearchView),
     /// Label and value rows, then any lines printed as they are.
-    Facts { facts: Vec<(String, String)>, structure: Vec<String> },
+    Facts {
+        facts: Vec<(String, String)>,
+        structure: Vec<String>,
+    },
     Clean(String),
     Unchecked(String),
     Problems(Vec<Problem>),
     /// An edit as the lines it removed and the lines it added.
-    Diff { removed: Vec<String>, added: Vec<String> },
+    Diff {
+        removed: Vec<String>,
+        added: Vec<String>,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -54,13 +60,26 @@ pub fn body_of(tool: &ToolItem) -> Option<Body> {
             Problems::Found(lines) => Body::Problems(
                 lines
                     .into_iter()
-                    .map(|text| Problem { error: text.contains("ERROR") || text.starts_with("error"), text })
+                    .map(|text| Problem {
+                        error: text.contains("ERROR") || text.starts_with("error"),
+                        text,
+                    })
                     .collect(),
             ),
         }),
         "edit" => {
-            let side = |key: &str| tool.args[key].as_str().unwrap_or_default().lines().map(str::to_owned).collect();
-            Some(Body::Diff { removed: side("old_string"), added: side("new_string") })
+            let side = |key: &str| {
+                tool.args[key]
+                    .as_str()
+                    .unwrap_or_default()
+                    .lines()
+                    .map(str::to_owned)
+                    .collect()
+            };
+            Some(Body::Diff {
+                removed: side("old_string"),
+                added: side("new_string"),
+            })
         }
         _ => None,
     };
@@ -70,17 +89,27 @@ pub fn body_of(tool: &ToolItem) -> Option<Body> {
 fn clone_facts(output: &str) -> Body {
     let mut facts = toolcalls::key_values(output);
     facts.retain(|(key, _)| !key.starts_with("Repository"));
-    Body::Facts { facts, structure: Vec::new() }
+    Body::Facts {
+        facts,
+        structure: Vec::new(),
+    }
 }
 
 /// What `repo_overview` found, then the structure it printed.
 fn overview(tool: &ToolItem, output: &str) -> Body {
     let details = tool.details.as_ref();
     let mut facts = Vec::new();
-    if let Some(manager) = details.and_then(|d| d["packageManager"].as_str()).filter(|s| !s.is_empty()) {
+    if let Some(manager) = details
+        .and_then(|d| d["packageManager"].as_str())
+        .filter(|s| !s.is_empty())
+    {
         facts.push(("Package manager".to_owned(), manager.to_owned()));
     }
-    for (label, key) in [("Ecosystems", "ecosystems"), ("Dependencies", "dependencyFiles"), ("Entrypoints", "entrypoints")] {
+    for (label, key) in [
+        ("Ecosystems", "ecosystems"),
+        ("Dependencies", "dependencyFiles"),
+        ("Entrypoints", "entrypoints"),
+    ] {
         let values: Vec<&str> = details
             .and_then(|d| d[key].as_array())
             .map(|list| list.iter().filter_map(|v| v.as_str()).collect())
@@ -89,6 +118,11 @@ fn overview(tool: &ToolItem, output: &str) -> Body {
             facts.push((label.to_owned(), values.join(", ")));
         }
     }
-    let structure = output.lines().skip_while(|l| !l.starts_with("Top-level structure")).skip(1).map(str::to_owned).collect();
+    let structure = output
+        .lines()
+        .skip_while(|l| !l.starts_with("Top-level structure"))
+        .skip(1)
+        .map(str::to_owned)
+        .collect();
     Body::Facts { facts, structure }
 }

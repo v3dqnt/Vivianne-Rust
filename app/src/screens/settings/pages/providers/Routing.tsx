@@ -2,11 +2,11 @@
 import { useState } from 'react'
 import { PressButton } from '../../../../ui/button'
 import { Switch } from '../../../../ui/controls'
-import { Line, Read } from '../../../../ui/page'
+import { Read } from '../../../../ui/page'
 import { useResource } from '../../../../ui/resource'
 import { Picker } from '../../Picker'
 import type { PageProps } from '../../backend'
-import { Group } from '../../Group'
+import { Item, Section, TINT } from '../../List'
 
 export function Routing({ api }: PageProps) {
   const of = useResource(() => api.providers.routing())
@@ -14,18 +14,20 @@ export function Routing({ api }: PageProps) {
   return (
     <Read of={of}>
       {routing => (
-        <Group title="Routing">
-          <Line label="Send different jobs to different models">
+        <Section title="Routing" note="Which model handles which job">
+          <Item icon="network" color={TINT.indigo} title="Split jobs across models" detail="Each job can use its own model" end={
             <Switch testId="routing-enabled" label="Routing" on={routing.enabled} onChange={on => void of.run('Saving', () => api.providers.setRoutingSwitch('enabled', on))} />
-          </Line>
-          <Line label="Pick automatically">
+          } />
+          <Item icon="asterisk" color={TINT.teal} title="Pick automatically" detail="A quick, cheap model for easy jobs" end={
             <Switch testId="routing-auto" label="Automatic" on={routing.auto} onChange={on => void of.run('Saving', () => api.providers.setRoutingSwitch('auto', on))} />
-          </Line>
+          } />
           {routing.slots.map(row => (
-            <Line key={row.id} label={row.label} hint={row.value ?? 'Not set'}>
-              <PressButton testId={`slot-${row.id}`} onPress={() => setSlot(row)}>Choose</PressButton>
-              {row.value && <PressButton testId={`unset-${row.id}`} kind="quiet" onPress={() => void of.run('Saving', () => api.providers.setRoutingModel(row.id))}>Clear</PressButton>}
-            </Line>
+            <Item key={row.id} icon="bot" color={row.value ? TINT.blue : TINT.grey} title={row.label} detail={row.value ?? 'Not set'} end={
+              <>
+                {row.value && <PressButton testId={`unset-${row.id}`} kind="quiet" onPress={() => void of.run('Saving', () => api.providers.setRoutingModel(row.id))}>Clear</PressButton>}
+                <PressButton testId={`slot-${row.id}`} onPress={() => setSlot(row)}>Choose</PressButton>
+              </>
+            } />
           ))}
           {slot && (
             <Picker
@@ -38,7 +40,7 @@ export function Routing({ api }: PageProps) {
               }}
             />
           )}
-        </Group>
+        </Section>
       )}
     </Read>
   )

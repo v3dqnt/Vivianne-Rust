@@ -1,7 +1,7 @@
 //! The mini characters.
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use serde::Serialize;
 use vivianne_host::characters;
@@ -18,7 +18,10 @@ struct Offered {
 
 #[napi]
 pub fn characters_offered() -> Result<String> {
-    json(&Offered { names: characters::NAMES, animations: characters::ANIMATIONS })
+    json(&Offered {
+        names: characters::NAMES,
+        animations: characters::ANIMATIONS,
+    })
 }
 
 /// The pictures of one loop: `{paths, ms}`. Drawn the first time, which takes a moment.
@@ -27,7 +30,9 @@ pub fn characters_offered() -> Result<String> {
 pub fn character_frames(name: String, animation: String) -> AsyncTask<Job> {
     read(move || async move {
         // Both become parts of a folder's name, so only the listed ones are taken.
-        if !characters::NAMES.contains(&name.as_str()) || !characters::ANIMATIONS.contains(&animation.as_str()) {
+        if !characters::NAMES.contains(&name.as_str())
+            || !characters::ANIMATIONS.contains(&animation.as_str())
+        {
             return Err("There is no such character or animation.".to_owned());
         }
         tokio::task::spawn_blocking(move || characters::ensure(&name, &animation))

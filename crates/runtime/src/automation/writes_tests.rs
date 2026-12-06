@@ -34,7 +34,10 @@ fn turning_one_off_when_the_list_cannot_be_saved_is_an_error() {
     let path = folder().join("automations.json");
     let id = one_automation(&path);
     block_saves(&path);
-    assert!(set_enabled_in(&path, &id, false).is_err(), "the person is told it was not saved");
+    assert!(
+        set_enabled_in(&path, &id, false).is_err(),
+        "the person is told it was not saved"
+    );
 }
 
 #[test]
@@ -42,7 +45,10 @@ fn deleting_when_the_list_cannot_be_saved_is_an_error() {
     let path = folder().join("automations.json");
     let id = one_automation(&path);
     block_saves(&path);
-    assert!(delete_in(&path, &id).is_err(), "the person is told it was not saved");
+    assert!(
+        delete_in(&path, &id).is_err(),
+        "the person is told it was not saved"
+    );
 }
 
 #[test]

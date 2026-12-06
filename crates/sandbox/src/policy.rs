@@ -28,9 +28,7 @@ impl Mode {
 
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|m| m.as_str() == text)
+        Self::ALL.into_iter().find(|m| m.as_str() == text)
     }
 
     /// The modes strictly wider than this one: what one call may be escalated to.

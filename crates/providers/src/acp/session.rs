@@ -526,7 +526,8 @@ mod tests {
     #[test]
     fn only_words_about_signing_in_ask_for_a_sign_in() {
         let agent = harness("claude-acp");
-        let asks = |error: &str| explain_start_failure(&agent, error).contains("needs you to sign in");
+        let asks =
+            |error: &str| explain_start_failure(&agent, error).contains("needs you to sign in");
         for yes in [
             "Please run /login",
             "Authentication required",

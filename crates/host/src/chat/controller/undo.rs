@@ -20,7 +20,9 @@ pub fn turn_to_cut(typed: usize, from_picked: usize) -> Option<usize> {
 fn since<'a>(moments: &'a [Moment], thread: &str, turn: u64) -> Vec<&'a Moment> {
     let mut found: Vec<&Moment> = moments
         .iter()
-        .filter(|m| m.origin.thread.as_deref() == Some(thread) && m.origin.turn.is_some_and(|t| t >= turn))
+        .filter(|m| {
+            m.origin.thread.as_deref() == Some(thread) && m.origin.turn.is_some_and(|t| t >= turn)
+        })
         .collect();
     found.sort_by_key(|m| std::cmp::Reverse(m.at_ms));
     found
@@ -44,7 +46,11 @@ fn put_back(recording: &Recording, thread: &str, turn: u64) -> (usize, usize) {
 }
 
 fn said(restored: usize, left: usize) -> String {
-    let changes = if restored == 1 { "file change" } else { "file changes" };
+    let changes = if restored == 1 {
+        "file change"
+    } else {
+        "file changes"
+    };
     let mut said = format!("Went back. Restored {restored} {changes}.");
     if left > 0 {
         said.push_str(&format!(" {left} could not be put back (changed again since, or no longer kept) and were left as they are."));
@@ -58,7 +64,9 @@ impl Chat {
     #[must_use]
     pub fn message_text(&self, index: usize) -> Option<String> {
         match self.lock().items.get(index) {
-            Some(Item::User(text) | Item::Assistant(text)) => Some(vivianne_runtime::secrets::mask(text)),
+            Some(Item::User(text) | Item::Assistant(text)) => {
+                Some(vivianne_runtime::secrets::mask(text))
+            }
             _ => None,
         }
     }
@@ -73,11 +81,18 @@ impl Chat {
         let (recorder, folder, thread) = {
             let state = self.lock();
             let session = &state.session;
-            (session.change_recorder(), session.folder().to_path_buf(), session.thread_id().to_owned())
+            (
+                session.change_recorder(),
+                session.folder().to_path_buf(),
+                session.thread_id().to_owned(),
+            )
         };
         let chat = self.clone();
         self.runtime.spawn(async move {
-            let run = vivianne_runtime::checkpoints::last_run(&folder, &thread).await.ok().flatten();
+            let run = vivianne_runtime::checkpoints::last_run(&folder, &thread)
+                .await
+                .ok()
+                .flatten();
             let summary = match &recorder {
                 Some(recorder) => recorder.latest().await,
                 None => None,
@@ -85,7 +100,10 @@ impl Chat {
             let mut state = chat.lock();
             state.changes = run;
             state.summary.clone_from(&summary);
-            chat.tell(ChatUpdate::Changes { undoable: state.changes.is_some(), summary });
+            chat.tell(ChatUpdate::Changes {
+                undoable: state.changes.is_some(),
+                summary,
+            });
         });
     }
 
@@ -111,16 +129,24 @@ impl Chat {
                 return;
             }
             state.undoing = true;
-            (state.session.folder().to_path_buf(), state.session.thread_id().to_owned(), before)
+            (
+                state.session.folder().to_path_buf(),
+                state.session.thread_id().to_owned(),
+                before,
+            )
         };
         let chat = self.clone();
         self.runtime.spawn(async move {
-            let result = vivianne_runtime::checkpoints::undo::undo_run(&folder, &thread, before).await;
+            let result =
+                vivianne_runtime::checkpoints::undo::undo_run(&folder, &thread, before).await;
             chat.lock().undoing = false;
             chat.say(match result {
                 Ok(done) if done.failed.is_empty() => Item::Notice(done.said()),
                 Ok(done) => Item::Alert(NoticeKind::Warning, done.said()),
-                Err(problem) => Item::Alert(NoticeKind::Error, format!("Couldn't undo the last run: {problem}")),
+                Err(problem) => Item::Alert(
+                    NoticeKind::Error,
+                    format!("Couldn't undo the last run: {problem}"),
+                ),
             });
             chat.refresh_changes();
         });
@@ -150,7 +176,10 @@ impl Chat {
                     chat.tell(ChatUpdate::Copy(done.draft));
                     chat.push(&mut state, Item::Notice(said(done.restored, done.left)));
                 }
-                Err(why) => chat.push(&mut state, Item::Alert(NoticeKind::Error, format!("Couldn't go back: {why}"))),
+                Err(why) => chat.push(
+                    &mut state,
+                    Item::Alert(NoticeKind::Error, format!("Couldn't go back: {why}")),
+                ),
             }
             drop(state);
             chat.refresh_changes();
@@ -164,18 +193,30 @@ impl Chat {
         }
         let refusal = |why: &str| Item::Notice(why.to_owned());
         if state.running {
-            self.push(state, refusal("Wait for the reply to finish, or stop it, before going back."));
+            self.push(
+                state,
+                refusal("Wait for the reply to finish, or stop it, before going back."),
+            );
             return None;
         }
         if state.session.agent().is_none() {
             self.push(state, refusal("A coding agent keeps its own conversation, so this one cannot be rewound here."));
             return None;
         }
-        let from_picked = state.items.iter().skip(index).filter(|i| matches!(i, Item::User(_))).count();
+        let from_picked = state
+            .items
+            .iter()
+            .skip(index)
+            .filter(|i| matches!(i, Item::User(_)))
+            .count();
         let history = state.session.history()?.to_vec();
         let typed = history.iter().filter(|m| m.is_typed()).count();
-        let cut = turn_to_cut(typed, from_picked)
-            .and_then(|turn| Some((turn, vivianne_runtime::session::fork_before(&history, turn)?)));
+        let cut = turn_to_cut(typed, from_picked).and_then(|turn| {
+            Some((
+                turn,
+                vivianne_runtime::session::fork_before(&history, turn)?,
+            ))
+        });
         let Some((turn, kept)) = cut else {
             self.push(state, refusal("That message is no longer in the saved conversation (it was condensed), so it cannot be gone back to."));
             return None;
@@ -225,7 +266,11 @@ impl Planned {
             saved.title_source = "user".to_owned();
             vivianne_runtime::store::save(&saved)?;
         }
-        let (restored, left) = put_back(&Recording::for_folder(&self.folder), &self.thread, self.turn);
+        let (restored, left) = put_back(
+            &Recording::for_folder(&self.folder),
+            &self.thread,
+            self.turn,
+        );
         vivianne_runtime::store::checkpoint(
             &self.thread,
             &self.folder.display().to_string(),
@@ -234,7 +279,13 @@ impl Planned {
             self.mode,
             &self.kept,
         )?;
-        Ok(Done { thread: self.thread, kept: self.kept, draft: self.draft, restored, left })
+        Ok(Done {
+            thread: self.thread,
+            kept: self.kept,
+            draft: self.draft,
+            restored,
+            left,
+        })
     }
 }
 

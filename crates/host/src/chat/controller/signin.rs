@@ -28,7 +28,11 @@ enum Way {
 }
 
 fn way(methods: &[AuthMethod]) -> Way {
-    let terminal = methods.iter().find_map(|m| (m.kind == AuthKind::Terminal).then(|| m.command.clone()).flatten());
+    let terminal = methods.iter().find_map(|m| {
+        (m.kind == AuthKind::Terminal)
+            .then(|| m.command.clone())
+            .flatten()
+    });
     let browser = methods.iter().find(|m| m.kind == AuthKind::Agent);
     match (terminal, browser) {
         (Some(command), _) => Way::Terminal(command),
@@ -40,7 +44,9 @@ fn way(methods: &[AuthMethod]) -> Way {
 fn announced(name: &str, way: &Way) -> String {
     match way {
         Way::Terminal(_) => format!("{name} needs you to sign in. A window is opening to do it."),
-        Way::Browser(_) => format!("{name} needs you to sign in. Finish in the browser window that opens."),
+        Way::Browser(_) => {
+            format!("{name} needs you to sign in. Finish in the browser window that opens.")
+        }
         Way::Nothing => format!(
             "{name} needs you to sign in, and offers no way Vivianne can run. Sign in to it once in a terminal."
         ),
@@ -49,13 +55,16 @@ fn announced(name: &str, way: &Way) -> String {
 
 fn ended(name: &str, result: Result<AuthState, String>) -> Item {
     match result {
-        Ok(AuthState::SignedIn) => Item::Notice(format!("{name} is signed in. Send your message again.")),
-        Ok(AuthState::NeedsSignIn(_)) => {
-            Item::Notice(format!("{name} still isn't signed in. Send a message to try again."))
+        Ok(AuthState::SignedIn) => {
+            Item::Notice(format!("{name} is signed in. Send your message again."))
         }
-        Ok(AuthState::Failed(why)) | Err(why) => {
-            Item::Alert(NoticeKind::Error, format!("Signing in to {name} failed: {why}"))
-        }
+        Ok(AuthState::NeedsSignIn(_)) => Item::Notice(format!(
+            "{name} still isn't signed in. Send a message to try again."
+        )),
+        Ok(AuthState::Failed(why)) | Err(why) => Item::Alert(
+            NoticeKind::Error,
+            format!("Signing in to {name} failed: {why}"),
+        ),
     }
 }
 
@@ -76,14 +85,21 @@ impl Chat {
             let methods = match acp::sign_in_options(&id).await {
                 Ok(methods) => methods,
                 Err(why) => {
-                    chat.say(Item::Alert(NoticeKind::Error, format!("Can't sign in to {name}: {why}")));
+                    chat.say(Item::Alert(
+                        NoticeKind::Error,
+                        format!("Can't sign in to {name}: {why}"),
+                    ));
                     return;
                 }
             };
             let way = way(&methods);
             chat.say(Item::Notice(announced(&name, &way)));
             match way {
-                Way::Terminal(command) => chat.tell(ChatUpdate::SignIn(SignIn { agent: id, name, command })),
+                Way::Terminal(command) => chat.tell(ChatUpdate::SignIn(SignIn {
+                    agent: id,
+                    name,
+                    command,
+                })),
                 Way::Browser(method) => {
                     let result = acp::sign_in(&id, &method).await;
                     agents::note_sign_in(&id, &result);
@@ -116,7 +132,10 @@ mod tests {
 
     #[test]
     fn a_command_is_preferred_to_the_browser() {
-        let both = [method(AuthKind::Agent, None), method(AuthKind::Terminal, Some("agent login"))];
+        let both = [
+            method(AuthKind::Agent, None),
+            method(AuthKind::Terminal, Some("agent login")),
+        ];
         assert_eq!(way(&both), Way::Terminal("agent login".into()));
         assert_eq!(way(&both[..1]), Way::Browser("m".into()));
         assert_eq!(way(&[method(AuthKind::Terminal, None)]), Way::Nothing);
@@ -128,6 +147,9 @@ mod tests {
             ended("Agent", Ok(AuthState::SignedIn)),
             Item::Notice("Agent is signed in. Send your message again.".into())
         );
-        assert!(matches!(ended("Agent", Err("no".into())), Item::Alert(NoticeKind::Error, _)));
+        assert!(matches!(
+            ended("Agent", Err("no".into())),
+            Item::Alert(NoticeKind::Error, _)
+        ));
     }
 }

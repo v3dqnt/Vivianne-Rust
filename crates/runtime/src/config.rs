@@ -305,13 +305,25 @@ pub fn resolve_with(
         }
     };
     let sandbox = if let Some(value) = env("VIV_SANDBOX") {
-        Setting { value: Some(value), origin: Origin::Env("VIV_SANDBOX".to_owned()) }
+        Setting {
+            value: Some(value),
+            origin: Origin::Env("VIV_SANDBOX".to_owned()),
+        }
     } else if let Some(value) = settings["workspaces"][&ws]["sandbox"].as_str() {
-        Setting { value: Some(value.to_owned()), origin: Origin::WorkspaceSettings }
+        Setting {
+            value: Some(value.to_owned()),
+            origin: Origin::WorkspaceSettings,
+        }
     } else if let Some(value) = settings["sandbox"].as_str() {
-        Setting { value: Some(value.to_owned()), origin: Origin::Settings }
+        Setting {
+            value: Some(value.to_owned()),
+            origin: Origin::Settings,
+        }
     } else {
-        Setting { value: None, origin: Origin::Default }
+        Setting {
+            value: None,
+            origin: Origin::Default,
+        }
     };
     Resolved {
         sandbox,
@@ -364,7 +376,11 @@ pub fn list(resolved: &Resolved) -> Vec<(&'static str, String, String)> {
         ),
         (
             "sandbox",
-            resolved.sandbox.value.clone().unwrap_or_else(|| "danger-full-access".to_owned()),
+            resolved
+                .sandbox
+                .value
+                .clone()
+                .unwrap_or_else(|| "danger-full-access".to_owned()),
             resolved.sandbox.origin.to_string(),
         ),
         (

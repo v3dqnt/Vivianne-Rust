@@ -55,12 +55,27 @@ pub struct Plan {
 impl Plan {
     #[must_use]
     pub fn of(manager: Manager, name: &'static str) -> Option<Self> {
-        package(manager, name).map(|package| Self { manager, name, package })
+        package(manager, name).map(|package| Self {
+            manager,
+            name,
+            package,
+        })
     }
 
     fn args(self) -> Vec<&'static str> {
         match self.manager {
-            Manager::Winget => vec!["install", "--exact", "--id", self.package, "--source", "winget", "--silent", "--disable-interactivity", "--accept-source-agreements", "--accept-package-agreements"],
+            Manager::Winget => vec![
+                "install",
+                "--exact",
+                "--id",
+                self.package,
+                "--source",
+                "winget",
+                "--silent",
+                "--disable-interactivity",
+                "--accept-source-agreements",
+                "--accept-package-agreements",
+            ],
             Manager::Homebrew => vec!["install", self.package],
         }
     }
@@ -75,8 +90,12 @@ impl Plan {
     #[must_use]
     pub fn terms(self) -> &'static str {
         match self.manager {
-            Manager::Winget => "Installing accepts the package's license and winget's source terms. Windows may ask for permission.",
-            Manager::Homebrew => "Homebrew downloads and installs the formula and what it depends on.",
+            Manager::Winget => {
+                "Installing accepts the package's license and winget's source terms. Windows may ask for permission."
+            }
+            Manager::Homebrew => {
+                "Homebrew downloads and installs the formula and what it depends on."
+            }
         }
     }
 }
@@ -107,9 +126,14 @@ fn expand(text: &str, var: impl Fn(&str) -> Option<String>) -> String {
 fn registry_value(printed: &str) -> Option<&str> {
     printed.lines().find_map(|line| {
         let line = line.trim();
-        let rest = line.get(..4).filter(|name| name.eq_ignore_ascii_case("path")).map(|_| &line[4..])?;
+        let rest = line
+            .get(..4)
+            .filter(|name| name.eq_ignore_ascii_case("path"))
+            .map(|_| &line[4..])?;
         let rest = rest.trim_start();
-        rest.strip_prefix("REG_EXPAND_SZ").or_else(|| rest.strip_prefix("REG_SZ")).map(str::trim)
+        rest.strip_prefix("REG_EXPAND_SZ")
+            .or_else(|| rest.strip_prefix("REG_SZ"))
+            .map(str::trim)
     })
 }
 
@@ -140,8 +164,14 @@ pub(super) async fn search_path() -> String {
         return merged(&[now, "/opt/homebrew/bin:/usr/local/bin".to_owned()], ':');
     }
     let mut lists = vec![now];
-    for key in [r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment", r"HKCU\Environment"] {
-        if let Ok(output) = command("reg").args(["query", key, "/v", "Path"]).output().await
+    for key in [
+        r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+        r"HKCU\Environment",
+    ] {
+        if let Ok(output) = command("reg")
+            .args(["query", key, "/v", "Path"])
+            .output()
+            .await
             && let Some(value) = registry_value(&String::from_utf8_lossy(&output.stdout))
         {
             lists.push(expand(value, |name| std::env::var(name).ok()));
@@ -163,7 +193,11 @@ pub async fn manager() -> Option<Manager> {
     } else {
         return None;
     };
-    let found = command(wanted.program()).arg("--version").env("PATH", search_path().await).output().await;
+    let found = command(wanted.program())
+        .arg("--version")
+        .env("PATH", search_path().await)
+        .output()
+        .await;
     found.is_ok_and(|o| o.status.success()).then_some(wanted)
 }
 
@@ -178,16 +212,22 @@ fn tail(printed: &str) -> String {
 }
 
 async fn ran(program: &str, args: &[&str], path: &str) -> Result<(), String> {
-    let output = tokio::time::timeout(LIMIT, command(program).args(args).env("PATH", path).output())
-        .await
-        .map_err(|_| format!("{program} took more than ten minutes and was stopped."))?
-        .map_err(|why| format!("{program} could not be started: {why}"))?;
+    let output = tokio::time::timeout(
+        LIMIT,
+        command(program).args(args).env("PATH", path).output(),
+    )
+    .await
+    .map_err(|_| format!("{program} took more than ten minutes and was stopped."))?
+    .map_err(|why| format!("{program} could not be started: {why}"))?;
     if output.status.success() {
         return Ok(());
     }
     let mut printed = String::from_utf8_lossy(&output.stdout).into_owned();
     printed.push_str(&String::from_utf8_lossy(&output.stderr));
-    let code = output.status.code().map_or_else(|| "no code".to_owned(), |c| c.to_string());
+    let code = output
+        .status
+        .code()
+        .map_or_else(|| "no code".to_owned(), |c| c.to_string());
     Err(format!("{program} stopped with {code}: {}", tail(&printed)))
 }
 
@@ -214,9 +254,15 @@ pub async fn install(plan: Plan) -> Result<(), String> {
     if plan.name == "Azure DevOps" {
         // The Azure CLI works with Azure DevOps only through this extension of Microsoft's.
         let az = if cfg!(windows) { "az.cmd" } else { "az" };
-        ran(az, &["extension", "add", "--name", "azure-devops"], &search_path().await)
-            .await
-            .map_err(|why| format!("The Azure CLI is installed, but its azure-devops extension is not. {why}"))?;
+        ran(
+            az,
+            &["extension", "add", "--name", "azure-devops"],
+            &search_path().await,
+        )
+        .await
+        .map_err(|why| {
+            format!("The Azure CLI is installed, but its azure-devops extension is not. {why}")
+        })?;
     }
     Ok(())
 }
@@ -228,8 +274,16 @@ mod tests {
     #[test]
     fn an_install_is_one_exact_package_and_unlisted_tools_have_none() {
         let gh = Plan::of(Manager::Winget, "GitHub").expect("a plan");
-        assert_eq!(gh.command(), "winget install --exact --id GitHub.cli --source winget --silent --disable-interactivity --accept-source-agreements --accept-package-agreements");
-        assert_eq!(Plan::of(Manager::Homebrew, "Forgejo").expect("a plan").command(), "brew install forgejo-cli");
+        assert_eq!(
+            gh.command(),
+            "winget install --exact --id GitHub.cli --source winget --silent --disable-interactivity --accept-source-agreements --accept-package-agreements"
+        );
+        assert_eq!(
+            Plan::of(Manager::Homebrew, "Forgejo")
+                .expect("a plan")
+                .command(),
+            "brew install forgejo-cli"
+        );
         for name in ["Forgejo", "GitCafe", "Cursor Origin", "Bitbucket"] {
             assert_eq!(Plan::of(Manager::Winget, name), None, "{name}");
         }
@@ -241,12 +295,18 @@ mod tests {
         let printed = "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    %HOME%\\bin;C:\\x;\r\n";
         let value = registry_value(printed).expect("a value");
         let expanded = expand(value, |name| (name == "HOME").then(|| "C:\\me".to_owned()));
-        assert_eq!(merged(&["C:\\x".to_owned(), expanded], ';'), "C:\\x;C:\\me\\bin");
+        assert_eq!(
+            merged(&["C:\\x".to_owned(), expanded], ';'),
+            "C:\\x;C:\\me\\bin"
+        );
         assert_eq!(expand("%NONE%\\a;50%", |_| None), "%NONE%\\a;50%");
     }
 
     #[test]
     fn progress_bars_are_not_the_reason_for_a_failure() {
-        assert_eq!(tail("Found it\r  ██▒▒ 1 MB\r\n -\r\nInstaller failed with exit code: 5\r\n"), "Found it Installer failed with exit code: 5");
+        assert_eq!(
+            tail("Found it\r  ██▒▒ 1 MB\r\n -\r\nInstaller failed with exit code: 5\r\n"),
+            "Found it Installer failed with exit code: 5"
+        );
     }
 }

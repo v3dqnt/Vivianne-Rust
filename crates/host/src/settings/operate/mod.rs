@@ -57,7 +57,10 @@ impl Shelf {
 
     /// The release shown as `version`.
     fn take(&self, version: &str) -> Result<Release, String> {
-        self.lock().clone().filter(|r| r.version == version).ok_or_else(|| FIND_FIRST.to_owned())
+        self.lock()
+            .clone()
+            .filter(|r| r.version == version)
+            .ok_or_else(|| FIND_FIRST.to_owned())
     }
 }
 
@@ -76,7 +79,10 @@ mod tests {
             asset: String::new(),
             url: String::new(),
         });
-        assert_eq!((found.size.as_str(), found.sha256.as_str()), ("12.4 MB", "0123456789ab"));
+        assert_eq!(
+            (found.size.as_str(), found.sha256.as_str()),
+            ("12.4 MB", "0123456789ab")
+        );
         assert!(shelf.take("1.0").is_ok());
         assert!(shelf.take("2.0").is_err());
     }

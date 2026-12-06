@@ -3,10 +3,10 @@ import { useState } from 'react'
 import type { FoundRelease } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { Keep, Switch, useConfirm } from '../../../ui/controls'
-import { Line, Read } from '../../../ui/page'
+import { Read } from '../../../ui/page'
 import { useResource, type Resource } from '../../../ui/resource'
 import type { PageProps } from '../backend'
-import { Group } from '../Group'
+import { Item, Lists, Pad, Section, TINT } from '../List'
 
 export interface Program {
   findRelease: () => Promise<FoundRelease>
@@ -14,16 +14,19 @@ export interface Program {
   check: () => Promise<string>
 }
 
+/** The program a tool runs: whether it is here, and getting the newest. */
 export function Install({ name, calls, of, program, ask }: { name: string; calls: Program; of: Resource<unknown>; program: string | null; ask: ReturnType<typeof useConfirm>['ask'] }) {
   const [release, setRelease] = useState<FoundRelease | null>(null)
   return (
-    <Line label="Program" hint={program ?? 'Not installed'}>
-      {program && <PressButton testId={`check-${name}`} onPress={() => void of.run('Checking', () => calls.check())}>Check</PressButton>}
-      <PressButton testId={`find-${name}`} onPress={() => void of.run('Looking for the newest release', async () => setRelease(await calls.findRelease()))}>Find the newest</PressButton>
-      {release && (
-        <PressButton testId={`install-${name}`} onPress={() => ask({ title: `Download ${name} ${release.version}?`, detail: `${release.size}. Its checksum is ${release.sha256.slice(0, 16)}…`, yes: 'Download and install', go: () => void of.run('Installing', () => calls.install(release.version)) })}>{`Install ${release.version}`}</PressButton>
-      )}
-    </Line>
+    <Item icon="folderOpen" color={program ? TINT.green : TINT.grey} title={program ? 'Installed' : 'Not installed'} detail={program ?? 'Find the newest release to install it'} end={
+      <>
+        {program && <PressButton testId={`check-${name}`} kind="quiet" onPress={() => void of.run('Checking', () => calls.check())}>Check</PressButton>}
+        <PressButton testId={`find-${name}`} onPress={() => void of.run('Looking for the newest release', async () => setRelease(await calls.findRelease()))}>Find the newest</PressButton>
+        {release && (
+          <PressButton testId={`install-${name}`} kind="primary" onPress={() => ask({ title: `Download ${name} ${release.version}?`, detail: `${release.size}. Its checksum is ${release.sha256.slice(0, 16)}…`, yes: 'Download and install', go: () => void of.run('Installing', () => calls.install(release.version)) })}>{`Install ${release.version}`}</PressButton>
+        )}
+      </>
+    } />
   )
 }
 
@@ -34,21 +37,27 @@ export function WebPage({ api }: PageProps) {
     <>
       <Read of={web}>
         {page => (
-          <Group title="Agent browser" hint={page.browser ?? undefined}>
-            <Line label="Let the agent use a browser">
-              <Switch testId="browser-on" label="Browser" on={page.enabled} onChange={on => void web.run('Saving', () => api.agentBrowser.setEnabled(on))} />
-            </Line>
-            <Line label="Use it without asking each time">
-              <Switch testId="browser-auto" label="Without asking" on={page.auto} onChange={on => void web.run('Saving', () => api.agentBrowser.setAuto(on))} />
-            </Line>
-            <Line label="Show its window">
-              <Switch testId="browser-headed" label="Window" on={page.headed} onChange={on => void web.run('Saving', () => api.agentBrowser.setHeaded(on))} />
-            </Line>
-            <Line label="Allowed sites" hint="Empty allows any.">
-              <Keep key={page.allowedDomains} testId="domains" label="Allowed sites" initial={page.allowedDomains} placeholder="example.com, docs.rs" action="Save" onKeep={text => void web.run('Saving', () => api.agentBrowser.setAllowedDomains(text.trim()))} />
-            </Line>
-            <Install name="the browser" calls={api.agentBrowser} of={web} program={page.program} ask={confirm.ask} />
-          </Group>
+          <Lists>
+            <Section title="Browser" note={page.browser ?? undefined}>
+              <Item icon="explore" color={TINT.blue} title="Use a browser" detail="Open and work in web pages" end={
+                <Switch testId="browser-on" label="Browser" on={page.enabled} onChange={on => void web.run('Saving', () => api.agentBrowser.setEnabled(on))} />
+              } />
+              <Item icon="bell" color={TINT.orange} title="Act without asking" detail="Skip the question before most actions" end={
+                <Switch testId="browser-auto" label="Without asking" on={page.auto} onChange={on => void web.run('Saving', () => api.agentBrowser.setAuto(on))} />
+              } />
+              <Item icon="eye" color={TINT.teal} title="Show its window" detail="Watch it work instead of hiding it" end={
+                <Switch testId="browser-headed" label="Window" on={page.headed} onChange={on => void web.run('Saving', () => api.agentBrowser.setHeaded(on))} />
+              } />
+            </Section>
+            <Section title="Allowed sites" note="Empty allows any site">
+              <Pad>
+                <Keep key={page.allowedDomains} testId="domains" width={556} label="Allowed sites" initial={page.allowedDomains} placeholder="example.com, docs.rs" action="Save" onKeep={text => void web.run('Saving', () => api.agentBrowser.setAllowedDomains(text.trim()))} />
+              </Pad>
+            </Section>
+            <Section title="Program">
+              <Install name="the browser" calls={api.agentBrowser} of={web} program={page.program} ask={confirm.ask} />
+            </Section>
+          </Lists>
         )}
       </Read>
       {confirm.box}

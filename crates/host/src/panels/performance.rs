@@ -85,7 +85,11 @@ pub struct LogLine {
 
 fn time_of(at: u64) -> String {
     chrono::DateTime::from_timestamp(i64::try_from(at).unwrap_or(0), 0)
-        .map(|t| t.with_timezone(&chrono::Local).format("%H:%M:%S").to_string())
+        .map(|t| {
+            t.with_timezone(&chrono::Local)
+                .format("%H:%M:%S")
+                .to_string()
+        })
         .unwrap_or_default()
 }
 
@@ -95,7 +99,11 @@ pub fn log() -> Vec<LogLine> {
     vivianne_core::debuglog::entries()
         .into_iter()
         .take(LOG_LINES)
-        .map(|entry| LogLine { time: time_of(entry.at), category: entry.category, text: entry.text })
+        .map(|entry| LogLine {
+            time: time_of(entry.at),
+            category: entry.category,
+            text: entry.text,
+        })
         .collect()
 }
 

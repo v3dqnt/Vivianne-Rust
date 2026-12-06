@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useWindowSize } from '@gpuix/react'
 import { Appear, tips } from './motion'
-import { radius, useLook } from './theme'
+import { floating } from './raised'
+import { radius, SECONDARY, useLook } from './theme'
 
 const SIZES = { label: 11, xs: 12, sm: 13, base: 15, lg: 17, title: 28 } as const
 
@@ -15,10 +16,12 @@ export interface TextProps {
   oneLine?: boolean
   /** Set in the code type. */
   mono?: boolean
+  /** Set in the second typeface; small and faint words are without asking. */
+  second?: boolean
   testId?: string
 }
 
-export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLine, mono, testId }: TextProps) {
+export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLine, mono, second = tone === 'subtle' || size === 'label' || size === 'xs', testId }: TextProps) {
   const { colors, scale } = useLook()
   const color = {
     ink: colors.ink,
@@ -34,7 +37,7 @@ export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLin
         color,
         fontSize: SIZES[size] * scale,
         fontWeight: weight,
-        ...(mono ? { fontFamily: 'Consolas' } : {}),
+        ...(mono ? { fontFamily: 'Consolas' } : second ? { fontFamily: SECONDARY } : {}),
         ...(oneLine ? { whiteSpace: 'nowrap' as const, textOverflow: 'ellipsis' as const, overflow: 'hidden' as const, minWidth: 0 } : {}),
       }}
     >
@@ -105,12 +108,12 @@ export function Clipped(props: Omit<TextProps, 'oneLine'>) {
 
 /** A few words floating under the thing the pointer is on: put it beside that thing, inside what is hovered. */
 export function Tip({ children, testId, side = 'bottom' }: { children: string; testId?: string; side?: 'top' | 'bottom' }) {
-  const { colors } = useLook()
+  const { colors, dark } = useLook()
   const [quick] = useState(tips.quick)
   return (
-    <anchored side={side} align="start" gap={6} fit="snap" snapMargin={8} deferred priority={2} style={{ borderRadius: radius.control }}>
+    <anchored side={side} align="start" gap={6} fit="snap" snapMargin={8} deferred priority={2} style={{ backgroundColor: '#00000000', borderRadius: radius.control }}>
       <Appear as="tip" now={quick}>
-        <div style={{ display: 'flex', maxWidth: 480, paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4, borderRadius: radius.control, borderWidth: 1, borderColor: colors.hairlineStrong, backgroundColor: colors.surface1 }}>
+        <div style={{ display: 'flex', maxWidth: 480, paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4, borderRadius: radius.control, backgroundColor: colors.surface2, boxShadow: floating(dark) }}>
           <Text testId={testId} size="xs">{children}</Text>
         </div>
       </Appear>

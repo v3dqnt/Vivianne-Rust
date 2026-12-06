@@ -5,9 +5,11 @@ import { Icon, type IconName } from './icon'
 import { Tip, useTip } from './text'
 import { radius, useLook } from './theme'
 
-export function IconButton({ icon, label, onPress, selected, testId, color, primary, disabled, box = 28, glyph }: {
+export function IconButton({ icon, label, onPress, selected, testId, color, primary, disabled, round, box = 28, glyph }: {
   /** The button's side and its icon's, where a row is smaller than usual. */
   box?: number
+  /** A circle, for the one button a place ends on, like Send. */
+  round?: boolean
   glyph?: number
   /** Filled with the theme's main colour: the one thing the place is for. */
   primary?: boolean
@@ -39,14 +41,14 @@ export function IconButton({ icon, label, onPress, selected, testId, color, prim
         width: box,
         height: box,
         flexShrink: 0,
-        borderRadius: radius.control,
+        borderRadius: round ? box / 2 : radius.control,
         cursor: disabled ? 'default' : 'pointer',
         opacity: disabled && !primary ? 0.5 : 1,
         // A filled button that cannot be pressed keeps only a trace of its fill.
         backgroundColor: primary ? (disabled ? `${colors.primary}26` : colors.primary) : selected ? colors.surface2 : 'transparent',
         hover: disabled ? {} : { backgroundColor: primary ? colors.primaryHover : colors.surface2 },
         active: disabled ? {} : { backgroundColor: primary ? colors.primaryPressed : colors.surface3 },
-        focusVisible: { outlineWidth: 1, outlineColor: colors.accentText },
+        focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },
       }}
     >
       <Icon name={icon} size={glyph} color={color ?? (primary ? (disabled ? colors.inkSubtle : colors.onPrimary) : colors.inkMuted)} />
@@ -76,7 +78,7 @@ export function PressButton({ children, onPress, kind = 'secondary', selected, t
       aria-label={label ?? children}
       aria-selected={selected}
       onClick={onPress}
-      style={{ display: 'flex', flexShrink: 0, paddingLeft: kind === 'quiet' ? 10 : 14, paddingRight: kind === 'quiet' ? 10 : 14, paddingTop: 6, paddingBottom: 6, borderRadius: radius.control, cursor: 'pointer', backgroundColor: fill, hover: { backgroundColor: over }, active: { backgroundColor: pressed }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+      style={{ display: 'flex', flexShrink: 0, alignItems: 'center', height: 32 * scale, paddingLeft: kind === 'quiet' ? 10 : 14, paddingRight: kind === 'quiet' ? 10 : 14, borderRadius: radius.control, cursor: 'pointer', backgroundColor: fill, hover: { backgroundColor: over }, active: { backgroundColor: pressed }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
     >
       <text style={{ fontSize: 13 * scale, fontWeight: 500, color: ink }}>{children}</text>
     </Button>
@@ -85,9 +87,11 @@ export function PressButton({ children, onPress, kind = 'secondary', selected, t
 
 /** One line of a list; Up and Down move to the tab stop before and after. `end` sits beside the part that is pressed, never inside it: a press reaches every clickable
  * element under it. */
-export function Row({ label, onPress, selected, children, end, testId }: {
+export function Row({ label, onPress, selected, children, end, testId, onMenu }: {
   label: string
   onPress: () => void
+  /** Asks for the row's own menu: a right click, or Shift+F10. */
+  onMenu?: () => void
   selected?: boolean
   children: ReactNode
   end?: ReactNode
@@ -97,6 +101,7 @@ export function Row({ label, onPress, selected, children, end, testId }: {
   const renderer = useGpuixRequired()
   return (
     <div
+      onAuxClick={onMenu && (event => event.isRightClick && onMenu())}
       style={{
         display: 'flex',
         flexDirection: 'row',
@@ -117,6 +122,7 @@ export function Row({ label, onPress, selected, children, end, testId }: {
         onKeyDown={event => {
           if (event.key === 'up') renderer.focusPrevious?.()
           if (event.key === 'down') renderer.focusNext?.()
+          if (event.key === 'f10' && event.modifiers?.shift) onMenu?.()
         }}
         style={{
           display: 'flex',
@@ -131,7 +137,7 @@ export function Row({ label, onPress, selected, children, end, testId }: {
           borderRadius: radius.control,
           cursor: 'pointer',
           active: { backgroundColor: colors.surface3 },
-          focusVisible: { outlineWidth: 1, outlineColor: colors.accentText },
+          focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },
         }}
       >
         {children}

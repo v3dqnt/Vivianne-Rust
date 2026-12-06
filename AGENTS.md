@@ -9,8 +9,7 @@
 - `crates/tools`: the agent's tools (with background jobs and terminals), the MCP client, git, the browser and computer-use wrappers.
 - `crates/runtime`: the one agent loop, saved threads, checkpoints, automations, orchestration (subagents, the task board), the ledger.
 - `crates/memory`, `crates/multiplayer`, `crates/remote` (machines, and the `viv acp` server), `crates/telemetry`: features on top.
-- `crates/cli` (`viv`) and `crates/shell` (`vivianne`, the GPUI app): the two surfaces. They only wire.
-- `crates/ui-*`: the app's screens, one crate each (`ui-base` under all of them; then `ui-panels`, `ui-signin`, `ui-characters`, `ui-settings`, `ui-chat`, `ui-explore`, `ui-git`, `ui-home`), so an edit to one screen rebuilds that crate and the thin shell on top, not every screen. A screen may use `ui-base` and the screens below it, never one above (`scripts/check-boundaries.sh`).
+- `crates/cli` (`viv`) and `app/` (the TypeScript GPUIX app): the two surfaces. They only wire. `crates/host` is the app's logic with no drawing code; `crates/addon` is the bindings `app/` loads.
 - The allowed crate graph is `scripts/check-boundaries.sh`; the diagram is `docs/architecture.md`.
 
 ## State and configuration
@@ -24,4 +23,4 @@
 - A new crate edge: `scripts/check-boundaries.sh` and `docs/architecture.md` (R1.1).
 
 ## Checks
-`cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `bash scripts/check-boundaries.sh`. Build the app in release (`cargo build --release -p vivianne-shell`) before judging how smooth it is: a debug build is not representative. While working on screens, `cargo build -p vivianne-shell --profile ui` rebuilds in under a minute after an edit (about 36 s measured, against about 20 min for a cold release build); it optimises the dependencies, so it is smooth enough to judge a layout, not final smoothness.
+`cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `bash scripts/check-boundaries.sh`. The app runs from `app/` with `bun run start`, which builds a debug add-on. Judge its smoothness only in a release build of the add-on: a debug build is not representative.

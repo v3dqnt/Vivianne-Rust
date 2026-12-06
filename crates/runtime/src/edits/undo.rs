@@ -50,7 +50,9 @@ impl fmt::Display for UndoRefused {
             Self::ChangedSince => {
                 "The file changed after this moment, so undoing it would lose that."
             }
-            Self::NotKept => "What the file held before is binary or too large, so it was not kept.",
+            Self::NotKept => {
+                "What the file held before is binary or too large, so it was not kept."
+            }
             Self::Gone => "What the file held before was dropped to keep the history small.",
             Self::Failed(why) => return write!(f, "The file could not be restored: {why}"),
         })
@@ -84,9 +86,9 @@ impl Recording {
         };
         // The file must be as the moment left it.
         let now = match std::fs::symlink_metadata(&path) {
-            Ok(found) if found.is_file() => {
-                project.keep(&std::fs::read(&path).map_err(failed)?).map_err(failed)?
-            }
+            Ok(found) if found.is_file() => project
+                .keep(&std::fs::read(&path).map_err(failed)?)
+                .map_err(failed)?,
             Ok(_) => return Err(UndoRefused::ChangedSince),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Content::Absent,
             Err(e) => return Err(failed(e)),
@@ -99,7 +101,11 @@ impl Recording {
                 std::fs::create_dir_all(folder).map_err(failed)?;
             }
             vivianne_tools::files::guard::write_atomic_blocking(&path, &bytes).map_err(failed)?;
-            if file.after == Content::Absent { Did::Recreated } else { Did::Restored }
+            if file.after == Content::Absent {
+                Did::Recreated
+            } else {
+                Did::Restored
+            }
         } else {
             std::fs::remove_file(&path).map_err(failed)?;
             Did::Removed
@@ -108,14 +114,21 @@ impl Recording {
             // The file is already back; only the timeline misses it.
             vivianne_core::debuglog::log("edits", error.to_string());
         }
-        Ok(Undone { path: file.path.clone(), did })
+        Ok(Undone {
+            path: file.path.clone(),
+            did,
+        })
     }
 
     /// [`Self::undo`] for every file of a moment, each with its own answer: one that is refused does not stop the
     /// others. Blocks.
     #[must_use]
     pub fn undo_moment(&self, moment: &Moment) -> Vec<(String, Result<Undone, UndoRefused>)> {
-        moment.files.iter().map(|file| (file.path.clone(), self.undo(file))).collect()
+        moment
+            .files
+            .iter()
+            .map(|file| (file.path.clone(), self.undo(file)))
+            .collect()
     }
 }
 

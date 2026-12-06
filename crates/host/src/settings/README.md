@@ -16,4 +16,6 @@ What the Settings pages show and change, with no screen.
 | `machines.rs` | the saved machines |
 | `source_control/` | writing and review settings, command-line tools, Linear |
 | `diagnostics.rs` | sharing, what was recorded, crashes and reports |
+| `skills.rs` | the skills found, and which the agent may load |
+| `updates.rs` | looking for a newer build, downloading it, checking its signature, opening the installer |
 | `providers/` | keys, custom providers, routing and coding agents |

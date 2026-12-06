@@ -127,7 +127,9 @@ fn save_in(dir: &Path, thread: &SavedThread) -> Result<(), String> {
     let legacy = legacy_path(dir, &thread.id);
     let has_log = log::path_of(dir, &thread.id).exists();
     if !has_log
-        && let Some(Ok(value)) = std::fs::read_to_string(&legacy).ok().map(|t| serde_json::from_str::<Value>(&t))
+        && let Some(Ok(value)) = std::fs::read_to_string(&legacy)
+            .ok()
+            .map(|t| serde_json::from_str::<Value>(&t))
         && let formats::Classification::Unsupported { version } = formats::classify(&value)
     {
         return Err(formats::FormatError::Unsupported { version }.to_string());
@@ -228,7 +230,9 @@ pub(crate) fn threads_dir() -> Result<PathBuf, String> {
 /// The generations kept for a thread (the older states of its log), oldest first.
 #[must_use]
 pub fn generations(id: &str) -> Vec<u32> {
-    default_dir().map(|dir| log::generations(&dir, id)).unwrap_or_default()
+    default_dir()
+        .map(|dir| log::generations(&dir, id))
+        .unwrap_or_default()
 }
 
 /// A kept generation, as the thread stood when it was condensed or rewound.
@@ -263,7 +267,8 @@ fn read_in(dir: &Path, id: &str) -> Result<Option<SavedThread>, String> {
     };
     let parsed: Value = serde_json::from_str(&text).map_err(|e| format!("not valid JSON: {e}"))?;
     let restored = formats::restore(parsed).map_err(|e| e.to_string())?;
-    let thread: SavedThread = serde_json::from_value(restored.value.clone()).map_err(|e| format!("not a saved conversation: {e}"))?;
+    let thread: SavedThread = serde_json::from_value(restored.value.clone())
+        .map_err(|e| format!("not a saved conversation: {e}"))?;
     // Carried forward on disk too, as a log, with the source kept: nothing is lost if the new form turns out wrong.
     let from = restored.migrated_from.unwrap_or(1);
     let backup = dir.join(format!("{id}.v{from}.bak"));
@@ -284,14 +289,20 @@ fn load_in(dir: &Path, id: &str) -> Option<SavedThread> {
 /// deleted or rewritten, only reported (`viv doctor`).
 #[must_use]
 pub fn problems() -> Vec<Problem> {
-    default_dir().map(|dir| problems_in(&dir)).unwrap_or_default()
+    default_dir()
+        .map(|dir| problems_in(&dir))
+        .unwrap_or_default()
 }
 
 fn problems_in(dir: &Path) -> Vec<Problem> {
     let mut found: Vec<Problem> = ids_in(dir)
         .into_iter()
         .filter_map(|id| {
-            let file = if log::path_of(dir, &id).exists() { format!("{id}.jsonl") } else { format!("{id}.json") };
+            let file = if log::path_of(dir, &id).exists() {
+                format!("{id}.jsonl")
+            } else {
+                format!("{id}.json")
+            };
             read_in(dir, &id).err().map(|why| Problem { file, why })
         })
         .collect();
@@ -302,7 +313,9 @@ fn problems_in(dir: &Path) -> Vec<Problem> {
 /// The right to write `id` while a run works on it; another process that asks is refused until this is dropped.
 pub fn lease(id: &str) -> Result<crate::lease::Lease, crate::lease::LeaseError> {
     if !valid_id(id) {
-        return Err(crate::lease::LeaseError::Io(format!("not a thread id: {id}")));
+        return Err(crate::lease::LeaseError::Io(format!(
+            "not a thread id: {id}"
+        )));
     }
     let dir = default_dir().map_err(crate::lease::LeaseError::Io)?;
     crate::lease::Lease::take(&dir, id)
@@ -310,17 +323,47 @@ pub fn lease(id: &str) -> Result<crate::lease::Lease, crate::lease::LeaseError> 
 
 /// Makes the conversation as it stands durable, in the middle of a run: the history is written now, so a crash loses
 /// at most the step in flight. An existing thread keeps its title and settings; a first checkpoint makes the thread.
-pub fn checkpoint(id: &str, workspace: &str, provider: &str, model: &str, mode: Mode, history: &[Message]) -> Result<(), String> {
-    checkpoint_in(&default_dir()?, id, workspace, provider, model, mode, history)
+pub fn checkpoint(
+    id: &str,
+    workspace: &str,
+    provider: &str,
+    model: &str,
+    mode: Mode,
+    history: &[Message],
+) -> Result<(), String> {
+    checkpoint_in(
+        &default_dir()?,
+        id,
+        workspace,
+        provider,
+        model,
+        mode,
+        history,
+    )
 }
 
-fn checkpoint_in(dir: &Path, id: &str, workspace: &str, provider: &str, model: &str, mode: Mode, history: &[Message]) -> Result<(), String> {
+fn checkpoint_in(
+    dir: &Path,
+    id: &str,
+    workspace: &str,
+    provider: &str,
+    model: &str,
+    mode: Mode,
+    history: &[Message],
+) -> Result<(), String> {
     let thread = match read_in(dir, id)? {
-        Some(existing) => SavedThread { history: history.to_vec(), updated_at: now(), ..existing },
+        Some(existing) => SavedThread {
+            history: history.to_vec(),
+            updated_at: now(),
+            ..existing
+        },
         None => SavedThread {
             id: id.to_owned(),
             workspace: workspace.to_owned(),
-            title: crate::title::first_ask(history).map_or_else(|| "New conversation".to_owned(), crate::title::fallback_title),
+            title: crate::title::first_ask(history).map_or_else(
+                || "New conversation".to_owned(),
+                crate::title::fallback_title,
+            ),
             title_source: "auto".to_owned(),
             provider: provider.to_owned(),
             model: model.to_owned(),
@@ -402,7 +445,10 @@ mod tests {
     use super::*;
 
     fn fresh_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("viv-store-{name}-{}", uuid::Uuid::new_v4().simple()));
+        let dir = std::env::temp_dir().join(format!(
+            "viv-store-{name}-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
         std::fs::create_dir_all(&dir).expect("dir");
         dir
     }
@@ -418,38 +464,62 @@ mod tests {
         let dir = fresh_dir("stamp");
         save_in(&dir, &thread(ID, "/w", 1)).expect("saved");
         let first_line = std::fs::read_to_string(dir.join(format!("{ID}.jsonl"))).expect("file");
-        let header: Value = serde_json::from_str(first_line.lines().next().expect("a header")).expect("json");
-        assert_eq!((header["type"].as_str(), header["version"].as_u64()), (Some("header"), Some(u64::from(formats::CURRENT))));
+        let header: Value =
+            serde_json::from_str(first_line.lines().next().expect("a header")).expect("json");
+        assert_eq!(
+            (header["type"].as_str(), header["version"].as_u64()),
+            (Some("header"), Some(u64::from(formats::CURRENT)))
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_thread_saved_before_formats_had_versions_is_carried_forward_and_its_source_is_kept() {
         let dir = fresh_dir("migrate");
-        let old = format!(r#"{{"id":"{ID}","workspace":"/w","title":"Old","title_source":"auto","provider":"p","model":"m","updated_at":7,"history":[{{"role":"user","text":"hi"}}]}}"#);
+        let old = format!(
+            r#"{{"id":"{ID}","workspace":"/w","title":"Old","title_source":"auto","provider":"p","model":"m","updated_at":7,"history":[{{"role":"user","text":"hi"}}]}}"#
+        );
         write_raw(&dir, ID, &old);
         let loaded = load_in(&dir, ID).expect("an older file still opens");
         assert_eq!((loaded.title.as_str(), loaded.history.len()), ("Old", 1));
-        assert!(dir.join(format!("{ID}.jsonl")).exists() && !dir.join(format!("{ID}.json")).exists(), "kept as a log now");
-        assert_eq!(std::fs::read_to_string(dir.join(format!("{ID}.v0.bak"))).expect("the source is kept"), old);
+        assert!(
+            dir.join(format!("{ID}.jsonl")).exists() && !dir.join(format!("{ID}.json")).exists(),
+            "kept as a log now"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join(format!("{ID}.v0.bak"))).expect("the source is kept"),
+            old
+        );
         // A second read changes nothing and does not touch the kept source.
         assert!(load_in(&dir, ID).is_some());
-        assert_eq!(std::fs::read_to_string(dir.join(format!("{ID}.v0.bak"))).expect("backup"), old);
+        assert_eq!(
+            std::fs::read_to_string(dir.join(format!("{ID}.v0.bak"))).expect("backup"),
+            old
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_thread_from_a_newer_vivianne_is_neither_read_nor_written_over_and_is_reported() {
         let dir = fresh_dir("newer");
-        let newer = format!(r#"{{"id":"{ID}","workspace":"/w","history":[],"version":99,"only_the_future_knows":true}}"#);
+        let newer = format!(
+            r#"{{"id":"{ID}","workspace":"/w","history":[],"version":99,"only_the_future_knows":true}}"#
+        );
         write_raw(&dir, ID, &newer);
         assert!(load_in(&dir, ID).is_none());
         let refusal = save_in(&dir, &thread(ID, "/w", 1)).unwrap_err();
         assert!(refusal.contains("newer Vivianne"), "{refusal}");
-        assert_eq!(std::fs::read_to_string(dir.join(format!("{ID}.json"))).expect("file"), newer, "left exactly as it was");
+        assert_eq!(
+            std::fs::read_to_string(dir.join(format!("{ID}.json"))).expect("file"),
+            newer,
+            "left exactly as it was"
+        );
         let found = problems_in(&dir);
         assert_eq!(found.len(), 1);
-        assert!(found[0].file.starts_with(ID) && found[0].why.contains("newer Vivianne"), "{found:?}");
+        assert!(
+            found[0].file.starts_with(ID) && found[0].why.contains("newer Vivianne"),
+            "{found:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -457,26 +527,51 @@ mod tests {
     fn a_damaged_file_is_reported_by_name_and_does_not_hide_the_others() {
         let dir = fresh_dir("damaged");
         write_raw(&dir, "33333333-3333-3333-3333-333333333333", "{ not json");
-        write_raw(&dir, "44444444-4444-4444-4444-444444444444", r#"{"id":"x"}"#);
+        write_raw(
+            &dir,
+            "44444444-4444-4444-4444-444444444444",
+            r#"{"id":"x"}"#,
+        );
         let mut fine = thread(ID, "/w", 5);
         fine.history = vec![Message::new(Role::User, "hi")];
         save_in(&dir, &fine).expect("saved");
         let found = problems_in(&dir);
         assert_eq!(found.len(), 2, "{found:?}");
-        assert!(found.iter().any(|p| p.why.contains("not valid JSON")) && found.iter().any(|p| p.why.contains("workspace") || p.why.contains("history")));
-        assert_eq!(list_in(&dir, "/w").len(), 1, "the readable thread is still listed");
-        assert!(read_in(&dir, "nobody").expect("no file is not an error").is_none());
+        assert!(
+            found.iter().any(|p| p.why.contains("not valid JSON"))
+                && found
+                    .iter()
+                    .any(|p| p.why.contains("workspace") || p.why.contains("history"))
+        );
+        assert_eq!(
+            list_in(&dir, "/w").len(),
+            1,
+            "the readable thread is still listed"
+        );
+        assert!(
+            read_in(&dir, "nobody")
+                .expect("no file is not an error")
+                .is_none()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_thread_an_earlier_build_saved_as_one_file_opens_and_becomes_a_log() {
         let dir = fresh_dir("one-file");
-        let current = format!(r#"{{"id":"{ID}","workspace":"/w","title":"T","title_source":"auto","provider":"p","model":"m","updated_at":3,"history":[{{"role":"user","text":"hi"}}],"version":1}}"#);
+        let current = format!(
+            r#"{{"id":"{ID}","workspace":"/w","title":"T","title_source":"auto","provider":"p","model":"m","updated_at":3,"history":[{{"role":"user","text":"hi"}}],"version":1}}"#
+        );
         write_raw(&dir, ID, &current);
         assert_eq!(load_in(&dir, ID).expect("opens").history.len(), 1);
-        assert!(dir.join(format!("{ID}.jsonl")).exists() && dir.join(format!("{ID}.v1.bak")).exists());
-        assert_eq!(list_in(&dir, "/w").len(), 1, "listed once, not as both forms");
+        assert!(
+            dir.join(format!("{ID}.jsonl")).exists() && dir.join(format!("{ID}.v1.bak")).exists()
+        );
+        assert_eq!(
+            list_in(&dir, "/w").len(),
+            1,
+            "listed once, not as both forms"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -484,7 +579,9 @@ mod tests {
     fn deleting_a_thread_removes_its_log_and_every_kept_generation() {
         let dir = fresh_dir("delete-all");
         let mut long = thread(ID, "/w", 1);
-        long.history = (0..4).map(|i| Message::new(Role::User, format!("m{i}"))).collect();
+        long.history = (0..4)
+            .map(|i| Message::new(Role::User, format!("m{i}")))
+            .collect();
         save_in(&dir, &long).expect("saved");
         save_in(&dir, &thread(ID, "/w", 2)).expect("condensed");
         assert_eq!(log::generations(&dir, ID), [1]);
@@ -497,19 +594,46 @@ mod tests {
     fn a_checkpoint_makes_the_thread_then_updates_it_without_touching_its_title() {
         let dir = fresh_dir("checkpoint");
         let first = vec![Message::new(Role::User, "fix the parser please")];
-        checkpoint_in(&dir, ID, "/w", "p", "m", Mode::Auto, &first).expect("the first checkpoint makes the thread");
+        checkpoint_in(&dir, ID, "/w", "p", "m", Mode::Auto, &first)
+            .expect("the first checkpoint makes the thread");
         let made = load_in(&dir, ID).expect("exists");
-        assert_eq!((made.workspace.as_str(), made.history.len(), made.model.as_str()), ("/w", 1, "m"));
-        assert!(made.title.to_lowercase().contains("parser"), "{}", made.title);
+        assert_eq!(
+            (
+                made.workspace.as_str(),
+                made.history.len(),
+                made.model.as_str()
+            ),
+            ("/w", 1, "m")
+        );
+        assert!(
+            made.title.to_lowercase().contains("parser"),
+            "{}",
+            made.title
+        );
         let mut renamed = made.clone();
         renamed.title = "My name for it".to_owned();
         renamed.title_source = "user".to_owned();
         save_in(&dir, &renamed).expect("saved");
-        let more = vec![first[0].clone(), Message::assistant("done".to_owned(), Vec::new())];
-        checkpoint_in(&dir, ID, "/elsewhere", "other", "other", Mode::Plan, &more).expect("updates");
+        let more = vec![
+            first[0].clone(),
+            Message::assistant("done".to_owned(), Vec::new()),
+        ];
+        checkpoint_in(&dir, ID, "/elsewhere", "other", "other", Mode::Plan, &more)
+            .expect("updates");
         let updated = load_in(&dir, ID).expect("exists");
-        assert_eq!((updated.history.len(), updated.title.as_str(), updated.title_source.as_str()), (2, "My name for it", "user"));
-        assert_eq!((updated.workspace.as_str(), updated.model.as_str()), ("/w", "m"), "an existing thread keeps its own settings");
+        assert_eq!(
+            (
+                updated.history.len(),
+                updated.title.as_str(),
+                updated.title_source.as_str()
+            ),
+            (2, "My name for it", "user")
+        );
+        assert_eq!(
+            (updated.workspace.as_str(), updated.model.as_str()),
+            ("/w", "m"),
+            "an existing thread keeps its own settings"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -518,8 +642,22 @@ mod tests {
         let dir = fresh_dir("checkpoint-newer");
         let newer = format!(r#"{{"id":"{ID}","workspace":"/w","history":[],"version":99}}"#);
         write_raw(&dir, ID, &newer);
-        assert!(checkpoint_in(&dir, ID, "/w", "p", "m", Mode::Auto, &[Message::new(Role::User, "hi")]).is_err());
-        assert_eq!(std::fs::read_to_string(dir.join(format!("{ID}.json"))).expect("file"), newer);
+        assert!(
+            checkpoint_in(
+                &dir,
+                ID,
+                "/w",
+                "p",
+                "m",
+                Mode::Auto,
+                &[Message::new(Role::User, "hi")]
+            )
+            .is_err()
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join(format!("{ID}.json"))).expect("file"),
+            newer
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -539,8 +677,14 @@ mod tests {
         assert_ne!(forked.id, original.id);
         assert_eq!(forked.title, "Fix the parser (fork)");
         assert_eq!(forked.history.len(), 2);
-        assert_eq!(load_in(&dir, &forked.id).expect("saved fork").history.len(), 2);
-        assert_eq!(load_in(&dir, &original.id).expect("original").history.len(), 4);
+        assert_eq!(
+            load_in(&dir, &forked.id).expect("saved fork").history.len(),
+            2
+        );
+        assert_eq!(
+            load_in(&dir, &original.id).expect("original").history.len(),
+            4
+        );
         assert!(fork_in(&dir, &original.id, 3).is_err() && fork_in(&dir, "nope", 1).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -594,7 +738,8 @@ mod parent_tests {
 
     #[test]
     fn a_branch_keeps_its_parent_through_saves_that_do_not_know_about_it() {
-        let dir = std::env::temp_dir().join(format!("viv-parent-{}", uuid::Uuid::new_v4().simple()));
+        let dir =
+            std::env::temp_dir().join(format!("viv-parent-{}", uuid::Uuid::new_v4().simple()));
         let original = SavedThread {
             id: "11111111-1111-1111-1111-111111111111".into(),
             workspace: "/w".into(),
@@ -613,13 +758,22 @@ mod parent_tests {
         };
         save_in(&dir, &original).expect("saved");
         let forked = fork_in(&dir, &original.id, 2).expect("forked");
-        assert_eq!(forked.parent, Some(Parent { thread: original.id.clone(), turn: 2 }));
+        assert_eq!(
+            forked.parent,
+            Some(Parent {
+                thread: original.id.clone(),
+                turn: 2
+            })
+        );
         // What a screen saves: the same thread, built without a parent.
         let mut resaved = forked.clone();
         resaved.parent = None;
         resaved.history.push(Message::new(user_role(), "more"));
         save_in(&dir, &resaved).expect("saved again");
-        assert_eq!(load_in(&dir, &forked.id).expect("exists").parent, forked.parent);
+        assert_eq!(
+            load_in(&dir, &forked.id).expect("exists").parent,
+            forked.parent
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -1,7 +1,7 @@
 //! Settings: the agent's browser and computer use.
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_host::settings::operate::{browser, computer};
 
@@ -42,7 +42,11 @@ pub fn find_browser_release() -> AsyncTask<Job> {
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn install_browser(version: String) -> AsyncTask<Job> {
-    Job::task(move || crate::runtime()?.block_on(browser::install(&version)).map_err(failed))
+    Job::task(move || {
+        crate::runtime()?
+            .block_on(browser::install(&version))
+            .map_err(failed)
+    })
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
@@ -72,10 +76,18 @@ pub fn find_computer_release() -> AsyncTask<Job> {
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn install_computer(version: String) -> AsyncTask<Job> {
-    Job::task(move || crate::runtime()?.block_on(computer::install(&version)).map_err(failed))
+    Job::task(move || {
+        crate::runtime()?
+            .block_on(computer::install(&version))
+            .map_err(failed)
+    })
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn check_computer() -> AsyncTask<Job> {
-    Job::task(|| crate::runtime()?.block_on(computer::check()).map_err(failed))
+    Job::task(|| {
+        crate::runtime()?
+            .block_on(computer::check())
+            .map_err(failed)
+    })
 }

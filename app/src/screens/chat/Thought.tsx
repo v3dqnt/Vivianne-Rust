@@ -25,14 +25,14 @@ export function Thought({ text, index, live, open, store }: { text: string; inde
           aria-label={name}
           aria-expanded={open}
           onClick={() => store.unfold(`thought-${index}`)}
-          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4, paddingRight: 8, paddingTop: 2, paddingBottom: 2, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}
+          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4, paddingRight: 8, paddingTop: 2, paddingBottom: 2, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
         >
           <Icon name={open ? 'chevronDown' : 'chevronRight'} color={colors.inkMuted} size={13} />
           <Text size="xs" tone="muted">{name}</Text>
         </Button>
       </div>
       {said !== null && (
-        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, paddingLeft: 12, borderLeftWidth: 2, borderColor: colors.hairline }}>
+        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, paddingLeft: 21 }}>
           <Text testId={`thought-said-${index}`} tone="muted">{said}</Text>
         </div>
       )}

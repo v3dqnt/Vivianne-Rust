@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_host::explore::{Action, Command, Explore};
 
@@ -28,7 +28,9 @@ impl NativeExplore {
     #[napi(constructor)]
     #[must_use]
     pub fn new() -> Self {
-        Self { explore: Arc::new(Explore::new()) }
+        Self {
+            explore: Arc::new(Explore::new()),
+        }
     }
 
     #[napi]
@@ -42,7 +44,8 @@ impl NativeExplore {
         let explore = self.explore.clone();
         read(move || async move {
             // The message never repeats what was sent: it may hold a token.
-            let command: Command = serde_json::from_str(&command).map_err(|_| "That is not something this page does.".to_owned())?;
+            let command: Command = serde_json::from_str(&command)
+                .map_err(|_| "That is not something this page does.".to_owned())?;
             explore.run(command).await?;
             Ok(explore.page())
         })
@@ -51,7 +54,8 @@ impl NativeExplore {
     /// What to ask before a change, as JSON; `null` when nothing is asked.
     #[napi]
     pub fn question(&self, action: String) -> Result<String> {
-        let action: Action = serde_json::from_str(&action).map_err(|_| failed("That is not a change.".to_owned()))?;
+        let action: Action = serde_json::from_str(&action)
+            .map_err(|_| failed("That is not a change.".to_owned()))?;
         json(&self.explore.question(&action))
     }
 }

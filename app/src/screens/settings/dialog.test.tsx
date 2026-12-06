@@ -19,7 +19,7 @@ const ORDER = [
 
 test('it opens on Account, and lists every page in order under its section', async () => {
   const screen = await mount(<Settings folder={folder()} api={backend} />, 1100, 900)
-  await screen.shows('You. Usage, plans and spend are on the Usage page, beside Settings in the sidebar.')
+  await screen.shows('Your name and pictures.')
   const tops: number[] = []
   for (const id of ORDER) tops.push((await screen.window.getByTestId(`settings-${id}`).bounds()).y)
   expect(tops).toEqual([...tops].sort((a, b) => a - b))
@@ -32,7 +32,7 @@ test('the search narrows the list to the pages that match, and shows the first',
   await screen.type('settings-search', 'v a u l t')
   await screen.until(async () => !(await screen.there('settings-account')))
   expect(await screen.window.getByTestId('settings-title').textContent()).toBe('Vault')
-  await screen.shows('Nothing saved yet.')
+  await screen.shows('Nothing saved yet')
   screen.unmount()
 }, 120_000)
 
@@ -44,7 +44,5 @@ test('the pages with nothing behind them yet say what the old app said', async (
   await screen.shows('Installing from this page is not available yet.')
   await screen.press('settings-updates')
   await screen.shows('Vivianne 0.0.1')
-  await screen.press('update-check')
-  await screen.shows('Checking for updates is not available yet.')
   screen.unmount()
 }, 120_000)

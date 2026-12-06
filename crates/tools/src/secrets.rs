@@ -31,7 +31,10 @@ fn compiled() -> &'static (RegexSet, Vec<Regex>) {
     COMPILED.get_or_init(|| {
         (
             RegexSet::new(SHAPES).expect("the secret shapes are valid"),
-            SHAPES.iter().map(|shape| Regex::new(shape).expect("a secret shape is valid")).collect(),
+            SHAPES
+                .iter()
+                .map(|shape| Regex::new(shape).expect("a secret shape is valid"))
+                .collect(),
         )
     })
 }
@@ -62,20 +65,44 @@ mod tests {
 
     // Built apart, so this file holds no key-shaped string for a scanner to find.
     fn key(prefix: &str, body_len: usize) -> String {
-        format!("{prefix}{}", "a1B2".repeat(body_len).chars().take(body_len).collect::<String>())
+        format!(
+            "{prefix}{}",
+            "a1B2"
+                .repeat(body_len)
+                .chars()
+                .take(body_len)
+                .collect::<String>()
+        )
     }
 
     #[test]
     fn the_shapes_of_keys_are_hidden_and_ordinary_text_is_not() {
-        let pem = format!("-----BEGIN RSA PRIVATE KEY-----\n{}\n-----END RSA PRIVATE KEY-----", "MIIEow".repeat(20));
-        let cases = [pem, key("AKIA", 16).to_uppercase(), key("ghp_", 40), key("sk-", 40), key("sk-ant-", 40), key("xoxb-", 30), key("AIza", 35)];
+        let pem = format!(
+            "-----BEGIN RSA PRIVATE KEY-----\n{}\n-----END RSA PRIVATE KEY-----",
+            "MIIEow".repeat(20)
+        );
+        let cases = [
+            pem,
+            key("AKIA", 16).to_uppercase(),
+            key("ghp_", 40),
+            key("sk-", 40),
+            key("sk-ant-", 40),
+            key("xoxb-", 30),
+            key("AIza", 35),
+        ];
         for case in cases {
             let text = format!("before {case} after");
             let (out, hidden) = mask(&text);
             assert!(hidden >= 1 && out.contains(MARKER), "{out}");
             assert!(!out.contains(&case[case.len() - 12..]), "{out}");
         }
-        for plain in ["task-force and sk-learn", "ghost_town", "AKIA short", "a password = hunter2", "use sk- as a prefix"] {
+        for plain in [
+            "task-force and sk-learn",
+            "ghost_town",
+            "AKIA short",
+            "a password = hunter2",
+            "use sk- as a prefix",
+        ] {
             let (out, hidden) = mask(plain);
             assert_eq!((&*out, hidden), (plain, 0), "{plain}");
         }

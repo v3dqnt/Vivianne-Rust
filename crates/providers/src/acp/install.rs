@@ -417,7 +417,10 @@ mod tests {
             installed_receipt(&id, "a@1.1.0").is_some(),
             "but the version here still runs"
         );
-        assert!(installed_receipt(&id, "b@1.0.0").is_none(), "another package");
+        assert!(
+            installed_receipt(&id, "b@1.0.0").is_none(),
+            "another package"
+        );
         std::fs::remove_file(&script).unwrap_or_default();
         assert!(receipt_for(&id, "a@1.0.0").is_none(), "the program is gone");
         let _ = std::fs::remove_dir_all(&dir);

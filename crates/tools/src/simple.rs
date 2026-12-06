@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use vivianne_sandbox::policy::{self, Mode, Policy};
 use vivianne_sandbox::confine;
+use vivianne_sandbox::policy::{self, Mode, Policy};
 
 use crate::builtin::{Tool, ToolResult};
 use crate::confinement::Confinement;
@@ -245,7 +245,10 @@ const MAX_OUTPUT_BYTES: usize = 64 * 1024;
 /// The timeout of a shell call: the call's `timeout_secs`, or `default` when it gives none; never over the maximum.
 #[must_use]
 pub(crate) fn requested_secs(args: &Value, default: u64) -> u64 {
-    args["timeout_secs"].as_u64().unwrap_or(default).min(MAX_TIMEOUT_SECS)
+    args["timeout_secs"]
+        .as_u64()
+        .unwrap_or(default)
+        .min(MAX_TIMEOUT_SECS)
 }
 
 #[derive(Debug)]
@@ -297,13 +300,21 @@ impl SimpleTool for Shell {
 
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError> {
         let command = string_arg(args, "command")?;
-        let secs = requested_secs(args, self.default_secs.load(Ordering::Relaxed)).clamp(5, MAX_TIMEOUT_SECS);
+        let secs = requested_secs(args, self.default_secs.load(Ordering::Relaxed))
+            .clamp(5, MAX_TIMEOUT_SECS);
         // Where the command starts: the working directory the toolbox gave it, if that is inside the project.
-        let start = args["cwd"].as_str().and_then(|dir| self.workspace.resolve(dir).ok()).filter(|dir| dir.is_dir());
+        let start = args["cwd"]
+            .as_str()
+            .and_then(|dir| self.workspace.resolve(dir).ok())
+            .filter(|dir| dir.is_dir());
         let start = start.unwrap_or_else(|| self.workspace.root().to_path_buf());
         // A call that asked to go wider was approved by the person before it reached here.
         let standing = self.confinement.get();
-        let mode = self.confinement.asked("shell", args).map_err(ToolError::BadArgs)?.unwrap_or(standing);
+        let mode = self
+            .confinement
+            .asked("shell", args)
+            .map_err(ToolError::BadArgs)?
+            .unwrap_or(standing);
         let argv = self.argv(command, mode)?;
         let call = background::Command {
             command,
@@ -317,7 +328,9 @@ impl SimpleTool for Shell {
         let background = args["run_in_background"].as_bool() == Some(true);
         match &self.jobs {
             Some(jobs) => background::run(jobs, call, limit, background).await,
-            None if background => Err(ToolError::Failed("background jobs are unavailable here".to_owned())),
+            None if background => Err(ToolError::Failed(
+                "background jobs are unavailable here".to_owned(),
+            )),
             None => background::foreground(call, limit).await,
         }
     }
@@ -327,17 +340,33 @@ impl Shell {
     /// The platform's shell running `command`, wrapped for `mode`. A mode this machine cannot enforce is refused.
     fn argv(&self, command: &str, mode: Mode) -> Result<ShellArgv, ToolError> {
         let plain: Vec<String> = if cfg!(windows) {
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", command].map(str::to_owned).to_vec()
+            [
+                "powershell",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                command,
+            ]
+            .map(str::to_owned)
+            .to_vec()
         } else {
             ["sh", "-c", command].map(str::to_owned).to_vec()
         };
         if mode == Mode::DangerFullAccess {
-            return Ok(ShellArgv { argv: plain, denial_signatures: &[], failure_signatures: &[] });
+            return Ok(ShellArgv {
+                argv: plain,
+                denial_signatures: &[],
+                failure_signatures: &[],
+            });
         }
         let root = std::path::absolute(self.workspace.root()).map_err(failed)?;
         let wanted = Policy::new(mode, &root, &[]).map_err(failed)?;
         let confined = confine::confine(&plain, &wanted).map_err(failed)?;
-        Ok(ShellArgv { argv: confined.argv, denial_signatures: confined.denial_signatures, failure_signatures: confined.failure_signatures })
+        Ok(ShellArgv {
+            argv: confined.argv,
+            denial_signatures: confined.denial_signatures,
+            failure_signatures: confined.failure_signatures,
+        })
     }
 }
 
@@ -397,16 +426,28 @@ mod shell_tests {
 /// `workspace-write` allows.
 fn writable(confinement: &Confinement) -> Result<(), ToolError> {
     if confinement.get() == Mode::ReadOnly {
-        return Err(ToolError::Failed(format!("{} The user can change the sandbox setting.", policy::denial_marker(Mode::ReadOnly))));
+        return Err(ToolError::Failed(format!(
+            "{} The user can change the sandbox setting.",
+            policy::denial_marker(Mode::ReadOnly)
+        )));
     }
     Ok(())
 }
 
 /// `text`, and under it what the language server says is new and wrong in the file just written, when it says
 /// anything within half a second or says it has not answered yet (so silence never reads as clean).
-async fn commit(path: &Path, content: &str, summary: String, root: &Path) -> Result<String, ToolError> {
+async fn commit(
+    path: &Path,
+    content: &str,
+    summary: String,
+    root: &Path,
+) -> Result<String, ToolError> {
     write_atomic(path, content).await?;
-    let found = crate::lsp::manager::post_edit_block(&path.display().to_string(), &root.display().to_string()).await;
+    let found = crate::lsp::manager::post_edit_block(
+        &path.display().to_string(),
+        &root.display().to_string(),
+    )
+    .await;
     // The server may reformat what was written, so the file is noted as read after that.
     crate::files::guard::observe(path);
     Ok(patching::joined(summary, found))
@@ -415,7 +456,10 @@ async fn commit(path: &Path, content: &str, summary: String, root: &Path) -> Res
 /// Text the model was shown with a secret hidden must not be written back with the marker where the key was.
 fn no_marker(text: &str) -> Result<(), ToolError> {
     if text.contains(crate::secrets::MARKER) {
-        return Err(ToolError::Failed(format!("the text holds {}, which stands for a key that was hidden from you; the real value is still in the file, so leave that part out and change the rest with edit", crate::secrets::MARKER)));
+        return Err(ToolError::Failed(format!(
+            "the text holds {}, which stands for a key that was hidden from you; the real value is still in the file, so leave that part out and change the rest with edit",
+            crate::secrets::MARKER
+        )));
     }
     Ok(())
 }
@@ -430,7 +474,9 @@ async fn write_atomic(path: &Path, content: &str) -> Result<(), ToolError> {
     if let Some(dir) = path.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(failed)?;
     }
-    crate::files::guard::write_atomic(path, content.as_bytes()).await.map_err(failed)
+    crate::files::guard::write_atomic(path, content.as_bytes())
+        .await
+        .map_err(failed)
 }
 
 #[derive(Debug)]
@@ -465,14 +511,30 @@ impl SimpleTool for WriteFile {
         let content = string_arg(args, "content")?;
         no_marker(content)?;
         let _held = crate::files::guard::lock(&path).await;
-        crate::files::guard::check_fresh(&path, &self.0.display(&path)).map_err(ToolError::Failed)?;
+        crate::files::guard::check_fresh(&path, &self.0.display(&path))
+            .map_err(ToolError::Failed)?;
         let old = tokio::fs::read_to_string(&path).await.ok();
         if args["create_only"].as_bool().unwrap_or(false) && path.exists() {
-            return Err(ToolError::Failed(format!("{} already exists; create_only was set", self.0.display(&path))));
+            return Err(ToolError::Failed(format!(
+                "{} already exists; create_only was set",
+                self.0.display(&path)
+            )));
         }
-        let (content, kept) = old.map_or((content.to_owned(), false), |old| patching::in_the_files_style(&old, content));
-        let note = if kept { " (kept the file's line endings)" } else { "" };
-        let text = commit(&path, &content, format!("wrote {} bytes{note}", content.len()), self.0.root()).await?;
+        let (content, kept) = old.map_or((content.to_owned(), false), |old| {
+            patching::in_the_files_style(&old, content)
+        });
+        let note = if kept {
+            " (kept the file's line endings)"
+        } else {
+            ""
+        };
+        let text = commit(
+            &path,
+            &content,
+            format!("wrote {} bytes{note}", content.len()),
+            self.0.root(),
+        )
+        .await?;
         Ok(SimpleOutput {
             text,
             details: Some(json!({"path": self.0.display(&path), "bytes": content.len()})),
@@ -515,10 +577,18 @@ impl SimpleTool for EditFile {
             no_marker(new)?;
         }
         let _held = crate::files::guard::lock(&path).await;
-        crate::files::guard::check_fresh(&path, &self.0.display(&path)).map_err(ToolError::Failed)?;
+        crate::files::guard::check_fresh(&path, &self.0.display(&path))
+            .map_err(ToolError::Failed)?;
         let text = tokio::fs::read_to_string(&path).await.map_err(failed)?;
-        let (edited, made, account) = patching::apply(&text, &pairs, args["replace_all"].as_bool().unwrap_or(false))?;
-        let summary = format!("edited {}: {made} replacement(s)\n{account}", self.0.display(&path));
+        let (edited, made, account) = patching::apply(
+            &text,
+            &pairs,
+            args["replace_all"].as_bool().unwrap_or(false),
+        )?;
+        let summary = format!(
+            "edited {}: {made} replacement(s)\n{account}",
+            self.0.display(&path)
+        );
         let text = commit(&path, &edited, summary, self.0.root()).await?;
         let mut details = json!({"path": self.0.display(&path), "replacements": made});
         if let [(old, new)] = pairs.as_slice() {

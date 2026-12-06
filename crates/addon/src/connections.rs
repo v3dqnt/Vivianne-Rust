@@ -20,8 +20,8 @@ pub fn connections_page() -> AsyncTask<Job> {
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn connect_app(id: String, fields: String) -> AsyncTask<Job> {
     read(move || async move {
-        let fields: HashMap<String, String> =
-            serde_json::from_str(&fields).map_err(|_| "Those are not the app's boxes.".to_owned())?;
+        let fields: HashMap<String, String> = serde_json::from_str(&fields)
+            .map_err(|_| "Those are not the app's boxes.".to_owned())?;
         connections::connect(id, fields).await
     })
 }
@@ -38,7 +38,11 @@ pub fn disconnect_app(id: String) -> AsyncTask<Job> {
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn app_icon(domain: String) -> AsyncTask<Job> {
-    Job::task(move || crate::runtime()?.block_on(connections::icon(&domain)).map_err(failed))
+    Job::task(move || {
+        crate::runtime()?
+            .block_on(connections::icon(&domain))
+            .map_err(failed)
+    })
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]

@@ -1,6 +1,7 @@
 // The settings pages.
-import type { Appearance, FileAccess, LayoutPage, Reliability } from './types/settings'
+import type { Appearance, FileAccess, LayoutPage, Reliability, UpdateStatus } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
+import type { SkillRow } from './types/skills'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
 import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
@@ -13,6 +14,15 @@ import { native } from './native'
 export const settings = {
   reliability: (): Reliability => JSON.parse(native.reliabilityPage()),
   setAutoRetry: async (on: boolean) => void (await native.setAutoRetry(on)),
+  setArchiveOldThreads: async (on: boolean) => void (await native.setArchiveOldThreads(on)),
+  restoreArchivedThread: async (id: string) => void (await native.restoreArchivedThread(id)),
+  setReflectOnUse: async (on: boolean) => void (await native.setReflectOnUse(on)),
+  setHivemind: async (on: boolean) => void (await native.setHivemind(on)),
+  setHivemindModel: async (text: string) => void (await native.setHivemindModel(text)),
+  exportHivemind: (): string => native.exportHivemind(),
+  setToolTuning: async (on: boolean) => void (await native.setToolTuning(on)),
+  setToolTuningModel: async (text: string) => void (await native.setToolTuningModel(text)),
+  revertTunedTool: async (tool: string) => void (await native.revertTunedTool(tool)),
   addFallback: async (text: string) => void (await native.addFallback(text)),
   removeFallback: async (index: number) => void (await native.removeFallback(index)),
   setLimit: async (key: string, value: number) => void (await native.setLimit(key, value)),
@@ -24,6 +34,13 @@ export const settings = {
   setSidebarSide: native.setSidebarSide,
   setShortcut: native.setShortcut,
   resetShortcut: native.resetShortcut,
+}
+
+export const updates = {
+  status: (): UpdateStatus => JSON.parse(native.updateStatus()),
+  check: async () => void (await native.checkForUpdate()),
+  download: async () => void (await native.downloadUpdate()),
+  openInstaller: () => native.openUpdateInstaller(),
 }
 
 export const providers = {
@@ -162,6 +179,12 @@ export const diagnostics = {
   recorded: async (): Promise<Recorded> => JSON.parse(await native.recordedPage()),
   clear: async () => void (await native.clearRecorded()),
   send: (text: string, attach: boolean): Promise<string> => native.sendReport(text, attach),
+}
+
+export const skills = {
+  /** Every skill found: Vivianne's own, the folder's, Claude Code's and its plugins'. */
+  page: (workspace?: string): SkillRow[] => JSON.parse(native.skillsPage(workspace ?? null)),
+  setEnabled: (name: string, on: boolean) => native.setSkillEnabled(name, on),
 }
 
 export const profile = {

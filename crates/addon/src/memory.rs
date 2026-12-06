@@ -1,9 +1,9 @@
 //! The Memory page. A project's memory is named by its folder.
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
-use vivianne_host::settings::memory::{self, engine, hindsight, MemoryPage};
+use vivianne_host::settings::memory::{self, MemoryPage, engine, hindsight};
 
 use crate::chat::{failed, json};
 use crate::job::Job;
@@ -24,7 +24,8 @@ pub fn set_memory_switch(root: String, which: String, on: bool) -> AsyncTask<Job
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn save_memory_pages(root: String, pages: String) -> AsyncTask<Job> {
     read(move || async move {
-        let pages: Vec<MemoryPage> = serde_json::from_str(&pages).map_err(|_| "Those are not memory pages.".to_owned())?;
+        let pages: Vec<MemoryPage> =
+            serde_json::from_str(&pages).map_err(|_| "Those are not memory pages.".to_owned())?;
         memory::save_pages(&root, pages).await
     })
 }
@@ -53,7 +54,8 @@ pub fn hindsight_page() -> AsyncTask<Job> {
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn save_hindsight(settings: String, key: String) -> AsyncTask<Job> {
     read(move || async move {
-        let settings = serde_json::from_str(&settings).map_err(|_| "Those are not Hindsight settings.".to_owned())?;
+        let settings = serde_json::from_str(&settings)
+            .map_err(|_| "Those are not Hindsight settings.".to_owned())?;
         hindsight::save(settings, hindsight::key_change(&key)).await
     })
 }
@@ -61,7 +63,8 @@ pub fn save_hindsight(settings: String, key: String) -> AsyncTask<Job> {
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn test_hindsight(settings: String) -> AsyncTask<Job> {
     read(move || async move {
-        let settings = serde_json::from_str(&settings).map_err(|_| "Those are not Hindsight settings.".to_owned())?;
+        let settings = serde_json::from_str(&settings)
+            .map_err(|_| "Those are not Hindsight settings.".to_owned())?;
         hindsight::test(settings).await
     })
 }
@@ -74,7 +77,11 @@ pub fn engine_page() -> Result<String> {
 /// The promise gives what to say beside the button.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn save_engine(prefer: String, provider: String, model: String) -> AsyncTask<Job> {
-    Job::task(move || crate::runtime()?.block_on(engine::save(&prefer, &provider, &model)).map_err(failed))
+    Job::task(move || {
+        crate::runtime()?
+            .block_on(engine::save(&prefer, &provider, &model))
+            .map_err(failed)
+    })
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]

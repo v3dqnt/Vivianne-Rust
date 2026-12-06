@@ -112,9 +112,85 @@ const JSON: &str = "application/vnd.github+json";
 ///
 /// # Errors
 /// As [`request`].
-pub async fn pull_diff(saved_token: Option<String>, cwd: &str, path: &str) -> Result<String, String> {
-    let (diff, _) = request_with_link(saved_token, cwd, path, "GET", None, true, "application/vnd.github.diff").await?;
-    Ok(diff.as_str().unwrap_or_default().to_owned())
+pub async fn pull_diff(
+    saved_token: Option<String>,
+    cwd: &str,
+    path: &str,
+) -> Result<String, String> {
+    match request_with_link(
+        saved_token.clone(),
+        cwd,
+        path,
+        "GET",
+        None,
+        true,
+        "application/vnd.github.diff",
+    )
+    .await
+    {
+        Ok((diff, _)) => Ok(diff.as_str().unwrap_or_default().to_owned()),
+        // GitHub will not make one diff of more than 300 files (406): the files list has no such limit.
+        Err(error) if error.starts_with("GitHub returned 406") => {
+            diff_from_files(saved_token, cwd, path).await
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Files at most this many pages of 100 are read when a diff is too big to be had whole.
+const FILE_PAGES: u32 = 10;
+
+/// The pull request's diff put together from its files list, a page at a time.
+async fn diff_from_files(
+    saved_token: Option<String>,
+    cwd: &str,
+    path: &str,
+) -> Result<String, String> {
+    let mut files = Vec::new();
+    for page in 1..=FILE_PAGES {
+        let (body, _) = request_with_link(
+            saved_token.clone(),
+            cwd,
+            &format!("{path}/files?per_page=100&page={page}"),
+            "GET",
+            None,
+            false,
+            JSON,
+        )
+        .await?;
+        let got = body.as_array().cloned().unwrap_or_default();
+        let last = got.len() < 100;
+        files.extend(got);
+        if last {
+            break;
+        }
+    }
+    Ok(diff_of_files(&files))
+}
+
+/// A unified diff, as `git diff` writes it, from the entries of a pull request's files list. A file with no `patch`
+/// (a binary, or a change too big for GitHub to show) is written as a binary one, so the reviewer is told it was left out.
+#[must_use]
+pub fn diff_of_files(files: &[Value]) -> String {
+    let mut out = String::new();
+    for file in files {
+        let name = file
+            .get("filename")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let before = file
+            .get("previous_filename")
+            .and_then(Value::as_str)
+            .unwrap_or(name);
+        out.push_str(&format!("diff --git a/{before} b/{name}\n"));
+        match file.get("patch").and_then(Value::as_str) {
+            Some(patch) if !patch.is_empty() => {
+                out.push_str(&format!("--- a/{before}\n+++ b/{name}\n{patch}\n"))
+            }
+            _ => out.push_str(&format!("Binary files a/{before} and b/{name} differ\n")),
+        }
+    }
+    out
 }
 
 /// How many items a list has without reading them: ask for one per page and read the last page's number from the
@@ -221,6 +297,33 @@ mod tests {
         // On the last page itself there is no "last" link.
         assert_eq!(last_page("<https://x/y?page=1>; rel=\"prev\""), None);
         assert_eq!(last_page(""), None);
+    }
+
+    #[test]
+    fn a_diff_too_big_to_fetch_is_put_together_from_the_files_list() {
+        let files = vec![
+            serde_json::json!({ "filename": "a.rs", "patch": "@@ -1 +1 @@\n-old\n+new" }),
+            serde_json::json!({ "filename": "img.png" }),
+            serde_json::json!({ "filename": "b.rs", "previous_filename": "c.rs", "patch": "@@ -1 +1 @@\n-x\n+y" }),
+        ];
+        let want = [
+            "diff --git a/a.rs b/a.rs",
+            "--- a/a.rs",
+            "+++ b/a.rs",
+            "@@ -1 +1 @@",
+            "-old",
+            "+new",
+            "diff --git a/img.png b/img.png",
+            "Binary files a/img.png and b/img.png differ",
+            "diff --git a/c.rs b/b.rs",
+            "--- a/c.rs",
+            "+++ b/b.rs",
+            "@@ -1 +1 @@",
+            "-x",
+            "+y",
+            "",
+        ];
+        assert_eq!(diff_of_files(&files), want.join("\n"));
     }
 
     #[test]

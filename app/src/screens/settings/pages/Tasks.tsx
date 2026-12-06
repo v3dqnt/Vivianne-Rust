@@ -39,7 +39,7 @@ export function Tasks({ api }: PageProps) {
       {problem && <Text tone="danger">{problem}</Text>}
       <Read of={of}>
         {list => (
-          <Group title="Scheduled tasks">
+          <Group title="Scheduled tasks" hint="Prompts the agent runs on a schedule.">
             {list.rows.length === 0 && <Empty>{query.trim() || state !== 'all' ? 'None to show.' : 'None yet. Press New task, or ask the agent for one.'}</Empty>}
             {list.rows.map(row => (
               <Line key={row.id} label={row.title} hint={row.state === 'ended' ? 'Ended' : `${row.state === 'paused' ? 'Paused' : 'Next'} ${new Date(row.nextAt).toLocaleString()}${row.queued ? ', queued' : ''}`}>
@@ -48,12 +48,12 @@ export function Tasks({ api }: PageProps) {
                   <PressButton testId={`pause-${row.id}`} onPress={() => void of.run('Saving', () => api.tasks.setActive(row.id, row.state === 'paused', row.updatedAt))}>{row.state === 'paused' ? 'Resume' : 'Pause'}</PressButton>
                 )}
                 <PressButton testId={`run-${row.id}`} onPress={() => void of.run('Queueing', () => api.tasks.runNow(row.id))}>Run now</PressButton>
-                <PressButton testId={`delete-${row.id}`} kind="quiet" onPress={() => confirm.ask({ title: `Delete ${row.title}?`, detail: 'The task and its delivery records are deleted.', yes: 'Delete', go: () => void of.run('Deleting', () => api.tasks.delete(row.id)) })}>Delete</PressButton>
+                <PressButton testId={`delete-${row.id}`} kind="quiet" onPress={() => confirm.ask({ title: `Delete ${row.title}?`, detail: 'The task and its records are deleted.', yes: 'Delete', go: () => void of.run('Deleting', () => api.tasks.delete(row.id)) })}>Delete</PressButton>
               </Line>
             ))}
             {list.hasEnded && (
               <Actions>
-                <PressButton testId="clear-ended" kind="quiet" onPress={() => confirm.ask({ title: 'Clear ended tasks?', detail: 'Every ended task and its records are deleted.', yes: 'Clear', go: () => void of.run('Clearing', () => `Cleared ${api.tasks.clearEnded()}.`) })}>Clear ended tasks</PressButton>
+                <PressButton testId="clear-ended" kind="quiet" onPress={() => confirm.ask({ title: 'Clear ended tasks?', detail: 'Ended tasks and their records are deleted.', yes: 'Clear', go: () => void of.run('Clearing', () => `Cleared ${api.tasks.clearEnded()}.`) })}>Clear ended tasks</PressButton>
               </Actions>
             )}
           </Group>

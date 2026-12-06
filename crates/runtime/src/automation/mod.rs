@@ -191,7 +191,11 @@ fn read_keeping_a_bad_file(path: &std::path::Path) -> Vec<Automation> {
             if std::fs::rename(path, &aside).is_ok() {
                 vivianne_core::debuglog::log(
                     "automation",
-                    format!("{} could not be read and was moved to {}", path.display(), aside.display()),
+                    format!(
+                        "{} could not be read and was moved to {}",
+                        path.display(),
+                        aside.display()
+                    ),
                 );
             }
             Vec::new()
@@ -201,7 +205,10 @@ fn read_keeping_a_bad_file(path: &std::path::Path) -> Vec<Automation> {
 
 /// Changes the list at `path` under the lock and saves it. A list that cannot be saved is an error, so the caller can
 /// say so rather than act as if the change were kept.
-fn change<R>(path: &std::path::Path, f: impl FnOnce(&mut Vec<Automation>) -> R) -> Result<R, String> {
+fn change<R>(
+    path: &std::path::Path,
+    f: impl FnOnce(&mut Vec<Automation>) -> R,
+) -> Result<R, String> {
     let _one_at_a_time = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let mut items = read_keeping_a_bad_file(path);
     let result = f(&mut items);
@@ -386,7 +393,10 @@ fn due_in(path: &std::path::Path, now: u64) -> Vec<Fired> {
     })
     .unwrap_or_else(|why| {
         // Nothing fires when its new clock cannot be saved: it would run again on the next look.
-        vivianne_core::debuglog::log("automation", format!("not run, the list could not be saved: {why}"));
+        vivianne_core::debuglog::log(
+            "automation",
+            format!("not run, the list could not be saved: {why}"),
+        );
         Vec::new()
     })
 }
@@ -418,7 +428,11 @@ mod tests {
         use chrono::{Datelike as _, Timelike as _, Weekday};
         // "1" is Monday in cron, whatever the day the search starts on, and the time is the user's own.
         let start: DateTime<Utc> = "2026-05-03T00:00:00Z".parse().expect("time");
-        for (expression, day) in [("0 12 * * 1", Weekday::Mon), ("0 12 * * 0", Weekday::Sun), ("0 12 * * 5", Weekday::Fri)] {
+        for (expression, day) in [
+            ("0 12 * * 1", Weekday::Mon),
+            ("0 12 * * 0", Weekday::Sun),
+            ("0 12 * * 5", Weekday::Fri),
+        ] {
             let next = next_run_after(expression, start).expect("valid");
             let local = DateTime::from_timestamp_millis(i64::try_from(next).expect("fits"))
                 .expect("time")
@@ -489,7 +503,11 @@ mod tests {
             .filter(|p| p.to_string_lossy().contains(".bad-"))
             .collect();
         assert_eq!(aside.len(), 1, "{aside:?}");
-        assert!(std::fs::read_to_string(&aside[0]).unwrap().contains("somebody's work"));
+        assert!(
+            std::fs::read_to_string(&aside[0])
+                .unwrap()
+                .contains("somebody's work")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

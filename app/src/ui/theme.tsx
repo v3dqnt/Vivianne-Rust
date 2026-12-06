@@ -42,5 +42,9 @@ export function Surface({ children }: { children: ReactNode }) {
   return <div style={{ display: 'flex', flexDirection: 'row', width: '100%', height: '100%', backgroundColor: colors.canvas, fontFamily: font }}>{children}</div>
 }
 
+/** The second typeface, for what is read after the rest: hints, labels, figures, controls. It is compiled in, so it is
+ * always there; the first is the look's own (General Sans, where the person has it). */
+export const SECONDARY = 'Quicksand'
+
 /** Corner radii (`DESIGN.md`, `rounded`). */
-export const radius = { tab: 6, control: 8, surface: 12, composer: 16 } as const
+export const radius = { tab: 4, control: 5, surface: 8, composer: 10 } as const

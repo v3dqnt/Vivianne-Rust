@@ -130,7 +130,9 @@ pub(crate) fn memory_dir(root: &str) -> PathBuf {
     // Tests never read or write the real user's memory.
     #[cfg(test)]
     if root == USER_ROOT {
-        return std::env::temp_dir().join(format!("viv-memory-tests-{}", std::process::id())).join("user-memory");
+        return std::env::temp_dir()
+            .join(format!("viv-memory-tests-{}", std::process::id()))
+            .join("user-memory");
     }
     if root == USER_ROOT {
         return vivianne_ai::paths::viv_home_path(&["user-memory"]);

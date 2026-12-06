@@ -29,10 +29,10 @@ function Unsaved() {
       </Line>
     ),
     companion: (
-      <Group title="Companion">
-        <Line label="Size"><Stepper testId="companion-size" label="Size" value={size} min={0.5} max={2} step={0.1} onChange={setSize} /></Line>
-        <Line label="Moves"><Dropdown testId="moves" label="Moves" options={MOVES} value={moves} onPick={setMoves} /></Line>
-        <Line label="Face"><Dropdown testId="face" label="Face" options={FACES} value={face} onPick={setFace} /></Line>
+      <Group title="Companion" hint="A small character shown in the app.">
+        <Line label="Size" hint="How big the companion is."><Stepper testId="companion-size" label="Size" value={size} min={0.5} max={2} step={0.1} onChange={setSize} /></Line>
+        <Line label="Moves" hint="When the companion moves."><Dropdown testId="moves" label="Moves" options={MOVES} value={moves} onPick={setMoves} /></Line>
+        <Line label="Face" hint="Which face the companion wears."><Dropdown testId="face" label="Face" options={FACES} value={face} onPick={setFace} /></Line>
       </Group>
     ),
   }
@@ -52,22 +52,22 @@ export function AppearancePage({ api }: PageProps) {
     <Read of={of}>
       {look => (
         <>
-          <Group title="Theme">
-            <Line label="Mode" hint="Dark, light, or whatever your system is set to.">
+          <Group title="Theme" hint="Colours and size of the app.">
+            <Line label="Mode" hint="Dark, light, or match the system.">
               <Dropdown testId="mode" label="Mode" options={MODES} value={look.mode} onPick={mode => save({ mode })} />
             </Line>
-            <Line label="Interface size" hint="Makes text and standard controls larger or smaller. 1.0 is the default.">
+            <Line label="Interface size" hint="Makes text and controls larger or smaller.">
               <Stepper testId="scale" label="Interface size" value={look.scale} min={0.8} max={1.4} step={0.05} onChange={scale => save({ scale })} />
             </Line>
           </Group>
-          <Group title="Chat">
+          <Group title="Chat" hint="How conversations look.">
             <Line label="Density" hint="How much room there is between messages.">
               <Dropdown testId="density" label="Density" options={DENSITIES} value={look.density} onPick={density => save({ density })} />
             </Line>
             <Line label="Width" hint="How wide the conversation column is.">
               <Dropdown testId="width" label="Width" options={WIDTHS} value={look.width} onPick={width => save({ width })} />
             </Line>
-            <Line label="Visual replies" hint="Charts drawn in the chat instead of described in words.">
+            <Line label="Visual replies" hint="Draws charts in chat instead of describing them.">
               <Dropdown testId="visuals" label="Visual replies" options={VISUALS} value={look.visuals} onPick={visuals => save({ visuals })} />
             </Line>
             {unsaved.aloud}

@@ -18,9 +18,10 @@ pub const OPEN_LISTED: usize = 20;
 /// A project folder by its last part.
 #[must_use]
 pub fn project_name(folder: &Path) -> String {
-    folder
-        .file_name()
-        .map_or_else(|| folder.display().to_string(), |name| name.to_string_lossy().into_owned())
+    folder.file_name().map_or_else(
+        || folder.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 /// The saved chats of `workspace` to list: newest first, without those already open.
@@ -73,7 +74,12 @@ pub struct Sidebar {
 }
 
 fn on_disk(chat: &Summary) -> ThreadRow {
-    ThreadRow { id: chat.id.clone(), title: saved_title(&chat.title), running: false, open: false }
+    ThreadRow {
+        id: chat.id.clone(),
+        title: saved_title(&chat.title),
+        running: false,
+        open: false,
+    }
 }
 
 impl App {
@@ -102,8 +108,11 @@ impl App {
         } else {
             store::list_everywhere()
         };
-        let here: Vec<ThreadRow> =
-            all_open.into_iter().filter(|(folder, _)| *folder == workspace).map(|(_, row)| row).collect();
+        let here: Vec<ThreadRow> = all_open
+            .into_iter()
+            .filter(|(folder, _)| *folder == workspace)
+            .map(|(_, row)| row)
+            .collect();
         Sidebar {
             name: project_name(&workspace),
             workspace: workspace.display().to_string(),
@@ -111,7 +120,9 @@ impl App {
             banner: banner::saved(&workspace).map(|picture| picture.display().to_string()),
             more_open: crate::text::more(here.len(), OPEN_LISTED),
             open: here.into_iter().take(OPEN_LISTED).collect(),
-            saved: recent(&saved, &workspace, &open_ids).map(|(_, chat)| on_disk(chat)).collect(),
+            saved: recent(&saved, &workspace, &open_ids)
+                .map(|(_, chat)| on_disk(chat))
+                .collect(),
             folders: self.folders(),
         }
     }
@@ -121,8 +132,11 @@ impl App {
     pub fn thread_rows(&self) -> Vec<ThreadRow> {
         let mut rows: Vec<ThreadRow> = self.open_rows().into_iter().map(|(_, row)| row).collect();
         let saved = store::list(&self.workspace().display().to_string());
-        let unopened: Vec<ThreadRow> =
-            saved.iter().filter(|chat| rows.iter().all(|row| row.id != chat.id)).map(on_disk).collect();
+        let unopened: Vec<ThreadRow> = saved
+            .iter()
+            .filter(|chat| rows.iter().all(|row| row.id != chat.id))
+            .map(on_disk)
+            .collect();
         rows.extend(unopened);
         rows
     }
@@ -163,14 +177,27 @@ mod tests {
     use super::*;
 
     fn saved(workspace: &str, id: &str) -> (String, Summary) {
-        (workspace.to_owned(), Summary { id: id.to_owned(), title: id.to_owned(), updated_at: 0 })
+        (
+            workspace.to_owned(),
+            Summary {
+                id: id.to_owned(),
+                title: id.to_owned(),
+                updated_at: 0,
+            },
+        )
     }
 
     #[test]
     fn only_this_workspaces_chats_are_listed_and_open_ones_not_twice() {
-        let all = [saved("/w/alpha", "a"), saved("/w/beta", "b"), saved("/w/beta", "c")];
+        let all = [
+            saved("/w/alpha", "a"),
+            saved("/w/beta", "b"),
+            saved("/w/beta", "c"),
+        ];
         let open = ["b".to_owned()];
-        let listed: Vec<_> = recent(&all, Path::new("/w/beta"), &open).map(|(_, chat)| chat.id.as_str()).collect();
+        let listed: Vec<_> = recent(&all, Path::new("/w/beta"), &open)
+            .map(|(_, chat)| chat.id.as_str())
+            .collect();
         assert_eq!(listed, ["c"]);
         assert_eq!(project_name(Path::new("/w/beta")), "beta");
         assert_eq!(project_name(Path::new("/")), "/");

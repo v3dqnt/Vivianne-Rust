@@ -34,7 +34,7 @@ export function ProjectMenu({ place, branch }: { place: Place; branch: string | 
       <Menu side="top" entries={entries} trigger={(press, open) => <MenuButton testId="project" icon="home" label={place.name} tip={place.path} open={open} press={press} />} />
       {branch && (
         <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', minWidth: 0 }}>
-          <Button testId="composer-branch" aria-label={`Branch ${branch}. Open Git`} onClick={place.git} style={{ display: 'flex', minWidth: 0, cursor: 'pointer', focusVisible: { outlineWidth: 1, outlineColor: colors.accentText } }}>
+          <Button testId="composer-branch" aria-label={`Branch ${branch}. Open Git`} onClick={place.git} style={{ display: 'flex', minWidth: 0, cursor: 'pointer', focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}>
             <text style={{ color: over ? colors.ink : colors.inkSubtle, fontFamily: 'Consolas', fontSize: 12 * scale, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 }}>{branch}</text>
           </Button>
         </div>

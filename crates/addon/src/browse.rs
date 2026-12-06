@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_host::panels::{browse, clipboard};
 
@@ -47,5 +47,9 @@ pub fn open_in_app(path: String, app: String) -> Result<()> {
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn copy_text(text: String) -> AsyncTask<Job> {
-    Job::task(move || clipboard::copy(&text).map(|()| String::new()).map_err(failed))
+    Job::task(move || {
+        clipboard::copy(&text)
+            .map(|()| String::new())
+            .map_err(failed)
+    })
 }

@@ -39,7 +39,10 @@ pub fn state(folder: &Path) -> Option<DevServer> {
 /// folder's own `package.json`, never from the caller.
 pub fn toggle(folder: &Path) -> Result<(), String> {
     let id = folder.display().to_string();
-    if !matches!(DEV_SERVERS.status(&id), Status::Stopped | Status::Crashed { .. }) {
+    if !matches!(
+        DEV_SERVERS.status(&id),
+        Status::Stopped | Status::Crashed { .. }
+    ) {
         DEV_SERVERS.stop(&id);
         return Ok(());
     }
@@ -57,10 +60,16 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("a folder");
         let _ = std::fs::remove_file(dir.join("package.json"));
         assert_eq!(state(&dir), None);
-        assert_eq!(toggle(&dir), Err("This folder has no dev server.".to_owned()));
+        assert_eq!(
+            toggle(&dir),
+            Err("This folder has no dev server.".to_owned())
+        );
         std::fs::write(dir.join("package.json"), r#"{"scripts":{"dev":"vite"}}"#).expect("written");
         let found = state(&dir).expect("a dev server");
-        assert_eq!((found.command.as_str(), found.status), ("npm run dev", State::Stopped));
+        assert_eq!(
+            (found.command.as_str(), found.status),
+            ("npm run dev", State::Stopped)
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -16,5 +16,6 @@ pub mod source;
 pub mod suggest;
 pub mod text;
 pub mod theme;
+pub mod tuning;
 pub mod usage;
 pub mod worst;

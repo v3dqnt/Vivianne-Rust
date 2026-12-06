@@ -69,6 +69,11 @@ pub fn init(runtime: &Runtime) {
     runtime.spawn(async { vivianne_runtime::ledger::prune(30) });
     // Usage is kept in memory and written on a timer, so the last of a session is not lost to a crash.
     runtime.spawn(usage_store::flush_periodically());
+    vivianne_tools::reflect::set_enabled(vivianne_providers::env::reflect_on_use_in(
+        &vivianne_ai::host::settings_blocking(),
+    ));
+    // Tools improve from their recorded mistakes while the app is idle, when the person turned that on.
+    runtime.spawn(crate::tuning::run());
     let _ = SERVICES.set(Services {
         handle: runtime.handle().clone(),
         events,

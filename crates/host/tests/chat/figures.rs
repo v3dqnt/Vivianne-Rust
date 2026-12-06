@@ -31,7 +31,11 @@ impl Provider for Priced {
             cost: Some(0.034),
             ..Spent::default()
         };
-        let events = [ChatEvent::Text("Done.".to_owned()), ChatEvent::Usage(spent), ChatEvent::Done];
+        let events = [
+            ChatEvent::Text("Done.".to_owned()),
+            ChatEvent::Usage(spent),
+            ChatEvent::Done,
+        ];
         Ok(Box::pin(stream::iter(events.map(Ok))))
     }
 }
@@ -52,7 +56,11 @@ fn figures(w: &mut World, wanted: impl Fn(&Figures) -> bool) -> Figures {
 
 fn git(args: &[&str]) {
     let folder = PathBuf::from(std::env::var_os("VIV_HOME").unwrap()).join("project");
-    let done = std::process::Command::new("git").args(args).current_dir(folder).status().unwrap();
+    let done = std::process::Command::new("git")
+        .args(args)
+        .current_dir(folder)
+        .status()
+        .unwrap();
     assert!(done.success(), "{args:?}");
 }
 

@@ -67,7 +67,10 @@ mod tests {
     #[test]
     fn the_directive_stays_within_its_token_budget() {
         let tokens = DIRECTIVE.len() / 4;
-        assert!(tokens <= 1_050, "the directive is about {tokens} tokens; the budget is 1,050");
+        assert!(
+            tokens <= 1_050,
+            "the directive is about {tokens} tokens; the budget is 1,050"
+        );
     }
 
     #[test]

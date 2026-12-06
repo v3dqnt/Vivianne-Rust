@@ -5,7 +5,6 @@
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-
 /// Bytes git inspects for a NUL byte before it treats content as binary.
 const BINARY_PROBE_BYTES: usize = 8000;
 

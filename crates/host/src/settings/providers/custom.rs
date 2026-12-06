@@ -60,7 +60,10 @@ pub struct Form {
 
 impl std::fmt::Debug for Form {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Form").field("id", &self.id).field("name", &self.name).finish_non_exhaustive()
+        f.debug_struct("Form")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .finish_non_exhaustive()
     }
 }
 
@@ -72,19 +75,36 @@ pub fn view(provider: &CustomProvider, connected: bool) -> Custom {
         base_url: provider.base_url.clone(),
         format: provider.api_format.name().to_owned(),
         format_label: provider.api_format.label().to_owned(),
-        models: provider.models.iter().map(|m| Model { id: m.id.clone(), context_window: m.context_window }).collect(),
+        models: provider
+            .models
+            .iter()
+            .map(|m| Model {
+                id: m.id.clone(),
+                context_window: m.context_window,
+            })
+            .collect(),
         connected,
     }
 }
 
 #[must_use]
 pub fn formats() -> Vec<Format> {
-    ApiFormat::ALL.into_iter().map(|f| Format { id: f.name().to_owned(), label: f.label().to_owned() }).collect()
+    ApiFormat::ALL
+        .into_iter()
+        .map(|f| Format {
+            id: f.name().to_owned(),
+            label: f.label().to_owned(),
+        })
+        .collect()
 }
 
 /// The providers in settings, without asking whether they have keys.
 pub async fn list() -> Vec<Custom> {
-    custom_providers::list().await.iter().map(|p| view(p, false)).collect()
+    custom_providers::list()
+        .await
+        .iter()
+        .map(|p| view(p, false))
+        .collect()
 }
 
 /// A model as typed. A blank id is no model; a missing or zero context window is the default.
@@ -114,7 +134,11 @@ pub fn build(form: &Form, saved: &[CustomProvider]) -> Result<CustomProvider, St
         return Err(NEEDS_NAME_AND_URL.to_owned());
     }
     if let Some(id) = &form.id {
-        let mut provider = saved.iter().find(|p| p.id == *id).cloned().ok_or("That provider is no longer there.")?;
+        let mut provider = saved
+            .iter()
+            .find(|p| p.id == *id)
+            .cloned()
+            .ok_or("That provider is no longer there.")?;
         name.clone_into(&mut provider.name);
         url.clone_into(&mut provider.base_url);
         return Ok(provider);
@@ -133,7 +157,11 @@ pub fn build(form: &Form, saved: &[CustomProvider]) -> Result<CustomProvider, St
         api_format: format,
         models: Vec::new(),
     };
-    for model in form.models.iter().filter_map(|m| model_of(&m.id, m.context_window)) {
+    for model in form
+        .models
+        .iter()
+        .filter_map(|m| model_of(&m.id, m.context_window))
+    {
         put_model(&mut provider, model);
     }
     Ok(provider)
@@ -146,7 +174,9 @@ pub fn build(form: &Form, saved: &[CustomProvider]) -> Result<CustomProvider, St
 pub async fn save(hub: Option<&Hub>, form: Form) -> Result<String, String> {
     let provider = build(&form, &custom_providers::list().await)?;
     if !form.key.trim().is_empty() {
-        hub.ok_or("The key store could not be opened.")?.save_key(&provider.id, &form.key).await?;
+        hub.ok_or("The key store could not be opened.")?
+            .save_key(&provider.id, &form.key)
+            .await?;
     }
     let id = provider.id.clone();
     custom_providers::save(provider).await?;
@@ -191,31 +221,56 @@ mod tests {
     use super::*;
 
     fn form(name: &str, url: &str) -> Form {
-        Form { name: name.into(), base_url: url.into(), ..Form::default() }
+        Form {
+            name: name.into(),
+            base_url: url.into(),
+            ..Form::default()
+        }
     }
 
     #[test]
     fn a_new_provider_needs_a_name_and_address_and_drops_blank_models() {
-        assert_eq!(build(&form(" ", "https://x"), &[]), Err(NEEDS_NAME_AND_URL.to_owned()));
+        assert_eq!(
+            build(&form(" ", "https://x"), &[]),
+            Err(NEEDS_NAME_AND_URL.to_owned())
+        );
         let mut typed = form(" Acme ", "https://x/v1 ");
         typed.models = vec![
-            FormModel { id: " m ".into(), context_window: Some(0) },
-            FormModel { id: " ".into(), context_window: None },
-            FormModel { id: "m".into(), context_window: Some(1000) },
+            FormModel {
+                id: " m ".into(),
+                context_window: Some(0),
+            },
+            FormModel {
+                id: " ".into(),
+                context_window: None,
+            },
+            FormModel {
+                id: "m".into(),
+                context_window: Some(1000),
+            },
         ];
         let provider = build(&typed, &[]).expect("a provider");
-        assert_eq!((provider.name.as_str(), provider.base_url.as_str()), ("Acme", "https://x/v1"));
+        assert_eq!(
+            (provider.name.as_str(), provider.base_url.as_str()),
+            ("Acme", "https://x/v1")
+        );
         assert_eq!(provider.api_format, ApiFormat::OpenAiChat);
         assert_eq!(provider.models.len(), 1);
         assert_eq!(provider.models[0].context_window, 1000);
-        assert_eq!(model_of("m", None).expect("a model").context_window, DEFAULT_CONTEXT);
+        assert_eq!(
+            model_of("m", None).expect("a model").context_window,
+            DEFAULT_CONTEXT
+        );
     }
 
     #[test]
     fn an_edit_keeps_the_format_and_models() {
         let mut first = form("Acme", "https://x");
         first.format = Some("anthropicMessages".into());
-        first.models = vec![FormModel { id: "m".into(), context_window: None }];
+        first.models = vec![FormModel {
+            id: "m".into(),
+            context_window: None,
+        }];
         let saved = build(&first, &[]).expect("a provider");
         let mut edit = form("Acme 2", "https://y");
         edit.id = Some(saved.id.clone());

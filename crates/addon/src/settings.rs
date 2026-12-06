@@ -1,10 +1,10 @@
 //! Settings, a page at a time: what it shows as JSON, and its changes.
 
-use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_host::saved::{appearance, shortcuts};
-use vivianne_host::settings::{file_access, layout, reliability};
+use vivianne_host::settings::{file_access, layout, reliability, updates};
 
 use crate::chat::{failed, json};
 use crate::job::Job;
@@ -21,6 +21,34 @@ where
 }
 
 #[napi(catch_unwind)]
+pub fn update_status() -> Result<String> {
+    json(&updates::status())
+}
+
+/// Asks the release feed. The answer is in `update_status`.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn check_for_update() -> AsyncTask<Job> {
+    change(|| async {
+        updates::check().await;
+        Ok(())
+    })
+}
+
+/// Downloads and verifies the offered build; progress is in `update_status`.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn download_update() -> AsyncTask<Job> {
+    change(|| async {
+        updates::download().await;
+        Ok(())
+    })
+}
+
+#[napi(catch_unwind)]
+pub fn open_update_installer() -> Result<()> {
+    updates::open_installer().map_err(failed)
+}
+
+#[napi(catch_unwind)]
 pub fn reliability_page() -> Result<String> {
     json(&reliability::read())
 }
@@ -28,6 +56,54 @@ pub fn reliability_page() -> Result<String> {
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn set_auto_retry(on: bool) -> AsyncTask<Job> {
     change(move || reliability::set_auto_retry(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_archive_old_threads(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_archive_old_threads(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn restore_archived_thread(id: String) -> AsyncTask<Job> {
+    change(move || async move { reliability::restore_archived_thread(&id) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_reflect_on_use(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_reflect_on_use(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_hivemind(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_hivemind(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_hivemind_model(text: String) -> AsyncTask<Job> {
+    change(move || async move { reliability::set_hivemind_model(&text).await })
+}
+
+#[napi(catch_unwind)]
+pub fn export_hivemind() -> Result<String> {
+    reliability::export_hivemind().map_err(failed)
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_tool_tuning(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_tool_tuning(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_tool_tuning_model(text: String) -> AsyncTask<Job> {
+    change(move || async move { reliability::set_tool_tuning_model(&text).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn revert_tuned_tool(tool: String) -> AsyncTask<Job> {
+    change(move || async move {
+        reliability::revert_tuned_tool(&tool);
+        Ok(())
+    })
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]

@@ -147,7 +147,11 @@ mod tests {
     #[test]
     fn a_merge_that_names_no_pull_request_is_not_a_group() {
         let commits = [commit("m", "Merge branch 'x' into main", true)];
-        assert!(plan(&commits, &branches(&[("m", &["x"])])).groups.is_empty());
+        assert!(
+            plan(&commits, &branches(&[("m", &["x"])]))
+                .groups
+                .is_empty()
+        );
     }
 
     #[test]

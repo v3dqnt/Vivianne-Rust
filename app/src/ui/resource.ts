@@ -1,6 +1,15 @@
 // Something read from Rust for a screen, and the things done to it: what was found, what is running, what went wrong.
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+const same = (a: unknown, b: unknown) => {
+  if (a === b) return true
+  try {
+    return JSON.stringify(a) === JSON.stringify(b)
+  } catch {
+    return false
+  }
+}
+
 export const words = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export interface Resource<T> {
@@ -35,7 +44,8 @@ export function useResource<T>(read: () => T | Promise<T>, key = '', every?: num
       const next = await latest.current()
       // An older read that finishes late says nothing.
       if (!alive.current || mine !== asked.current) return
-      setData(() => next)
+      // A read that finds what was already shown changes nothing, so a polled screen is not drawn again for it.
+      setData(shown => (same(shown, next) ? shown : next))
       setReadProblem(null)
     } catch (error) {
       if (alive.current && mine === asked.current) setReadProblem(words(error))

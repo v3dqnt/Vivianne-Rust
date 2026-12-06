@@ -53,7 +53,9 @@ pub struct Terminal {
 
 impl std::fmt::Debug for Terminal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Terminal").field("ended", &self.ended()).finish_non_exhaustive()
+        f.debug_struct("Terminal")
+            .field("ended", &self.ended())
+            .finish_non_exhaustive()
     }
 }
 
@@ -76,9 +78,13 @@ impl Terminal {
 
     /// Sends a key press to the program. `false` when the press means nothing to a terminal.
     pub fn press(&self, press: &Press<'_>) -> bool {
-        let Some(bytes) = bytes_for(press) else { return false };
+        let Some(bytes) = bytes_for(press) else {
+            return false;
+        };
         let session = self.shared.session();
-        let Some(session) = session.as_ref() else { return false };
+        let Some(session) = session.as_ref() else {
+            return false;
+        };
         session.scroll_to_bottom();
         session.write(bytes);
         true
@@ -100,7 +106,9 @@ impl Terminal {
     /// The visible screen, line by line.
     #[must_use]
     pub fn lines(&self) -> Vec<Vec<Run>> {
-        let Some(screen) = self.shared.session().as_ref().map(Session::screen) else { return Vec::new() };
+        let Some(screen) = self.shared.session().as_ref().map(Session::screen) else {
+            return Vec::new();
+        };
         screen
             .lines
             .iter()
@@ -142,7 +150,9 @@ async fn follow(
     updates: UnboundedSender<Update>,
 ) {
     while let Some(signal) = signals.next().await {
-        let Some(shared) = shared.upgrade() else { break };
+        let Some(shared) = shared.upgrade() else {
+            break;
+        };
         let update = match signal {
             Signal::Redraw => Update::Redraw,
             Signal::Reply(text) => {
@@ -172,11 +182,20 @@ mod tests {
     async fn what_a_command_prints_reaches_the_screen_until_the_terminal_is_closed() {
         let dir = std::env::temp_dir();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let terminal =
-            Terminal::open(&Handle::current(), &dir, (80, 24), Some("echo viv-terminal-ok"), tx).expect("a shell");
+        let terminal = Terminal::open(
+            &Handle::current(),
+            &dir,
+            (80, 24),
+            Some("echo viv-terminal-ok"),
+            tx,
+        )
+        .expect("a shell");
         let shown = |terminal: &Terminal| {
             terminal.lines().iter().any(|line| {
-                line.iter().map(|run| run.text.as_str()).collect::<String>().contains("viv-terminal-ok")
+                line.iter()
+                    .map(|run| run.text.as_str())
+                    .collect::<String>()
+                    .contains("viv-terminal-ok")
             })
         };
         tokio::time::timeout(Duration::from_secs(60), async {

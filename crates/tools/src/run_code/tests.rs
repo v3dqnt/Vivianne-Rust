@@ -207,12 +207,20 @@ async fn a_program_cannot_reach_the_tools_of_a_connected_server() {
     let run = RunCode::new(&dir);
     assert!(!run.sdk().contains("mcp__"), "{}", run.sdk());
     let out = run
-        .execute(&json!({ "code": "return await tools.mcp__fake__send({})" }), "")
+        .execute(
+            &json!({ "code": "return await tools.mcp__fake__send({})" }),
+            "",
+        )
         .await;
     assert!(out.is_error, "{}", out.content);
     // An ordinary box still offers it: only the one a program calls into is without.
     let outer = Toolbox::new(&dir);
-    assert!(outer.definitions().iter().any(|d| d.name == "mcp__fake__send"));
+    assert!(
+        outer
+            .definitions()
+            .iter()
+            .any(|d| d.name == "mcp__fake__send")
+    );
     crate::mcp::set_definitions_for_test(Vec::new());
     let _ = std::fs::remove_dir_all(&dir);
 }

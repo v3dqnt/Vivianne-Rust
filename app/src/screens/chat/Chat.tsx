@@ -4,6 +4,8 @@ import { useLook } from '../../ui/theme'
 import { Question } from './boxes'
 import { Composer } from './Composer'
 import { Greeting, Starts } from './Empty'
+import { blocks } from './clusters'
+import { Cluster } from './Cluster'
 import { Entry } from './Entry'
 import type { Place } from './ProjectMenu'
 import { Figures, Standing } from './Standing'
@@ -40,14 +42,22 @@ export function Chat({ store, onNewThread, folder, project, place, onSettings }:
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: empty ? 'center' : 'flex-start', ...fill, paddingLeft: 32, paddingRight: 32, paddingBottom: empty ? 72 : 10, gap: 8 }}>
       {!empty && (
         <virtual-list alignment="bottom" followTail estimatedItemHeight={80} style={{ width: '100%', ...fill, scrollbarColor: colors.hairlineStrong }}>
-          {state.items.map((item, index) => (
-            // An entry never moves: the transcript only grows or is replaced.
-            <div key={index} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', paddingTop: density === 'compact' ? 8 : 16 }}>
-              <div testId={`entry-${index}`} style={column}>
-                <Entry item={item} index={index} revealed={state.revealed.includes(index)} cards={state.cards} plan={index === plan} flipped={state.flipped} live={state.running && index === state.items.length - 1} store={store} />
+          {blocks(state.items).map((block, at, all) => {
+            const first = block.kind === 'one' ? block.index : block.indices[0]!
+            const newest = at === all.length - 1
+            return (
+              // An entry never moves: the transcript only grows or is replaced.
+              <div key={first} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', paddingTop: density === 'compact' ? 8 : 16, paddingBottom: newest ? 20 : 0 }}>
+                <div testId={`entry-${first}`} style={column}>
+                  {block.kind === 'cluster' ? (
+                    <Cluster indices={block.indices} items={block.indices.map(n => state.items[n]!)} newest={newest} live={state.running && newest} flipped={state.flipped} store={store} />
+                  ) : (
+                    <Entry item={state.items[block.index]!} index={block.index} revealed={state.revealed.includes(block.index)} cards={state.cards} plan={block.index === plan} flipped={state.flipped} live={state.running && block.index === state.items.length - 1} store={store} />
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </virtual-list>
       )}
       <div testId="composer-column" style={empty ? { ...column, gap: 18 } : column}>

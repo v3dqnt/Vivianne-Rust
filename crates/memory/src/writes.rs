@@ -13,7 +13,10 @@ static STATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 pub(crate) static ENTRIES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Reads the state, changes it and writes it back with nobody else in between.
-pub(crate) async fn update_state(root: &str, change: impl FnOnce(&mut MemoryState)) -> Result<MemoryState, String> {
+pub(crate) async fn update_state(
+    root: &str,
+    change: impl FnOnce(&mut MemoryState),
+) -> Result<MemoryState, String> {
     let _held = STATE.lock().await;
     let mut state = crate::read_state(root).await;
     change(&mut state);
@@ -22,7 +25,10 @@ pub(crate) async fn update_state(root: &str, change: impl FnOnce(&mut MemoryStat
 }
 
 /// Rewrites the entries file with only what `keep` accepts. How many went.
-pub(crate) async fn retain_entries(root: &str, keep: impl Fn(&MemoryEntry) -> bool) -> Result<usize, String> {
+pub(crate) async fn retain_entries(
+    root: &str,
+    keep: impl Fn(&MemoryEntry) -> bool,
+) -> Result<usize, String> {
     let _held = ENTRIES.lock().await;
     let entries = crate::read_entries(root).await;
     let before = entries.len();
@@ -69,7 +75,9 @@ const SHORTEST_ID: usize = 6;
 pub async fn forget_id(root: &str, id: &str) -> Result<String, String> {
     let id = id.trim();
     if id.len() < SHORTEST_ID {
-        return Err("give at least the first six characters of the id, as recall shows it".to_owned());
+        return Err(
+            "give at least the first six characters of the id, as recall shows it".to_owned(),
+        );
     }
     let mut found = Vec::new();
     for place in [root, USER_ROOT] {

@@ -24,7 +24,9 @@ impl NativePairing {
     #[napi(constructor)]
     #[must_use]
     pub fn new(folder: String) -> Self {
-        Self { page: Arc::new(PairPage::new(PathBuf::from(folder))) }
+        Self {
+            page: Arc::new(PairPage::new(PathBuf::from(folder))),
+        }
     }
 
     #[napi(ts_return_type = "Promise<string>")]

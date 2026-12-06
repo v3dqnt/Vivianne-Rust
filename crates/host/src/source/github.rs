@@ -23,7 +23,10 @@ pub fn flag(v: &Value, key: &str) -> bool {
 /// A string at a path of fields: `at(pr, &["user", "login"])`.
 #[must_use]
 pub fn at<'a>(v: &'a Value, path: &[&str]) -> &'a str {
-    path.iter().try_fold(v, |v, key| v.get(*key)).and_then(Value::as_str).unwrap_or("")
+    path.iter()
+        .try_fold(v, |v, key| v.get(*key))
+        .and_then(Value::as_str)
+        .unwrap_or("")
 }
 
 #[must_use]
@@ -52,7 +55,13 @@ pub struct Listing<T> {
 }
 
 /// One call to GitHub for the folder's repository, as the person.
-pub async fn call(root: String, path: String, method: &'static str, body: Option<Value>, raw: bool) -> Result<Value, String> {
+pub async fn call(
+    root: String,
+    path: String,
+    method: &'static str,
+    body: Option<Value>,
+    raw: bool,
+) -> Result<Value, String> {
     vivianne_runtime::source_control::settings::github_allowed(std::path::Path::new(&root))?;
     let saved = vivianne_ai::host::stored_api_key("github");
     vivianne_tools::git::github::request(saved, &root, &path, method, body.as_ref(), raw).await
@@ -77,7 +86,15 @@ pub async fn repository(root: &str) -> Result<String, String> {
 /// Opens or closes the issue or pull request at `path`.
 pub(super) async fn set_state(root: &str, path: String, open: bool) -> Result<(), String> {
     let state = if open { "open" } else { "closed" };
-    call(root.to_owned(), path, "PATCH", Some(serde_json::json!({ "state": state })), false).await.map(drop)
+    call(
+        root.to_owned(),
+        path,
+        "PATCH",
+        Some(serde_json::json!({ "state": state })),
+        false,
+    )
+    .await
+    .map(drop)
 }
 
 /// A comment on an issue or a pull request. An empty one is not sent.
@@ -87,7 +104,15 @@ pub async fn comment(root: &str, number: u64, text: &str) -> Result<(), String> 
         return Err("Write a comment first.".to_owned());
     }
     let path = format!("/repos/{{repo}}/issues/{number}/comments");
-    call(root.to_owned(), path, "POST", Some(serde_json::json!({ "body": text })), false).await.map(drop)
+    call(
+        root.to_owned(),
+        path,
+        "POST",
+        Some(serde_json::json!({ "body": text })),
+        false,
+    )
+    .await
+    .map(drop)
 }
 
 /// Something said on a pull request or an issue.
@@ -118,7 +143,13 @@ mod tests {
     fn github_json_is_read_without_panicking_on_gaps() {
         let v: Value = serde_json::json!({ "title": "x", "user": { "login": "me" }, "n": 3 });
         assert_eq!(
-            (s(&v, "title"), s(&v, "missing"), at(&v, &["user", "login"]), at(&v, &["user", "x", "y"]), n(&v, "n")),
+            (
+                s(&v, "title"),
+                s(&v, "missing"),
+                at(&v, &["user", "login"]),
+                at(&v, &["user", "x", "y"]),
+                n(&v, "n")
+            ),
             ("x", "", "me", "", 3)
         );
         assert!(list(&v).is_empty() && under(&v, "none").is_empty());
@@ -133,6 +164,9 @@ mod tests {
 
     #[tokio::test]
     async fn an_empty_comment_is_not_sent() {
-        assert_eq!(comment(".", 1, "  \n").await, Err("Write a comment first.".to_owned()));
+        assert_eq!(
+            comment(".", 1, "  \n").await,
+            Err("Write a comment first.".to_owned())
+        );
     }
 }

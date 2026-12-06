@@ -20,7 +20,10 @@ async fn rows(updates: Vec<Value>) -> Vec<AcpEvent> {
         agent.update(SESSION, update).await;
     }
     agent
-        .update(SESSION, json!({ "sessionUpdate": "state_update", "state": "idle" }))
+        .update(
+            SESSION,
+            json!({ "sessionUpdate": "state_update", "state": "idle" }),
+        )
         .await;
     assert!(turn.await.is_ok());
     std::iter::from_fn(|| events.try_recv().ok())
@@ -45,7 +48,10 @@ async fn a_command_s_row_opens_with_the_command() {
     .await;
     assert_eq!(events.len(), 2, "{events:?}");
     let (name, args) = started(&events[0]).unwrap_or_default();
-    assert_eq!((name, &args["command"]), ("bash", &json!("mkdir shellmade")));
+    assert_eq!(
+        (name, &args["command"]),
+        ("bash", &json!("mkdir shellmade"))
+    );
     assert_eq!(args["title"], "mkdir shellmade");
 }
 
@@ -65,17 +71,24 @@ async fn a_file_s_row_opens_with_its_path_and_real_title() {
         (&json!("Write framed.txt"), &json!("C:/w/framed.txt"))
     );
     // A later update that says nothing of the title keeps it.
-    assert!(matches!(&events[1], AcpEvent::ToolEnd { args, .. } if args["title"] == "Write framed.txt" && args["content"] == "hi"));
+    assert!(
+        matches!(&events[1], AcpEvent::ToolEnd { args, .. } if args["title"] == "Write framed.txt" && args["content"] == "hi")
+    );
 }
 
 #[tokio::test]
 async fn a_call_that_never_has_any_input_still_gets_its_row() {
     for last in [Some(json!({ "status": "completed" })), None] {
-        let mut updates = vec![json!({ "name": "ListThings", "rawInput": {}, "status": "pending", "title": "List things", "kind": "other" })];
+        let mut updates = vec![
+            json!({ "name": "ListThings", "rawInput": {}, "status": "pending", "title": "List things", "kind": "other" }),
+        ];
         updates.extend(last);
         let events = rows(updates).await;
         assert_eq!(events.len(), 2, "{events:?}");
-        assert_eq!(started(&events[0]).map(|(_, args)| &args["title"]), Some(&json!("List things")));
+        assert_eq!(
+            started(&events[0]).map(|(_, args)| &args["title"]),
+            Some(&json!("List things"))
+        );
     }
 }
 
@@ -125,15 +138,35 @@ fn edit_frame() -> Value {
 async fn a_file_edit_s_row_names_the_file_and_shows_the_change() {
     let events = rows(vec![edit_frame(), json!({ "status": "completed" })]).await;
     assert_eq!(events.len(), 2, "{events:?}");
-    assert_eq!(started(&events[0]).map(|(_, args)| &args["path"]), Some(&json!(FILE)));
-    let AcpEvent::ToolEnd { name, args, output, .. } = &events[1] else {
+    assert_eq!(
+        started(&events[0]).map(|(_, args)| &args["path"]),
+        Some(&json!(FILE))
+    );
+    let AcpEvent::ToolEnd {
+        name, args, output, ..
+    } = &events[1]
+    else {
         panic!("{events:?}");
     };
     assert_eq!(
-        (name.as_str(), &args["path"], &args["old_string"], &args["new_string"]),
-        ("edit", &json!(FILE), &json!("kept
-bye"), &json!("kept
-hi"))
+        (
+            name.as_str(),
+            &args["path"],
+            &args["old_string"],
+            &args["new_string"]
+        ),
+        (
+            "edit",
+            &json!(FILE),
+            &json!(
+                "kept
+bye"
+            ),
+            &json!(
+                "kept
+hi"
+            )
+        )
     );
     assert_eq!(output, "Edited C:/w/framed.txt");
 }
@@ -163,12 +196,19 @@ async fn asking_about_an_edit_says_which_file() {
             None => panic!("never asked"),
         }
     };
-    assert!(asked.why.as_deref().is_some_and(|why| why.contains(FILE)), "{:?}", asked.why);
+    assert!(
+        asked.why.as_deref().is_some_and(|why| why.contains(FILE)),
+        "{:?}",
+        asked.why
+    );
     assert_eq!(asked.tool.args["path"], FILE);
     asked.answer(true);
     assert_eq!(agent.recv().await["result"]["outcome"]["optionId"], "yes");
     agent
-        .update(SESSION, json!({ "sessionUpdate": "state_update", "state": "idle" }))
+        .update(
+            SESSION,
+            json!({ "sessionUpdate": "state_update", "state": "idle" }),
+        )
         .await;
     assert!(turn.await.is_ok());
 }

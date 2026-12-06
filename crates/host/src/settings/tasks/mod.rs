@@ -124,9 +124,21 @@ pub fn list_in(store: &Store, filter: Option<State>, query: &str, at: i64) -> Re
 ///
 /// # Errors
 /// It changed or went since, or a failed write.
-pub fn set_active_in(store: &Store, id: &str, active: bool, seen: i64, at: i64) -> Result<(), String> {
-    let patch = Patch { active: Some(active), ..Patch::default() };
-    store.edit(id, &patch, Some(seen), at).map(|_| ()).map_err(|e| e.to_string())
+pub fn set_active_in(
+    store: &Store,
+    id: &str,
+    active: bool,
+    seen: i64,
+    at: i64,
+) -> Result<(), String> {
+    let patch = Patch {
+        active: Some(active),
+        ..Patch::default()
+    };
+    store
+        .edit(id, &patch, Some(seen), at)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// Deletes the task and its delivery records. The interface asks first.

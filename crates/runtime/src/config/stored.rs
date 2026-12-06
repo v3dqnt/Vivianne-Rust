@@ -22,13 +22,23 @@ pub const DEFAULT_MAX_ACTIVE_SUBAGENTS: usize = 6;
 /// The shell command's default timeout from `settings`.
 #[must_use]
 pub fn shell_timeout_in(settings: &Value) -> usize {
-    within(settings, SHELL_TIMEOUT_KEY, SHELL_TIMEOUT_RANGE, DEFAULT_SHELL_TIMEOUT_SECS)
+    within(
+        settings,
+        SHELL_TIMEOUT_KEY,
+        SHELL_TIMEOUT_RANGE,
+        DEFAULT_SHELL_TIMEOUT_SECS,
+    )
 }
 
 /// How many subagents may work at once, from `settings`.
 #[must_use]
 pub fn max_active_in(settings: &Value) -> usize {
-    within(settings, MAX_ACTIVE_KEY, MAX_ACTIVE_RANGE, DEFAULT_MAX_ACTIVE_SUBAGENTS)
+    within(
+        settings,
+        MAX_ACTIVE_KEY,
+        MAX_ACTIVE_RANGE,
+        DEFAULT_MAX_ACTIVE_SUBAGENTS,
+    )
 }
 
 /// The whole number saved under `key`, brought into `range`; the default when nothing usable is saved.

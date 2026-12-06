@@ -182,7 +182,9 @@ pub fn describe(limit: &Limit, now: u64) -> String {
     let resets = limit
         .resets_at
         .filter(|at| *at > now)
-        .map_or_else(String::new, |at| format!(", resets in {}", time_left(at - now)));
+        .map_or_else(String::new, |at| {
+            format!(", resets in {}", time_left(at - now))
+        });
     format!("{}: {state}{resets}", limit_name(&limit.kind))
 }
 
@@ -205,7 +207,10 @@ mod tests {
         let update = json!({"sessionUpdate": "usage_update", "_meta": {"_claude/rateLimit":
             {"status": "allowed_warning", "rateLimitType": "five_hour", "resetsAt": 8200, "utilization": 0.62}}});
         let limit = parse(&update).into_iter().next().unwrap_or_default();
-        assert_eq!(describe(&limit, 1000), "5-hour limit: 38% left, resets in 2h 00m");
+        assert_eq!(
+            describe(&limit, 1000),
+            "5-hour limit: 38% left, resets in 2h 00m"
+        );
         let quiet = Limit {
             used: None,
             status: "allowed".into(),
@@ -213,7 +218,10 @@ mod tests {
             kind: "seven_day".into(),
             ..Limit::default()
         };
-        assert_eq!(describe(&quiet, 1000), "Weekly limit: not near, resets in 1d 1h");
+        assert_eq!(
+            describe(&quiet, 1000),
+            "Weekly limit: not near, resets in 1d 1h"
+        );
         assert_eq!(limit_name("overage"), "Extra usage");
         assert_eq!(limit_name("monthly_extra"), "Monthly extra limit");
         let out = Limit {
@@ -226,7 +234,8 @@ mod tests {
     #[test]
     fn an_update_without_a_limit_or_with_a_strange_share_is_handled() {
         assert!(parse(&json!({"used": 1, "size": 2})).is_empty());
-        let odd = json!({"_meta": {"_claude/rateLimit": {"status": "allowed", "utilization": 62.0}}});
+        let odd =
+            json!({"_meta": {"_claude/rateLimit": {"status": "allowed", "utilization": 62.0}}});
         assert!(matches!(&parse(&odd)[..], [l] if l.used.is_none() && l.kind == "plan"));
     }
 
@@ -240,7 +249,10 @@ mod tests {
         let said: Vec<String> = parse(&update).iter().map(|l| describe(l, 1800)).collect();
         assert_eq!(
             said,
-            ["5-hour limit: 23% left, resets in 2h 00m", "Weekly limit: 59% left, resets in 1d 0h"]
+            [
+                "5-hour limit: 23% left, resets in 2h 00m",
+                "Weekly limit: 59% left, resets in 1d 0h"
+            ]
         );
     }
 }

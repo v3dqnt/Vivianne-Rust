@@ -20,8 +20,15 @@ pub struct Sharing {
 
 fn sharing_of(settings: &serde_json::Value) -> Sharing {
     Sharing {
-        share: settings.get("telemetryEnabled").and_then(serde_json::Value::as_bool).unwrap_or(false),
-        endpoint: settings.get("telemetryEndpoint").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned(),
+        share: settings
+            .get("telemetryEnabled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+        endpoint: settings
+            .get("telemetryEndpoint")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
     }
 }
 
@@ -30,7 +37,9 @@ pub async fn sharing() -> Sharing {
 }
 
 async fn save(key: &'static str, value: serde_json::Value) -> Result<(), String> {
-    vivianne_ai::host::update_settings(move |s| s[key] = value).await.map(drop)
+    vivianne_ai::host::update_settings(move |s| s[key] = value)
+        .await
+        .map(drop)
 }
 
 /// # Errors
@@ -100,7 +109,10 @@ fn recorded_of(summary: &Summary) -> Recorded {
         kinds: summary
             .kinds
             .iter()
-            .map(|(kind, count)| Kind { name: kind.clone(), count: u32::try_from(*count).unwrap_or(u32::MAX) })
+            .map(|(kind, count)| Kind {
+                name: kind.clone(),
+                count: u32::try_from(*count).unwrap_or(u32::MAX),
+            })
             .collect(),
         crashes: summary.crashes.iter().map(crash_row).collect(),
     }
@@ -108,7 +120,11 @@ fn recorded_of(summary: &Summary) -> Recorded {
 
 /// What is recorded on this computer.
 pub async fn recorded() -> Recorded {
-    recorded_of(&tokio::task::spawn_blocking(vivianne_telemetry::summary).await.unwrap_or_default())
+    recorded_of(
+        &tokio::task::spawn_blocking(vivianne_telemetry::summary)
+            .await
+            .unwrap_or_default(),
+    )
 }
 
 /// Deletes every recorded event and crash on this computer.
@@ -116,7 +132,9 @@ pub async fn recorded() -> Recorded {
 /// # Errors
 /// The records cannot be removed.
 pub async fn clear() -> Result<(), String> {
-    tokio::task::spawn_blocking(vivianne_telemetry::clear).await.unwrap_or_else(|e| Err(e.to_string()))
+    tokio::task::spawn_blocking(vivianne_telemetry::clear)
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()))
 }
 
 /// What Send says: where the report was saved, and whether it was uploaded.

@@ -38,9 +38,11 @@ pub fn nothing_to_draw(pick: &Pick) -> &'static str {
 /// Why there is none, in words.
 pub async fn read(recording: Recording, root: String, pick: Pick) -> Result<String, String> {
     match pick {
-        Pick::Moment(file) => tokio::task::spawn_blocking(move || recording.diff(&file).map_err(|no| why(no).to_owned()))
-            .await
-            .unwrap_or_else(|_| Err(why(NoDiff::NoHistory).to_owned())),
+        Pick::Moment(file) => tokio::task::spawn_blocking(move || {
+            recording.diff(&file).map_err(|no| why(no).to_owned())
+        })
+        .await
+        .unwrap_or_else(|_| Err(why(NoDiff::NoHistory).to_owned())),
         Pick::Commit { hash, path } => Ok(git::commits::commit_patch(&root, &hash, &path).await),
         Pick::Work { path, staged } => Ok(git::diff_file(&root, &path, staged, None, false).await),
     }

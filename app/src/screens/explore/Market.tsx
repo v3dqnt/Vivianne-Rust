@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react'
 import { Button } from '@gpuix/react'
 import type { ProjectChip } from '../../bridge'
-import { raised } from '../../ui/raised'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 
@@ -46,7 +45,7 @@ export function Chips({ chips }: { chips: ProjectChip[] }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 4, flexShrink: 0 }}>
       {chips.map((chip, at) => (
-        <div key={at} style={{ display: 'flex', alignItems: 'center', height: 20, paddingLeft: 8, paddingRight: 8, borderRadius: 10, backgroundColor: colors.surface2 }}>
+        <div key={at} style={{ display: 'flex', alignItems: 'center', height: 20, paddingLeft: 8, paddingRight: 8, borderRadius: 4, backgroundColor: colors.surface2 }}>
           <Text size="label" tone={chip.warning ? 'danger' : 'muted'}>{chip.text}</Text>
         </div>
       ))}
@@ -56,7 +55,7 @@ export function Chips({ chips }: { chips: ProjectChip[] }) {
 
 /** A raised card that opens something when pressed, and rises a little more under the pointer. */
 export function Pressable({ testId, label, onPress, children, grow = true }: { testId: string; label: string; onPress: () => void; children: ReactNode; grow?: boolean }) {
-  const { colors, dark } = useLook()
+  const { colors } = useLook()
   return (
     <Button
       testId={testId}
@@ -70,13 +69,10 @@ export function Pressable({ testId, label, onPress, children, grow = true }: { t
         minWidth: 0,
         ...(grow ? { flexGrow: 1, flexBasis: 0 } : {}),
         borderRadius: radius.surface,
-        borderWidth: 1,
-        borderColor: colors.hairline,
         backgroundColor: colors.surface1,
-        boxShadow: raised(dark),
         cursor: 'pointer',
-        hover: { backgroundColor: colors.surface2, borderColor: colors.hairlineStrong },
-        focusVisible: { outlineWidth: 1, outlineColor: colors.accentText },
+        hover: { backgroundColor: colors.surface2 },
+        focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },
       }}
     >
       {children}
@@ -118,7 +114,7 @@ export function AppCard({ testId, id, name, summary, chips, onOpen, side }: {
 
 /** The project shown first, wide, on its own colours. */
 export function Featured({ id, name, summary, chips, onOpen }: { id: string; name: string; summary: string; chips: ProjectChip[]; onOpen: () => void }) {
-  const { colors, dark, scale } = useLook()
+  const { colors, scale } = useLook()
   const hue = hueOf(id)
   return (
     <Button
@@ -134,14 +130,10 @@ export function Featured({ id, name, summary, chips, onOpen }: { id: string; nam
         minHeight: 148 * scale,
         padding: 24,
         borderRadius: radius.surface,
-        borderWidth: 1,
-        borderColor: colors.hairline,
-        boxShadow: raised(dark),
         cursor: 'pointer',
         // Always dark under its light words, in either mode.
         background: { type: 'linear-gradient', angle: 120, stops: [{ color: `hsl(${hue}, 42%, 26%)`, position: 0 }, { color: `hsl(${(hue + 30) % 360}, 30%, 12%)`, position: 1 }] },
-        hover: { borderColor: colors.hairlineStrong },
-        focusVisible: { outlineWidth: 1, outlineColor: colors.accentText },
+        focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },
       }}
     >
       <Tile name={name} seed={id} size={84} />
@@ -152,7 +144,7 @@ export function Featured({ id, name, summary, chips, onOpen }: { id: string; nam
         </div>
         {chips.length > 0 && <text style={{ color: '#ffffff99', fontSize: 12 * scale }}>{chips.map(chip => chip.text).join(', ')}</text>}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', height: 32, paddingLeft: 16, paddingRight: 16, borderRadius: 16, backgroundColor: '#fffffff0', flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', height: 32, paddingLeft: 16, paddingRight: 16, borderRadius: 6, backgroundColor: '#fffffff0', flexShrink: 0 }}>
         <text style={{ color: '#141415', fontSize: 13 * scale, fontWeight: 600 }}>View</text>
       </div>
     </Button>

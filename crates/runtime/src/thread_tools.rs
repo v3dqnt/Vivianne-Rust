@@ -150,7 +150,8 @@ fn search(workspace: String, words: String, limit: usize) -> Result<Value, Strin
     use crate::query::filters::ThreadFilter;
     use crate::query::search::{Index, Search};
     let query = Query::standard().map_err(|e| e.to_string())?;
-    let mut index = Index::open(&vivianne_ai::paths::viv_agent_dir()?.join("search.db")).map_err(|e| e.to_string())?;
+    let mut index = Index::open(&vivianne_ai::paths::viv_agent_dir()?.join("search.db"))
+        .map_err(|e| e.to_string())?;
     index.reconcile(&query).map_err(|e| e.to_string())?;
     let request = Search {
         query: words,
@@ -159,7 +160,9 @@ fn search(workspace: String, words: String, limit: usize) -> Result<Value, Strin
         ..Search::default()
     };
     let page = index.search_threads(&request).map_err(|e| e.to_string())?;
-    Ok(json!({ "hits": page.items.iter().map(|h| json!({ "thread": h.thread, "position": h.best.record.seq, "snippet": h.best.snippet })).collect::<Vec<_>>() }))
+    Ok(
+        json!({ "hits": page.items.iter().map(|h| json!({ "thread": h.thread, "position": h.best.record.seq, "snippet": h.best.snippet })).collect::<Vec<_>>() }),
+    )
 }
 
 #[async_trait]
@@ -181,7 +184,11 @@ impl Tool for SearchThreads {
 
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
         let words = args["query"].as_str().unwrap_or_default().to_owned();
-        let limit = args["limit"].as_u64().and_then(|n| usize::try_from(n).ok()).unwrap_or(10).min(50);
+        let limit = args["limit"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(10)
+            .min(50);
         let workspace = self.workspace.clone();
         match tokio::task::spawn_blocking(move || search(workspace, words, limit)).await {
             Ok(Ok(found)) => ToolResult::ok(found.to_string()),

@@ -25,7 +25,10 @@ impl std::fmt::Debug for AppHandle {
 }
 
 /// The app in `workspace`. Listening does not keep the program running by itself.
-#[napi(catch_unwind, ts_args_type = "workspace: string, onUpdates: (json: string) => void")]
+#[napi(
+    catch_unwind,
+    ts_args_type = "workspace: string, onUpdates: (json: string) => void"
+)]
 pub fn open_app(env: Env, workspace: String, on_updates: JsFunction) -> Result<AppHandle> {
     let runtime = crate::runtime()?;
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
@@ -71,14 +74,19 @@ impl AppHandle {
     }
 
     /// Follows an open thread, from its first update. Once per thread: `false` after that, or if it is not open.
-    #[napi(catch_unwind, ts_args_type = "id: string, onUpdates: (json: string) => void")]
+    #[napi(
+        catch_unwind,
+        ts_args_type = "id: string, onUpdates: (json: string) => void"
+    )]
     pub fn listen(&self, env: Env, id: String, on_updates: JsFunction) -> Result<bool> {
         let (Some(chat), Some(rx)) = (self.app.thread(&id), self.app.take_updates(&id)) else {
             return Ok(false);
         };
         let shown = Arc::downgrade(&chat);
         let runtime = crate::runtime()?;
-        listener(env, &runtime, on_updates, rx, move |update| show(&shown, update))?;
+        listener(env, &runtime, on_updates, rx, move |update| {
+            show(&shown, update)
+        })?;
         Ok(true)
     }
 
@@ -134,7 +142,9 @@ impl AppHandle {
     /// Keeps a picture as the project's banner; `null` takes it away.
     #[napi(catch_unwind)]
     pub fn set_banner(&self, picture: Option<String>) -> Result<()> {
-        self.app.set_banner(picture.as_deref().map(Path::new)).map_err(failed)
+        self.app
+            .set_banner(picture.as_deref().map(Path::new))
+            .map_err(failed)
     }
 
     /// `{folder, name}` for a save dialog, as JSON; `null` if the thread is not open.

@@ -117,15 +117,18 @@ pub(super) async fn install(
 ) -> Result<String, String> {
     let dir = agent_dir(&harness.id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let archive = dir.join(if download
-        .url
-        .rsplit('.')
-        .next()
-        .is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
-        "download.zip"
-    } else {
-        "download.tar.gz"
-    });
+    let archive = dir.join(
+        if download
+            .url
+            .rsplit('.')
+            .next()
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+        {
+            "download.zip"
+        } else {
+            "download.tar.gz"
+        },
+    );
     trace(&harness.name, format!("downloading {}", download.url));
     let fetched = tokio::time::timeout(DOWNLOAD_LIMIT, fetch(&download.url, &archive, progress))
         .await
@@ -175,7 +178,10 @@ async fn fetch(
         .await
         .map_err(|e| failed(e.to_string()))?;
     if !response.status().is_success() {
-        return Err(failed(format!("the server answered {}.", response.status())));
+        return Err(failed(format!(
+            "the server answered {}.",
+            response.status()
+        )));
     }
     // A redirect elsewhere is not what the person agreed to.
     if !response.url().as_str().starts_with(CURSOR_HOST) {

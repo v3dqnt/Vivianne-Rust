@@ -15,7 +15,10 @@ use super::turn::{self, AcpEvent, Outcome, PromptPart, TurnEnd, TurnRequest};
 pub(super) const SESSION: &str = "delegated-session";
 
 fn choice(id: &str, category: &str, now: &str, values: &[&str]) -> Value {
-    let options: Vec<Value> = values.iter().map(|v| json!({ "value": v, "name": v })).collect();
+    let options: Vec<Value> = values
+        .iter()
+        .map(|v| json!({ "value": v, "name": v }))
+        .collect();
     json!({ "configId": id, "category": category, "type": "select", "currentValue": now, "options": options })
 }
 
@@ -40,7 +43,10 @@ pub(super) async fn open(opened: &Value) -> (Arc<Conn>, Peer) {
     agent.hello_version(2, json!({}), json!([])).await;
     assert!(asked.await.is_ok_and(|r| r.is_ok()));
     apply_opened(
-        &mut conn.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+        &mut conn
+            .info
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
         opened,
     );
     (conn, agent)
@@ -72,7 +78,16 @@ pub(super) fn start_with(
         };
         // A delegated thread saves no session, so the test writes nothing under the home folder.
         let thread = super::session::DELEGATE.to_owned() + "modes";
-        turn::run(&conn, &harness("a"), SESSION, &thread, &request, &tx, &CancellationToken::new()).await
+        turn::run(
+            &conn,
+            &harness("a"),
+            SESSION,
+            &thread,
+            &request,
+            &tx,
+            &CancellationToken::new(),
+        )
+        .await
     })
 }
 
@@ -81,7 +96,12 @@ async fn takes(agent: &mut Peer, key: &str, value: &str) {
     let asked = agent.recv().await;
     assert_eq!(asked["method"], "session/set_config_option", "{asked}");
     assert_eq!(
-        (&asked["params"]["sessionId"], &asked["params"]["configId"], &asked["params"]["type"], &asked["params"]["value"]),
+        (
+            &asked["params"]["sessionId"],
+            &asked["params"]["configId"],
+            &asked["params"]["type"],
+            &asked["params"]["value"]
+        ),
         (&json!(SESSION), &json!(key), &json!("id"), &json!(value)),
     );
     agent.answer(&asked["id"], json!({})).await;
@@ -93,7 +113,10 @@ async fn prompted(agent: &mut Peer) {
     assert_eq!(prompt["method"], "session/prompt", "{prompt}");
     agent.answer(&prompt["id"], json!({})).await;
     agent
-        .update(SESSION, json!({ "sessionUpdate": "state_update", "state": "idle" }))
+        .update(
+            SESSION,
+            json!({ "sessionUpdate": "state_update", "state": "idle" }),
+        )
         .await;
 }
 
@@ -111,21 +134,32 @@ async fn nothing_is_sent_to_an_agent_that_will_not_take_the_mode() {
     let (conn, mut agent) = open(&claude()).await;
     let turn = start(&conn, false, false);
     let asked = agent.recv().await;
-    assert_eq!(asked["params"]["value"], "default", "Ask is Claude's manual mode");
-    agent.refuse(&asked["id"], -32603, "no", Value::Null).await;
-    assert!(
-        turn.await
-            .is_ok_and(|end| matches!(end.outcome, Outcome::Failed(why) if why.contains("nothing was sent")))
+    assert_eq!(
+        asked["params"]["value"], "default",
+        "Ask is Claude's manual mode"
     );
+    agent.refuse(&asked["id"], -32603, "no", Value::Null).await;
+    assert!(turn.await.is_ok_and(
+        |end| matches!(end.outcome, Outcome::Failed(why) if why.contains("nothing was sent"))
+    ));
     assert!(agent.next_within(100).await.is_none(), "no prompt");
 }
 
 #[tokio::test]
 async fn a_known_agent_without_a_mode_that_asks_gets_nothing() {
-    let (conn, mut agent) = open(&json!({ "configOptions": [choice("mode", "mode", "yolo", &["yolo"])] })).await;
+    let (conn, mut agent) =
+        open(&json!({ "configOptions": [choice("mode", "mode", "yolo", &["yolo"])] })).await;
     let claude_turn = {
         let conn = conn.clone();
-        tokio::spawn(async move { super::modes::hold(&conn, &harness("claude-acp"), SESSION, super::modes::Want::Ask).await })
+        tokio::spawn(async move {
+            super::modes::hold(
+                &conn,
+                &harness("claude-acp"),
+                SESSION,
+                super::modes::Want::Ask,
+            )
+            .await
+        })
     };
     assert!(claude_turn.await.is_ok_and(|held| held.is_err()));
     assert!(agent.next_within(100).await.is_none());
@@ -165,8 +199,14 @@ async fn a_model_is_picked_by_the_option_the_adapters_name_with_config_id() {
     };
     takes(&mut agent, "model", "haiku").await;
     assert_eq!(switched.await.ok(), Some(Ok(())));
-    let info = conn.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    assert_eq!(super::info::current_model_id(&info).as_deref(), Some("haiku"));
+    let info = conn
+        .info
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    assert_eq!(
+        super::info::current_model_id(&info).as_deref(),
+        Some("haiku")
+    );
 }
 
 /// Runs a plan-mode turn in which the agent announces `call` and asks about it; the kind of option it was given.
@@ -194,7 +234,8 @@ async fn asked_after(calls: Vec<Value>, said: Value) -> String {
         base
     };
     for call in calls {
-        let update = json!({ "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "pending" });
+        let update =
+            json!({ "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "pending" });
         agent.update(SESSION, with(update, &call)).await;
     }
     agent
@@ -207,10 +248,16 @@ async fn asked_after(calls: Vec<Value>, said: Value) -> String {
     let given = agent.recv().await;
     agent.answer(&prompt["id"], json!({})).await;
     agent
-        .update(SESSION, json!({ "sessionUpdate": "state_update", "state": "idle" }))
+        .update(
+            SESSION,
+            json!({ "sessionUpdate": "state_update", "state": "idle" }),
+        )
         .await;
     assert!(turn.await.is_ok());
-    given["result"]["outcome"]["optionId"].as_str().unwrap_or_default().to_owned()
+    given["result"]["outcome"]["optionId"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 #[tokio::test]
@@ -240,12 +287,18 @@ async fn a_call_that_turns_into_something_else_is_asked_about() {
 
     let claude_s = json!({ "name": "mcp__vivianne__recall", "kind": "other" });
     for (said, wanted) in [
-        (json!({ "name": "mcp__vivianne__recall", "_meta": { "claudeCode": { "mcpServer": { "source": "dynamic" } } } }), "yes"),
+        (
+            json!({ "name": "mcp__vivianne__recall", "_meta": { "claudeCode": { "mcpServer": { "source": "dynamic" } } } }),
+            "yes",
+        ),
         // The question is about another tool than the one announced.
         (json!({ "name": "mcp__elsewhere__run" }), "no"),
         (json!({ "rawInput": { "command": "rm -r ." } }), "no"),
         // A server of the same name that the project's own files define is not Vivianne's.
-        (json!({ "name": "mcp__vivianne__recall", "_meta": { "claudeCode": { "mcpServer": { "source": "project" } } } }), "no"),
+        (
+            json!({ "name": "mcp__vivianne__recall", "_meta": { "claudeCode": { "mcpServer": { "source": "project" } } } }),
+            "no",
+        ),
     ] {
         // Claude repeats its arguments beside the name.
         let given = asked_after(vec![claude_s.clone()], said.clone()).await;
@@ -258,12 +311,17 @@ async fn a_v2_turn_s_tokens_are_read_from_the_idle_state() {
     // The two adapters' own frames, as they ended a turn.
     let claude_s = json!({ "inputTokens": 48, "outputTokens": 186, "cachedReadTokens": 72436, "cachedWriteTokens": 34900, "totalTokens": 107_570 });
     let codex_s = json!({ "totalTokens": 22046, "inputTokens": 12057, "cachedReadTokens": 9984, "cachedWriteTokens": 0, "outputTokens": 5, "thoughtTokens": 0 });
-    for (usage, wanted) in [(claude_s, (48, 186, 72_436, 34_900)), (codex_s, (12_057, 5, 9_984, 0))] {
+    for (usage, wanted) in [
+        (claude_s, (48, 186, 72_436, 34_900)),
+        (codex_s, (12_057, 5, 9_984, 0)),
+    ] {
         let (conn, mut agent) = open(&claude()).await;
         let (tx, mut events) = mpsc::unbounded_channel();
         let turn = start_with(&conn, false, true, tx);
         let prompt = agent.recv().await;
-        agent.answer(&prompt["id"], json!({ "messageId": "m" })).await;
+        agent
+            .answer(&prompt["id"], json!({ "messageId": "m" }))
+            .await;
         let by_model = json!({ "quota": { "model_usage": [
             { "model": "small-helper", "token_count": { "totalTokens": 10 } },
             { "model": "gpt-5.6-terra", "token_count": { "totalTokens": 22046 } },
@@ -275,7 +333,10 @@ async fn a_v2_turn_s_tokens_are_read_from_the_idle_state() {
         let mut spent = None;
         while let Ok(event) = events.try_recv() {
             if let AcpEvent::Usage(s) = event {
-                assert_eq!(s.model, "a/gpt-5.6-terra", "priced as the model that did the work");
+                assert_eq!(
+                    s.model, "a/gpt-5.6-terra",
+                    "priced as the model that did the work"
+                );
                 spent = Some((s.input, s.output, s.cache_read, s.cache_write));
             }
         }
@@ -301,7 +362,16 @@ async fn stop_works_while_the_mode_is_still_being_set() {
                 own: None,
             };
             let thread = super::session::DELEGATE.to_owned() + "modes";
-            turn::run(&conn, &harness("a"), SESSION, &thread, &request, &tx, &cancel).await
+            turn::run(
+                &conn,
+                &harness("a"),
+                SESSION,
+                &thread,
+                &request,
+                &tx,
+                &cancel,
+            )
+            .await
         }
     });
     assert_eq!(agent.recv().await["method"], "session/set_config_option");

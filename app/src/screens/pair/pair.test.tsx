@@ -63,7 +63,7 @@ test('once paired: the talk and what the agents did side by side, Enter says a l
   const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async () => {}} onBack={() => {}} />, 1100, 1600)
   await screen.shows('What the agents did')
   const said = screen.said()
-  for (const words of ['Connected to Alex', 'Disconnect', '⚠ Both changed lib.rs', 'Dismiss', 'Talk', 'Alex', 'pushed the parser', 'Synced a minute ago', "Partner's usage: not reported yet", 'You did thing 0;', 'You did thing 39;'])
+  for (const words of ['Connected to Alex', 'Disconnect', 'Both changed lib.rs', 'Dismiss', 'Talk', 'Alex', 'pushed the parser', 'Synced a minute ago', "Partner's usage: not reported yet", 'You did thing 0;', 'You did thing 39;'])
     expect(said).toContain(words)
   // Newest first, and only the last forty.
   expect(said).not.toContain('You did thing 40;')

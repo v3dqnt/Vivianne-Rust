@@ -6,6 +6,8 @@ Settings. Each page takes the backend it asks, so tests can stand in for the key
 | --- | --- |
 | `Settings.tsx` | the list of pages and its search (`SettingsNav`, drawn in the window's sidebar), the picked page under its heading (`SettingsView`), and which is picked (`useSettingsPages`) |
 | `Group.tsx` | `Group`, a raised card with a line between its rows; `Labeled`, a field with its name over it; `Stack`, fields kept in one row; `Actions`, the buttons that finish a card; `Empty`, what an empty card says |
+| `List.tsx` | The grouped list of Account and the Tools pages: `Section`, a caption over a rounded list; `Item`, a row with a coloured `Mark`, a title, a line and a control; `Pad`, room for a form; `Soon`; `Lists`; `TINT`, the mark colours |
 | `backend.ts` | what the pages ask of Rust |
 | `Picker.tsx` | choosing one of a long list |
 | `pages/` | one file per page |
+- Narrow window: one centred column. From 1180 wide: a grid of equal tiles, two to a row, equal in height per row (`Bento`, `TILE` in `Group.tsx`; the switch is `WIDE` in `Settings.tsx`).

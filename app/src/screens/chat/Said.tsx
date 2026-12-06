@@ -1,10 +1,11 @@
 // A message and what stands under it. The person's sits right in a bubble, the replies it answers set apart inside; a
-// reply is markdown; another model's review and the app's own note are framed under a heading. A credential is drawn
+// reply is markdown; another model's review and the app's own note are cards under a heading. A credential is drawn
 // masked until asked for, and is never copied or quoted.
 import { shownMessage } from '../../bridge'
 import { IconButton, PressButton } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { Text } from '../../ui/text'
+import { paper, raised, soft } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import { Cards } from './Cards'
 import { Planned } from './Planned'
@@ -22,7 +23,8 @@ export function Said({ text, mine, index, revealed, cards, plan, store }: {
   plan: boolean
   store: ThreadStore
 }) {
-  const { colors } = useLook()
+  const look = useLook()
+  const { colors, dark } = look
   const shown = shownMessage(text, revealed)
   const frame = shown.voice === 'review' ? { edge: colors.accentText, icon: 'eye' as const } : { edge: colors.inkMuted, icon: 'info' as const }
   return (
@@ -33,7 +35,7 @@ export function Said({ text, mine, index, revealed, cards, plan, store }: {
           <Cards source={revealed ? text : shown.copy} index={index} cards={cards} store={store} />
         </Planned>
       ) : shown.heading ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 12, paddingTop: 8, paddingBottom: 8, borderLeftWidth: 2, borderColor: frame.edge }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 14, borderRadius: radius.composer, backgroundColor: paper(look), boxShadow: raised(dark) }}>
           <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Icon name={frame.icon} color={frame.edge} />
             <Text weight={600}>{shown.heading}</Text>
@@ -42,9 +44,10 @@ export function Said({ text, mine, index, revealed, cards, plan, store }: {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'end' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: '78%', paddingLeft: 16, paddingRight: 16, paddingTop: 10, paddingBottom: 10, borderRadius: radius.composer, backgroundColor: colors.surface2 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: '78%', paddingLeft: 16, paddingRight: 16, paddingTop: 10, paddingBottom: 10, borderRadius: radius.composer + 2, backgroundColor: colors.surface2, boxShadow: soft(dark) }}>
             {shown.quotes.map((quoted, at) => (
-              <div key={at} style={{ display: 'flex', flexDirection: 'column', maxHeight: 72, overflow: 'hidden', paddingLeft: 10, borderLeftWidth: 2, borderColor: colors.accent }}>
+              <div key={at} style={{ display: 'flex', flexDirection: 'row', gap: 8, maxHeight: 72, overflow: 'hidden', paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6, borderRadius: radius.control, backgroundColor: colors.surface3 }}>
+                <Icon name="quote" color={colors.accentText} size={13} />
                 <Text testId={`quoted-${index}-${at}`} tone="muted">{quoted}</Text>
               </div>
             ))}

@@ -16,7 +16,10 @@ fn folder(name: &str) -> Folder {
     let dir = base.join("work");
     std::fs::create_dir_all(&dir).expect("made");
     let project = Project::open_at(&dir, base.join("history"), Limits::default()).expect("opens");
-    Folder { dir: dir.clone(), recording: Recording::of(project, dir) }
+    Folder {
+        dir: dir.clone(),
+        recording: Recording::of(project, dir),
+    }
 }
 
 impl Folder {
@@ -32,25 +35,41 @@ impl Folder {
             }
             None => std::fs::remove_file(&path).expect("removed"),
         }
-        let origin = Origin { thread: Some("t".into()), turn: Some(turn), prompt: None };
-        project.observe(&path, Seen::Tool, &origin).expect("observed");
+        let origin = Origin {
+            thread: Some("t".into()),
+            turn: Some(turn),
+            prompt: None,
+        };
+        project
+            .observe(&path, Seen::Tool, &origin)
+            .expect("observed");
     }
 
     /// One turn that changes two files, so nothing found in between splits its moment.
     fn tool_both(&self, (a, a_text): (&str, &str), (b, b_text): (&str, &str), turn: u64) {
         let project = self.recording.project().expect("opens");
-        let origin = Origin { thread: Some("t".into()), turn: Some(turn), prompt: None };
+        let origin = Origin {
+            thread: Some("t".into()),
+            turn: Some(turn),
+            prompt: None,
+        };
         for name in [a, b] {
             project.before(&self.dir.join(name)).expect("before");
         }
         for (name, text) in [(a, a_text), (b, b_text)] {
             std::fs::write(self.dir.join(name), text).expect("written");
-            project.observe(&self.dir.join(name), Seen::Tool, &origin).expect("observed");
+            project
+                .observe(&self.dir.join(name), Seen::Tool, &origin)
+                .expect("observed");
         }
     }
 
     fn moments(&self) -> Vec<Moment> {
-        self.recording.moments_since(None, 20).expect("reads").expect("there").moments
+        self.recording
+            .moments_since(None, 20)
+            .expect("reads")
+            .expect("there")
+            .moments
     }
 
     fn text(&self, name: &str) -> Option<String> {
@@ -65,14 +84,23 @@ fn a_modified_file_gets_its_old_content_back_and_the_undo_is_in_the_timeline() {
     f.tool("a.txt", Some("two\n"), 1);
     let moment = f.moments().remove(0);
     let done = f.recording.undo(&moment.files[0]).expect("undone");
-    assert_eq!(done, Undone { path: "a.txt".into(), did: Did::Restored });
+    assert_eq!(
+        done,
+        Undone {
+            path: "a.txt".into(),
+            did: Did::Restored
+        }
+    );
     assert_eq!(f.text("a.txt").as_deref(), Some("one\n"));
     let newest = f.moments().remove(0);
     assert_eq!(newest.source, crate::edits::Source::Outside);
     assert_eq!(newest.origin.thread, None);
     assert_eq!(newest.files[0].path, "a.txt");
     // A second undo of the same moment finds the file changed from what that moment left.
-    assert_eq!(f.recording.undo(&moment.files[0]), Err(UndoRefused::ChangedSince));
+    assert_eq!(
+        f.recording.undo(&moment.files[0]),
+        Err(UndoRefused::ChangedSince)
+    );
 }
 
 #[test]
@@ -86,7 +114,11 @@ fn a_created_file_is_deleted_and_a_deleted_one_is_made_again() {
 
     std::fs::write(f.dir.join("c.txt"), "kept\n").expect("written");
     f.tool("c.txt", None, 2);
-    let moment = f.moments().into_iter().find(|m| m.origin.turn == Some(2)).expect("moment");
+    let moment = f
+        .moments()
+        .into_iter()
+        .find(|m| m.origin.turn == Some(2))
+        .expect("moment");
     let done = f.recording.undo(&moment.files[0]).expect("undone");
     assert_eq!(done.did, Did::Recreated);
     assert_eq!(f.text("c.txt").as_deref(), Some("kept\n"));
@@ -111,7 +143,10 @@ fn what_was_not_kept_is_refused() {
     std::fs::write(f.dir.join("a.bin"), [0u8, 1, 2]).expect("written");
     f.tool("a.bin", Some("text\n"), 1);
     let moment = f.moments().remove(0);
-    assert_eq!(f.recording.undo(&moment.files[0]), Err(UndoRefused::NotKept));
+    assert_eq!(
+        f.recording.undo(&moment.files[0]),
+        Err(UndoRefused::NotKept)
+    );
     assert_eq!(f.text("a.bin").as_deref(), Some("text\n"));
 }
 
@@ -143,7 +178,10 @@ fn a_file_that_became_a_link_is_refused() {
     #[cfg(windows)]
     let made = std::os::windows::fs::symlink_file(&target, f.dir.join("a.txt")).is_ok();
     if made {
-        assert_eq!(f.recording.undo(&moment.files[0]), Err(UndoRefused::OutsideProject));
+        assert_eq!(
+            f.recording.undo(&moment.files[0]),
+            Err(UndoRefused::OutsideProject)
+        );
         assert_eq!(std::fs::read_to_string(target).expect("read"), "two\n");
     }
 }
@@ -158,7 +196,10 @@ fn undoing_a_moment_goes_on_past_a_refused_file() {
     assert_eq!(moment.files.len(), 2);
     std::fs::write(f.dir.join("a.txt"), "a3\n").expect("written");
     let answers = f.recording.undo_moment(&moment);
-    let seen: Vec<_> = answers.iter().map(|(path, done)| (path.as_str(), done.is_ok())).collect();
+    let seen: Vec<_> = answers
+        .iter()
+        .map(|(path, done)| (path.as_str(), done.is_ok()))
+        .collect();
     assert_eq!(seen, [("a.txt", false), ("b.txt", true)]);
     assert_eq!(f.text("a.txt").as_deref(), Some("a3\n"));
     assert_eq!(f.text("b.txt").as_deref(), Some("b1\n"));

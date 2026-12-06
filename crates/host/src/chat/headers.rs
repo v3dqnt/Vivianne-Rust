@@ -237,13 +237,16 @@ pub fn header_of(tool: &ToolItem) -> Header {
             chip: plain(detail_str(tool, "packageManager").map(str::to_owned)),
         },
         "diagnostics" => {
-            let chip = tool.output.as_deref().map(|o| match toolcalls::diagnostics(o) {
-                toolcalls::Problems::Clean(_) => ("No problems".to_owned(), Tone::Good),
-                toolcalls::Problems::Unchecked(_) => ("Not checked".to_owned(), Tone::Plain),
-                toolcalls::Problems::Found(lines) => {
-                    (plural(lines.len() as u64, "line", "lines"), Tone::Bad)
-                }
-            });
+            let chip = tool
+                .output
+                .as_deref()
+                .map(|o| match toolcalls::diagnostics(o) {
+                    toolcalls::Problems::Clean(_) => ("No problems".to_owned(), Tone::Good),
+                    toolcalls::Problems::Unchecked(_) => ("Not checked".to_owned(), Tone::Plain),
+                    toolcalls::Problems::Found(lines) => {
+                        (plural(lines.len() as u64, "line", "lines"), Tone::Bad)
+                    }
+                });
             Header {
                 symbol: Symbol::Warning,
                 verb: "Checked",
@@ -330,23 +333,44 @@ mod tests {
 
     #[test]
     fn a_command_says_what_ran_and_how_it_ended() {
-        let ran = header_of(&tool("shell", json!({"command": "cargo test"}), Some("ok"), Some(json!({"exit_code": 1}))));
+        let ran = header_of(&tool(
+            "shell",
+            json!({"command": "cargo test"}),
+            Some("ok"),
+            Some(json!({"exit_code": 1})),
+        ));
         assert_eq!((ran.verb, ran.target.as_str()), ("Ran", "cargo test"));
         assert_eq!(ran.chip, Some(("exit 1".to_owned(), Tone::Bad)));
     }
 
     #[test]
     fn a_read_counts_its_lines_and_a_failure_replaces_the_count() {
-        let mut item = tool("read", json!({"path": "a.rs"}), Some(""), Some(json!({"lines": 40, "shown": 10})));
-        assert_eq!(header_of(&item).chip, Some(("10 of 40 lines".to_owned(), Tone::Plain)));
+        let mut item = tool(
+            "read",
+            json!({"path": "a.rs"}),
+            Some(""),
+            Some(json!({"lines": 40, "shown": 10})),
+        );
+        assert_eq!(
+            header_of(&item).chip,
+            Some(("10 of 40 lines".to_owned(), Tone::Plain))
+        );
         item.is_error = true;
-        assert_eq!(header_of(&item).chip, Some(("Failed".to_owned(), Tone::Bad)));
+        assert_eq!(
+            header_of(&item).chip,
+            Some(("Failed".to_owned(), Tone::Bad))
+        );
     }
 
     #[test]
     fn a_page_is_named_by_its_site_only() {
         let name = format!("{}open", vivianne_core::BROWSER_PREFIX);
-        let opened = header_of(&tool(&name, json!({"url": "https://a.test/x?token=1"}), None, None));
+        let opened = header_of(&tool(
+            &name,
+            json!({"url": "https://a.test/x?token=1"}),
+            None,
+            None,
+        ));
         assert_eq!((opened.verb, opened.target.as_str()), ("Opened", "a.test"));
     }
 

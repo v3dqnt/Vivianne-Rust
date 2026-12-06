@@ -133,7 +133,8 @@ pub fn size(source: &Path) -> Result<(u32, u32), String> {
 /// A picture that cannot be read or saved.
 pub fn keep(kind: Kind, source: &Path, frame: Frame) -> Result<(), String> {
     let temp = std::env::temp_dir().join(format!("viv-crop-{}.png", uuid::Uuid::new_v4()));
-    let result = cut(source, frame, Shape::of(kind), &temp).and_then(|()| profile::set_image(kind, &temp));
+    let result =
+        cut(source, frame, Shape::of(kind), &temp).and_then(|()| profile::set_image(kind, &temp));
     // The temporary file is ours; the profile has its own copy.
     let _ = std::fs::remove_file(&temp);
     result
