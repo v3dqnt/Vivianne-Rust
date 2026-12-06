@@ -1,5 +1,6 @@
 //! The person's profile: a name, a photo and a banner, kept in `~/.viv/profile/`. It is only ever shown in this app
-//! (the Account page); nothing here is sent anywhere. A picked image is copied into the folder under a new name each
+//! (the Account page); nothing here is sent anywhere. A first sign-in may fill a blank name and photo from the account
+//! (`adopt`), and what the person set themselves is never replaced. A picked image is copied into the folder under a new name each
 //! time, so a changed picture is never confused with the one drawn before, and the old copy is removed.
 
 use std::path::{Path, PathBuf};
@@ -57,11 +58,15 @@ fn default_name() -> String {
         .unwrap_or_else(|| "You".to_owned())
 }
 
-fn read_in(dir: &Path) -> Profile {
-    let saved: Saved = std::fs::read_to_string(file(dir))
+fn saved_in(dir: &Path) -> Saved {
+    std::fs::read_to_string(file(dir))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn read_in(dir: &Path) -> Profile {
+    let saved = saved_in(dir);
     let existing = |name: Option<String>| name.map(|n| dir.join(n)).filter(|p| p.is_file());
     Profile {
         name: if saved.name.trim().is_empty() {
@@ -202,6 +207,70 @@ pub fn clear_image(kind: Kind) -> Result<(), String> {
         };
         slot.take()
     })
+}
+
+/// What a sign-in fills in: the name and photo the account has, for whoever has not set their own. Never replaces a
+/// name or a photo the person chose. Best-effort: the caller may drop an error.
+pub fn adopt(name: Option<&str>, picture: Option<(&[u8], &str)>) -> Result<(), String> {
+    let mut cache = CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    adopt_in(&mut cache, &dir(), name, picture)
+}
+
+/// Whether there is no photo yet, so a caller can skip fetching one.
+#[must_use]
+pub fn lacks_photo() -> bool {
+    current().avatar.is_none()
+}
+
+fn adopt_in(
+    slot: &mut Option<Profile>,
+    dir: &Path,
+    name: Option<&str>,
+    picture: Option<(&[u8], &str)>,
+) -> Result<(), String> {
+    let saved = saved_in(dir);
+    // A name is "not chosen" while it is blank or still the one made up from the computer's account.
+    let unchosen = saved.name.trim().is_empty() || saved.name == default_name();
+    let name = name
+        .map(|n| n.trim().chars().take(60).collect::<String>())
+        .filter(|n| !n.is_empty() && !n.chars().any(char::is_control))
+        .filter(|_| unchosen);
+    let picture = picture
+        .filter(|(bytes, ext)| EXTENSIONS.contains(ext) && bytes.len() as u64 <= MAX_IMAGE_BYTES)
+        .filter(|_| read_in(dir).avatar.is_none());
+    if name.is_none() && picture.is_none() {
+        return Ok(());
+    }
+    let file = match picture {
+        Some((bytes, ext)) => {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis());
+            let path = dir.join(format!("avatar-{stamp}.{ext}"));
+            std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+            Some(path)
+        }
+        None => None,
+    };
+    let saved = update_in(slot, dir, |p| {
+        if let Some(name) = name {
+            p.name = name;
+        }
+        if let Some(path) = &file {
+            p.avatar = Some(path.clone());
+        }
+        None
+    });
+    if saved.is_err()
+        && let Some(path) = file
+    {
+        // Nothing refers to the copy, so it is removed rather than left behind.
+        let _ = std::fs::remove_file(path);
+    }
+    saved
 }
 
 /// Up to two capital letters for a name with no photo (whole characters, so an emoji or an accent is not cut).

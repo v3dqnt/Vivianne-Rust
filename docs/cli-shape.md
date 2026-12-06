@@ -110,16 +110,20 @@ With nothing saved the app uses `https://www.ninesi.xyz/vivianne`. It keeps anot
 
 State: one SQLite file (`user_version` 3, upgraded in place from 1 or 2; a newer one is refused and left as it is), with its `-wal` and `-shm` files. No environment variables or settings.
 
-HTTP, JSON in and out. Every call but the directory and sign-in needs `Authorization: Bearer <token>`. `Idempotency-Key` (1 to 64 letters, digits, hyphens) makes a repeated create or join request return the first result. Bodies are at most 64 KiB. Errors are `{"error": text}` with 400, 401, 403, 404, 408, 409, 413, 429, 500 or 503; a project the caller may not see answers like a missing one.
+HTTP, JSON in and out. Every call but the directory and sign-in needs `Authorization: Bearer <token>`. `Idempotency-Key` (1 to 64 letters, digits, hyphens) makes a repeated create or join request return the first result. Bodies are at most 64 KiB, must be `application/json` (otherwise 415), and may hold only the fields a call takes: an extra field is a 400, never merged. `OPTIONS` is 405: the service is for the app, not for browsers, so there are no CORS headers. Errors are `{"error": text, "request_id": id}` with 400, 401, 403, 404, 405, 408, 409, 413, 415, 429, 500 or 503; the id is also in the log line, and nothing else of the request is. A project the caller may not see answers like a missing one. Replies carry `cache-control: no-store`, `x-content-type-options: nosniff` and `referrer-policy: no-referrer`.
+
+Limits (counted in memory by each running instance, so a host's own firewall is still the real defence against a flood), each answering 429 with `retry_after` seconds in the body and `Retry-After` in the header: 240 calls a minute from one address; 10 sign-ins a minute and 30 channel tokens a minute from one address; 300 calls a minute with one session; 20 new things (a project, an invitation, a join request, an ownership offer) an hour with one session; and an address that sent 20 unknown tokens or refused sign-ins in five minutes is slowed for every call that sends credentials. Pages are at most 50. Every call to the database and to the provider has a timeout (10 and 15 seconds). A line of JSON goes to stderr for each sign-in, 401, 403, 429 and 5xx: event, request id, status, method, the route with ids taken out, and a short hash of the address.
 
 | Call | Body |
 |---|---|
+| `GET /v1/health` | (no token; `{"ok": true}`, nothing else) |
 | `GET /v1/directory?q=TEXT&category=NAME&after=SLUG` | |
 | `GET /v1/mine` | (your projects, invitations and waiting requests) |
 | `GET /v1/projects/{id}/me` | (your role, status, waiting request and `offered_ownership`) |
 | `PUT /v1/projects/{id}/listing` | `revision`, `name`, `summary?`, `about?` |
 | `GET /v1/sign-in` | (no token: the provider's sign-in page, client id and scope; 404 when not set up) |
-| `POST /v1/sign-in` | `code`, `code_verifier`, `redirect_uri` (a loopback callback); returns a 30-day `token`, `user`, `name?` |
+| `POST /v1/sign-in` | `code`, `code_verifier`, `redirect_uri` (a loopback callback); returns a 30-day `token`, `user`, `name?` (the handle stands in when the account has no display name), `username?` and `avatar?` (an `https` picture address; no email is asked for) |
+| `POST /v1/realtime-token` | (no body; the session token asks) returns `token`, a JWT signed ES256 by the hub with `role` and `aud` `authenticated`, `sub` the caller, good 15 minutes, and `expires_at` in seconds; 401 without a session, 404 when the service has no `HUB_REALTIME_KEY` |
 | `POST /v1/sign-out` | (ends the token that asks) |
 | `GET /v1/me` | |
 | `POST /v1/projects` | `slug`, `name`, `summary?`, `visibility?`, `join_policy?`, `about?` |

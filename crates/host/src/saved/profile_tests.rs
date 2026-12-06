@@ -49,3 +49,107 @@ fn a_saved_change_is_kept_and_the_picture_it_replaces_is_removed() {
     assert!(!old.exists(), "the replaced picture is removed");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nxxxx";
+
+#[test]
+fn a_sign_in_fills_a_blank_name_and_photo() {
+    let dir = temp();
+    let mut slot = None;
+    adopt_in(&mut slot, &dir, Some("  Ann Lee "), Some((PNG, "png"))).expect("adopted");
+    let shown = read_in(&dir);
+    assert_eq!(shown.name, "Ann Lee");
+    let photo = shown.avatar.expect("a photo");
+    assert_eq!(std::fs::read(photo).expect("reads"), PNG);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn what_the_person_chose_is_never_replaced() {
+    let dir = temp();
+    let chosen = dir.join("avatar-1.png");
+    std::fs::write(&chosen, b"mine").expect("writes");
+    write_in(
+        &dir,
+        &Profile {
+            name: "My Own Name".into(),
+            avatar: Some(chosen.clone()),
+            banner: None,
+        },
+    )
+    .expect("saves");
+    let mut slot = None;
+    adopt_in(&mut slot, &dir, Some("Ann Lee"), Some((PNG, "png"))).expect("nothing to do");
+    let shown = read_in(&dir);
+    assert_eq!(shown.name, "My Own Name");
+    assert_eq!(shown.avatar, Some(chosen));
+    // Their own photo is the only file there: nothing was fetched into the folder.
+    let photos = std::fs::read_dir(&dir)
+        .expect("lists")
+        .filter(|e| {
+            e.as_ref()
+                .is_ok_and(|e| e.file_name().to_string_lossy().starts_with("avatar-"))
+        })
+        .count();
+    assert_eq!(photos, 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_name_made_up_from_the_computers_account_still_counts_as_not_chosen() {
+    let dir = temp();
+    write_in(
+        &dir,
+        &Profile {
+            name: default_name(),
+            ..Profile::default()
+        },
+    )
+    .expect("saves");
+    adopt_in(&mut None, &dir, Some("Ann Lee"), None).expect("adopted");
+    assert_eq!(read_in(&dir).name, "Ann Lee");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn only_a_plain_name_and_a_small_known_picture_are_taken() {
+    let dir = temp();
+    let big = vec![0_u8; usize::try_from(MAX_IMAGE_BYTES).expect("fits") + 1];
+    for (name, picture) in [
+        (Some("line\nbreak"), None),
+        (Some("bell\u{7}"), None),
+        (Some("   "), None),
+        (None, Some((&b"MZ"[..], "exe"))),
+        (None, Some((&b"x"[..], "svg"))),
+        (None, Some((&big[..], "png"))),
+    ] {
+        adopt_in(&mut None, &dir, name, picture).expect("ignored");
+        assert!(!file(&dir).exists(), "{name:?} changed the profile");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_name_is_cut_to_sixty_characters() {
+    let dir = temp();
+    adopt_in(&mut None, &dir, Some(&"é".repeat(100)), None).expect("adopted");
+    assert_eq!(read_in(&dir).name.chars().count(), 60);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_failed_save_leaves_no_picture_behind() {
+    let dir = temp();
+    // The profile file's place is taken by a folder, so writing it fails after the picture was written.
+    std::fs::create_dir_all(file(&dir)).expect("blocks");
+    assert!(adopt_in(&mut None, &dir, None, Some((PNG, "png"))).is_err());
+    let left = std::fs::read_dir(&dir)
+        .expect("lists")
+        .filter(|e| {
+            e.as_ref()
+                .is_ok_and(|e| e.file_name().to_string_lossy().starts_with("avatar-"))
+        })
+        .count();
+    assert_eq!(left, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}

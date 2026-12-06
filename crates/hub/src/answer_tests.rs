@@ -1,0 +1,196 @@
+//! The request path every host shares: limits, content type, request ids.
+
+use std::sync::Arc;
+
+use super::*;
+use crate::sqlite::Database;
+
+const NOW: u64 = 1_000_000;
+
+fn request(method: &str, path: &str, token: Option<&str>, body: &str) -> Incoming {
+    Incoming {
+        method: method.to_owned(),
+        path: path.to_owned(),
+        authorization: token.map(|t| format!("Bearer {t}")),
+        content_type: (!body.is_empty()).then(|| "application/json".to_owned()),
+        client: Some("203.0.113.9".to_owned()),
+        body: body.as_bytes().to_vec(),
+        ..Incoming::default()
+    }
+}
+
+struct Rig {
+    db: Arc<Database>,
+    sign_ins: SignIns,
+}
+
+impl Rig {
+    fn new() -> Self {
+        Self {
+            db: Arc::new(Database::in_memory().expect("opens")),
+            sign_ins: SignIns::new(None),
+        }
+    }
+
+    fn token(&self, user: &str) -> String {
+        self.db
+            .issue_token(&user.into(), NOW, 60 * 60 * 1000)
+            .expect("issued")
+    }
+
+    async fn ask(&self, request: Incoming) -> Response {
+        answer(Arc::clone(&self.db), &self.sign_ins, NOW, request).await
+    }
+}
+
+#[tokio::test]
+async fn the_health_call_needs_no_sign_in_and_says_nothing_else() {
+    let done = Rig::new().ask(request("GET", "/v1/health", None, "")).await;
+    assert_eq!((done.status, done.body), (200, json!({ "ok": true })));
+}
+
+#[tokio::test]
+async fn a_body_must_be_json_and_a_browser_preflight_is_refused() {
+    let rig = Rig::new();
+    let token = rig.token("ann");
+    let mut text = request("POST", "/v1/projects", Some(&token), "{}");
+    text.content_type = Some("text/plain".to_owned());
+    assert_eq!(rig.ask(text).await.status, 415);
+    let mut none = request("POST", "/v1/projects", Some(&token), "{}");
+    none.content_type = None;
+    assert_eq!(rig.ask(none).await.status, 415);
+    let mut charset = request("POST", "/v1/projects", Some(&token), "{}");
+    charset.content_type = Some("Application/JSON; charset=utf-8".to_owned());
+    assert_eq!(
+        rig.ask(charset).await.status,
+        400,
+        "JSON is read; this body is not a project"
+    );
+    assert_eq!(
+        rig.ask(request("OPTIONS", "/v1/me", None, "")).await.status,
+        405
+    );
+}
+
+#[tokio::test]
+async fn a_body_with_a_field_the_call_does_not_take_is_refused_not_merged() {
+    let rig = Rig::new();
+    let token = rig.token("ann");
+    let body = r#"{"slug":"a-project","name":"A","owner":"mallory","role":"owner"}"#;
+    let done = rig
+        .ask(request("POST", "/v1/projects", Some(&token), body))
+        .await;
+    assert_eq!(done.status, 400, "{:?}", done.body);
+    let mine = rig.ask(request("GET", "/v1/mine", Some(&token), "")).await;
+    assert_eq!(mine.body["projects"], json!([]), "nothing was made");
+}
+
+#[tokio::test]
+async fn a_failure_carries_an_id_to_quote_and_a_success_does_not() {
+    let rig = Rig::new();
+    let refused = rig.ask(request("GET", "/v1/me", None, "")).await;
+    assert_eq!(refused.status, 401);
+    assert_eq!(refused.body["request_id"].as_str().map(str::len), Some(12));
+    let token = rig.token("ann");
+    let fine = rig.ask(request("GET", "/v1/me", Some(&token), "")).await;
+    assert_eq!(fine.status, 200);
+    assert!(fine.body.get("request_id").is_none());
+}
+
+#[tokio::test]
+async fn signing_in_is_slowed_for_an_address_that_keeps_asking() {
+    let rig = Rig::new();
+    for _ in 0..SIGN_INS_PER_ADDRESS {
+        let done = rig.ask(request("GET", "/v1/sign-in", None, "")).await;
+        assert_eq!(
+            done.status, 404,
+            "no provider is set up here, which is all this test needs"
+        );
+    }
+    let slowed = rig.ask(request("GET", "/v1/sign-in", None, "")).await;
+    assert_eq!(slowed.status, 429);
+    assert!(slowed.body["retry_after"].as_u64().is_some_and(|s| s >= 1));
+    let mut other = request("GET", "/v1/sign-in", None, "");
+    other.client = Some("198.51.100.4".to_owned());
+    assert_eq!(
+        rig.ask(other).await.status,
+        404,
+        "another address is not affected"
+    );
+}
+
+#[tokio::test]
+async fn an_address_that_keeps_sending_unknown_tokens_is_slowed_even_with_a_good_one() {
+    let rig = Rig::new();
+    let good = rig.token("ann");
+    for i in 0..FAILURES_PER_ADDRESS {
+        let done = rig
+            .ask(request(
+                "GET",
+                "/v1/me",
+                Some(&format!("vivs_guess{i}")),
+                "",
+            ))
+            .await;
+        assert_eq!(done.status, 401);
+    }
+    let slowed = rig.ask(request("GET", "/v1/me", Some(&good), "")).await;
+    assert_eq!(slowed.status, 429);
+    let mut elsewhere = request("GET", "/v1/me", Some(&good), "");
+    elsewhere.client = Some("198.51.100.4".to_owned());
+    assert_eq!(rig.ask(elsewhere).await.status, 200);
+    let public = rig.ask(request("GET", "/v1/directory", None, "")).await;
+    assert_eq!(
+        public.status, 200,
+        "the public directory does not send credentials"
+    );
+}
+
+#[tokio::test]
+async fn making_things_is_metered_for_each_session() {
+    let rig = Rig::new();
+    let token = rig.token("ann");
+    let other = rig.token("bea");
+    for i in 0..MAKING_PER_SESSION {
+        let body = format!(r#"{{"slug":"project-{i:02}","name":"P{i}"}}"#);
+        let done = rig
+            .ask(request("POST", "/v1/projects", Some(&token), &body))
+            .await;
+        assert_eq!(done.status, 200, "{i}: {:?}", done.body);
+    }
+    let over = rig
+        .ask(request(
+            "POST",
+            "/v1/projects",
+            Some(&token),
+            r#"{"slug":"one-more","name":"X"}"#,
+        ))
+        .await;
+    assert_eq!(over.status, 429, "{:?}", over.body);
+    let reading = rig.ask(request("GET", "/v1/mine", Some(&token), "")).await;
+    assert_eq!(reading.status, 200, "reading is not metered like making");
+    let theirs = rig
+        .ask(request(
+            "POST",
+            "/v1/projects",
+            Some(&other),
+            r#"{"slug":"bea-one","name":"B"}"#,
+        ))
+        .await;
+    assert_eq!(theirs.status, 200, "another session has its own allowance");
+}
+
+#[test]
+fn a_log_line_names_the_route_without_who_or_what() {
+    assert_eq!(
+        route_label("/v1/projects/6ebb006ab/members/alice/role"),
+        "/v1/projects/:id/members/:user/role"
+    );
+    assert_eq!(
+        route_label("/v1/join-requests/abc/decide"),
+        "/v1/join-requests/abc/decide"
+    );
+    assert_eq!(route_label("/v1/me"), "/v1/me");
+    assert_ne!(short("203.0.113.9"), "203.0.113.9");
+    assert_eq!(short("203.0.113.9").len(), 12);
+}

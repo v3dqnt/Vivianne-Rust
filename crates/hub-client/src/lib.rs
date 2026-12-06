@@ -1,8 +1,10 @@
 //! A person's side of the shared-projects service. The shapes are `vivianne_projects::wire`'s; nothing here decides
 //! who may do what, the service does.
 
+pub mod avatar;
 pub mod config;
 mod http;
+pub mod realtime;
 pub mod signin;
 
 use async_trait::async_trait;
@@ -13,8 +15,8 @@ use vivianne_projects::membership::{Membership, Status};
 use vivianne_projects::model::{Lifecycle, Project, ProjectId, Visibility};
 use vivianne_projects::permission::Role;
 use vivianne_projects::wire::{
-    Audit, Create, Directory, EditListing, Me, Members, Mine, OwnRequest, Requests, Seen, SignIn,
-    SignInSettings, SignedIn, Standing,
+    Audit, Create, Directory, EditListing, Me, Members, Mine, OwnRequest, RealtimeToken, Requests,
+    Seen, SignIn, SignInSettings, SignedIn, Standing,
 };
 
 pub use http::Http;
@@ -216,6 +218,16 @@ impl<T: Transport> Client<T> {
             .call(Request::post("/v1/sign-out".to_owned(), json!({})), true)
             .await?;
         Ok(())
+    }
+
+    /// A short token for the shared-project channel, for whoever this session belongs to. `NotFound` when the service
+    /// has no channel set up. Prefer [`realtime::RealtimeTokens`], which keeps one until it is nearly over.
+    pub async fn realtime_token(&self) -> Result<RealtimeToken, Error> {
+        self.call(
+            Request::post("/v1/realtime-token".to_owned(), json!({})),
+            true,
+        )
+        .await
     }
 
     /// Who the token belongs to.

@@ -5,10 +5,30 @@ use std::sync::Arc;
 
 use futures::channel::oneshot;
 use vivianne_hub_client::signin::Attempt;
-use vivianne_hub_client::{Client, Error, Http, Transport, config};
+use vivianne_hub_client::{Client, Error, Http, Transport, avatar, config};
 use vivianne_projects::wire::Listing;
 
 use super::{Explore, Service};
+use crate::saved::profile;
+
+/// Fills a blank profile from what the account signed in with: its name (or handle) and picture. Best-effort: a
+/// picture that cannot be fetched, or a profile that cannot be saved, never fails the sign-in. Nothing the person
+/// set themselves is replaced (`profile::adopt`).
+async fn adopt_profile(name: Option<String>, picture_address: Option<String>) {
+    let picture = match picture_address.filter(|_| profile::lacks_photo()) {
+        Some(address) => avatar::fetch(&address).await.ok(),
+        None => None,
+    };
+    let _ = tokio::task::spawn_blocking(move || {
+        profile::adopt(
+            name.as_deref(),
+            picture
+                .as_ref()
+                .map(|(bytes, ext)| (bytes.as_slice(), *ext)),
+        )
+    })
+    .await;
+}
 
 /// A sign-in under way.
 pub(super) struct Waiting {
@@ -212,6 +232,7 @@ impl Explore {
                 futures::future::Either::Right(_) => return Ok(None),
             };
             config::save_token(&address, Some(&done.token)).await?;
+            adopt_profile(done.name.or(done.username), done.avatar).await;
             config::token(&address).await.map(Some)
         }
         .await;

@@ -73,7 +73,16 @@ fn callback(line: &str, state: &str) -> Option<Result<String, String>> {
         Some(code) => Ok(code),
         None => Err(match value("error").as_deref() {
             Some("access_denied") => "The sign-in was cancelled in the browser.".to_owned(),
-            _ => "The sign-in didn't finish in the browser.".to_owned(),
+            // The provider's error code, kept to letters, digits and underscores: it is only ever shown to the person.
+            other => {
+                let code: String = other
+                    .unwrap_or("none")
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .take(40)
+                    .collect();
+                format!("The sign-in didn't finish in the browser (the provider said: {code}).")
+            }
         }),
     })
 }
@@ -149,6 +158,19 @@ impl Attempt {
             let _ = stream.write_all(reply.as_bytes()).await;
             return found;
         }
+    }
+
+    /// Waits for the browser and returns the code, the PKCE verifier and the redirect address, without handing them to
+    /// the hub. For looking at what the provider's tokens are (`examples/clerk_probe.rs`); signing in goes through
+    /// [`Attempt::finish`], where the hub exchanges the code.
+    ///
+    /// # Errors
+    /// Nothing came back in time, or the person cancelled.
+    pub async fn take_code(self) -> Result<(String, String, String), String> {
+        let code = tokio::time::timeout(WAIT, self.code())
+            .await
+            .map_err(|_| "Nothing came back from the browser in five minutes.".to_owned())??;
+        Ok((code, self.verifier, self.redirect_uri))
     }
 
     /// Waits for the browser, then has the hub finish the sign-in.

@@ -15,7 +15,7 @@ thiserror.workspace = true
 async-trait.workspace = true
 reqwest.workspace = true
 # The browser sign-in: a loopback listener, and PKCE.
-tokio = { workspace = true, features = ["io-util", "net", "time"] }
+tokio = { workspace = true, features = ["io-util", "net", "sync", "time"] }
 base64 = "0.22"
 rand = "0.9"
 sha2 = "0.10"
