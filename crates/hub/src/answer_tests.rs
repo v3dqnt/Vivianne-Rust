@@ -19,6 +19,26 @@ fn request(method: &str, path: &str, token: Option<&str>, body: &str) -> Incomin
     }
 }
 
+#[test]
+fn the_websites_sign_in_is_off_unless_set_up_and_needs_a_token() {
+    let rig = Rig::new();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let asked = |token: Option<&str>| {
+        runtime
+            .block_on(answer(
+                rig.db.clone(),
+                &rig.sign_ins,
+                NOW,
+                request("POST", "/v1/sign-in/session", token, ""),
+            ))
+            .status
+    };
+    assert_eq!(asked(Some("a.b.c")), 404);
+    assert_eq!(asked(None), 404);
+}
+
 struct Rig {
     db: Arc<Database>,
     sign_ins: SignIns,

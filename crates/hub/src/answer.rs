@@ -21,6 +21,8 @@ const HOUR: u64 = 60 * MINUTE;
 const PER_ADDRESS: u32 = 240;
 /// Signing in, from one address: it asks the provider, and it is the call a guesser would use.
 const SIGN_INS_PER_ADDRESS: u32 = 10;
+/// The website trades its Clerk session for a token here.
+const WEBSITE_SIGN_IN: &str = "/v1/sign-in/session";
 /// Channel tokens, from one address: a person needs one every quarter of an hour.
 const TOKENS_PER_ADDRESS: u32 = 30;
 /// Every call, with one session.
@@ -140,7 +142,7 @@ fn limited(sign_ins: &SignIns, now: u64, request: &Incoming) -> Option<Response>
         .authorization
         .as_deref()
         .and_then(|v| v.strip_prefix("Bearer "));
-    let signing_in = request.path == "/v1/sign-in";
+    let signing_in = request.path == "/v1/sign-in" || request.path == WEBSITE_SIGN_IN;
     let token_call = request.path == "/v1/realtime-token";
     // An address that keeps being refused is slowed down for everything that sends credentials.
     if (bearer.is_some() || signing_in)
@@ -209,6 +211,16 @@ async fn dispatch<B: Backend + 'static>(
             .handle(&*db, now, &request.method, &request.body)
             .await;
     }
+    // The website's session, traded for a short token of the hub's own. The bearer here is Clerk's, not the hub's.
+    if request.path == WEBSITE_SIGN_IN {
+        let token = request
+            .authorization
+            .as_deref()
+            .and_then(|v| v.strip_prefix("Bearer "));
+        return sign_ins
+            .website_session(&*db, now, &request.method, token)
+            .await;
+    }
     // A short token for the shared-project channel. The session lookup is storage, so it is made where storage may
     // block; the signing after it is local and quick.
     if request.path == "/v1/realtime-token" {
@@ -273,7 +285,8 @@ pub async fn answer<B: Backend + 'static>(
         if let Some(refused) = limited(sign_ins, now, &request) {
             break 'reply refused;
         }
-        let signing_in = request.path == "/v1/sign-in" && request.method == "POST";
+        let signing_in = (request.path == "/v1/sign-in" || request.path == WEBSITE_SIGN_IN)
+            && request.method == "POST";
         let (shown, client) = (
             Incoming {
                 method: request.method.clone(),

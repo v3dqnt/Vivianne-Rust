@@ -123,6 +123,7 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `PUT /v1/projects/{id}/listing` | `revision`, `name`, `summary?`, `about?` |
 | `GET /v1/sign-in` | (no token: the provider's sign-in page, client id and scope; 404 when not set up) |
 | `POST /v1/sign-in` | `code`, `code_verifier`, `redirect_uri` (a loopback callback); returns a 30-day `token`, `user`, `name?` (the handle stands in when the account has no display name), `username?` and `avatar?` (an `https` picture address; no email is asked for) |
+| `POST /v1/sign-in/session` | the bearer is the website's Clerk session token (RS256, checked against the issuer's published keys; `iss`, `exp`, and `azp` one of `HUB_SESSION_ORIGINS`) and there is no body; returns `{token, user}` with a hub token good one hour; 401 for a token that is wrong in any way, 404 when the service has no `HUB_SESSION_ORIGINS` |
 | `POST /v1/realtime-token` | (no body; the session token asks) returns `token`, a JWT signed ES256 by the hub with `role` and `aud` `authenticated`, `sub` the caller, good 15 minutes, and `expires_at` in seconds; 401 without a session, 404 when the service has no `HUB_REALTIME_KEY` |
 | `POST /v1/sign-out` | (ends the token that asks) |
 | `GET /v1/me` | returns `user`, `name?`, `bio` (plain text, at most 500 characters), `avatar?` and `banner?` (paths in file storage, not web addresses) |

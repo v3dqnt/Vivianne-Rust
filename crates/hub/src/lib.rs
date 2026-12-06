@@ -14,6 +14,7 @@ pub mod realtime;
 mod schema;
 #[cfg(feature = "server")]
 pub mod server;
+pub mod session_jwt;
 pub mod sessions;
 pub mod signin;
 #[cfg(feature = "sqlite")]
