@@ -1,5 +1,6 @@
 // Your profile as others will see it: the banner and picture, your name and bio, then grouped lists of what is yours.
 // Bio, links, connected accounts, contributions and achievements have nothing behind them yet: each says so.
+import { memo } from 'react'
 import { useGpuixRequired } from '@gpuix/react'
 import type { PictureKind } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
@@ -29,6 +30,20 @@ const ACHIEVEMENTS: { name: string; about: string; icon: IconName }[] = [
   { name: 'Regular', about: 'Seven days in a row', icon: 'calendar' },
   { name: 'Centurion', about: 'A hundred threads', icon: 'trophy' },
 ]
+
+/** One achievement's tile. Memoised, so a change elsewhere on the page does not draw it again. */
+const Badge = memo(function Badge({ badge }: { badge: (typeof ACHIEVEMENTS)[number] }) {
+  const { colors, scale } = useLook()
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '32.6%', paddingTop: 16, paddingBottom: 14, paddingLeft: 8, paddingRight: 8, borderRadius: radius.composer - 4, backgroundColor: colors.surface2 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface3 }}>
+        <Icon name={badge.icon} color={colors.inkSubtle} size={18} />
+      </div>
+      <text style={{ width: '100%', textAlign: 'center', color: colors.inkMuted, fontSize: 13 * scale, fontWeight: 600 }}>{badge.name}</text>
+      <text style={{ width: '100%', textAlign: 'center', color: colors.inkSubtle, fontSize: 11 * scale }}>{badge.about}</text>
+    </div>
+  )
+})
 
 export function AccountPage({ api }: PageProps) {
   const { colors, scale } = useLook()
@@ -90,15 +105,7 @@ export function AccountPage({ api }: PageProps) {
 
           <Section title="Achievements" note={`0 of ${ACHIEVEMENTS.length}`}>
             <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 4, flexShrink: 0 }}>
-              {ACHIEVEMENTS.map(badge => (
-                <div key={badge.name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '32.6%', paddingTop: 16, paddingBottom: 14, paddingLeft: 8, paddingRight: 8, borderRadius: radius.composer - 4, backgroundColor: colors.surface2 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface3 }}>
-                    <Icon name={badge.icon} color={colors.inkSubtle} size={18} />
-                  </div>
-                  <text style={{ width: '100%', textAlign: 'center', color: colors.inkMuted, fontSize: 13 * scale, fontWeight: 600 }}>{badge.name}</text>
-                  <text style={{ width: '100%', textAlign: 'center', color: colors.inkSubtle, fontSize: 11 * scale }}>{badge.about}</text>
-                </div>
-              ))}
+              {ACHIEVEMENTS.map(badge => <Badge key={badge.name} badge={badge} />)}
             </div>
           </Section>
         </div>

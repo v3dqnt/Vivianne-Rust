@@ -1,12 +1,11 @@
 // The grouped list every redesigned Settings page is built from: a small caption over a rounded list of rows, each row
 // a coloured mark, a title with a line under it, and its control at the end.
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { Icon, type IconName } from '../../ui/icon'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 
-/** A small caption over a rounded list: what the list is, then its rows. */
-export function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+function SectionView({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   const { colors } = useLook()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 8 }}>
@@ -19,8 +18,10 @@ export function Section({ title, note, children }: { title: string; note?: strin
   )
 }
 
-/** A coloured square holding an icon, the way a row starts. */
-export function Mark({ color, icon }: { color: string; icon: IconName }) {
+/** A small caption over a rounded list: what the list is, then its rows. */
+export const Section = memo(SectionView)
+
+function MarkView({ color, icon }: { color: string; icon: IconName }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: 28, height: 28, borderRadius: 5, backgroundColor: color }}>
       <Icon name={icon} color="#ffffff" size={15} />
@@ -28,8 +29,10 @@ export function Mark({ color, icon }: { color: string; icon: IconName }) {
   )
 }
 
-/** One row: its mark, its title and the line under it, and its control at the end. */
-export function Item({ mark, icon, color, title, detail, end }: { mark?: ReactNode; icon?: IconName; color?: string; title: string; detail?: string; end?: ReactNode }) {
+/** A coloured square holding an icon, the way a row starts. */
+export const Mark = memo(MarkView)
+
+function ItemView({ mark, icon, color, title, detail, end }: { mark?: ReactNode; icon?: IconName; color?: string; title: string; detail?: string; end?: ReactNode }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 0, minHeight: 52, paddingLeft: 12, paddingRight: 12, paddingTop: 6, paddingBottom: 6 }}>
       {mark ?? (icon && <Mark color={color ?? TINT.grey} icon={icon} />)}
@@ -41,6 +44,9 @@ export function Item({ mark, icon, color, title, detail, end }: { mark?: ReactNo
     </div>
   )
 }
+
+/** One row: its mark, its title and the line under it, and its control at the end. */
+export const Item = memo(ItemView)
 
 /** Room inside a list for what is not a row: a form, a search, a note. */
 export function Pad({ children }: { children: ReactNode }) {

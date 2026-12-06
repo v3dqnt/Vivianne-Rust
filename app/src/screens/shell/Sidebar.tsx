@@ -1,8 +1,7 @@
-// The left sidebar, the full height of the window: the project, its pages, its threads, and Settings and Usage. While
-// Settings is open it holds Settings' own pages instead, and a way back.
+// The left sidebar, the full height of the window: the project, its pages, its threads, and Settings and Usage.
 import type { ReactNode } from 'react'
 import { IconButton, Row } from '../../ui/button'
-import { DragArea, framed, TrafficLights } from '../../ui/frame'
+import { framed } from '../../ui/frame'
 import { Icon, type IconName } from '../../ui/icon'
 import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
@@ -12,7 +11,6 @@ import type { PickFolder } from './threadMoves'
 import type { Shell } from './useShell'
 import { Banner, type Member, type PickPicture } from './Banner'
 import { fill } from '../../ui/layout'
-import { SettingsNav, type SettingsPages } from '../settings/Settings'
 import { CollapseButton } from './CollapseButton'
 import { SIDEBAR_WIDTH } from './width'
 
@@ -26,7 +24,7 @@ const PAGE_ICONS: Record<(typeof LISTED)[number]['name'], IconName> = {
   pair: 'pair',
 }
 
-export function Sidebar({ shell, onLeft, onCollapse, onSettings, members, pickPicture, pickFolder, settings }: {
+export function Sidebar({ shell, onLeft, onCollapse, onSettings, members, pickPicture, pickFolder }: {
   shell: Shell
   pickFolder: PickFolder
   onLeft: boolean
@@ -34,8 +32,6 @@ export function Sidebar({ shell, onLeft, onCollapse, onSettings, members, pickPi
   onSettings: () => void
   members: Member[]
   pickPicture: PickPicture
-  /** Settings is open: its pages are listed here, and `onClose` goes back to the project. */
-  settings?: { pages: SettingsPages; onClose: () => void }
 }) {
   const { colors } = useLook()
   const sidebar = shell.sidebar
@@ -52,9 +48,7 @@ export function Sidebar({ shell, onLeft, onCollapse, onSettings, members, pickPi
         backgroundColor: colors.sidebar,
       }}
     >
-      {settings ? (
-        <SettingsSide pages={settings.pages} onClose={settings.onClose} onCollapse={onCollapse} lights={framed && !onLeft} />
-      ) : sidebar && (
+      {sidebar && (
         <>
           <Banner sidebar={sidebar} shell={shell} members={members} pickPicture={pickPicture} lights={framed && !onLeft} />
           <div style={{ display: 'flex', flexDirection: 'column', ...fill, padding: 8 }}>
@@ -76,31 +70,6 @@ export function Sidebar({ shell, onLeft, onCollapse, onSettings, members, pickPi
         </>
       )}
     </div>
-  )
-}
-
-/** Settings' pages in the sidebar, under a way back to where you were. */
-function SettingsSide({ pages, onClose, onCollapse, lights }: { pages: SettingsPages; onClose: () => void; onCollapse: () => void; lights: boolean }) {
-  const { colors } = useLook()
-  return (
-    <>
-      {/* The same height as the strip over the page beside it. */}
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, height: 40, flexShrink: 0, paddingLeft: 8, paddingRight: lights ? 4 : 8 }}>
-        {framed ? <DragArea /> : <div style={{ display: 'flex', flexGrow: 1 }} />}
-        {lights && <TrafficLights />}
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', ...fill, gap: 10, padding: 8 }}>
-        <Row testId="settings-close" label="Close Settings" onPress={onClose}>
-          <Icon name="back" color={colors.inkSubtle} />
-          <Text tone="muted">Back to the app</Text>
-        </Row>
-        <div style={{ display: 'flex', paddingLeft: 10, paddingTop: 4, flexShrink: 0 }}>
-          <Text size="base" weight={600}>Settings</Text>
-        </div>
-        <SettingsNav pages={pages} />
-        <Foot onCollapse={onCollapse} />
-      </div>
-    </>
   )
 }
 

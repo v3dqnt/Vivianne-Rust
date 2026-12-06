@@ -56,8 +56,8 @@ test('Settings has no lines, and sits in the middle of its room', async () => {
     // The first card follows the page's name and what it is for, with no gulf between them.
     const about = await screen.window.getByTestId('settings-about').bounds()
     expect(about.height).toBeLessThan(80)
-    if (at === 'appearance') await screen.until(() => screen.there('mode'))
-    if (at === 'appearance') expect((await screen.window.getByTestId('mode').bounds()).y - about.y - about.height).toBeLessThan(140)
+    if (at === 'appearance') await screen.until(() => screen.there('mode-dark'))
+    if (at === 'appearance') expect((await screen.window.getByTestId('mode-dark').bounds()).y - about.y - about.height).toBeLessThan(140)
     screen.unmount()
   }
 }, 120_000)

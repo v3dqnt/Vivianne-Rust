@@ -21,18 +21,18 @@ async function open() {
 
 afterAll(() => settings.resetShortcut('sidebar.toggle'))
 
-test('Settings opens as a page with its own pages in the sidebar, and closes back to the project', async () => {
+test('Settings opens as a box over the window, and closes back to the project', async () => {
   const screen = await open()
   await screen.press('page-inbox')
   await screen.press('page-settings')
-  // The sidebar lists Settings' pages in place of the project's.
+  // A box with its own list of pages; the project's sidebar stays behind it.
+  expect(await screen.there('settings-dialog')).toBe(true)
   expect(await screen.there('settings-account')).toBe(true)
-  expect(await screen.there('page-inbox')).toBe(false)
   await screen.press('settings-memory')
   expect(await screen.there('settings-title')).toBe(true)
 
   await screen.press('settings-close')
-  expect(await screen.there('settings-account')).toBe(false)
+  await screen.until(async () => !(await screen.there('settings-dialog')))
   expect(await screen.there('page-inbox')).toBe(true)
 
   screen.keys('ctrl-,')

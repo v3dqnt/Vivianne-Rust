@@ -5,3 +5,6 @@
 
 `arrow-left`, `circle-dot`, `undo`, `git-pull-request`, `clock`, `users`, `square-pen` and `chart-column` are
 [Lucide](https://lucide.dev) icons (ISC, `LICENSE-LUCIDE`): the old app had no Iconoir file for them.
+
+`lobe-*.svg` are the cloud providers' marks from [LobeHub Icons](https://github.com/lobehub/lobe-icons) 1.107.0 (MIT). `apps/` holds
+every connectable app's mark; its own README says where each came from.
