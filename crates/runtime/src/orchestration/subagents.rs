@@ -2,7 +2,7 @@
 //! alone in a registry the tools look things up in, so a parent can start several, go on with its own work, and
 //! come back for the answers.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -16,10 +16,16 @@ use super::metering;
 use super::{AgentSpec, Caller, Spawner};
 use crate::{Agent, AgentEvent};
 
-/// Most subagents working at once, across every thread.
-pub const MAX_ACTIVE: usize = 6;
+/// Most subagents working at once, across every thread, when the settings do not say otherwise.
+pub const MAX_ACTIVE: usize = crate::config::stored::DEFAULT_MAX_ACTIVE_SUBAGENTS;
+/// The limit the settings may set (see `set_max_active`).
+static ACTIVE_LIMIT: AtomicUsize = AtomicUsize::new(MAX_ACTIVE);
+const MAX_ACTIVE_RANGE: (usize, usize) = crate::config::stored::MAX_ACTIVE_RANGE;
 /// Longest an answer is that goes back into a parent's context.
 const MAX_OUTPUT_CHARS: usize = 30_000;
+/// How many finished subagents the registry keeps (the most recent): each holds its answer, which can be 30,000
+/// characters, so without a limit a long session grows with every subagent it ever started.
+const KEEP_FINISHED: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Status {
@@ -54,6 +60,15 @@ pub struct Handle {
 }
 
 impl Handle {
+    /// Whether it has stopped, without copying its answer.
+    #[must_use]
+    pub fn is_done(&self) -> bool {
+        self.status
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_done()
+    }
+
     #[must_use]
     pub fn status(&self) -> Status {
         self.status
@@ -82,14 +97,14 @@ impl Handle {
 
     /// Settles it, unless a kill already did and said why.
     pub(super) fn settle(&self, status: Status) {
-        if !self.status().is_done() {
+        if !self.is_done() {
             self.finish(status);
         }
     }
 
     /// Stops it, if it is still working. True when it was.
     pub fn kill(&self, reason: Option<String>) -> bool {
-        if self.status().is_done() {
+        if self.is_done() {
             return false;
         }
         self.cancel.cancel();
@@ -184,7 +199,7 @@ impl Registry {
 
     #[must_use]
     pub fn active(&self) -> usize {
-        self.all().iter().filter(|h| !h.status().is_done()).count()
+        self.all().iter().filter(|h| !h.is_done()).count()
     }
 
     /// The next free `agent-N` for `thread`.
@@ -224,6 +239,43 @@ pub struct Start {
     pub spec: AgentSpec,
 }
 
+/// Forgets the oldest finished entries beyond `keep`. A forgotten one is no longer found by `task_output`.
+fn prune(all: &mut Vec<Arc<Handle>>, keep: usize) {
+    let finished = all.iter().filter(|h| h.is_done()).count();
+    let mut drop_oldest = finished.saturating_sub(keep);
+    all.retain(|h| {
+        if drop_oldest > 0 && h.is_done() {
+            drop_oldest -= 1;
+            return false;
+        }
+        true
+    });
+}
+
+/// Sets how many subagents may work at once (the settings' `maxActiveSubagents`, from the surface that builds a run).
+pub fn set_max_active(limit: usize) {
+    ACTIVE_LIMIT.store(
+        limit.clamp(MAX_ACTIVE_RANGE.0, MAX_ACTIVE_RANGE.1),
+        Ordering::Relaxed,
+    );
+}
+
+/// How many subagents may work at once now.
+#[must_use]
+pub fn max_active() -> usize {
+    ACTIVE_LIMIT.load(Ordering::Relaxed)
+}
+
+/// Whether one more subagent fits: `Err` names the limit when `active` already reaches `limit`.
+fn room_left(active: usize, limit: usize) -> Result<(), String> {
+    if active < limit {
+        return Ok(());
+    }
+    Err(format!(
+        "{limit} subagents are already working. Wait for some to finish (task_output, wait_tasks) or stop one (kill_task) first."
+    ))
+}
+
 /// A new running entry for `caller`, if there is room for one.
 fn register(
     caller: &Caller,
@@ -233,11 +285,8 @@ fn register(
 ) -> Result<Arc<Handle>, String> {
     let registry = Registry::global();
     let mut all = registry.all.lock().unwrap_or_else(PoisonError::into_inner);
-    if all.iter().filter(|h| !h.status().is_done()).count() >= MAX_ACTIVE {
-        return Err(format!(
-            "{MAX_ACTIVE} subagents are already working. Wait for some to finish (task_output, wait_tasks) or stop one (kill_task) first."
-        ));
-    }
+    prune(&mut all, KEEP_FINISHED);
+    room_left(all.iter().filter(|h| !h.is_done()).count(), max_active())?;
     let (finished, _) = watch::channel(false);
     let handle = Arc::new(Handle {
         id: uuid::Uuid::new_v4().to_string(),
@@ -293,7 +342,20 @@ pub fn start_coding(
     job: CodingJob,
 ) -> Result<Arc<Handle>, String> {
     let handle = register(caller, name, description, job.agent.clone())?;
-    tokio::spawn(coding::drive(agents, job, handle.clone()));
+    // Asked here: the task that drives it is not within the parent's tool call.
+    let edits = crate::edits::current();
+    let driver = handle.clone();
+    tokio::spawn(async move {
+        // It writes files itself, so the folder is marked as worked in for as long as it runs.
+        let turn = match &edits {
+            Some(edits) => Some(edits.turn(None, &[]).await),
+            None => None,
+        };
+        coding::drive(agents, job, driver).await;
+        if let Some(turn) = turn {
+            turn.finish().await;
+        }
+    });
     Ok(handle)
 }
 
@@ -373,6 +435,62 @@ pub(super) fn cut(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_subagent_waits_when_the_limit_is_reached() {
+        assert!(room_left(5, 6).is_ok());
+        assert!(room_left(3, 3).is_err());
+        let why = room_left(6, 6).unwrap_err();
+        assert!(why.starts_with("6 subagents"), "{why}");
+    }
+
+    #[test]
+    fn the_saved_limit_is_the_one_the_registry_uses() {
+        set_max_active(2);
+        assert_eq!(max_active(), 2);
+        set_max_active(MAX_ACTIVE);
+        assert_eq!(max_active(), MAX_ACTIVE);
+    }
+
+    fn handle(name: &str, done: bool) -> Arc<Handle> {
+        let handle = Arc::new(Handle {
+            id: name.to_owned(),
+            name: name.to_owned(),
+            description: String::new(),
+            profile: String::new(),
+            thread: "t".to_owned(),
+            started: Instant::now(),
+            status: Mutex::new(Status::Running),
+            finished: watch::channel(false).0,
+            cancel: CancellationToken::new(),
+            tool_calls: AtomicU32::new(0),
+        });
+        if done {
+            handle.finish(Status::Completed("answer".to_owned()));
+        }
+        handle
+    }
+
+    #[test]
+    fn the_registry_keeps_the_newest_finished_subagents_and_every_running_one() {
+        let mut all: Vec<_> = (0..8).map(|n| handle(&format!("done-{n}"), true)).collect();
+        all.insert(2, handle("running-early", false));
+        all.push(handle("running-late", false));
+        prune(&mut all, 3);
+        let names: Vec<_> = all.iter().map(|h| h.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "running-early",
+                "done-5",
+                "done-6",
+                "done-7",
+                "running-late"
+            ]
+        );
+        prune(&mut all, 3);
+        assert_eq!(all.len(), 5, "nothing more to drop");
+    }
 
     #[test]
     fn a_name_is_lower_case_short_and_not_lead() {

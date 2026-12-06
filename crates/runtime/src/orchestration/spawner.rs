@@ -62,7 +62,10 @@ impl Spawner for Standard {
             .with_max_steps(settings.max_agent_steps.value)
             .with_instructions(vec![spec.folder.display().to_string()]);
         set_standing(&agent, spec.mode);
-        Ok(agent)
+        Ok(match crate::edits::current() {
+            Some(recording) => agent.with_edits(recording),
+            None => agent,
+        })
     }
 }
 
@@ -117,6 +120,89 @@ mod tests {
         let tools = tools_for(&spec, settings);
         assert_eq!(tools.confinement().get(), SandboxMode::ReadOnly);
         assert!(tools.get("team_task_list").is_some() && tools.get("task").is_none());
+    }
+
+    /// Writes one file, then says it is done.
+    struct Writes(Mutex<bool>);
+
+    #[async_trait]
+    impl Provider for Writes {
+        fn id(&self) -> &'static str {
+            "writes"
+        }
+
+        async fn stream(&self, _request: &ChatRequest) -> Result<EventStream, ProviderError> {
+            let wrote = std::mem::replace(&mut *self.0.lock().unwrap(), true);
+            let call = ChatEvent::ToolCall(vivianne_core::ToolCall {
+                id: "w".into(),
+                name: "write".into(),
+                args: serde_json::json!({ "path": "by-child.txt", "content": "child" }),
+            });
+            let said = if wrote { vec![] } else { vec![Ok(call)] };
+            Ok(Box::pin(futures::stream::iter(
+                said.into_iter().chain([Ok(ChatEvent::Done)]),
+            )))
+        }
+    }
+
+    /// A subagent is built while the parent's tool runs and then works on a task of its own.
+    #[tokio::test]
+    async fn a_subagent_built_during_a_tool_call_records_under_the_parents_message() {
+        let base =
+            std::env::temp_dir().join(format!("viv-spawn-edits-{}", uuid::Uuid::new_v4().simple()));
+        let dir = base.join("work");
+        std::fs::create_dir_all(&dir).expect("made");
+        let project = crate::edits::Project::open_at(
+            &dir,
+            base.join("history"),
+            crate::edits::Limits::default(),
+        )
+        .expect("history");
+        let recording = crate::edits::Recording::of(project, dir.clone());
+        let spec = AgentSpec {
+            folder: dir.clone(),
+            mode: Mode::Auto,
+            system: String::new(),
+            model: Some(("writes".into(), "m".into())),
+            provider: Some(crate::orchestration::ParentProvider(Arc::new(Writes(
+                Mutex::new(false),
+            )))),
+            confinement: Confinement::default(),
+            team: false,
+        };
+        let history = [Message::new(Role::User, "Parent asks")];
+        let turn = recording.turn(Some("t1".to_owned()), &history).await;
+        let mut built = None;
+        turn.around("task", &serde_json::json!({}), async {
+            built = Some(Standard.build(&spec).expect("built"));
+        })
+        .await;
+        let child = built.expect("built");
+        tokio::spawn(async move {
+            let (events, _seen) = tokio::sync::mpsc::unbounded_channel();
+            let mut history = vec![Message::new(Role::User, "write it")];
+            child
+                .run(&mut history, &events, Thinking::Off)
+                .await
+                .expect("runs");
+        })
+        .await
+        .expect("joined");
+        turn.finish().await;
+        let made = recording.project().expect("opens").entries().expect("read");
+        let said: Vec<_> = made
+            .iter()
+            .map(|e| (e.path.as_str(), e.source, e.origin.prompt.as_deref()))
+            .collect();
+        assert_eq!(
+            said,
+            [(
+                "by-child.txt",
+                crate::edits::Source::Tool,
+                Some("Parent asks")
+            )]
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[tokio::test]

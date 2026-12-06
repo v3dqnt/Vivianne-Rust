@@ -16,7 +16,8 @@ members = [
     "crates/memory",
     "crates/multiplayer",
     "crates/remote",
-    "crates/shell",
+    "crates/host",
+    "crates/addon",
     "crates/projects",
     "crates/hub",
     "crates/sandbox",
@@ -53,14 +54,10 @@ vivianne-app-api = { path = "crates/app-api" }
 vivianne-projects = { path = "crates/projects" }
 vivianne-hub-client = { path = "crates/hub-client" }
 vivianne-sandbox = { path = "crates/sandbox" }
-
-# gpui-component's Settings dialog is restyled (a flat sidebar, a real page header, headings that read as headings).
-# Vendored from 0.9.1 with those changes only; see vendor/gpui-component/README.md.
-[patch.crates-io]
-gpui-component = { path = "vendor/gpui-component" }
+vivianne-host = { path = "crates/host" }
 
 [workspace.lints.rust]
-# deny, not forbid: only the shell's Windows glue may opt in with #[allow(unsafe_code)].
+# deny, not forbid: a crate with a real need may opt in with #[allow(unsafe_code)].
 unsafe_code = "deny"
 missing_debug_implementations = "warn"
 
@@ -89,9 +86,3 @@ debug = false
 [profile.debugging]
 inherits = "dev"
 debug = true
-
-[profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 1
-strip = "debuginfo"

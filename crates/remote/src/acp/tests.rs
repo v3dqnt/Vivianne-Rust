@@ -478,7 +478,10 @@ async fn a_prompt_keeps_the_persons_title_and_what_was_added_elsewhere() {
 }
 
 /// Vivianne's own ACP client against its own server, answering every question with `allow`.
-async fn client_writes(allow: bool, name: &str) -> (vivianne_providers::acp::TurnEnd, PathBuf, Vec<String>) {
+async fn client_writes(
+    allow: bool,
+    name: &str,
+) -> (vivianne_providers::acp::TurnEnd, PathBuf, Vec<String>) {
     use vivianne_providers::acp::{AcpEvent, DELEGATED, PromptPart, TurnRequest, run_over};
 
     let dir = folder(name);
@@ -524,6 +527,16 @@ async fn client_writes(allow: bool, name: &str) -> (vivianne_providers::acp::Tur
     (end, dir, answer.await.unwrap())
 }
 
+/// The reply's last words arrive just ahead of the answer that ends the turn; none may be lost to their order.
+#[tokio::test]
+async fn nothing_the_agent_said_before_ending_the_turn_is_lost() {
+    for round in 0..40 {
+        let (end, dir, _) = client_writes(true, &format!("race-{round}")).await;
+        assert_eq!(end.reply.trim(), "finished", "round {round}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 #[tokio::test]
 async fn vivianne_as_client_drives_vivianne_as_server() {
     use vivianne_providers::acp::Outcome;
@@ -531,11 +544,17 @@ async fn vivianne_as_client_drives_vivianne_as_server() {
     let (end, dir, tools) = client_writes(true, "own-allow").await;
     assert_eq!(end.outcome, Outcome::Finished, "{}", end.reply);
     assert_eq!(end.reply.trim(), "finished");
-    assert_eq!(std::fs::read_to_string(dir.join("made.txt")).unwrap(), "hello");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("made.txt")).unwrap(),
+        "hello"
+    );
     assert_eq!(tools.len(), 1, "{tools:?}");
     let _ = std::fs::remove_dir_all(&dir);
 
     let (_, dir, _) = client_writes(false, "own-reject").await;
-    assert!(!dir.join("made.txt").exists(), "a no from our client is a no to our server");
+    assert!(
+        !dir.join("made.txt").exists(),
+        "a no from our client is a no to our server"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

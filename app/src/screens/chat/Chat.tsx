@@ -1,0 +1,73 @@
+// A thread: its transcript, following what is new, over the message box.
+import { useSyncExternalStore } from 'react'
+import { useLook } from '../../ui/theme'
+import { Question } from './boxes'
+import { Composer } from './Composer'
+import { Greeting, Starts } from './Empty'
+import { blocks } from './clusters'
+import { Cluster } from './Cluster'
+import { Entry } from './Entry'
+import type { Place } from './ProjectMenu'
+import { Figures, Standing } from './Standing'
+import type { ThreadStore } from './store'
+import { Working } from './Working'
+import { fill } from '../../ui/layout'
+
+/** The widest a line of conversation is, by the person's choice; bigger text keeps about as many characters on it. */
+const COLUMN = { narrow: 600, normal: 720, wide: 920 } as const
+
+export function Chat({ store, onNewThread, folder, project, place, onSettings }: {
+  onSettings?: () => void
+  place?: Place
+  store: ThreadStore
+  onNewThread?: () => void
+  folder?: string
+  /** The folder's name, for a thread nothing has been said in yet. */
+  project?: string
+}) {
+  const { colors, scale, width, density } = useLook()
+  const state = useSyncExternalStore(store.subscribe, store.snapshot)
+  const column = { display: 'flex', flexDirection: 'column', gap: 4, width: '100%', maxWidth: COLUMN[width] * scale } as const
+  const boxes = (
+    <>
+      {state.asking && <Question asking={state.asking} store={store} />}
+    </>
+  )
+  const empty = state.items.length === 0
+  // A plan awaiting approval is the last reply while planning, once the agent has stopped.
+  const plan = !empty && !state.running && store.planReady() ? state.items.map(item => item.kind).lastIndexOf('assistant') : -1
+  // One tree for an empty thread and a begun one: the message box must stay the same box, or the caret leaves it when
+  // the first words move it to the bottom. What is not shown leaves its place empty.
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: empty ? 'center' : 'flex-start', ...fill, paddingLeft: 32, paddingRight: 32, paddingBottom: empty ? 72 : 10, gap: 8 }}>
+      {!empty && (
+        <virtual-list alignment="bottom" followTail estimatedItemHeight={80} style={{ width: '100%', ...fill, scrollbarColor: colors.hairlineStrong }}>
+          {blocks(state.items).map((block, at, all) => {
+            const first = block.kind === 'one' ? block.index : block.indices[0]!
+            const newest = at === all.length - 1
+            return (
+              // An entry never moves: the transcript only grows or is replaced.
+              <div key={first} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', paddingTop: density === 'compact' ? 8 : 16, paddingBottom: newest ? 20 : 0 }}>
+                <div testId={`entry-${first}`} style={column}>
+                  {block.kind === 'cluster' ? (
+                    <Cluster indices={block.indices} items={block.indices.map(n => state.items[n]!)} newest={newest} live={state.running && newest} flipped={state.flipped} store={store} />
+                  ) : (
+                    <Entry item={state.items[block.index]!} index={block.index} revealed={state.revealed.includes(block.index)} cards={state.cards} plan={block.index === plan} flipped={state.flipped} live={state.running && block.index === state.items.length - 1} store={store} />
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </virtual-list>
+      )}
+      <div testId="composer-column" style={empty ? { ...column, gap: 18 } : column}>
+        {empty && <Greeting project={project ?? 'this project'} />}
+        <Standing state={state} store={store} folder={folder} />
+        {!empty && state.since !== null && <Working state={state} since={state.since} />}
+        <Composer state={state} store={store} onNewThread={onNewThread} onSettings={onSettings} place={place} under={empty ? fill => <Starts fill={fill} /> : undefined} />
+        {!empty && <Figures state={state} />}
+      </div>
+      {boxes}
+    </div>
+  )
+}

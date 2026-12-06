@@ -162,11 +162,7 @@ fn windows_acl(
     Ok(Confined {
         argv: out,
         enforcement: Enforcement::Partial,
-        denial_signatures: &[
-            "access is denied",
-            "is denied.",
-            "permission denied",
-        ],
+        denial_signatures: &["access is denied", "is denied.", "permission denied"],
         failure_signatures: &["viv-sandbox-run: "],
     })
 }

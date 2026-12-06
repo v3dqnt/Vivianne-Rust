@@ -22,6 +22,8 @@ impl IdentityProvider for StandIn {
         Ok(Identity {
             subject: self.0.to_owned(),
             name: Some("Ann".to_owned()),
+            username: Some("ann-gh".to_owned()),
+            avatar: Some("https://img.test/a.png".to_owned()),
         })
     }
 }
@@ -150,4 +152,151 @@ fn who_signed_in_is_the_sub_with_a_name_where_there_is_one() {
     ] {
         assert_eq!(read(none), None);
     }
+}
+
+fn with_realtime() -> SignIns {
+    let (private, _) = crate::realtime::generate("k1").expect("a key");
+    SignIns::new(None).with_realtime(Minter::from_jwk(&private).expect("reads"))
+}
+
+#[allow(clippy::unnecessary_wraps)] // the shape the host hands the route: `None` is "no token sent"
+fn who(db: &Database, token: &str, now: u64) -> Option<Stored<Option<UserId>>> {
+    Some(db.user_of(token, now))
+}
+
+#[test]
+fn a_signed_in_person_gets_a_short_token_for_themselves_only() {
+    let db = Database::in_memory().expect("opens");
+    let token = db
+        .issue_token(&"user_2abc".into(), 1_000, 60_000)
+        .expect("issues");
+    let done = with_realtime().realtime_token(2_000, "POST", who(&db, &token, 2_000));
+    assert_eq!(done.status, 200, "{:?}", done.body);
+    let jwt = done.body["token"].as_str().expect("token");
+    let claims: Value = serde_json::from_slice(
+        &base64::Engine::decode(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+            jwt.split('.').nth(1).expect("claims"),
+        )
+        .expect("base64"),
+    )
+    .expect("json");
+    assert_eq!(
+        (claims["sub"].as_str(), claims["role"].as_str()),
+        (Some("user_2abc"), Some("authenticated"))
+    );
+    assert_eq!(
+        done.body["expires_at"],
+        2 + crate::realtime::LIFETIME_SECONDS
+    );
+}
+
+#[test]
+fn no_token_gets_nothing_signed() {
+    let db = Database::in_memory().expect("opens");
+    let routes = with_realtime();
+    // No Authorization header, a token the service never issued, an expired one, and one that was signed out.
+    assert_eq!(routes.realtime_token(0, "POST", None).status, 401);
+    assert_eq!(
+        routes
+            .realtime_token(0, "POST", who(&db, "vivs_nope", 0))
+            .status,
+        401
+    );
+    let token = db
+        .issue_token(&"user_2abc".into(), 0, 1_000)
+        .expect("issues");
+    assert_eq!(
+        routes
+            .realtime_token(5_000, "POST", who(&db, &token, 5_000))
+            .status,
+        401
+    );
+    let live = db
+        .issue_token(&"user_2abc".into(), 0, 100_000)
+        .expect("issues");
+    db.revoke_token(&live).expect("revokes");
+    assert_eq!(
+        routes
+            .realtime_token(10, "POST", who(&db, &live, 10))
+            .status,
+        401
+    );
+}
+
+#[test]
+fn it_is_off_without_a_key_and_only_a_post() {
+    let db = Database::in_memory().expect("opens");
+    let token = db
+        .issue_token(&"user_2abc".into(), 0, 60_000)
+        .expect("issues");
+    let off = SignIns::new(None);
+    assert!(!off.realtime_on());
+    assert_eq!(
+        off.realtime_token(1, "POST", who(&db, &token, 1)).status,
+        404
+    );
+    assert_eq!(
+        with_realtime()
+            .realtime_token(1, "GET", who(&db, &token, 1))
+            .status,
+        404
+    );
+}
+
+#[test]
+fn the_provider_s_reply_gives_a_name_a_handle_and_only_a_safe_picture() {
+    let read = |v: Value| Identity::read(&v).expect("reads");
+    let full = read(
+        json!({ "sub": "u1", "name": "Ann Lee", "preferred_username": "annlee", "picture": "https://img.clerk.com/x.png" }),
+    );
+    assert_eq!(
+        (
+            full.name.as_deref(),
+            full.username.as_deref(),
+            full.avatar.as_deref()
+        ),
+        (
+            Some("Ann Lee"),
+            Some("annlee"),
+            Some("https://img.clerk.com/x.png")
+        )
+    );
+    // A GitHub account with no display name: the handle stands in.
+    let bare = read(json!({ "sub": "u1", "name": "", "preferred_username": "annlee" }));
+    assert_eq!((bare.name.as_deref(), bare.avatar), (Some("annlee"), None));
+    for bad in [
+        "http://img.test/a.png",
+        "https://user:pw@img.test/a.png",
+        "javascript:alert(1)",
+        "https://img.test/a b.png",
+        "data:image/png;base64,AAAA",
+        &format!("https://img.test/{}", "a".repeat(500)),
+    ] {
+        assert_eq!(
+            read(json!({ "sub": "u1", "picture": bad })).avatar,
+            None,
+            "{bad}"
+        );
+    }
+    assert!(
+        Identity::read(&json!({ "name": "x" })).is_none(),
+        "no `sub`, no one"
+    );
+}
+
+#[test]
+fn a_flood_of_sign_ins_does_not_stop_the_channel_token() {
+    let db = Database::in_memory().expect("opens");
+    let token = db.issue_token(&"ann".into(), 0, 60_000).expect("issues");
+    let routes = with_realtime();
+    // Every sign-in slot is taken, as when the provider is slow.
+    let _held = routes
+        .slots
+        .try_acquire_many(u32::try_from(AT_ONCE).expect("small"))
+        .expect("free");
+    assert_eq!(
+        routes.realtime_token(1, "POST", who(&db, &token, 1)).status,
+        200
+    );
 }

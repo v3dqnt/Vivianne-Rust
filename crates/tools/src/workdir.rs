@@ -19,7 +19,14 @@ use crate::{Tool, ToolResult};
 pub const NAME: &str = "working_directory";
 
 /// Arguments that name a path, in the tools that take one.
-const PATH_ARGUMENTS: [&str; 5] = ["path", "file_path", "filePath", "output", "directory"];
+const PATH_ARGUMENTS: [&str; 6] = [
+    "path",
+    "file_path",
+    "filePath",
+    "output",
+    "directory",
+    "new_path",
+];
 
 /// Tools whose `path` falls back to the working directory when left out, so a moved directory changes what they search.
 const DEFAULT_TO_DIRECTORY: [&str; 4] = ["ls", "grep", "code_search", "glob"];
@@ -44,7 +51,10 @@ impl WorkingDirectory {
     /// Starts at `root`.
     #[must_use]
     pub fn new(root: &Path) -> Self {
-        Self { root: root.to_path_buf(), current: Arc::new(Mutex::new(root.to_path_buf())) }
+        Self {
+            root: root.to_path_buf(),
+            current: Arc::new(Mutex::new(root.to_path_buf())),
+        }
     }
 
     /// The project's folder, which the directory can never leave.
@@ -56,7 +66,10 @@ impl WorkingDirectory {
     /// Where relative paths start now.
     #[must_use]
     pub fn get(&self) -> PathBuf {
-        self.current.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.current
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Whether it has moved from the project's folder.
@@ -76,15 +89,22 @@ impl WorkingDirectory {
         if path.trim().is_empty() {
             return Err("working_directory needs a non-empty path".into());
         }
-        let wanted = if Path::new(path).is_absolute() { PathBuf::from(path) } else { self.get().join(path) };
-        let real = std::fs::canonicalize(&wanted).map_err(|_| format!("{path} is not an existing directory"))?;
+        let wanted = if Path::new(path).is_absolute() {
+            PathBuf::from(path)
+        } else {
+            self.get().join(path)
+        };
+        let real = std::fs::canonicalize(&wanted)
+            .map_err(|_| format!("{path} is not an existing directory"))?;
         let real_root = std::fs::canonicalize(&self.root).map_err(|e| e.to_string())?;
         if !real.is_dir() {
             return Err(format!("{path} is not a directory"));
         }
         // Links are resolved before the comparison, so a link inside the project that points out of it is refused.
         if !real.starts_with(&real_root) {
-            return Err(format!("{path} is outside the project, which the working directory cannot leave"));
+            return Err(format!(
+                "{path} is outside the project, which the working directory cannot leave"
+            ));
         }
         // Kept in the spelling the project uses, so paths printed later match the ones the model has seen.
         let shown = match real.strip_prefix(&real_root) {
@@ -104,7 +124,9 @@ impl WorkingDirectory {
         }
         let here = self.get();
         let mut out = args.clone();
-        let Some(map) = out.as_object_mut() else { return out };
+        let Some(map) = out.as_object_mut() else {
+            return out;
+        };
         for key in PATH_ARGUMENTS {
             if let Some(Value::String(path)) = map.get_mut(key)
                 && !path.is_empty()
@@ -114,7 +136,10 @@ impl WorkingDirectory {
             }
         }
         if DEFAULT_TO_DIRECTORY.contains(&tool) && map.get("path").is_none_or(Value::is_null) {
-            map.insert("path".to_owned(), Value::String(here.to_string_lossy().into_owned()));
+            map.insert(
+                "path".to_owned(),
+                Value::String(here.to_string_lossy().into_owned()),
+            );
         }
         // The files of a `present` call.
         if let Some(Value::Array(files)) = map.get_mut("files") {
@@ -128,7 +153,8 @@ impl WorkingDirectory {
             }
         }
         if tool == "shell" {
-            map.entry("cwd".to_owned()).or_insert_with(|| Value::String(here.to_string_lossy().into_owned()));
+            map.entry("cwd".to_owned())
+                .or_insert_with(|| Value::String(here.to_string_lossy().into_owned()));
         }
         out
     }
@@ -181,9 +207,13 @@ impl Tool for WorkingDirectoryTool {
 
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
         match args.get("path").and_then(Value::as_str) {
-            None => ToolResult::ok(format!("Working directory: {}", self.directory.get().display())),
+            None => ToolResult::ok(format!(
+                "Working directory: {}",
+                self.directory.get().display()
+            )),
             Some(path) => match self.directory.enter(path) {
-                Ok(now) => ToolResult::ok(format!("Working directory: {}", now.display())).with_details(json!({ "path": now.to_string_lossy() })),
+                Ok(now) => ToolResult::ok(format!("Working directory: {}", now.display()))
+                    .with_details(json!({ "path": now.to_string_lossy() })),
                 Err(why) => ToolResult::error(why),
             },
         }
@@ -208,7 +238,10 @@ mod tests {
         let (root, wd) = project();
         assert_eq!((wd.get(), wd.moved()), (root.clone(), false));
         assert_eq!(wd.enter("a").expect("enters"), root.join("a"));
-        assert_eq!(wd.enter("b").expect("relative to the current one"), root.join("a").join("b"));
+        assert_eq!(
+            wd.enter("b").expect("relative to the current one"),
+            root.join("a").join("b")
+        );
         assert_eq!(wd.enter("..").expect("up one"), root.join("a"));
         assert!(wd.moved());
         wd.reset();
@@ -223,7 +256,10 @@ mod tests {
         for bad in ["../..", "../../..", "nope", "file.txt", "", "  "] {
             assert!(wd.enter(bad).is_err(), "{bad:?}");
         }
-        assert!(wd.enter(&std::env::temp_dir().to_string_lossy()).is_err() || std::env::temp_dir().starts_with(&root));
+        assert!(
+            wd.enter(&std::env::temp_dir().to_string_lossy()).is_err()
+                || std::env::temp_dir().starts_with(&root)
+        );
         assert_eq!(wd.get(), root.join("a"), "unchanged");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -234,8 +270,15 @@ mod tests {
         let (root, wd) = project();
         let outside = crate::testing::scratch("workdir-outside");
         std::os::unix::fs::symlink(&outside, root.join("escape")).expect("link");
-        assert!(wd.enter("escape").unwrap_err().contains("outside the project"));
-        let _ = (std::fs::remove_dir_all(&root), std::fs::remove_dir_all(&outside));
+        assert!(
+            wd.enter("escape")
+                .unwrap_err()
+                .contains("outside the project")
+        );
+        let _ = (
+            std::fs::remove_dir_all(&root),
+            std::fs::remove_dir_all(&outside),
+        );
     }
 
     #[test]
@@ -245,16 +288,50 @@ mod tests {
         assert_eq!(wd.localize("read", &read), read, "not moved: untouched");
         wd.enter("a").expect("enters");
         let here = root.join("a");
-        assert_eq!(wd.localize("read", &read)["path"], here.join("file.txt").to_string_lossy().as_ref());
-        assert_eq!(wd.localize("read", &read)["limit"], 3, "other arguments are kept");
+        assert_eq!(
+            wd.localize("read", &read)["path"],
+            here.join("file.txt").to_string_lossy().as_ref()
+        );
+        assert_eq!(
+            wd.localize("read", &read)["limit"],
+            3,
+            "other arguments are kept"
+        );
         let absolute = json!({ "path": root.join("x.txt").to_string_lossy() });
-        assert_eq!(wd.localize("read", &absolute), absolute, "an absolute path stays as it is");
-        assert_eq!(wd.localize("grep", &json!({ "pattern": "x" }))["path"], here.to_string_lossy().as_ref(), "a search with no path searches here");
-        assert_eq!(wd.localize("read", &json!({ "offset": 1 })).get("path"), None, "a tool that needs a path is not given one");
-        assert_eq!(wd.localize("shell", &json!({ "command": "ls" }))["cwd"], here.to_string_lossy().as_ref());
-        let files = wd.localize("present", &json!({ "files": [{ "path": "file.txt", "description": "d" }] }));
-        assert_eq!(files["files"][0]["path"], here.join("file.txt").to_string_lossy().as_ref());
-        assert_eq!(wd.localize("convert_to_pdf", &json!({ "path": "r.docx", "output": "out/r.pdf" }))["output"], here.join("out/r.pdf").to_string_lossy().as_ref());
+        assert_eq!(
+            wd.localize("read", &absolute),
+            absolute,
+            "an absolute path stays as it is"
+        );
+        assert_eq!(
+            wd.localize("grep", &json!({ "pattern": "x" }))["path"],
+            here.to_string_lossy().as_ref(),
+            "a search with no path searches here"
+        );
+        assert_eq!(
+            wd.localize("read", &json!({ "offset": 1 })).get("path"),
+            None,
+            "a tool that needs a path is not given one"
+        );
+        assert_eq!(
+            wd.localize("shell", &json!({ "command": "ls" }))["cwd"],
+            here.to_string_lossy().as_ref()
+        );
+        let files = wd.localize(
+            "present",
+            &json!({ "files": [{ "path": "file.txt", "description": "d" }] }),
+        );
+        assert_eq!(
+            files["files"][0]["path"],
+            here.join("file.txt").to_string_lossy().as_ref()
+        );
+        assert_eq!(
+            wd.localize(
+                "convert_to_pdf",
+                &json!({ "path": "r.docx", "output": "out/r.pdf" })
+            )["output"],
+            here.join("out/r.pdf").to_string_lossy().as_ref()
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -262,10 +339,19 @@ mod tests {
     fn the_directory_is_read_back_from_a_conversation_and_failed_calls_change_nothing() {
         let (root, wd) = project();
         let call = |path: &str, ok: bool| (NAME.to_owned(), json!({ "path": path }), ok);
-        wd.replay(&[call("a", true), call("../..", false), call("b", true), ("read".to_owned(), json!({ "path": "x" }), true)]);
+        wd.replay(&[
+            call("a", true),
+            call("../..", false),
+            call("b", true),
+            ("read".to_owned(), json!({ "path": "x" }), true),
+        ]);
         assert_eq!(wd.get(), root.join("a").join("b"));
         wd.replay(&[]);
-        assert_eq!(wd.get(), root, "an empty conversation starts at the project");
+        assert_eq!(
+            wd.get(),
+            root,
+            "an empty conversation starts at the project"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -277,22 +363,67 @@ mod tests {
         let toolbox = crate::Toolbox::coding(&root);
         let read = |path: &'static str| {
             let toolbox = &toolbox;
-            async move { toolbox.execute("read", &json!({ "path": path })).await.expect("read exists").content }
+            async move {
+                toolbox
+                    .execute("read", &json!({ "path": path }))
+                    .await
+                    .expect("read exists")
+                    .content
+            }
         };
         assert!(read("inner.txt").await.contains("at the top"));
-        let moved = toolbox.execute(NAME, &json!({ "path": "a" })).await.expect("tool exists");
+        let moved = toolbox
+            .execute(NAME, &json!({ "path": "a" }))
+            .await
+            .expect("tool exists");
         assert!(!moved.is_error, "{}", moved.content);
-        assert!(read("inner.txt").await.contains("inside a"), "a relative path now starts in a/");
-        let listed = toolbox.execute("ls", &json!({})).await.expect("ls exists").content;
-        assert!(listed.contains("inner.txt") && listed.contains("file.txt"), "{listed}");
+        assert!(
+            read("inner.txt").await.contains("inside a"),
+            "a relative path now starts in a/"
+        );
+        let listed = toolbox
+            .execute("ls", &json!({}))
+            .await
+            .expect("ls exists")
+            .content;
+        assert!(
+            listed.contains("inner.txt") && listed.contains("file.txt"),
+            "{listed}"
+        );
         let shell = toolbox.execute("shell", &json!({ "command": if cfg!(windows) { "Get-Content inner.txt" } else { "cat inner.txt" } })).await.expect("shell exists");
-        assert!(shell.content.contains("inside a"), "a command starts in the working directory: {}", shell.content);
-        let program = toolbox.execute("run_code", &json!({ "code": "return await tools.read({ path: 'inner.txt' });" })).await.expect("run_code exists");
-        assert!(program.content.contains("inside a"), "a program starts there too: {}", program.content);
-        let _ = toolbox.execute(NAME, &json!({ "path": root.to_string_lossy() })).await;
-        assert!(read("inner.txt").await.contains("at the top"), "back at the project");
-        let refused = toolbox.execute(NAME, &json!({ "path": ".." })).await.expect("tool exists");
-        assert!(refused.is_error && refused.content.contains("outside the project"), "{}", refused.content);
+        assert!(
+            shell.content.contains("inside a"),
+            "a command starts in the working directory: {}",
+            shell.content
+        );
+        let program = toolbox
+            .execute(
+                "run_code",
+                &json!({ "code": "return await tools.read({ path: 'inner.txt' });" }),
+            )
+            .await
+            .expect("run_code exists");
+        assert!(
+            program.content.contains("inside a"),
+            "a program starts there too: {}",
+            program.content
+        );
+        let _ = toolbox
+            .execute(NAME, &json!({ "path": root.to_string_lossy() }))
+            .await;
+        assert!(
+            read("inner.txt").await.contains("at the top"),
+            "back at the project"
+        );
+        let refused = toolbox
+            .execute(NAME, &json!({ "path": ".." }))
+            .await
+            .expect("tool exists");
+        assert!(
+            refused.is_error && refused.content.contains("outside the project"),
+            "{}",
+            refused.content
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -301,11 +432,26 @@ mod tests {
         let (root, wd) = project();
         let tool = WorkingDirectoryTool::new(wd.clone());
         let read = tool.execute(&json!({}), "").await;
-        assert!(!read.is_error && read.content.contains(&root.to_string_lossy().to_string()), "{}", read.content);
+        assert!(
+            !read.is_error && read.content.contains(&root.to_string_lossy().to_string()),
+            "{}",
+            read.content
+        );
         let moved = tool.execute(&json!({ "path": "a" }), "").await;
-        assert!(!moved.is_error && moved.content.ends_with(&root.join("a").to_string_lossy().to_string()), "{}", moved.content);
+        assert!(
+            !moved.is_error
+                && moved
+                    .content
+                    .ends_with(&root.join("a").to_string_lossy().to_string()),
+            "{}",
+            moved.content
+        );
         let refused = tool.execute(&json!({ "path": "../.." }), "").await;
-        assert!(refused.is_error && refused.content.contains("outside the project"), "{}", refused.content);
+        assert!(
+            refused.is_error && refused.content.contains("outside the project"),
+            "{}",
+            refused.content
+        );
         assert_eq!(wd.get(), root.join("a"));
         assert_eq!(tool.definition().expect("definition")["name"], NAME);
         let _ = std::fs::remove_dir_all(&root);

@@ -29,7 +29,10 @@ iana-time-zone = "0.1"
 uuid = { version = "1", features = ["v4"] }
 rand = "0.9"
 similar = "2"
+regex = "1.12.4"
 sha2 = "0.10"
+# The edit history watches a project folder for changes no agent made (already in the lock file through the UI kit).
+notify = "8.2"
 # Gzip for the kept generations of a thread log (pure Rust, already in the tree through the HTTP stack).
 flate2 = "1"
 # The full-text index of saved conversations (FTS5). The same SQLite the memory crate bundles.

@@ -8,10 +8,14 @@ use async_trait::async_trait;
 use reqwest::Url;
 use serde_json::{Value, json};
 use tokio::sync::{OnceCell, Semaphore};
-use vivianne_projects::wire::{SignIn, SignInSettings, SignedIn};
+use vivianne_projects::model::UserId;
+use vivianne_projects::store::Stored;
+use vivianne_projects::wire::{RealtimeToken, SignIn, SignInSettings, SignedIn};
 
 use crate::api::Response;
 use crate::backend::Backend;
+use crate::limits::Limits;
+use crate::realtime::Minter;
 use crate::sessions::valid_user;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -27,6 +31,22 @@ pub const SCOPE: &str = "openid profile";
 pub struct Identity {
     pub subject: String,
     pub name: Option<String>,
+    /// Their handle (`preferred_username`), when the provider has one.
+    pub username: Option<String>,
+    /// Their picture's address: `https`, and nothing else is kept.
+    pub avatar: Option<String>,
+}
+
+/// A picture address the app may show: `https`, no credentials, one plain line.
+fn plain_avatar(address: &str) -> Option<String> {
+    let url = Url::parse(address.trim()).ok()?;
+    let plain = url.scheme() == "https"
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && address.len() <= 500
+        && !address.chars().any(|c| c.is_control() || c.is_whitespace());
+    plain.then(|| url.to_string())
 }
 
 #[derive(Debug, Clone, thiserror::Error)]
@@ -160,15 +180,20 @@ impl Endpoints {
 }
 
 impl Identity {
-    /// From a userinfo reply: `sub`, and a name where there is one.
+    /// From a userinfo reply: `sub`, and the name, handle and picture where there are any. A GitHub account often has
+    /// no `name`, so the handle stands in for it.
     fn read(reply: &Value) -> Option<Self> {
-        let name = ["name", "preferred_username", "username"]
+        let text = |key: &str| reply[key].as_str().filter(|n| !n.trim().is_empty());
+        let username = ["preferred_username", "username"]
             .iter()
-            .find_map(|key| reply[*key].as_str().filter(|n| !n.trim().is_empty()))
+            .find_map(|key| text(key))
             .map(str::to_owned);
+        let name = text("name").map(str::to_owned).or_else(|| username.clone());
         Some(Self {
             subject: reply["sub"].as_str().filter(|s| !s.is_empty())?.to_owned(),
             name,
+            username,
+            avatar: text("picture").and_then(plain_avatar),
         })
     }
 }
@@ -269,16 +294,21 @@ fn refused(failed: &Failed) -> Response {
     }
 }
 
-/// The `/v1/sign-in` route.
+/// The `/v1/sign-in` route, and the one thing a sign-in is traded for besides the hub's own token:
+/// `/v1/realtime-token`.
 pub struct SignIns {
     provider: Option<Box<dyn IdentityProvider>>,
+    realtime: Option<Minter>,
     slots: Semaphore,
+    /// The request limits live here because this is the one piece of per-process state every host already holds.
+    limits: Limits,
 }
 
 impl std::fmt::Debug for SignIns {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SignIns")
             .field("configured", &self.provider.is_some())
+            .field("realtime", &self.realtime.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -288,7 +318,54 @@ impl SignIns {
     pub fn new(provider: Option<Box<dyn IdentityProvider>>) -> Self {
         Self {
             provider,
+            realtime: None,
             slots: Semaphore::new(AT_ONCE),
+            limits: Limits::new(),
+        }
+    }
+
+    /// What counts requests per address and per session.
+    #[must_use]
+    pub fn limits(&self) -> &Limits {
+        &self.limits
+    }
+
+    /// Turns on `POST /v1/realtime-token`, signed with `minter`.
+    #[must_use]
+    pub fn with_realtime(mut self, minter: Minter) -> Self {
+        self.realtime = Some(minter);
+        self
+    }
+
+    /// Whether `POST /v1/realtime-token` is set up, so a host can skip the storage lookup when it is not.
+    #[must_use]
+    pub fn realtime_on(&self) -> bool {
+        self.realtime.is_some()
+    }
+
+    /// `POST /v1/realtime-token`: a short token for Supabase, for whoever the bearer token belongs to. `who` is what
+    /// storage said of the bearer token (`None`: there was none), looked up by the host where storage may block.
+    pub fn realtime_token(
+        &self,
+        now: u64,
+        method: &str,
+        who: Option<Stored<Option<UserId>>>,
+    ) -> Response {
+        let Some(minter) = &self.realtime else {
+            return said(404, "this service has no shared-project channel set up");
+        };
+        if method != "POST" {
+            return said(404, "there is no such call");
+        }
+        let user = match who {
+            Some(Ok(Some(user))) => user,
+            Some(Err(_)) => return said(503, "the service could not check the sign-in"),
+            None | Some(Ok(None)) => return said(401, "sign in first"),
+        };
+        // No slot is taken: signing is local and quick, and a flood of sign-ins must not stop the channel refreshing.
+        match minter.mint(&user.0, now) {
+            Ok((token, expires_at)) => answer(&RealtimeToken { token, expires_at }),
+            Err(_) => said(503, "a token could not be made"),
         }
     }
 
@@ -340,6 +417,8 @@ impl SignIns {
                         token,
                         user: who.subject,
                         name: who.name,
+                        username: who.username,
+                        avatar: who.avatar,
                     }),
                     Err(_) => said(503, "the sign-in could not be saved"),
                 }

@@ -1,0 +1,57 @@
+// What the Settings pages show. Kept by hand beside `crates/host/src/settings`.
+
+export interface UpdateStatus {
+  state: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'failed'
+  current: string
+  latest: string
+  notes: string
+  date: string
+  downloaded: number
+  total: number
+  file: string
+  message: string
+}
+
+export interface Reliability {
+  autoRetry: boolean
+  toolTuning: boolean
+  hivemind: boolean
+  hivemindModel: string
+  hivemindRecords: number
+  hivemindBytes: number
+  reflectOnUse: boolean
+  archiveOldThreads: boolean
+  archived: { id: string; title: string; daysLeft: number }[]
+  tuningModel: string
+  tuned: { tool: string; version: number }[]
+  fallbacks: { provider: string; id: string }[]
+  limits: {
+    id: string
+    label: string
+    unit: string
+    min: number
+    max: number
+    default: number
+    value: number
+    hint: string
+  }[]
+}
+
+export interface FileAccess {
+  current: string
+  overridden: boolean
+  modes: { id: string; label: string; hint: string; needsOk: boolean }[]
+}
+
+export interface Appearance {
+  mode: 'dark' | 'light' | 'system'
+  scale: number
+  density: 'comfortable' | 'compact'
+  width: 'narrow' | 'normal' | 'wide'
+  visuals: 'helps' | 'always' | 'never'
+}
+
+export interface LayoutPage {
+  sidebarSide: 'left' | 'right'
+  shortcuts: { id: string; label: string; group: string; default: string; keys: string }[]
+}

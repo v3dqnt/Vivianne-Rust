@@ -7,7 +7,7 @@ pub fn definitions() -> Vec<serde_json::Value> {
     vec![
         serde_json::json!({
             "name": "read",
-            "description": "Read the contents of a file. Text files are returned line-numbered (like `cat -n`), with the total line count stated so you know whether you saw the whole file or need offset/limit to continue. Handles PDFs (page count + extracted text via 'pages' param) and Jupyter notebooks (.ipynb, cell-by-cell) the same way. Images are shown to you directly (downscaled if oversized) alongside a text summary (format/dimensions) — set ocr=true to also extract any text in the image instead of just seeing it. If the current model can't take image input, an image is OCR'd automatically instead of shown, so you still get any text it contains.",
+            "description": "Read a file. Text files come back line-numbered (like `cat -n`) with the total line count, so you know whether you saw all of it; use offset and limit to read on, and a file over 8 MB comes back as a window with a note saying where to continue. A binary file returns its size and the start of it in hex. Images are shown to you directly (downscaled if large) with a short text summary (format, dimensions). Word, Excel and PowerPoint files are read as their text, part by part. A PDF is read by a best-effort text extraction: compressed or scanned pages can come back empty, and `pages` only approximates a page range. A Jupyter notebook (.ipynb) is summarised, one line per cell (its type and first line), not given in full.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -15,7 +15,7 @@ pub fn definitions() -> Vec<serde_json::Value> {
                     "offset": { "type": "number", "description": "Start reading at this line (1-indexed) — text files only" },
                     "limit": { "type": "number", "description": "Maximum lines to read — text files only" },
                     "pages": { "type": "string", "description": "PDF page range, e.g. \"1-5\" or \"3\" — PDF files only" },
-                    "ocr": { "type": "boolean", "description": "If true, also run OCR on image files to extract literal text (requires HUGGINGFACE_TOKEN, with a local RapidOCR fallback)." }
+                    "ocr": { "type": "boolean", "description": "Not available yet: asking for OCR only adds a note saying so. The image is still shown to you." }
                 },
                 "required": ["path"]
             }
@@ -35,19 +35,23 @@ pub fn definitions() -> Vec<serde_json::Value> {
         }),
         serde_json::json!({
             "name": "grep",
-            "description": "Search files for a regex pattern (Rust syntax, e.g. '\\bfn\\s+\\w+'), recursively and gitignore-aware. Returns at most 100 matching lines and stops scanning after 4000 files — results say when they were cut off, and a capped scan is PARTIAL, not proof something is absent: narrow with `path` or a more specific pattern and search the rest separately.",
+            "description": "Search files for a regex pattern (Rust syntax, e.g. '\\bfn\\s+\\w+'), recursively and gitignore-aware. Returns at most 100 matching lines (`file:line:text`; lines around a match, when asked for, use `-` in place of `:`) and stops scanning after 4000 files — results say when they were cut off, and a capped scan is PARTIAL, not proof something is absent: narrow with `path`, `glob` or a more specific pattern and search the rest separately.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "pattern": { "type": "string", "description": "Regex pattern to search for" },
-                    "path": { "type": "string", "description": "Directory or file to search in" }
+                    "path": { "type": "string", "description": "Directory or file to search in" },
+                    "glob": { "type": "string", "description": "Only search files whose name matches, e.g. '*.rs', or whose path matches, e.g. 'src/**/*.ts'" },
+                    "ignore_case": { "type": "boolean", "description": "Match upper and lower case alike" },
+                    "context": { "type": "integer", "description": "Lines to show before and after each match (0 to 5)" },
+                    "count_only": { "type": "boolean", "description": "Give only how many lines match in each file" }
                 },
                 "required": ["pattern"]
             }
         }),
         serde_json::json!({
             "name": "code_search",
-            "description": "Search the codebase by meaning/relevance rather than exact text — good for loose or conceptual queries (\"where do we handle authentication\", \"rate limiting logic\") where you don't know the exact string to grep for. Ranks files by relevance. For an exact known string or regex, use grep instead.",
+            "description": "Search the codebase by meaning/relevance rather than exact text — good for loose or conceptual queries (\"where do we handle authentication\", \"rate limiting logic\") where you don't know the exact string to grep for. Returns the best-matching chunks of code (file, line range and a preview), ranked by relevance. It matches by meaning only when an embedding key (OpenAI or NVIDIA) is set; otherwise it matches keywords, so a loose conceptual question may find nothing. For an exact known string or regex, use grep instead.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -96,7 +100,7 @@ pub fn definitions() -> Vec<serde_json::Value> {
         }),
         serde_json::json!({
             "name": "diagnostics",
-            "description": "Get language-server diagnostics (errors/warnings) for a file. Requires a language server for that file type to be installed and on PATH.",
+            "description": "Get the errors and warnings in a file: from its language server when one is running, otherwise from the language's own checker (a compiler or linter) when one is installed. It says so when neither is available. write and edit report new errors from a running language server; call this when they said nothing about the file, or for a file you did not just change.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -119,6 +123,27 @@ pub fn definitions() -> Vec<serde_json::Value> {
                     "query": { "type": "string", "description": "symbols: search the whole workspace for this name instead of listing the file" }
                 },
                 "required": ["operation"]
+            }
+        }),
+        serde_json::json!({
+            "name": "lsp_edit",
+            "description": "Edits made through the file's language server, which knows the language: rename (a symbol everywhere, with apply=false to preview), rename_file (a file, updating what imports it), code_actions (list the quick fixes and refactors at a position, then apply one with apply_action=<number>), format (the file as its formatter would), check (run the project's checks) and reload (restart this workspace's servers). Every file it changes must be inside the project, and nothing is changed unless all of them can be. Choose it over edit when the change is a rename or a refactor that touches several files. line and column are 1-based, as shown by read; put the column on the symbol, or give symbol instead. Needs a language server for the file type on PATH.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["rename", "rename_file", "code_actions", "format", "check", "reload"] },
+                    "path": { "type": "string", "description": "The file, absolute or relative to the workspace (not needed for check or reload)" },
+                    "line": { "type": "number", "description": "1-based line (rename, code_actions)" },
+                    "column": { "type": "number", "description": "1-based column (characters); or give symbol instead" },
+                    "symbol": { "type": "string", "description": "The name on that line, instead of a column; name#2 for its second occurrence" },
+                    "new_name": { "type": "string", "description": "rename: the new name" },
+                    "apply": { "type": "boolean", "description": "rename: false lists what would change and changes nothing (default true)" },
+                    "new_path": { "type": "string", "description": "rename_file: where the file goes" },
+                    "end_line": { "type": "number", "description": "code_actions: end of a selection" },
+                    "end_column": { "type": "number", "description": "code_actions: end of a selection" },
+                    "apply_action": { "type": "number", "description": "code_actions: the number of the action to apply, from the list" }
+                },
+                "required": ["action"]
             }
         }),
         serde_json::json!({

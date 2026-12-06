@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Vivianne
-description: "The look of the Vivianne desktop app: a dense, dark, developer tool. Three inputs (background, accent, contrast) from which every colour is derived. A dark grey window, never black, with a darker sidebar, with even surface steps and hairlines, one accent, lavender by default, for selection, focus and links, a primary button in the text colour, tight corners, SemiBold headings in Allo and monospace capitals for section labels."
+description: "The look of the Vivianne desktop app: a dense, dark, developer tool. Three inputs (background, accent, contrast) from which every colour is derived. A dark grey window, never black, with a darker sidebar, with even surface steps and soft shadows, one accent, lavender by default, for selection, focus and links, a primary button in the text colour, tight corners, SemiBold headings in Allo and monospace capitals for section labels."
 
 colors:
   canvas: "#141415"
@@ -225,14 +225,14 @@ components:
 
 ## Overview
 
-How the desktop app (`crates/shell`) looks. The colour values above are what the three default inputs produce (see "Theme inputs"); the other tokens are the source of truth. The theme code in `crates/shell` should match. It does not yet: see "Moving from the current theme".
+How the desktop app (`app/`) looks. The colour values above are what the three default inputs produce (see "Theme inputs"); the other tokens are the source of truth. The theme code in `app/` should match. It does not yet: see "Moving from the current theme".
 
 This replaces the Apple-style look now in `theme.rs`, and the look recorded in ADR 0003 (Fluent on Windows, liquid glass on macOS) and the 6/10px library radii of ADR 0008.
 
 ### Principles
 
 - The content is the interface: transcripts, diffs, files and logs. Chrome stays quiet.
-- Structure comes from layout, type, surface steps and hairlines. No drop shadows.
+- Structure comes from layout, type, surface steps and shadows. Cards, bubbles, menus and the composer are never edged with a line.
 - Colour carries meaning. Lavender says "selected, focused or a link". Green, orange and red say status. Everything else is grey.
 - One primary action per card, composer or dialog, and it takes the text colour.
 - Dense but readable. This is a tool people keep open all day.
@@ -265,14 +265,14 @@ Every other colour is derived from these. No screen picks its own.
 |---|---|
 | `sidebar` | The left sidebar, full height |
 | `canvas` | The window, transcript and the strip with the window controls |
-| `surface-1` | Rail, side list, cards, composer, inputs, dialogs |
+| `surface-1` | Rail, side list, cards, composer (dark; light mode uses the page's white), inputs, dialogs |
 | `surface-2` | Your messages, selected rows and tabs, menus, secondary buttons, badges, row hover |
 | `surface-3` | Hover on anything already on `surface-2`, selected segment, meter track |
 | `recess` | Code, diffs, terminal, tool output |
 
-`hairline` divides areas and edges cards. `hairline-strong` edges controls, inputs, menus and the composer. `scrim` (always black) sits behind dialogs at 55% opacity. Surfaces are solid; no frosted glass.
+No part of the app is edged or divided with a line: areas, cards, controls and inputs stand apart by surface, shadow and space. The exceptions: the separator inside a menu, the grid of a table in a reply, and the ring round the composer while it is typed into. `scrim` (always black) sits behind dialogs at 55% opacity. Surfaces are solid; no frosted glass.
 
-A card, input or segmented control may share its container's `surface-1` (inside the rail or a dialog). Its edge then separates it: `hairline` for cards, `hairline-strong` for controls.
+A card inside a container of its own colour is separated by its shadow; an input by the `recess` fill and the `sunk` shadow.
 
 ### Text
 
@@ -302,7 +302,7 @@ The first three clear 4.5 : 1 on every surface.
 
 ### Exceptions
 
-Syntax highlighting, the terminal's ANSI colours, file-type icons (`rail/file_icons.rs`) and company logos keep their own colours. The "grey" and "one accent" rules do not apply to them.
+Syntax highlighting, the terminal's ANSI colours, file-type icons (`panels/file_icons.rs`) and company logos keep their own colours. The "grey" and "one accent" rules do not apply to them.
 
 ## Typography
 
@@ -329,12 +329,13 @@ Allo, bundled, in weights 400, 500 and 600. Consolas on Windows and Menlo on mac
 - Spacing steps: 4, 8, 12, 16, 24, 32.
 - Card padding 12. Gap between transcript rows 16. Transcript side padding 32.
 - Chat column at most 720 wide, about 75 characters.
-- The rail is a flat panel against the window edge, divided by a `hairline`. It is not a floating card.
-- Sections inside a panel are separated by space and a hairline, not by nested cards.
+- The terminal panel sits against the bottom edge, on its own surface. It is not a floating card.
+- Sections inside a panel are separated by space, not by lines or nested cards.
+- A heading belongs to what is under it: it sits inside the card or above it with space only, never ruled off.
 
 ## Elevation & Depth
 
-Depth comes from the surface steps and hairlines above. No drop shadows. A dialog is set apart by the `scrim`; a menu by `surface-2` and a `hairline-strong` edge.
+Depth comes from surface steps and shadows (`app/src/ui/raised.ts`): `soft` for bubbles and chips, `raised` for cards, `lifted` for the composer, `floating` for menus, dialogs and tips, `sunk` for wells. While the composer is typed into, a one-pixel `ring` joins its shadow.
 
 ## Shapes
 
@@ -344,16 +345,17 @@ Depth comes from the surface steps and hairlines above. No drop shadows. A dialo
 | `sm` 6 | Selected segment |
 | `md` 8 | Buttons, inputs, rows, code blocks, segmented track |
 | `lg` 12 | Cards, bubbles, menus |
-| `xl` 16 | Composer, dialogs |
+| `xl` 16 | Dialogs; the composer is 4 more |
 | `full` | Badges, switches, avatars. Never buttons |
 
 ## Components
 
 **No header bar.** The sidebar runs the full height of the window, with its collapse button at its top. The column beside it begins with a strip on `canvas`, with no line under it: the page's name on the left, wordless icon buttons and the window controls on the right. The window is dragged by that strip or by the top of the sidebar.
 
-**Sidebar.** From the top: the workspace's name with its menu, search and new chat; Inbox, Issues, Reviews; the workspace's threads; Settings.
-
-**Sidebar.** Left, `surface-1` with a `hairline`. New chat and Home; a "Shared projects" section (the way to the directory, then the projects you belong to); a "Chats" section where each chat has its project's name under it; Settings at the foot. Rows are `list-row-selected` when open.
+**Sidebar.** From the top: a low banner (88 high; the workspace's chosen picture, or two colours made from its name, which are
+the one thing not drawn from the theme) carrying the collapse button, the workspace's name with its menu, search
+and new chat; Inbox, Issues, Reviews; the workspace's threads; Settings. A thread's own moves (export, trace, close) are on its row's right click, or
+Shift+F10; the strip has no button for them.
 
 **Transcript.** Your message is a `user-bubble` on the right. The reply is plain markdown on `canvas`, with no bubble.
 
@@ -361,13 +363,20 @@ Depth comes from the surface steps and hairlines above. No drop shadows. A dialo
 
 **Approval prompt.** A `card` with a `warning` dot, the exact command in mono, `button-primary` "Allow" and `button-secondary` "Deny", in that order, as the app does today.
 
+**Typefaces.** General Sans for text and titles; Quicksand for hints, labels, figures and controls.
+
 **Composer.** `composer` with the text on top and one row below: attach, mode, then thinking, model and send. Send is `button-primary`.
 
-**Rail.** A `segmented-control` of tabs, then sections headed by a `section-label`.
+**No side panel.** Background work and the last run sit above the message box as one collapsible card; the terminal is a panel under the page; Files and Trace are pages of their own.
 
-**Settings.** Side list with `list-row-selected`; the page has a `heading`, then labelled groups. Actions sit bottom right: destructive, cancel, then primary.
+**Settings.** Side list with `list-row-selected`. The page is one centred column (at most 720) in a narrow window: its name and what it is for, centred, then cards, each headed from inside. From a window 1180 wide the cards become a bento: tiles at least 440 wide that wrap and grow to fill rows (at most 1240 across), so a wide window has no empty sides. Actions sit bottom right: destructive, cancel, then primary.
 
-**Git.** Segmented tabs with counts, one `button-primary` ("Commit"), then cards for changed files, diffs and checks.
+**Changes, Reviews and Issues.** Two cards side by side, a list and what is picked from it (`app/src/ui/panes.tsx`), each
+headed from inside. Comments and new issues are written in a box shaped like the composer. One `button-primary` ("Commit").
+
+**Code and diffs.** Long lines wrap under themselves; nothing scrolls sideways. They are drawn line by line
+(`app/src/ui/code.tsx`, `patch.tsx`) without syntax colours, because the library's code and diff blocks cannot wrap.
+The terminal keeps its own grid.
 
 ## Do's and Don'ts
 
@@ -378,7 +387,7 @@ Do:
 Don't:
 - Add a second accent or use a status colour for decoration.
 - Put two primary buttons in one card, composer or dialog. (An approval card's Allow and the composer's Send may both show.)
-- Add gradients, glows or shadows.
+- Add gradients, or shadows other than those in `raised.ts`.
 - Pill-round buttons.
 
 ## Moving from the current theme
@@ -387,11 +396,11 @@ Don't:
 |---|---|
 | `BG` | `canvas` |
 | `PANEL` | `surface-1` |
-| `SURFACE` | `surface-1` for the composer and cards, `surface-2` for bubbles and menus |
+| `SURFACE` | `surface-1` for the composer and cards (the canvas in light mode), `surface-2` for bubbles and menus |
 | `RAISED` | `surface-2` or `surface-3`, by the table above |
 | `SEGMENT` | `surface-3` |
 | `CODE_BG` | `recess` |
-| `BORDER`, `FOCUS_EDGE` | `hairline-strong`; focus is the accent ring |
+| `BORDER`, `FOCUS_EDGE` | `hairline-strong` on controls, whose focus is the accent ring; the composer has neither |
 | `HAIRLINE` | `hairline` |
 | `TEXT`, `MUTED`, `FAINT` | `ink`, `ink-muted`, `ink-subtle` |
 | `ACCENT`, `ACCENT_TEXT` | `accent`, `accent-text` |
@@ -407,4 +416,4 @@ Don't:
 
 ## Not covered yet
 
-A verified light theme (the derivation produces one, but only the default inputs are checked in the app, and terminal ANSI colours are not adjusted), motion, how the rail behaves in a narrow window, the character art, and the overlays used by computer control.
+A verified light theme (the derivation produces one, but only the default inputs are checked in the app, and terminal ANSI colours are not adjusted), motion, the character art, and the overlays used by computer control.

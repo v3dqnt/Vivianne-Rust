@@ -5,6 +5,7 @@
 use crate::events::Events;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
+use crate::ai::utils::now_ms;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -87,42 +88,6 @@ pub struct AuthResult {
 }
 
 // ============================================================================
-// Prompt / Event types for UI-driven login flows
-// ============================================================================
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum AuthPrompt {
-    Text { message: String, placeholder: Option<String> },
-    Secret { message: String, placeholder: Option<String> },
-    Select {
-        message: String,
-        options: Vec<AuthSelectOption>,
-    },
-    ManualCode { message: String, placeholder: Option<String> },
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AuthSelectOption {
-    pub id: String,
-    pub label: String,
-    pub description: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum AuthEvent {
-    AuthUrl { url: String, instructions: Option<String> },
-    DeviceCode {
-        user_code: String,
-        verification_uri: String,
-        interval_seconds: Option<u64>,
-        expires_in_seconds: Option<u64>,
-    },
-    Progress { message: String },
-}
-
-// ============================================================================
 // Error types
 // ============================================================================
 
@@ -151,10 +116,6 @@ impl ModelsError {
             message: message.into(),
             cause: None,
         }
-    }
-    pub fn with_cause(mut self, cause: impl Into<String>) -> Self {
-        self.cause = Some(cause.into());
-        self
     }
 }
 
@@ -422,17 +383,8 @@ impl CredentialStore for FileBackedCredentialStore {
 }
 
 // ============================================================================
-// OAuthHandler + ApiKeyResolver traits (auth/types.ts)
+// ApiKeyResolver (auth/types.ts)
 // ============================================================================
-
-#[async_trait]
-pub trait OAuthHandler: Send + Sync {
-    fn name(&self) -> &str;
-    /// Exchange the refresh token. Throws on failure.
-    async fn refresh(&self, credential: &OAuthCredential) -> Result<OAuthCredential, ModelsError>;
-    /// Derive request auth from a valid credential.
-    async fn to_auth(&self, credential: &OAuthCredential) -> Result<ModelAuth, ModelsError>;
-}
 
 #[async_trait]
 pub trait ApiKeyResolver: Send + Sync {
@@ -442,16 +394,6 @@ pub trait ApiKeyResolver: Send + Sync {
         ctx: &dyn AuthContext,
         credential: Option<&ApiKeyCredential>,
     ) -> Result<Option<AuthResult>, ModelsError>;
-}
-
-// ============================================================================
-// ProviderAuthConfig — ties api_key + oauth resolvers together
-// ============================================================================
-
-pub struct ProviderAuthConfig {
-    pub id: String,
-    pub api_key: Option<Box<dyn ApiKeyResolver>>,
-    pub oauth: Option<Box<dyn OAuthHandler>>,
 }
 
 // ============================================================================
@@ -514,156 +456,6 @@ impl ApiKeyResolver for EnvApiKeyAuth {
         }
         Ok(None)
     }
-}
-
-// ============================================================================
-// Auth Resolution Overrides
-// ============================================================================
-
-#[derive(Debug, Clone, Default)]
-pub struct AuthResolutionOverrides {
-    pub api_key: Option<String>,
-    pub env: Option<ProviderEnv>,
-}
-
-// ============================================================================
-// Core resolve (auth/resolve.ts)
-// ============================================================================
-
-/// Resolve auth for a request — the main dispatch function.
-/// Mirrors `resolveProviderAuth` from resolve.ts.
-pub async fn resolve_provider_auth(
-    provider: &ProviderAuthConfig,
-    credentials: &dyn CredentialStore,
-    auth_context: &dyn AuthContext,
-    overrides: Option<&AuthResolutionOverrides>,
-) -> AuthResultOk {
-    // 1. API key override — highest priority
-    if let Some(ovr) = overrides {
-        if let Some(ref key) = ovr.api_key {
-            if let Some(ref resolver) = provider.api_key {
-                let fake_cred = ApiKeyCredential {
-                    kind: "api_key".to_string(),
-                    key: Some(key.clone()),
-                    env: ovr.env.clone(),
-                };
-                return resolver.resolve(auth_context, Some(&fake_cred)).await;
-            }
-        }
-    }
-
-    // 2. Stored credential
-    let stored = credentials.read(&provider.id).await.map_err(|e| {
-        ModelsError::new(ModelsErrorCode::Auth, format!("Credential store read failed for {}: {}", provider.id, e))
-    })?;
-
-    if let Some(cred) = stored {
-        match &cred {
-            Credential::OAuth(oauth_cred) => {
-                if let Some(ref oauth_handler) = provider.oauth {
-                    return resolve_stored_oauth(credentials, &provider.id, oauth_handler.as_ref(), oauth_cred.clone()).await;
-                }
-                return Ok(None);
-            }
-            Credential::ApiKey(api_key_cred) => {
-                if let Some(ref resolver) = provider.api_key {
-                    let mut effective_cred = api_key_cred.clone();
-                    if let Some(ovr) = overrides {
-                        if let Some(ref env) = ovr.env {
-                            let mut merged = effective_cred.env.unwrap_or_default();
-                            merged.extend(env.clone());
-                            effective_cred.env = Some(merged);
-                        }
-                    }
-                    return resolver.resolve(auth_context, Some(&effective_cred)).await;
-                }
-                return Ok(None);
-            }
-        }
-    }
-
-    // 3. Ambient (env vars, etc.)
-    if let Some(ref resolver) = provider.api_key {
-        return resolver.resolve(auth_context, None).await;
-    }
-
-    Ok(None)
-}
-
-/// OAuth with double-checked locking — mirrors `resolveStoredOAuth` in resolve.ts.
-async fn resolve_stored_oauth(
-    credentials: &dyn CredentialStore,
-    provider_id: &str,
-    oauth_handler: &dyn OAuthHandler,
-    mut stored: OAuthCredential,
-) -> AuthResultOk {
-    let now_ms = now_unix_ms();
-
-    if now_ms >= stored.expires {
-        // Expired — lock, recheck, refresh once.
-        let refreshed = credentials
-            .modify(provider_id, Box::new(move |current| {
-                Box::pin(async move {
-                    let current_oauth = match current {
-                        Some(Credential::OAuth(o)) => o,
-                        _ => return None, // logged out
-                    };
-                    if now_unix_ms() < current_oauth.expires {
-                        // Already refreshed by another task
-                        return Some(Credential::OAuth(current_oauth));
-                    }
-                    // NOTE: we can't call oauth_handler.refresh here because
-                    // the trait object is not 'static. The caller should handle
-                    // refresh before calling this if the token is expired.
-                    // For now, we return None to signal that the caller needs
-                    // to handle refresh externally.
-                    None
-                })
-            }))
-            .await
-            .map_err(|e| ModelsError::new(ModelsErrorCode::Oauth, format!("OAuth refresh failed for {provider_id}: {e}")))?;
-
-        match refreshed {
-            Some(Credential::OAuth(o)) => stored = o,
-            Some(_) => return Ok(None),
-            None => {
-                // The modify callback couldn't refresh (no handler available).
-                // Try direct refresh outside the lock.
-                let refreshed = oauth_handler
-                    .refresh(&stored)
-                    .await
-                    .map_err(|e| ModelsError::new(ModelsErrorCode::Oauth, format!("OAuth refresh failed: {e}")))?;
-
-                // Persist the refreshed credential
-                let refreshed_clone = refreshed.clone();
-                let _ = credentials
-                    .modify(provider_id, Box::new(move |_| {
-                        Box::pin(async move { Some(Credential::OAuth(refreshed_clone)) })
-                    }))
-                    .await;
-
-                stored = refreshed;
-            }
-        }
-    }
-
-    let auth = oauth_handler
-        .to_auth(&stored)
-        .await
-        .map_err(|e| ModelsError::new(ModelsErrorCode::Oauth, format!("OAuth auth derivation failed: {e}")))?;
-
-    Ok(Some(AuthResult {
-        auth,
-        env: None,
-        source: Some("OAuth".to_string()),
-    }))
-}
-
-fn now_unix_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 // ============================================================================
@@ -823,13 +615,6 @@ pub struct PoolEntryInfo {
     pub cooldown_until: Option<u64>,
     pub last_used_at: Option<u64>,
     pub in_cooldown: bool,
-}
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 const RATE_LIMIT_COOLDOWN_MS: u64 = 60 * 60 * 1000; // 1h — matches Hermes' 429 cooldown

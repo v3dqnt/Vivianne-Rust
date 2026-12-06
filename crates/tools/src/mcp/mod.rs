@@ -254,6 +254,12 @@ static SNAPSHOT: std::sync::RwLock<Vec<(String, String, serde_json::Value)>> =
     std::sync::RwLock::new(Vec::new());
 static SNAPSHOT_VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
+/// Stands in for the connected servers' tools, so a test needs no server.
+#[cfg(test)]
+pub(crate) fn set_definitions_for_test(tools: Vec<(String, String, serde_json::Value)>) {
+    *SNAPSHOT.write().unwrap_or_else(|e| e.into_inner()) = tools;
+}
+
 #[must_use]
 pub fn definitions() -> Vec<(String, String, serde_json::Value)> {
     SNAPSHOT.read().unwrap_or_else(|e| e.into_inner()).clone()

@@ -13,10 +13,12 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, watch};
 
-use super::info::SessionInfo;
+use super::accounts;
+use super::info::{self, SessionInfo};
+use super::local::NpxCache;
 use super::own_tools::{Bridge, Http, SERVER_NAME, serve};
 use super::permission::cancelled_outcome;
-use super::registry::{Harness, mark_ready, npx_cached_script};
+use super::registry::{Harness, mark_ready};
 
 /// The newest version of the agent protocol Vivianne speaks: v2.
 const PROTOCOL_VERSION: u64 = 2;
@@ -33,6 +35,9 @@ const INITIALIZE_FETCHING: Duration = Duration::from_mins(4);
 pub(super) const STOP_KILL_AFTER: Duration = Duration::from_secs(5);
 /// How much of the agent's stderr is kept to explain a failure.
 const STDERR_TAIL_CHARS: usize = 4096;
+/// How long `auth_state_soon` waits for the agent's word on its sign-in: this many looks, this far apart.
+const AUTH_STATE_LOOKS: u32 = 20;
+const AUTH_STATE_LOOK_EVERY: Duration = Duration::from_millis(50);
 const TRACE_LINES: usize = 400;
 const TRACE_LINE_CHARS: usize = 1500;
 
@@ -160,12 +165,17 @@ fn kill_tree_now(pid: u32) {
         let _ = std::process::Command::new("taskkill")
             .args(["/PID", &pid.to_string(), "/F", "/T"])
             .creation_flags(0x0800_0000)
+            // A process that had already ended is no news: nothing is printed into the user's terminal.
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn();
     }
     #[cfg(not(windows))]
     {
         let _ = std::process::Command::new("kill")
             .args(["-KILL", &format!("-{pid}")])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn();
     }
 }
@@ -204,8 +214,12 @@ pub(super) struct Conn {
     pub seen: AtomicUsize,
     /// The session's running cost as it last reported it, to take a turn's share from.
     pub cost: Mutex<f64>,
+    /// What each mode option was, by session and option, before Vivianne first changed it.
+    pub modes_before: Mutex<HashMap<(String, String), String>>,
     /// What the agent has told us about the session: its commands, mode, options and title.
     pub info: Mutex<SessionInfo>,
+    /// The agent's id, for what it reports about its own account.
+    pub agent: OnceLock<String>,
     /// What the agent last said about being signed in (`auth/status_update`'s `state`), when it says.
     pub auth_state: Mutex<Option<String>>,
     /// The process, when there is one. A test agent has none.
@@ -369,12 +383,13 @@ impl Conn {
         };
     }
 
-    /// Vivianne's own tools as an MCP server entry for `session/new`, in the way this agent can reach it: over
-    /// ACP when it takes that, else a local HTTP endpoint behind a token, else not at all.
+    /// Vivianne's own tools as an MCP server entry for `session/new`, in the way this agent can reach it: a local
+    /// HTTP endpoint behind a token when it takes that, else over ACP, else not at all.
+    ///
+    /// HTTP comes first because what is served over ACP here is the binding from before MCP 2026-07-28: the Codex
+    /// and Claude adapters re-serve an `acp` server to their own tool client as a 2026-07-28 endpoint, which
+    /// refused it with a 400. Over HTTP the client talks to Vivianne's server itself.
     pub async fn own_mcp_server(&self) -> Option<Value> {
-        if self.takes_acp_mcp() {
-            return Some(json!({ "type": "acp", "name": SERVER_NAME, "serverId": SERVER_NAME }));
-        }
         if self.takes_http_mcp() {
             let mut http = self.mcp_http.lock().await;
             if http.is_none() {
@@ -393,7 +408,8 @@ impl Conn {
                 json!({ "type": "http", "name": SERVER_NAME, "url": open.url, "headers": [{ "name": "Authorization", "value": format!("Bearer {}", open.token) }] }),
             );
         }
-        None
+        self.takes_acp_mcp()
+            .then(|| json!({ "type": "acp", "name": SERVER_NAME, "serverId": SERVER_NAME }))
     }
 
     pub fn takes_images(&self) -> bool {
@@ -427,7 +443,7 @@ impl Conn {
 
     /// What the agent said about being signed in, waiting a moment for it if it has not said yet.
     pub async fn auth_state_soon(&self) -> Option<String> {
-        for _ in 0..20 {
+        for _ in 0..AUTH_STATE_LOOKS {
             if let Some(state) = self
                 .auth_state
                 .lock()
@@ -436,7 +452,7 @@ impl Conn {
             {
                 return Some(state);
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tokio::time::sleep(AUTH_STATE_LOOK_EVERY).await;
         }
         None
     }
@@ -471,7 +487,7 @@ fn launch_env(harness: &Harness) -> HashMap<String, String> {
 /// anything else through its launcher, found on the PATH (`npx.cmd` on Windows).
 fn command_for(harness: &Harness) -> Result<(PathBuf, Vec<String>), String> {
     let cached = if harness.launcher == "npx" {
-        harness.package().and_then(npx_cached_script)
+        harness.package().and_then(|p| NpxCache::here().script(p))
     } else {
         None
     };
@@ -564,6 +580,7 @@ pub(super) async fn spawn(harness: &Harness, cwd: &str) -> Result<Arc<Conn>, Str
         }
     });
 
+    let _ = conn.agent.set(harness.id.clone());
     handshake(&conn, harness).await?;
     mark_ready(&harness.id);
     Ok(conn)
@@ -592,7 +609,9 @@ pub(super) fn wire(
         caps: OnceLock::new(),
         seen: AtomicUsize::new(0),
         cost: Mutex::new(0.0),
+        modes_before: Mutex::default(),
         info: Mutex::new(SessionInfo::default()),
+        agent: OnceLock::new(),
         auth_state: Mutex::new(None),
         _child: tokio::sync::Mutex::new(child),
         tree,
@@ -656,6 +675,12 @@ async fn read_loop(
                 )
                 .await
             }
+            // A notification: the account the agent is signed in with.
+            (Some("_auth/status_update"), None) => {
+                if let Some(id) = conn.upgrade().and_then(|c| c.agent.get().cloned()) {
+                    accounts::note(&id, &msg["params"]);
+                }
+            }
             // A notification: whether the agent is signed in.
             (Some("auth/status_update"), None) => {
                 let state = msg
@@ -671,6 +696,17 @@ async fn read_loop(
             }
             // A notification: the session's progress.
             (Some("session/update"), None) => {
+                // An agent lists its commands as soon as a session opens, before any turn is listening.
+                if let (Some(conn), Some(update)) = (conn.upgrade(), msg.pointer("/params/update"))
+                    && let Some(kind) = update.get("sessionUpdate").and_then(Value::as_str)
+                    && info::is_session_info(kind)
+                {
+                    info::apply_session_info(
+                        &mut conn.info.lock().unwrap_or_else(PoisonError::into_inner),
+                        kind,
+                        update,
+                    );
+                }
                 if let Some(sink) = sink.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
                     let _ = sink.send(Incoming::Update(
                         msg.get("params").cloned().unwrap_or(Value::Null),
@@ -834,6 +870,12 @@ pub(super) mod testing {
         inp: BufReader<DuplexStream>,
     }
 
+    /// What the agent would have answered to `initialize`.
+    pub fn greeted(conn: &Conn, version: u64, caps: Value) {
+        conn.version.store(version, Ordering::SeqCst);
+        let _ = conn.caps.set(caps);
+    }
+
     /// A connection to an in-process agent.
     pub fn peer(name: &str) -> (Arc<Conn>, Peer) {
         let (to_agent, from_vivianne) = tokio::io::duplex(1 << 16);
@@ -935,6 +977,22 @@ pub(super) mod testing {
             msg
         }
 
+        /// [`Peer::open`] for a session that, as a real Claude one does, offers a mode: it is already in plan.
+        pub async fn open_planning(&mut self, session: &str) -> Value {
+            let msg = self.recv().await;
+            assert_eq!(
+                msg["method"], "session/new",
+                "expected session/new, got {msg}"
+            );
+            let modes = serde_json::json!([{ "configId": "mode", "category": "mode", "currentValue": "plan", "options": [{ "value": "plan" }] }]);
+            self.answer(
+                &msg["id"],
+                serde_json::json!({ "sessionId": session, "configOptions": modes }),
+            )
+            .await;
+            msg
+        }
+
         /// The turn's `session/prompt`, left unanswered so the test can stream updates first.
         pub async fn prompt(&mut self) -> Value {
             let msg = self.recv().await;
@@ -964,6 +1022,7 @@ pub(super) mod testing {
             package: None,
             extra: Vec::new(),
             managed: false,
+            download: None,
         }
     }
 }
@@ -972,6 +1031,34 @@ pub(super) mod testing {
 mod tests {
     use super::testing::{harness, peer};
     use super::*;
+
+    #[tokio::test]
+    async fn commands_listed_between_turns_are_kept() {
+        let (conn, mut agent) = peer("mock");
+        agent
+            .update(
+                "s",
+                serde_json::json!({"sessionUpdate": "available_commands_update",
+                    "availableCommands": [{"name": "compact", "description": "d"}]}),
+            )
+            .await;
+        let mut names = Vec::new();
+        for _ in 0..100 {
+            names = conn
+                .info
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .commands
+                .iter()
+                .map(|c| c.name.clone())
+                .collect();
+            if !names.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(names, ["compact"]);
+    }
 
     #[tokio::test]
     async fn initialize_agrees_the_version_and_keeps_what_the_agent_can_do() {

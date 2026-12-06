@@ -16,7 +16,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use vivianne_ai::paths::{viv_home_path, write_json_atomic};
 
 use super::conn::{quiet, trace};
-use super::registry::{Harness, mark_ready};
+use super::registry::{Harness, forget_list, mark_ready};
 
 /// The Claude Code agent alone is a few hundred megabytes.
 const INSTALL_LIMIT: Duration = Duration::from_mins(20);
@@ -82,13 +82,21 @@ pub fn bin_script(package_json: &Value, package_name: &str) -> Option<String> {
 /// fresh install) and its program is still there.
 #[must_use]
 pub fn receipt_for(id: &str, package: &str) -> Option<Receipt> {
-    let text = std::fs::read_to_string(agent_dir(id).join("receipt.json")).ok()?;
-    let receipt: Receipt = serde_json::from_str(&text).ok()?;
-    (receipt.package == package && Path::new(&receipt.script).is_file()).then_some(receipt)
+    installed_receipt(id, package).filter(|receipt| receipt.package == package)
 }
 
-fn write_receipt(id: &str, receipt: &Receipt) -> Result<(), String> {
-    write_json_atomic(&agent_dir(id).join("receipt.json"), receipt)
+/// The receipt for whatever version of `package` is installed for `id`, while its program is still there.
+pub(super) fn installed_receipt(id: &str, package: &str) -> Option<Receipt> {
+    let text = std::fs::read_to_string(agent_dir(id).join("receipt.json")).ok()?;
+    let receipt: Receipt = serde_json::from_str(&text).ok()?;
+    let same = split_package(&receipt.package).0 == split_package(package).0;
+    (same && Path::new(&receipt.script).is_file()).then_some(receipt)
+}
+
+pub(super) fn write_receipt(id: &str, receipt: &Receipt) -> Result<(), String> {
+    write_json_atomic(&agent_dir(id).join("receipt.json"), receipt)?;
+    forget_list();
+    Ok(())
 }
 
 /// The program of an installed package: `node_modules/<name>/<bin script>` in `dir`.
@@ -404,6 +412,14 @@ mod tests {
         assert!(
             receipt_for(&id, "a@1.1.0").is_none(),
             "a newer registry version needs a fresh install"
+        );
+        assert!(
+            installed_receipt(&id, "a@1.1.0").is_some(),
+            "but the version here still runs"
+        );
+        assert!(
+            installed_receipt(&id, "b@1.0.0").is_none(),
+            "another package"
         );
         std::fs::remove_file(&script).unwrap_or_default();
         assert!(receipt_for(&id, "a@1.0.0").is_none(), "the program is gone");

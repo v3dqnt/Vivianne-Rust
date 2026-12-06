@@ -1,7 +1,7 @@
 //! The turn loop.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::StreamExt;
@@ -16,16 +16,26 @@ use vivianne_tools::{ToolResult, Toolbox};
 
 use crate::AgentEvent;
 use crate::attempts::Attempts;
-use crate::repeats::Repeats;
 use crate::compact;
 use crate::context::{self, Breakdown};
 use crate::history;
+use crate::repeats::Repeats;
 use crate::resilience::{Chain, Failure, RetryPolicy, Stopped, retry};
 use crate::sections::{Sections, order};
 use crate::workspace_context::{WorkspaceContext, touched_paths};
 
 /// Same ceiling the old app used for chats.
 const DEFAULT_MAX_STEPS: usize = 100;
+
+/// Tools that change files, and tools that check the work (run the tests or the build, read the language server).
+const EDITING: [&str; 3] = ["write", "edit", "lsp_edit"];
+const CHECKING: [&str; 2] = ["shell", "diagnostics"];
+
+/// How many messages the conversation grows by before a condensing that failed is tried again.
+const RETRY_SUMMARY_AFTER: usize = 20;
+
+/// How many steps before the limit the model is told it is coming, so it can finish or say what is left.
+const STEP_WARNING: usize = 5;
 
 /// Longest the call that writes a checkpoint may take.
 const SUMMARY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
@@ -114,10 +124,15 @@ pub struct Agent {
     asking: Mutex<HashMap<String, oneshot::Sender<bool>>>,
     /// How many tokens the chosen model can hold, 0 when its provider does not say.
     window: AtomicU32,
+    /// How long the conversation was when condensing it last failed; 0 when it has not. Asking again at once would
+    /// wait out the same timeouts at every step.
+    summary_failed_at: AtomicUsize,
     /// What is added to the conversation before each model call: instruction files, the clock, the terminal's place.
     workspace: Option<WorkspaceContext>,
     /// What each run changed, per file, when asked for.
     changes: Option<Arc<crate::changes::Recorder>>,
+    /// Where every change this agent makes is kept.
+    edits: Option<crate::edits::Recording>,
     /// Longest a tool call may run when the tool names no limit of its own; `None` leaves it to the tool.
     tool_timeout: Option<std::time::Duration>,
     /// Runs on every tool result before the model sees it.
@@ -139,6 +154,8 @@ pub struct Agent {
     /// Asked for a block of standing context (core memory) at the start of every run.
     context_source: Option<ContextSource>,
     context: Mutex<Option<String>>,
+    /// Told what leaves the conversation when it is condensed.
+    condensed: Option<crate::Condensed>,
     /// Where attached images and files are kept. Without it a message's attachments are not sent.
     attachments: Option<Arc<vivianne_attachments::Store>>,
 }
@@ -235,8 +252,10 @@ impl Agent {
             mode: Mutex::new(Mode::Auto),
             asking: Mutex::default(),
             window: AtomicU32::new(0),
+            summary_failed_at: AtomicUsize::new(0),
             workspace: None,
             changes: None,
+            edits: None,
             tool_timeout: None,
             result_filter: None,
             sections: Mutex::new(Sections::default()),
@@ -247,6 +266,7 @@ impl Agent {
             _notices: notices,
             checkpoint: Mutex::new(None),
             context_source: None,
+            condensed: None,
             context: Mutex::new(None),
             attachments: None,
         }
@@ -262,7 +282,11 @@ impl Agent {
         if crate::orchestration::caller().is_some() {
             return None;
         }
-        let thread = self.thread.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+        let thread = self
+            .thread
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()?;
         Some(crate::orchestration::Caller {
             thread,
             mode: self.mode(),
@@ -314,10 +338,18 @@ impl Agent {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(call.id.clone(), tx);
         // What the person is asked to allow: what it runs, touches or types.
-        let detail = ["command", "path", "text", "signal", "sessionId", "job_id", "task_id"]
-            .iter()
-            .find_map(|k| call.args[k].as_str())
-            .unwrap_or_default();
+        let detail = [
+            "command",
+            "path",
+            "text",
+            "signal",
+            "sessionId",
+            "job_id",
+            "task_id",
+        ]
+        .iter()
+        .find_map(|k| call.args[k].as_str())
+        .unwrap_or_default();
         send(
             events,
             AgentEvent::Approval {
@@ -493,7 +525,10 @@ impl Agent {
 
     /// The conversation this agent answers, once a surface has said.
     pub(crate) fn thread_name(&self) -> Option<String> {
-        self.thread.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.thread
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(crate) fn has_tool(&self, name: &str) -> bool {
@@ -600,6 +635,13 @@ impl Agent {
         self
     }
 
+    /// Keeps every change a run makes in the project's edit history.
+    #[must_use]
+    pub fn with_edits(mut self, recording: crate::edits::Recording) -> Self {
+        self.edits = Some(recording);
+        self
+    }
+
     /// Records what each run changes in the working folder: files with their line counts, and each file's comparison.
     #[must_use]
     pub fn with_changes(mut self, recorder: Arc<crate::changes::Recorder>) -> Self {
@@ -625,6 +667,13 @@ impl Agent {
     #[must_use]
     pub fn with_context(mut self, source: ContextSource) -> Self {
         self.context_source = Some(source);
+        self
+    }
+
+    /// Tells `condensed` what leaves the conversation each time its older part is condensed.
+    #[must_use]
+    pub fn with_condensed(mut self, condensed: crate::Condensed) -> Self {
+        self.condensed = Some(condensed);
         self
     }
 
@@ -690,15 +739,31 @@ impl Agent {
                 .start(vivianne_context::time::turn_of(history))
                 .await;
         }
+        let turn = match &self.edits {
+            Some(edits) => {
+                let thread = self
+                    .thread
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                Some(edits.turn(thread, history).await)
+            }
+            None => None,
+        };
         // A turn the person stops, by the token or by dropping this future, takes its subagents with it.
         let mut subagents = StopsSubagents(self.caller().map(|c| c.thread));
-        let outcome = self.run_loop(history, events, thinking, cancel).await;
+        let outcome = self
+            .run_loop(history, events, thinking, cancel, turn.as_ref())
+            .await;
         if !cancel.is_cancelled() {
             subagents.0 = None;
         }
         if let Some(recorder) = &self.changes {
             // However the run ended, what it changed so far is recorded.
             let _ = recorder.finish().await;
+        }
+        if let Some(turn) = &turn {
+            turn.finish().await;
         }
         outcome
     }
@@ -709,6 +774,7 @@ impl Agent {
         events: &UnboundedSender<AgentEvent>,
         thinking: Thinking,
         cancel: &CancellationToken,
+        turn: Option<&crate::edits::Turn>,
     ) -> Result<(), AgentError> {
         // The connected MCP servers' tools, read again if a server changed its list.
         self.tools.refresh().await;
@@ -719,6 +785,8 @@ impl Agent {
         let mut attempts = Attempts::default();
         let mut repeats = Repeats::default();
         let mut condensed_for_overflow = false;
+        // Whether files changed since anything checked them, and whether the model was already reminded once.
+        let (mut unchecked, mut reminded) = (false, false);
         // Where the conversation had moved its working directory, read back from what it did (also after a resume).
         self.tools
             .working_directory()
@@ -732,6 +800,15 @@ impl Agent {
                 repeats.reset();
             }
             self.take_steering(history);
+            if step + STEP_WARNING == self.max_steps && self.max_steps > 2 * STEP_WARNING {
+                history.push(
+                    Message::new(
+                        Role::User,
+                        format!("[Only {STEP_WARNING} steps remain in this run. Finish the task now, or say plainly what is done and what is left.]"),
+                    )
+                    .at(crate::workspace_context::now_ms()),
+                );
+            }
             let (provider, model) = self.primary();
             self.tools
                 .set_step(vivianne_tools::StepInfo { provider, model });
@@ -794,14 +871,39 @@ impl Agent {
                 if self.has_steering() {
                     continue;
                 }
+                // Once per run: work that was changed and never checked is not finished until it is said so.
+                if unchecked && !reminded {
+                    reminded = true;
+                    history.push(
+                        Message::context(
+                            "[You changed files and did not check them. Run the tests, the build or diagnostics now, or say plainly that you did not.]",
+                            vivianne_core::context::ContextSource::Reminder,
+                        )
+                        .at(crate::workspace_context::now_ms()),
+                    );
+                    continue;
+                }
                 send(events, AgentEvent::Done);
                 return Ok(());
             }
             // What the model asked for is durable before any of it happens.
             self.save_now(history)?;
             touched.extend(calls.iter().flat_map(|c| touched_paths(&c.args)));
+            for call in &calls {
+                if EDITING.contains(&call.name.as_str()) {
+                    unchecked = true;
+                } else if CHECKING.contains(&call.name.as_str()) {
+                    unchecked = false;
+                }
+            }
             let stopped = self
-                .run_tools(&calls, history, events, cancel, (&mut attempts, &mut repeats))
+                .run_tools(
+                    &calls,
+                    history,
+                    events,
+                    cancel,
+                    (&mut attempts, &mut repeats, turn),
+                )
                 .await;
             if stopped {
                 // Nobody will answer what was still being asked.
@@ -827,7 +929,7 @@ impl Agent {
         history: &mut Vec<Message>,
         events: &UnboundedSender<AgentEvent>,
         cancel: &CancellationToken,
-        (attempts, repeats): (&mut Attempts, &mut Repeats),
+        (attempts, repeats, turn): (&mut Attempts, &mut Repeats, Option<&crate::edits::Turn>),
     ) -> bool {
         let mut stopped = false;
         let mut next = 0;
@@ -850,7 +952,7 @@ impl Agent {
                 futures::future::join_all(group.iter().map(|call| async {
                     tokio::select! {
                         () = cancel.cancelled() => None,
-                        answer = self.run_tool(call, events) => Some(answer),
+                        answer = self.run_tool(call, events, turn) => Some(answer),
                     }
                 }))
                 .await
@@ -962,7 +1064,7 @@ impl Agent {
             );
         };
         let outcome = retry(&self.retry, cancel, on_retry, |_| async {
-            open(target, &request)
+            open(target, &request, events)
                 .await
                 .map_err(|error| Failure::from(&error))
         })
@@ -983,12 +1085,20 @@ impl Agent {
         events: &UnboundedSender<AgentEvent>,
         force: bool,
     ) -> bool {
-        let window = self.window.load(Ordering::Relaxed);
-        let total = compact::tokens_of(history);
-        if !force && (window == 0 || (total as f32) < window as f32 * compact::THRESHOLD) {
+        let reported = self.window.load(Ordering::Relaxed);
+        let window = compact::effective_window(reported);
+        // What a request carries: the conversation, and the instructions and tool definitions that ride along with it.
+        let total = self.breakdown(history).total();
+        if !force && (total as f32) < window as f32 * compact::THRESHOLD {
             return false;
         }
-        let basis = if window == 0 { total } else { window };
+        // A provider that said the request did not fit, with no window reported, shows the real one is under the
+        // default: keep a share of what is there, not of a window it does not have.
+        let basis = if reported == 0 && force {
+            total.min(window)
+        } else {
+            window
+        };
         let cut = history::pick_cut(
             history,
             (basis as f32 * compact::KEEP) as u32,
@@ -997,18 +1107,28 @@ impl Agent {
         if cut == 0 {
             return false;
         }
-        let Some(summary) = self.summarise(&history[..cut], events).await else {
+        let failed_at = self.summary_failed_at.load(Ordering::Relaxed);
+        if !force && failed_at > 0 && history.len() < failed_at + RETRY_SUMMARY_AFTER {
+            return false;
+        }
+        let summary = self.summarise(&history[..cut], events).await;
+        let Some(summary) =
+            summary.filter(|s| compact::shrinks(s, compact::tokens_of(&history[..cut])))
+        else {
+            self.summary_failed_at
+                .store(history.len().max(1), Ordering::Relaxed);
             return false;
         };
-        if !compact::shrinks(&summary, compact::tokens_of(&history[..cut])) {
-            return false;
+        self.summary_failed_at.store(0, Ordering::Relaxed);
+        if let Some(condensed) = &self.condensed {
+            condensed.tell(&history[..cut], &summary);
         }
         compact::replace_head(history, cut, &summary);
         send(
             events,
             AgentEvent::Compacted {
                 before: total,
-                after: compact::tokens_of(history),
+                after: self.breakdown(history).total(),
             },
         );
         true
@@ -1036,7 +1156,7 @@ impl Agent {
             };
             // What the summariser says is not part of the conversation, so its text goes nowhere.
             let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
-            let asked = async { collect(open(target, &request).await?, &sink).await };
+            let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
             if let Ok(Ok((text, _, spent, _))) = tokio::time::timeout(SUMMARY_TIMEOUT, asked).await
             {
                 if let Some(spent) = spent {
@@ -1064,7 +1184,7 @@ impl Agent {
             images: Vec::new(),
         };
         let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
-        let asked = async { collect(open(target, &request).await?, &sink).await };
+        let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
         let (text, ..) = tokio::time::timeout(TITLE_TIMEOUT, asked)
             .await
             .ok()?
@@ -1072,22 +1192,49 @@ impl Agent {
         crate::title::parse_title(&text)
     }
 
-    async fn run_tool(&self, call: &ToolCall, events: &UnboundedSender<AgentEvent>) -> Message {
+    async fn run_tool(
+        &self,
+        asked: &ToolCall,
+        events: &UnboundedSender<AgentEvent>,
+        turn: Option<&crate::edits::Turn>,
+    ) -> Message {
         send(
             events,
             AgentEvent::ToolStart {
-                id: call.id.clone(),
-                name: call.name.clone(),
-                args: call.args.clone(),
+                id: asked.id.clone(),
+                name: asked.name.clone(),
+                args: asked.args.clone(),
             },
         );
+        // The tunable layer's aliases and conversions come first, so that the check, the approval card, the path
+        // guards and the tool all see the same arguments.
+        let tuned = ToolCall {
+            args: self.tools.tuned_arguments(&asked.name, &asked.args),
+            ..asked.clone()
+        };
+        let call = &tuned;
         let mode = self.mode();
+        // Judged where the call will run from: a path is read against the folder the agent moved to, as it will be.
+        let asked = self.tools.confinement().asked_in(
+            self.tools.working_directory().root(),
+            &call.name,
+            &self
+                .tools
+                .working_directory()
+                .localize(&call.name, &call.args),
+        );
         // Not offering a tool is not enough: a model can still ask for one it remembers from earlier in the
         // conversation (or from before the mode changed), so the mode is enforced here too.
         let result = if let Some(invalid) = self.invalid_arguments(call) {
             // Before asking the user to approve a call that could not run anyway.
+            self.tools.note_call(&call.name, &call.args, true);
+            let hint = self
+                .tools
+                .tuning_hint(&call.name, &call.args)
+                .map(|hint| format!(" {hint}"))
+                .unwrap_or_default();
             ToolResult {
-                content: invalid,
+                content: format!("{invalid}{hint}"),
                 is_error: true,
                 details: None,
             }
@@ -1097,15 +1244,15 @@ impl Agent {
                 is_error: true,
                 details: None,
             }
-        } else if let Err(why) = self.tools.confinement().asked(&call.name, &call.args) {
+        } else if let Err(why) = &asked {
             ToolResult {
-                content: why,
+                content: why.clone(),
                 is_error: true,
                 details: None,
             }
         } else if (mode.needs_approval(&call.name) && !runs_without_asking(&call.name)
             // Leaving the standing sandbox mode is asked for whatever the approval mode is.
-            || matches!(self.tools.confinement().asked(&call.name, &call.args), Ok(Some(_))))
+            || matches!(asked, Ok(Some(_))))
             && !self.approved(call, events).await
         {
             ToolResult {
@@ -1120,6 +1267,8 @@ impl Agent {
                     recorder.capture(std::path::Path::new(&path)).await;
                 }
             }
+            // A call that fit its schema and was let through counts toward judging a patch of that tool.
+            self.tools.note_call(&call.name, &call.args, false);
             let caller = self.caller();
             let run = async {
                 let run = self.tools.execute(&call.name, &call.args);
@@ -1129,23 +1278,39 @@ impl Agent {
                 }
             };
             let limit = self.tools.timeout_of(&call.name).or(self.tool_timeout);
-            let ran = match limit {
-                Some(limit) => match tokio::time::timeout(limit, run).await {
-                    Ok(done) => done,
-                    Err(_) => Some(ToolResult {
-                        content: format!(
-                            "`{}` did not finish within {} seconds and was stopped",
-                            call.name,
-                            limit.as_secs().max(1)
-                        ),
-                        is_error: true,
-                        details: None,
-                    }),
-                },
-                None => run.await,
+            let timed = async {
+                match limit {
+                    Some(limit) => match tokio::time::timeout(limit, run).await {
+                        Ok(done) => done,
+                        Err(_) => Some(ToolResult {
+                            content: format!(
+                                "`{}` did not finish within {} seconds and was stopped",
+                                call.name,
+                                limit.as_secs().max(1)
+                            ),
+                            is_error: true,
+                            details: None,
+                        }),
+                    },
+                    None => run.await,
+                }
+            };
+            let ran = match turn {
+                Some(turn) => {
+                    // The arguments as the tool gets them, once the working directory has moved.
+                    let args = self
+                        .tools
+                        .working_directory()
+                        .localize(&call.name, &call.args);
+                    turn.around(&call.name, &args, timed).await
+                }
+                None => timed.await,
             };
             let result = ran.unwrap_or_else(|| ToolResult {
-                content: format!("unknown tool `{}`", call.name),
+                content: unknown_tool(
+                    &call.name,
+                    self.tool_specs(self.mode()).iter().map(|t| t.name.as_str()),
+                ),
                 is_error: true,
                 details: None,
             });
@@ -1154,6 +1319,23 @@ impl Agent {
                 None => result,
             }
         };
+        if !result.is_error {
+            let thread = self
+                .thread
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            if let Some(thread) = thread {
+                // A pull request this call opened is linked to the thread, and reviewed if the developer asked.
+                crate::review::opened_by_tool(
+                    &thread,
+                    self.tools.working_directory().root().to_path_buf(),
+                    self.primary(),
+                    call,
+                    &result.content,
+                );
+            }
+        }
         let output = if result.is_error {
             format!("error: {}", result.content)
         } else {
@@ -1170,7 +1352,7 @@ impl Agent {
                 args: None,
             },
         );
-        Message::tool_result(&call.id, output)
+        Message::tool_result(&call.id, output).failing(result.is_error)
     }
 
     fn request(
@@ -1192,12 +1374,45 @@ impl Agent {
     }
 }
 
-/// Starts a stream and reads its first event, so a failure that comes back as the first item is
-/// seen here and not after the caller has started showing output.
-async fn open(target: &Target, request: &ChatRequest) -> Result<Opened, ProviderError> {
+/// What the model is told when it calls a tool that is not in this step's list: the names that look like what it meant.
+fn unknown_tool<'a>(asked: &str, names: impl Iterator<Item = &'a str>) -> String {
+    let asked_lower = asked.to_lowercase();
+    let near: Vec<&str> = names
+        .filter(|n| {
+            let n = n.to_lowercase();
+            n.contains(&asked_lower)
+                || asked_lower.contains(&n)
+                || n.get(..3) == asked_lower.get(..3)
+        })
+        .take(4)
+        .collect();
+    if near.is_empty() {
+        format!(
+            "unknown tool `{asked}`: it is not in this step's tool list. Use only the tools you were given."
+        )
+    } else {
+        format!(
+            "unknown tool `{asked}`: it is not in this step's tool list. Did you mean {}?",
+            near.join(", ")
+        )
+    }
+}
+
+/// Starts a stream and reads up to its first piece of the answer, so a failure before there is one is
+/// seen here, where it can be tried again. Reasoning that comes first is passed on as it arrives.
+async fn open(
+    target: &Target,
+    request: &ChatRequest,
+    events: &UnboundedSender<AgentEvent>,
+) -> Result<Opened, ProviderError> {
     let asked = std::time::Instant::now();
     let mut rest = target.provider.stream(request).await?;
-    let first = rest.next().await.transpose()?;
+    let first = loop {
+        match rest.next().await.transpose()? {
+            Some(ChatEvent::Thought(piece)) => send(events, AgentEvent::Thought(piece)),
+            other => break other,
+        }
+    };
     Ok(Opened {
         first,
         rest,
@@ -1234,6 +1449,7 @@ async fn collect(
                 text.push_str(&piece);
                 send(events, AgentEvent::Text(piece));
             }
+            ChatEvent::Thought(piece) => send(events, AgentEvent::Thought(piece)),
             ChatEvent::ToolCall(call) => calls.push(call),
             ChatEvent::Usage(used) => match spent.as_mut() {
                 Some(total) => total.add(&used),
@@ -1501,6 +1717,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reasoning_is_passed_on_as_it_comes_and_stays_out_of_the_reply() {
+        let provider = Scripted::new(vec![vec![
+            ChatEvent::Thought("first".into()),
+            ChatEvent::Text("an".into()),
+            ChatEvent::Thought("second".into()),
+            ChatEvent::Text("swer".into()),
+            ChatEvent::Done,
+        ]]);
+        let (tx, rx) = unbounded_channel();
+        let mut history = user("ping");
+        agent(provider)
+            .run(&mut history, &tx, Thinking::Low)
+            .await
+            .unwrap();
+        drop(tx);
+        let said: Vec<_> = drain(rx)
+            .await
+            .into_iter()
+            .filter(|e| matches!(e, AgentEvent::Thought(_) | AgentEvent::Text(_)))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                AgentEvent::Thought("first".into()),
+                AgentEvent::Text("an".into()),
+                AgentEvent::Thought("second".into()),
+                AgentEvent::Text("swer".into()),
+            ]
+        );
+        assert_eq!(history.last().map(|m| m.text.as_str()), Some("answer"));
+    }
+
+    #[tokio::test]
     async fn each_model_call_reports_what_it_used_once_and_pieces_of_one_call_are_summed() {
         let provider = Scripted::new(vec![
             vec![
@@ -1657,6 +1906,124 @@ mod tests {
 
     fn said(text: &str) -> Vec<ChatEvent> {
         vec![ChatEvent::Text(text.to_owned()), ChatEvent::Done]
+    }
+
+    #[tokio::test]
+    async fn a_model_whose_window_is_unknown_is_condensed_at_a_safe_default_and_a_big_window_is_left_alone()
+     {
+        // About 120,000 tokens of conversation: over 80% of the default, a small share of a million.
+        for (window, calls) in [(None, 2), (Some(1_000_000), 1)] {
+            let provider = Scripted::new(vec![said("SUMMARY"), said("answer")]);
+            let agent = Agent::new(provider.clone(), "m", None, toolbox());
+            agent.set_context_window(window);
+            let (tx, _rx) = unbounded_channel();
+            let mut history = long_history(1_200);
+            agent
+                .run(&mut history, &tx, Thinking::default())
+                .await
+                .unwrap();
+            assert_eq!(
+                provider.seen.lock().unwrap().len(),
+                calls,
+                "window {window:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn work_that_was_changed_and_never_checked_is_not_finished_without_one_reminder() {
+        let write = |id: &str| {
+            ChatEvent::ToolCall(ToolCall {
+                id: id.into(),
+                name: "write".into(),
+                args: json!({ "path": "n.txt", "content": "x" }),
+            })
+        };
+        let dir = std::env::temp_dir().join(format!("viv-verify-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Writes, says it is done, is reminded once, says it is done again: two answers, then it stops.
+        let provider = Scripted::new(vec![
+            vec![write("w"), ChatEvent::Done],
+            said("done"),
+            said("done, unchecked"),
+        ]);
+        let mut tools = Toolbox::new(&dir);
+        tools.add(Writer(dir.clone()));
+        let agent = Agent::new(provider.clone(), "m", None, tools);
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("change it");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        assert_eq!(provider.calls(), 3);
+        assert_eq!(
+            history
+                .iter()
+                .filter(|m| m.text.contains("did not check them"))
+                .count(),
+            1
+        );
+        // Nothing changed: nothing to remind of.
+        let plain = Scripted::new(vec![said("done")]);
+        let agent = Agent::new(plain.clone(), "m", None, toolbox());
+        let mut history = user("just answer");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        assert_eq!(plain.calls(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_condensing_that_failed_is_not_asked_for_again_at_every_step() {
+        // Two empty answers: both tries of the first attempt. Then the model's own answers.
+        let provider = Scripted::new(vec![said(""), said(""), said("one"), said("two")]);
+        let agent = Agent::new(provider.clone(), "m", None, toolbox());
+        agent.set_context_window(Some(1_000));
+        let (tx, _rx) = unbounded_channel();
+        let mut history = long_history(9);
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        assert_eq!(provider.calls(), 3, "two tries to condense, one answer");
+        history.push(Message::new(Role::User, "again"));
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        assert_eq!(
+            provider.calls(),
+            4,
+            "this time it went straight to the answer"
+        );
+    }
+
+    #[tokio::test]
+    async fn what_is_condensed_away_is_handed_on_with_its_summary() {
+        let provider = Scripted::new(vec![said("SUMMARY"), said("answer")]);
+        let handed: Arc<std::sync::Mutex<Vec<(usize, String)>>> = Arc::default();
+        let seen = handed.clone();
+        let agent = Agent::new(provider, "m", None, toolbox()).with_condensed(
+            crate::Condensed::new(move |dropped, summary| {
+                seen.lock()
+                    .unwrap()
+                    .push((dropped.len(), summary.to_owned()));
+            }),
+        );
+        agent.set_context_window(Some(1_000));
+        let (tx, _rx) = unbounded_channel();
+        let mut history = long_history(9);
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        let handed = handed.lock().unwrap();
+        assert_eq!(handed.len(), 1);
+        assert!(handed[0].0 > 0, "the messages that left the conversation");
+        assert!(handed[0].1.contains("SUMMARY"));
     }
 
     #[tokio::test]
@@ -1824,6 +2191,53 @@ mod tests {
             .await
             .unwrap();
         assert!(history[2].text.starts_with("error: unknown tool"));
+    }
+
+    #[test]
+    fn an_unknown_tool_names_the_ones_it_may_have_meant() {
+        let names = ["read", "read_tool_result", "write"];
+        assert!(unknown_tool("reed_file", names.into_iter()).contains("Use only the tools"));
+        let said = unknown_tool("read_file", names.into_iter());
+        assert!(
+            said.starts_with("unknown tool `read_file`") && said.contains("read, read_tool_result"),
+            "{said}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_model_is_told_when_the_step_limit_is_close() {
+        let looping = (0..20).map(|_| vec![call("c", "echo")]).collect();
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("x");
+        agent(Scripted::new(looping))
+            .with_max_steps(12)
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        let warnings = history
+            .iter()
+            .filter(|m| m.text.contains("steps remain in this run"))
+            .count();
+        assert_eq!(warnings, 1);
+        let at = history
+            .iter()
+            .position(|m| m.text.contains("steps remain"))
+            .unwrap();
+        // Seven steps ran before it: each is an assistant message and a tool result, after the person's own.
+        assert_eq!(at, 1 + 2 * 6);
+    }
+
+    #[tokio::test]
+    async fn a_short_run_is_not_warned() {
+        let looping = (0..5).map(|_| vec![call("c", "echo")]).collect();
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("x");
+        agent(Scripted::new(looping))
+            .with_max_steps(8)
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        assert!(!history.iter().any(|m| m.text.contains("steps remain")));
     }
 
     #[tokio::test]
@@ -2180,9 +2594,8 @@ mod tests {
                 .any(|t| t.name == "big_only"),
             "not offered"
         );
-        assert_eq!(
-            tool_answers(&history),
-            ["error: unknown tool `big_only`"],
+        assert!(
+            tool_answers(&history)[0].starts_with("error: unknown tool `big_only`"),
             "and not callable either"
         );
     }
@@ -2192,7 +2605,10 @@ mod tests {
         let tools = Toolbox::coding(std::path::Path::new("."));
         let agent = Agent::new(Scripted::new(Vec::new()), "m", None, tools);
         let sent = agent.system_prompt(Mode::Ask).unwrap_or_default();
-        assert!(sent.contains(vivianne_context::file_ref::FILE_REFERENCE_PROMPT), "{sent}");
+        assert!(
+            sent.contains(vivianne_context::file_ref::FILE_REFERENCE_PROMPT),
+            "{sent}"
+        );
     }
 
     #[tokio::test]
@@ -2208,6 +2624,17 @@ mod tests {
             Some("DIRECTIVE".to_owned()),
             toolbox(),
         );
+        // The mode's own block is part of every prompt; what this test follows is everything else.
+        let mode = agent
+            .mode()
+            .prompt_section()
+            .expect("every mode has a block");
+        let bare = |system: Option<String>| {
+            system
+                .unwrap_or_default()
+                .replace(&format!("\n\n{mode}"), "")
+                .replace(&format!("{mode}\n\n"), "")
+        };
         agent.set_section("rules", crate::sections::order::DEFAULT, "RULES");
         agent.set_section("early", 50, "EARLY");
         agent.set_dynamic_section("clock", 700, || Some("NOW".to_owned()));
@@ -2216,10 +2643,7 @@ mod tests {
             .run(&mut user("go"), &tx, Thinking::default())
             .await
             .expect("runs");
-        let sent = provider.seen.lock().unwrap()[0]
-            .system
-            .clone()
-            .unwrap_or_default();
+        let sent = bare(provider.seen.lock().unwrap()[0].system.clone());
         assert_eq!(sent, "EARLY\n\nDIRECTIVE\n\nRULES\n\nNOW");
 
         agent.set_section("system", crate::sections::order::SYSTEM, "REPLACED");
@@ -2229,8 +2653,8 @@ mod tests {
             .await
             .expect("runs");
         assert_eq!(
-            provider.seen.lock().unwrap()[1].system.as_deref(),
-            Some("REPLACED\n\nRULES")
+            bare(provider.seen.lock().unwrap()[1].system.clone()),
+            "REPLACED\n\nRULES"
         );
         assert!(agent.remove_section("system"));
         agent
@@ -2238,8 +2662,8 @@ mod tests {
             .await
             .expect("runs");
         assert_eq!(
-            provider.seen.lock().unwrap()[2].system.as_deref(),
-            Some("DIRECTIVE\n\nRULES"),
+            bare(provider.seen.lock().unwrap()[2].system.clone()),
+            "DIRECTIVE\n\nRULES",
             "the built-in comes back"
         );
     }
@@ -2395,17 +2819,36 @@ mod tests {
             prompt: "work".to_owned(),
             read_only: false,
         };
-        let handle = crate::orchestration::start_coding(Arc::new(Waiting), &caller, "agent-1".into(), "works".into(), job)
-            .expect("started");
+        let handle = crate::orchestration::start_coding(
+            Arc::new(Waiting),
+            &caller,
+            "agent-1".into(),
+            "works".into(),
+            job,
+        )
+        .expect("started");
         let (tx, _rx) = unbounded_channel();
         let mut history = user("go");
-        agent.run(&mut history, &tx, Thinking::default()).await.expect("runs");
-        assert!(!handle.status().is_done(), "a turn that finished leaves it working");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .expect("runs");
+        assert!(
+            !handle.status().is_done(),
+            "a turn that finished leaves it working"
+        );
         let cancel = CancellationToken::new();
         cancel.cancel();
         history.push(Message::new(Role::User, "again"));
-        agent.run_until(&mut history, &tx, Thinking::default(), &cancel).await.expect("stops");
-        assert!(matches!(handle.status(), crate::orchestration::Status::Cancelled(_)), "{:?}", handle.status());
+        agent
+            .run_until(&mut history, &tx, Thinking::default(), &cancel)
+            .await
+            .expect("stops");
+        assert!(
+            matches!(handle.status(), crate::orchestration::Status::Cancelled(_)),
+            "{:?}",
+            handle.status()
+        );
     }
 
     #[tokio::test]
@@ -2590,6 +3033,103 @@ mod tests {
             "{system}"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn a_file_tools_edit_goes_into_the_edit_history_with_its_message() {
+        let base =
+            std::env::temp_dir().join(format!("viv-agent-edits-{}", uuid::Uuid::new_v4().simple()));
+        let dir = base.join("work");
+        std::fs::create_dir_all(&dir).expect("dir");
+        let project = crate::edits::Project::open_at(
+            &dir,
+            base.join("history"),
+            crate::edits::Limits::default(),
+        )
+        .expect("history");
+        let recording = crate::edits::Recording::of(project, dir.clone());
+        let write = ChatEvent::ToolCall(ToolCall {
+            id: "w".into(),
+            name: "write".into(),
+            args: json!({ "path": "notes.txt", "content": "one" }),
+        });
+        let provider = Scripted::new(vec![
+            vec![write, ChatEvent::Done],
+            vec![ChatEvent::Text("ok".into()), ChatEvent::Done],
+        ]);
+        let mut tools = Toolbox::new(&dir);
+        tools.add(Writer(dir.clone()));
+        let agent = Agent::new(provider, "m", None, tools).with_edits(recording.clone());
+        agent.set_thread("t1");
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("add a line");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .expect("runs");
+        let made = recording.project().expect("opens").entries().expect("read");
+        assert_eq!(made.len(), 1, "{made:?}");
+        assert_eq!(made[0].source, crate::edits::Source::Tool);
+        let origin = &made[0].origin;
+        assert_eq!(
+            (origin.thread.as_deref(), origin.prompt.as_deref()),
+            (Some("t1"), Some("add a line"))
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn after_the_working_directory_moves_an_edit_is_recorded_where_it_was_made() {
+        let base =
+            std::env::temp_dir().join(format!("viv-agent-moved-{}", uuid::Uuid::new_v4().simple()));
+        let dir = base.join("work");
+        std::fs::create_dir_all(dir.join("sub")).expect("dir");
+        let dir = std::fs::canonicalize(dir).expect("real");
+        let project = crate::edits::Project::open_at(
+            &dir,
+            base.join("history"),
+            crate::edits::Limits::default(),
+        )
+        .expect("history");
+        let recording = crate::edits::Recording::of(project, dir.clone());
+        let call = |id: &str, name: &str, args: Value| {
+            ChatEvent::ToolCall(ToolCall {
+                id: id.into(),
+                name: name.into(),
+                args,
+            })
+        };
+        let provider = Scripted::new(vec![
+            vec![
+                call("m", "working_directory", json!({ "path": "sub" })),
+                ChatEvent::Done,
+            ],
+            vec![
+                call(
+                    "w",
+                    "write",
+                    json!({ "path": "notes.txt", "content": "one" }),
+                ),
+                ChatEvent::Done,
+            ],
+            vec![ChatEvent::Text("ok".into()), ChatEvent::Done],
+        ]);
+        let mut tools = Toolbox::new(&dir);
+        tools.add(vivianne_tools::workdir::WorkingDirectoryTool::new(
+            tools.working_directory().clone(),
+        ));
+        tools.add(Writer(dir.clone()));
+        let agent = Agent::new(provider, "m", None, tools).with_edits(recording.clone());
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("add a line");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .expect("runs");
+        let made = recording.project().expect("opens").entries().expect("read");
+        let said: Vec<_> = made.iter().map(|e| (e.path.as_str(), e.source)).collect();
+        assert_eq!(said, [("sub/notes.txt", crate::edits::Source::Tool)]);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[tokio::test]

@@ -8,8 +8,8 @@ The hard rules of this repository. Each has an id; cite it in a PR ("R2.1"). Thi
 
 ## R1 Structure
 - R1.1 Each crate owns its state. Other crates use its public front door only. The crate graph is the one in `scripts/check-boundaries.sh`; a new edge needs the script and `docs/architecture.md` changed in the same PR.
-- R1.2 `crates/shell/src/main.rs` and `crates/cli/src/main.rs` only wire. Feature state lives in the crate that owns it.
-- R1.3 `crates/shell` draws and reads input. `crates/providers` and `crates/ai` talk to providers. Neither owns product state.
+- R1.2 `crates/addon` and `crates/cli/src/main.rs` only wire. Feature state lives in the crate that owns it.
+- R1.3 `app/` draws and reads input. `crates/providers` and `crates/ai` talk to providers. Neither owns product state.
 - R1.4 The app, the `viv` CLI and the remote server share one code path for each feature. A feature is not written twice for two surfaces.
 - R1.5 Retry, wait and recovery decisions live in a pure module (`crates/runtime/src/resilience`, `crates/remote/src/supervisor.rs`, `crates/remote/src/health.rs`): no I/O, no clock read (the clock is passed in), no allocation beyond a value.
 - R1.6 Each piece of state has one owner. Each rule, list or limit is defined in one place (for example the tool lists in `crates/core`).

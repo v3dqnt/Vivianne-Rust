@@ -89,12 +89,22 @@ where
     Fut: Future<Output = Result<String, String>>,
 {
     if let Some(why) = refuse_secret(tool, &args) {
+        crate::reflect::note(
+            crate::reflect::Kind::Computer,
+            tool,
+            &args,
+            &Err(why.clone()),
+        );
         return Err(why);
     }
     let mut result = run(args.clone()).await;
     if safe_to_retry(&result) {
         tokio::time::sleep(Duration::from_millis(400)).await;
-        result = run(args).await;
+        result = run(args.clone()).await;
+    }
+    crate::reflect::note(crate::reflect::Kind::Computer, tool, &args, &result);
+    if result.is_err() {
+        crate::reflect::vendor::failure_shot(crate::reflect::Kind::Computer);
     }
     result.map(capped).map_err(capped)
 }

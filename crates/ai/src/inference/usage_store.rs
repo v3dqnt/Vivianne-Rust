@@ -7,7 +7,7 @@
 //!   thread ever, so it keeps a rolling [`BY_SOURCE_RETENTION_DAYS`] days and no more.
 //! - `usage_by_model.json`: day -> `"<provider>/<model id>"` -> totals. It has its own retention: **everything
 //!   is kept**. A day holds one entry per model used, so it grows by a few lines a day, and the "All time"
-//!   view of Settings, Account must really be all time (the old app pruned it with the by-source file, so
+//!   view of the Usage page must really be all time (the old app pruned it with the by-source file, so
 //!   "All" silently meant 90 days).
 //!
 //! Who records: the chat session, once per model call, from the usage the turn reports (the provider layer
@@ -21,6 +21,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::sync::Mutex as AsyncMutex;
@@ -33,6 +34,9 @@ pub struct DayUsage {
     pub cache_read: u64,
     pub cache_write: u64,
     pub cost: f64,
+    /// What prompt caching saved, over the requests whose model has known prices.
+    #[serde(default)]
+    pub saved: f64,
     pub requests: u32,
     /// True if at least one request this day contributed to `cost` from a
     /// model `ai::pricing` has no known price for — `cost` is a real but
@@ -62,6 +66,11 @@ impl DayUsage {
             None => self.has_unknown_cost = true,
         }
         self.requests += 1;
+    }
+
+    fn add(&mut self, usage: &crate::ai::types::Usage, cost: Option<f64>, saved: Option<f64>) {
+        self.accumulate(usage, cost);
+        self.saved += saved.unwrap_or(0.0);
     }
 
     /// Every token this record counts, input and output (what a "N tokens" line means).
@@ -94,10 +103,16 @@ impl Files {
     }
 }
 
-lazy_static::lazy_static! {
-    /// In-memory write buffer + last-flush timestamp.
-    /// Uses `tokio::sync::Mutex` so flush I/O can happen while holding the lock.
-    static ref USAGE_BUFFER: AsyncMutex<BufferState> = AsyncMutex::new(BufferState::new());
+static USAGE_BUFFER: std::sync::LazyLock<AsyncMutex<BufferState>> =
+    std::sync::LazyLock::new(|| AsyncMutex::new(BufferState::new()));
+
+static VERSION: AtomicU64 = AtomicU64::new(0);
+
+/// A number that changes whenever something is recorded: what a page showing usage watches to know when to read
+/// it again.
+#[must_use]
+pub fn version() -> u64 {
+    VERSION.load(Ordering::Relaxed)
 }
 
 /// Minimum interval between flushes triggered by a record (milliseconds).
@@ -152,6 +167,7 @@ fn merge_into(target: &mut DayUsage, src: &DayUsage) {
     target.cache_read += src.cache_read;
     target.cache_write += src.cache_write;
     target.cost += src.cost;
+    target.saved += src.saved;
     target.requests += src.requests;
     target.has_unknown_cost = target.has_unknown_cost || src.has_unknown_cost;
 }
@@ -287,6 +303,7 @@ pub async fn record_usage(usage: &crate::ai::types::Usage, provider: &str, model
         return;
     }
     let cost = cost_of(usage, provider, model_id);
+    let saved = crate::ai::pricing::cache_savings(provider, model_id, usage);
     let today = today_key();
     let mut state = USAGE_BUFFER.lock().await;
     state
@@ -295,8 +312,9 @@ pub async fn record_usage(usage: &crate::ai::types::Usage, provider: &str, model
         .or_default()
         .entry(format!("{provider}/{model_id}"))
         .or_default()
-        .accumulate(usage, cost);
-    state.days.entry(today).or_default().accumulate(usage, cost);
+        .add(usage, cost, saved);
+    state.days.entry(today).or_default().add(usage, cost, saved);
+    VERSION.fetch_add(1, Ordering::Relaxed);
     maybe_flush(&mut state).await;
 }
 
@@ -327,6 +345,7 @@ pub async fn record_usage_tagged(
         return;
     }
     let cost = cost_of(usage, provider, model_id);
+    let saved = crate::ai::pricing::cache_savings(provider, model_id, usage);
     let mut state = USAGE_BUFFER.lock().await;
     state
         .by_source
@@ -334,7 +353,8 @@ pub async fn record_usage_tagged(
         .or_default()
         .entry(source_tag.to_string())
         .or_default()
-        .accumulate(usage, cost);
+        .add(usage, cost, saved);
+    VERSION.fetch_add(1, Ordering::Relaxed);
     maybe_flush(&mut state).await;
 }
 
@@ -407,6 +427,17 @@ pub async fn read_usage_by_model(since_day: Option<&str>) -> BTreeMap<String, Da
     let state = USAGE_BUFFER.lock().await;
     merge_nested(&mut disk, &state.by_model);
     fold_by_model(&disk, since_day)
+}
+
+/// Everything kept per day and model: day -> `"<provider>/<model id>"` -> totals, with what is still buffered.
+pub async fn read_history_by_model() -> BTreeMap<String, BTreeMap<String, DayUsage>> {
+    let mut disk = match Files::standard() {
+        Ok(files) => read_all_by_source_from(&files.by_model).await,
+        Err(_) => BTreeMap::new(),
+    };
+    let state = USAGE_BUFFER.lock().await;
+    merge_nested(&mut disk, &state.by_model);
+    disk
 }
 
 /// The per-day per-model history folded to one total per model, from

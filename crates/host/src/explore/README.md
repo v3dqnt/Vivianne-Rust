@@ -1,0 +1,17 @@
+# host/src/explore
+
+Shared projects, without a screen. "Project" here is one on the service, not the folder the app works in. Its text
+is written by strangers: draw it as plain text, with no links or pictures, and never put it in front of a model.
+An interface is never given the token or an email address (R4.8).
+
+| File | Holds |
+| --- | --- |
+| `mod.rs` | the page's state, and reading the directory, your projects and one project |
+| `connect.rs` | which service is used, and signing in and out |
+| `actions.rs` | every change, what it asks first, and the new and edit forms |
+| `command.rs` | everything an interface may ask, as one value |
+| `page.rs` | the page as an interface draws it: the lists and the form |
+| `project.rs` | one project's page |
+| `words.rs` | what is said, and which controls are worth showing |
+
+Tests are in `tests/explore.rs`, against the real API with a database in memory and against a stand-in.

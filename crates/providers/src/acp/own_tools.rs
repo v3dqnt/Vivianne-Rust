@@ -2,8 +2,9 @@
 //!
 //! A coding agent that runs inside Vivianne (Claude Code, Codex...) has its own file and shell tools but not
 //! Vivianne's: the user's memory, their other threads. This offers a short, fixed list of them over the Model
-//! Context Protocol, in whichever of two ways the agent can reach it: MCP over ACP (`mcp/connect`, `mcp/message`,
-//! answered on the agent's own connection, nothing listening) or a local HTTP endpoint behind a bearer token.
+//! Context Protocol, in whichever of two ways the agent can reach it: a local HTTP endpoint behind a bearer token,
+//! or, for an agent that takes no HTTP, MCP over ACP (`mcp/connect`, `mcp/message`, answered on the agent's own
+//! connection, nothing listening).
 //!
 //! What is offered is decided by the app (it hands in the list); what is run for a call is too (it hands in the
 //! means). Here is only the protocol, and the rules that do not depend on which tools there are:
@@ -126,7 +127,7 @@ impl Bridge {
             .collect()
     }
 
-    fn is_offered(&self, name: &str) -> bool {
+    pub(super) fn is_offered(&self, name: &str) -> bool {
         self.offered
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -252,7 +253,7 @@ pub fn instructions(plan_mode: bool, tools: &[OfferedTool]) -> Option<String> {
         for tool in tools {
             s.push_str(&format!("- {}: {}\n", tool.name, tool.summary));
         }
-        s.push_str("Use recall at the start of a task that may relate to earlier work. Each call is checked by Vivianne.\n");
+        s.push_str("Use recall at the start of a task that may relate to earlier work, and remember when the user states a preference, rule or correction. Each call is checked by Vivianne.\n");
     }
     s.push_str(if plan_mode {
         "Plan mode is on: research and plan only. Do not change files or run anything that changes something; Vivianne refuses it.\n"
@@ -856,6 +857,26 @@ mod tests {
             -32602,
             "a tool that is not offered is not run"
         );
+    }
+
+    #[tokio::test]
+    async fn the_tools_go_over_http_to_an_agent_that_takes_both_ways() {
+        use super::super::conn::testing::{greeted, peer};
+        let offered = |ways: Value| async move {
+            let (conn, _agent) = peer("a");
+            greeted(
+                &conn,
+                2,
+                json!({ "capabilities": { "session": { "mcp": ways } } }),
+            );
+            conn.own_mcp_server().await.map(|s| s["type"].clone())
+        };
+        assert_eq!(
+            offered(json!({ "http": {}, "acp": {} })).await,
+            Some(json!("http"))
+        );
+        assert_eq!(offered(json!({ "acp": {} })).await, Some(json!("acp")));
+        assert_eq!(offered(json!({ "stdio": {} })).await, None);
     }
 
     #[tokio::test]

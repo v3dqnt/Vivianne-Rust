@@ -1,0 +1,76 @@
+// The Usage page: totals, coding agents' limits, the tokens day by day, tables, and a year at a glance. Rust adds
+// everything up; this draws it. It reads again when Rust says the figures changed.
+import { useEffect, useState } from 'react'
+import type { usage, UsageAsk, UsagePage } from '../../bridge'
+import { Choice } from '../../ui/controls'
+import { Scroll, Standing } from '../../ui/page'
+import { useResource } from '../../ui/resource'
+import { Text } from '../../ui/text'
+import { Agents } from './Agents'
+import { Charts } from './Charts'
+import { Card, Heading, Note, Stats } from './parts'
+import { Tables } from './Tables'
+import { Year } from './Year'
+
+export type UsageCalls = typeof usage
+
+const RANGES = [{ id: 'week', label: '7 days' }, { id: 'month', label: '30 days' }, { id: 'all', label: 'All time' }] as const
+
+/** How often the page looks for something new. */
+const LOOK_EVERY = 2000
+
+function Body({ page, ask, onAsk }: { page: UsagePage; ask: UsageAsk; onAsk: (ask: UsageAsk) => void }) {
+  return (
+    <>
+      {page.totals.map((figures, at) => <Stats key={at} figures={figures} />)}
+      <Note>{page.note}</Note>
+      {page.agents.length > 0 && (
+        <>
+          <Heading title="Coding agents" hint="What each agent last said about its limits. Opening this page starts none of them." />
+          <Agents agents={page.agents} />
+        </>
+      )}
+      <Heading title="Tokens and cost" hint="Day by day, in the range picked above." />
+      {page.quiet ? (
+        <Card>
+          <Text tone="muted">Nothing recorded in this range. Graphs and tables fill in as you chat.</Text>
+        </Card>
+      ) : (
+        <>
+          <Charts page={page} />
+          <Tables models={page.models} days={page.days} />
+        </>
+      )}
+      <Year year={page.year} mode={ask.mode} onMode={mode => onAsk({ ...ask, mode })} />
+    </>
+  )
+}
+
+export function Usage({ calls }: { calls: UsageCalls }) {
+  const [ask, setAsk] = useState<UsageAsk>({ range: 'month', mode: 'daily' })
+  const of = useResource(() => calls.page(ask), JSON.stringify(ask))
+  useEffect(() => {
+    let version = calls.version()
+    const timer = setInterval(() => {
+      const now = calls.version()
+      if (now !== version) {
+        version = now
+        void of.reload()
+      }
+    }, LOOK_EVERY)
+    return () => clearInterval(timer)
+  }, [calls, of.reload])
+  return (
+    <Scroll width={1080} padding={28} gap={18}>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'end', gap: 16, flexShrink: 0, paddingBottom: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 4 }}>
+          <Text size="title" weight={600}>Usage</Text>
+          <Text tone="muted">Tokens, cost and limits across your threads and coding agents.</Text>
+        </div>
+        <Choice testId="range" options={RANGES} value={ask.range} onPick={range => setAsk({ ...ask, range })} />
+      </div>
+      <Standing of={of} />
+      {of.data !== undefined ? <Body page={of.data} ask={ask} onAsk={setAsk} /> : !of.problem && <Note>Reading your usage…</Note>}
+    </Scroll>
+  )
+}

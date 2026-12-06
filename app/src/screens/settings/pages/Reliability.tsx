@@ -1,0 +1,108 @@
+// Reliability: retrying, fallback models, limits, and what new conversations may write.
+import { useState } from 'react'
+import { PressButton } from '../../../ui/button'
+import { Keep, Switch, useConfirm } from '../../../ui/controls'
+import { Stepper } from '../../../ui/dropdown'
+import { Line, Read } from '../../../ui/page'
+import { useResource } from '../../../ui/resource'
+import { Text } from '../../../ui/text'
+import type { PageProps } from '../backend'
+import { Group } from '../Group'
+
+export function ReliabilityPage({ api }: PageProps) {
+  const of = useResource(() => api.settings.reliability())
+  const access = useResource(() => api.settings.fileAccess())
+  const confirm = useConfirm()
+  const [exported, setExported] = useState('')
+  return (
+    <>
+      <Read of={of}>
+        {page => (
+          <>
+            <Group>
+              <Line label="Retry temporary failures" hint="Try again after a timeout.">
+                <Switch testId="auto-retry" label="Retry temporary failures" on={page.autoRetry} onChange={on => void of.run('Saving', () => api.settings.setAutoRetry(on))} />
+              </Line>
+            </Group>
+            <Group title="Old conversations" hint="A conversation untouched for 90 days shrinks to its name, a summary and a context file.">
+              <Line label="Shrink old conversations" hint="Up to 5 a day while the app is idle. A summary is written by your current chat model from a masked excerpt, which may go to a different provider than the one the conversation used. The whole conversation is kept compressed for 30 days.">
+                <Switch testId="archive-old-threads" label="Shrink old conversations" on={page.archiveOldThreads} onChange={on => void of.run('Saving', () => api.settings.setArchiveOldThreads(on))} />
+              </Line>
+              {page.archived.length === 0 && <Text tone="muted">Nothing has shrunk yet.</Text>}
+              {page.archived.map(row => (
+                <Line key={row.id} label={row.title || 'Untitled'} hint={`The whole conversation is kept ${row.daysLeft} more ${row.daysLeft === 1 ? 'day' : 'days'}.`}>
+                  <PressButton testId={`restore-${row.id}`} kind="quiet" onPress={() => void of.run('Restoring', () => api.settings.restoreArchivedThread(row.id))}>Restore</PressButton>
+                </Line>
+              ))}
+            </Group>
+            <Group title="Learning from computer and browser use" hint="The agent learns do's and don'ts from past runs.">
+              <Line label="Learn from how the agent uses them" hint="Notes record which tool ran, whether it worked, a kind of failure and a site's host, never typed text or page content. A model you have chosen reads a summary of them, so those names go to its provider. After a failed desktop call a picture of the whole screen is kept on this machine for 14 days; no model sees it and it is never exported.">
+                <Switch testId="reflect-on-use" label="Learn from how the agent uses them" on={page.reflectOnUse} onChange={on => void of.run('Saving', () => api.settings.setReflectOnUse(on))} />
+              </Line>
+            </Group>
+            <Group title="Hivemind" hint="Turns your finished sessions into training records.">
+              <Line label="Make training records from my sessions" hint="Needs a model you choose. Each session is masked of keys, addresses, numbers and the like, then sent to that model's provider to be tidied. Nothing is uploaded anywhere else; export writes a file.">
+                <Switch testId="hivemind" label="Make training records from my sessions" on={page.hivemind} onChange={on => void of.run('Saving', () => api.settings.setHivemind(on))} />
+              </Line>
+              <Keep testId="hivemind-model" label="Hivemind model" width={320} placeholder={page.hivemindModel || 'provider/model'} action="Set" onKeep={text => of.run('Saving', () => api.settings.setHivemindModel(text.trim()))} />
+              <Text size="xs" tone="subtle">The model that writes the records.</Text>
+              <Line label={`${page.hivemindRecords} records kept`} hint={`${Math.round(page.hivemindBytes / 1024)} KB compressed on this machine.`}>
+                <PressButton testId="hivemind-export" kind="quiet" onPress={() => void of.run('Exporting', async () => { setExported(api.settings.exportHivemind()) })}>Export to a file</PressButton>
+              </Line>
+              {exported && <Text tone="muted">{exported}</Text>}
+            </Group>
+            <Group title="Tool tuning" hint="Fixes small wording slips in tool descriptions.">
+              <Line label="Tune tools from their mistakes" hint="Takes effect in new conversations.">
+                <Switch testId="tool-tuning" label="Tune tools from their mistakes" on={page.toolTuning} onChange={on => void of.run('Saving', () => api.settings.setToolTuning(on))} />
+              </Line>
+              <Keep testId="tuning-model" label="Tuning model" width={320} placeholder={page.tuningModel || 'provider/model, a strong one'} action="Set" onKeep={text => of.run('Saving', () => api.settings.setToolTuningModel(text.trim()))} />
+              <Text size="xs" tone="subtle">The model that makes the fixes.</Text>
+              {page.tuned.length === 0 && <Text tone="muted">No tool has been tuned yet.</Text>}
+              {page.tuned.map(row => (
+                <Line key={row.tool} label={`${row.tool}, version ${row.version}`} hint="Goes back to the original wording.">
+                  <PressButton testId={`revert-${row.tool}`} kind="quiet" onPress={() => void of.run('Reverting', () => api.settings.revertTunedTool(row.tool))}>Revert</PressButton>
+                </Line>
+              ))}
+            </Group>
+            <Group title="Fallback models" hint="Tried in order if the chosen model fails.">
+              {page.fallbacks.length === 0 && <Text tone="muted">No fallbacks. A failing model just fails.</Text>}
+              {page.fallbacks.map((model, index) => (
+                <Line key={`${model.provider}/${model.id}`} label={`${index + 1}. ${model.provider}/${model.id}`} hint="Takes it off the list.">
+                  <PressButton testId={`remove-fallback-${index}`} kind="quiet" onPress={() => void of.run('Removing', () => api.settings.removeFallback(index))}>Remove</PressButton>
+                </Line>
+              ))}
+              <Keep testId="fallback" label="Fallback model" width={320} placeholder="provider/model, e.g. openai/gpt-5-nano" action="Add" onKeep={text => of.run('Adding', () => api.settings.addFallback(text.trim()))} />
+              <Text size="xs" tone="subtle">Add a model to try next.</Text>
+            </Group>
+            <Group title="Limits" hint="Higher values use more of your plan and machine.">
+              {page.limits.map(limit => (
+                <Line key={limit.id} label={limit.label} hint={`Default ${limit.default} ${limit.unit}.`}>
+                  <Stepper testId={`limit-${limit.id}`} label={limit.label} value={limit.value} min={limit.min} max={limit.max} step={1} onChange={value => void of.run('Saving', () => api.settings.setLimit(limit.id, Math.round(value)))} />
+                </Line>
+              ))}
+            </Group>
+          </>
+        )}
+      </Read>
+      <Read of={access}>
+        {files => (
+          <Group title="File access" hint="Where new conversations may write.">
+            <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>
+              {files.modes.map(mode => {
+                const set = () => void access.run('Saving', () => api.settings.setDefaultSandbox(mode.id))
+                const on = files.current === mode.id
+                const ask = () => confirm.ask({ title: 'Make Full access the default?', detail: 'New conversations could then write anywhere you can, outside the project too. Only use it when you trust the tasks to come.', yes: 'Enable Full access', go: set })
+                return (
+                  <PressButton key={mode.id} testId={`sandbox-${mode.id}`} kind={on ? 'primary' : 'quiet'} selected={on} onPress={() => void (on ? null : mode.needsOk ? ask() : set())}>{mode.label}</PressButton>
+                )
+              })}
+            </div>
+            <Text tone="muted">{files.modes.find(mode => mode.id === files.current)?.hint ?? ''}</Text>
+            {files.overridden && <Text tone="muted">VIV_SANDBOX is set, so it is what new conversations get.</Text>}
+          </Group>
+        )}
+      </Read>
+      {confirm.box}
+    </>
+  )
+}

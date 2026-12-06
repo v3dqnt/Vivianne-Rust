@@ -1,0 +1,46 @@
+[package]
+name = "vivianne-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+vivianne-ai.workspace = true
+vivianne-core.workspace = true
+vivianne-hub-client.workspace = true
+vivianne-memory.workspace = true
+vivianne-projects.workspace = true
+vivianne-multiplayer.workspace = true
+vivianne-providers.workspace = true
+vivianne-remote.workspace = true
+vivianne-runtime.workspace = true
+vivianne-telemetry.workspace = true
+vivianne-tools.workspace = true
+alacritty_terminal = "0.25"
+async-trait.workspace = true
+base64 = "0.22"
+chrono = "0.4"
+futures.workspace = true
+gltf = { version = "1", default-features = false, features = ["utils", "names"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util = "0.7"
+minisign-verify = "0.3"
+unicode-segmentation = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+# Native notifications.
+windows = { version = "0.61.3", features = ["Foundation", "Foundation_Collections", "UI_Notifications", "Data_Xml_Dom", "UI_ViewManagement"] }
+
+[dev-dependencies]
+# The real API with a database in memory, for the shared projects tests.
+vivianne-hub = { path = "../hub" }
+
+[lints]
+workspace = true

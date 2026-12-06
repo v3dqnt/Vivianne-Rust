@@ -14,12 +14,13 @@
 | `projects` | Shared projects: roles and the one permission check, membership and join-request rules, agent-run permissions, audit events. Pure, with storage behind a trait (`docs/plans/projects.md`). |
 | `hub` | `viv-hub`, the hosted service for shared projects: `projects` over SQLite, bearer sessions and an HTTP API. Nothing else depends on it. |
 | `hub-client` | A person's side of `viv-hub`: the calls, the saved address and the token in the keychain. |
-| `sandbox` | Starting, owning and confining other programs. The only crate besides the shell's window glue that uses `unsafe`. |
+| `sandbox` | Starting, owning and confining other programs. The only crate besides `addon`'s window glue that uses `unsafe`. |
 | `remote` | The machine-to-machine server and client, and `viv acp`, the Agent Client Protocol server. |
 | `app-api` | Local versioned API for micro-app processes. |
-| `shell` | GPUI app: window, panels, theme. The only crate that touches GPUI. |
+| `addon` | The `napi-rs` add-on the TypeScript interface (`app/`) loads: bindings over `host`, no logic. |
+| `host` | The app's logic with no drawing code: services opened at start, and what the interface stands on. |
 
-Dependency direction: `shell` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
+Dependency direction: `app/` -> `addon` -> `host` -> `runtime` -> `providers`, `tools` -> `core`.
 
 ## Conversation storage and views
 
@@ -48,9 +49,8 @@ This is the graph `scripts/check-boundaries.sh` enforces. An arrow means "may de
 
 ```mermaid
 graph TD
-  shell --> memory & multiplayer & remote & runtime & providers & tools & telemetry & core & ai & attachments
   cli --> remote & runtime & providers & tools & core & ai & attachments
-  remote --> runtime & providers & tools & core & ai
+  remote --> runtime & providers & tools & core & ai & memory
   memory --> tools & core & ai
   multiplayer --> tools & core & ai
   runtime --> providers & tools & core & ai & attachments & context
@@ -58,7 +58,8 @@ graph TD
   projects --> core
   hub --> projects
   hub-client --> projects & ai
-  shell --> hub-client & projects
+  addon --> host & core
+  host --> core & ai & providers & tools & runtime & memory & multiplayer & remote & telemetry & attachments & projects & hub-client
   tools --> sandbox
   context --> core
   providers --> core & ai
@@ -68,4 +69,4 @@ graph TD
   ai
 ```
 
-Known gaps between this graph and the documented layering above: `ai` is the real foundation of eight crates though it is not in the original table; `runtime` reads `ai` directly (paths, settings, failure kinds); `core` holds the tool-name lists that decide approvals although `tools` does not depend on `core`; `plugins`, `app-api` and `hub` have no dependents yet; only `hub` depends on `projects`.
+Known gaps between this graph and the documented layering above: `ai` is the real foundation of nine crates though it is not in the original table; `runtime` reads `ai` directly (paths, settings, failure kinds); `core` holds the tool-name lists that decide approvals although `tools` does not depend on `core`; `plugins`, `app-api` and `hub` have no dependents yet; `projects` is used by `hub`, `hub-client` and `host`.

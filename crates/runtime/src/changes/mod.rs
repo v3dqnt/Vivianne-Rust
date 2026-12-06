@@ -18,8 +18,14 @@ pub use recorder::Recorder;
 pub use types::{ChangedFile, ChangesSummary, FileDiff, Hunk, Limits, SnapshotIds};
 
 /// The tools that write a file, and the arguments that name the file they write.
-const EDITING_TOOLS: [&str; 5] = ["write", "edit", "str_replace_editor", "lsp_edit", "convert_to_pdf"];
-const PATH_ARGUMENTS: [&str; 4] = ["path", "file_path", "filePath", "output"];
+const EDITING_TOOLS: [&str; 5] = [
+    "write",
+    "edit",
+    "str_replace_editor",
+    "lsp_edit",
+    "convert_to_pdf",
+];
+const PATH_ARGUMENTS: [&str; 5] = ["path", "file_path", "filePath", "output", "new_path"];
 
 /// The paths a tool call is about to change, when it is one that writes a file.
 #[must_use]

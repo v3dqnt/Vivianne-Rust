@@ -9,7 +9,7 @@
 - `crates/tools`: the agent's tools (with background jobs and terminals), the MCP client, git, the browser and computer-use wrappers.
 - `crates/runtime`: the one agent loop, saved threads, checkpoints, automations, orchestration (subagents, the task board), the ledger.
 - `crates/memory`, `crates/multiplayer`, `crates/remote` (machines, and the `viv acp` server), `crates/telemetry`: features on top.
-- `crates/cli` (`viv`) and `crates/shell` (`vivianne`, the GPUI app): the two surfaces. They only wire.
+- `crates/cli` (`viv`) and `app/` (the TypeScript GPUIX app): the two surfaces. They only wire. `crates/host` is the app's logic with no drawing code; `crates/addon` is the bindings `app/` loads.
 - The allowed crate graph is `scripts/check-boundaries.sh`; the diagram is `docs/architecture.md`.
 
 ## State and configuration
@@ -23,4 +23,4 @@
 - A new crate edge: `scripts/check-boundaries.sh` and `docs/architecture.md` (R1.1).
 
 ## Checks
-`cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `bash scripts/check-boundaries.sh`. Build the app in release (`cargo build --release -p vivianne-shell`) before judging how smooth it is: a debug build is not representative.
+`cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `bash scripts/check-boundaries.sh`. The app runs from `app/` with `bun run start`, which builds a debug add-on. Judge its smoothness only in a release build of the add-on: a debug build is not representative.

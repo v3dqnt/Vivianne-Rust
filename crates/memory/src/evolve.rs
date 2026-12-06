@@ -335,6 +335,9 @@ async fn insert(root: &str, c: &Candidate, embedding: Option<&[f32]>) -> bool {
         .await;
     }
     super::entities::record(root, &c.entry.id, &c.extra, super::now_ms()).await;
+    super::run_edge_inference(root, &c.entry.id, c.scene.as_deref()).await;
+    let said = c.entry.text.clone();
+    tokio::spawn(async move { super::hindsight::retain(&said).await });
     true
 }
 
@@ -400,14 +403,17 @@ pub fn apply_profile_delta(bullets: &[String], ops: &[serde_json::Value]) -> Vec
     out
 }
 
-/// Fold new persona facts into `persona.md` as a delta. `None` leaves the
-/// file as it was (failed call, nothing to change).
+/// Fold new persona facts into `persona.md` as a delta. `Ok(None)` when
+/// nothing in them changes the profile.
+///
+/// # Errors
+/// The call failed, or its answer could not be read.
 pub async fn evolve_profile(
     app: &vivianne_ai::events::Events,
     model: &vivianne_ai::host::ModelRef,
     current: &str,
     facts: &[MemoryEntry],
-) -> Option<String> {
+) -> Result<Option<String>, String> {
     let bullets = profile_bullets(current);
     let numbered = bullets
         .iter()
@@ -430,21 +436,20 @@ pub async fn evolve_profile(
     );
     let reply =
         vivianne_ai::ai::completion::complete_background(app, model, PROFILE_DELTA_PROMPT, &prompt)
-            .await
-            .ok()?;
-    let ops = vivianne_ai::ai::completion::extract_json_array(&reply)?
-        .as_array()?
-        .clone();
+            .await?;
+    let ops = vivianne_ai::ai::completion::extract_json_array(&reply)
+        .and_then(|v| v.as_array().cloned())
+        .ok_or("the reply was not a list of changes")?;
     if ops.is_empty() {
-        return None;
+        return Ok(None);
     }
     let next = apply_profile_delta(&bullets, &ops);
-    Some(
+    Ok(Some(
         next.iter()
             .map(|b| format!("- {b}"))
             .collect::<Vec<_>>()
             .join("\n"),
-    )
+    ))
 }
 
 // ── Always in context ───────────────────────────────────────────────────
@@ -457,27 +462,40 @@ const CORE_MAX_BYTES: usize = 2_400;
 /// prefix). Overflow is shed from that same front — oldest remembered lines
 /// first, then the profile — so truncation throws away the stale past and
 /// keeps the instructions the user formed most recently. Everything else is
-/// reached through `recall`.
+/// reached through `recall`. With nothing saved yet it still says that memory
+/// is there, or a model never reaches for it.
 pub async fn core_block(root: &str) -> Option<String> {
+    core_block_from(root, super::store::USER_ROOT).await
+}
+
+/// `core_block`, naming the user's own store.
+pub(crate) async fn core_block_from(root: &str, user_root: &str) -> Option<String> {
     if !super::state_snapshot(root).await.enabled {
         return None;
     }
     let mut lines: Vec<String> = Vec::new();
-    let mut stated = super::store::recent_by_kind(root, "instruction", 30)
-        .await
-        .unwrap_or_default();
-    stated.extend(
-        super::store::recent_by_kind(root, "fact", 30)
-            .await
-            .unwrap_or_default(),
-    );
+    let mut stated = Vec::new();
+    let mut profile = String::new();
+    for place in [user_root, root] {
+        // A store nothing was written to is not created by reading it.
+        if super::store::memory_dir(place).join("memory.db").exists() {
+            for kind in ["instruction", "fact"] {
+                stated.extend(
+                    super::store::recent_by_kind(place, kind, 30)
+                        .await
+                        .unwrap_or_default(),
+                );
+            }
+        }
+        if let Ok(text) = tokio::fs::read_to_string(super::persona_path(place)).await {
+            profile.push_str(&text);
+            profile.push('\n');
+        }
+    }
     stated.sort_by_key(|e| e.created_at);
     for e in &stated {
         lines.push(format!("- {}", e.text.trim()));
     }
-    let profile = tokio::fs::read_to_string(super::persona_path(root))
-        .await
-        .unwrap_or_default();
     let mut bullets = profile_bullets(&profile);
 
     // render() is re-run while shedding: the two sections share headers and
@@ -505,9 +523,6 @@ pub async fn core_block(root: &str) -> Option<String> {
     }
 
     let mut body = render(&lines, &bullets);
-    if body.is_empty() {
-        return None;
-    }
 
     // Over the cap: pop lines off the FRONT — oldest remembered instructions
     // first (they were appended in creation order), then oldest profile
@@ -536,8 +551,9 @@ pub async fn core_block(root: &str) -> Option<String> {
     let pages = super::pages::titles_line(&super::state_snapshot(root).await.pages)
         .map(|l| format!("\n\n{l}"))
         .unwrap_or_default();
+    let gap = if body.is_empty() { "" } else { "\n\n" };
     Some(format!(
-        "<core_memory>\nFrom memory, always in view. Follow the user's instructions here unless they say otherwise now; use recall for anything else from before.\n\n{body}{pages}\n</core_memory>"
+        "<core_memory>\nMemory is on. Call recall before asking what the user may have told you before; call remember when they state a preference, rule or correction. Follow the user's instructions here unless they say otherwise now.{gap}{body}{pages}\n</core_memory>"
     ))
 }
 

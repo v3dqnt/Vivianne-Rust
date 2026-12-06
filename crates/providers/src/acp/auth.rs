@@ -10,8 +10,9 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::conn::{Conn, RpcError, spawn, trace};
+use super::models;
 use super::registry::{Harness, find};
-use super::session::{DELEGATE, explain_start_failure, looks_unauthenticated};
+use super::session::{DELEGATE, explain_rpc_failure, looks_unauthenticated};
 use super::turn::{self, AcpEvent, Outcome, PromptPart, TurnRequest};
 
 /// Opening a probe session can wait on a first start.
@@ -147,6 +148,16 @@ async fn open_probe(conn: &Conn, harness: &Harness, cwd: &str) -> Result<String,
             Some(PROBE_TIMEOUT),
         )
         .await;
+    if let Ok(session) = &opened {
+        // Its modes: the question is asked in plan mode.
+        super::info::apply_opened(
+            &mut conn
+                .info
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            session,
+        );
+    }
     match opened {
         Ok(session) => session
             .get("sessionId")
@@ -158,26 +169,26 @@ async fn open_probe(conn: &Conn, harness: &Harness, cwd: &str) -> Result<String,
         Err(e) if e.is_auth_required() || looks_unauthenticated(&e.message) => Err(
             AuthState::NeedsSignIn(methods_in(&conn.caps(), conn.speaks_v2(), harness)),
         ),
-        Err(e) => Err(AuthState::Failed(explain_start_failure(
-            harness,
-            &e.to_string(),
-        ))),
+        Err(e) => Err(AuthState::Failed(explain_rpc_failure(harness, &e))),
     }
 }
 
 /// Whether a failure message is the agent saying it isn't signed in.
-fn says_sign_in(message: &str) -> bool {
+#[must_use]
+pub fn says_sign_in(message: &str) -> bool {
     looks_unauthenticated(message) || message.contains("needs you to sign in")
 }
 
-/// Finds out for certain whether the agent is signed in: opens a session, then asks it one tiny question,
-/// because some agents only check their credentials when they are asked something. A permission asked
-/// during the question is refused, and plan mode keeps it from changing anything.
+/// Finds out whether the agent is signed in: opens a session, then, if that proves nothing, asks it one tiny
+/// question, because some agents only check their credentials when they are asked something. A quick check
+/// believes what the agent says of itself, unless it was last `refused`. A permission asked during the question
+/// is refused, and plan mode keeps it from changing anything.
 async fn verify(
     conn: &std::sync::Arc<Conn>,
     harness: &Harness,
     cwd: &str,
     depth: Depth,
+    refused: bool,
 ) -> AuthState {
     let session = match open_probe(conn, harness, cwd).await {
         Ok(session) => session,
@@ -186,10 +197,11 @@ async fn verify(
     // An agent that says whether it is signed in answers the quick check without a question (which costs a
     // real prompt: on the Claude agent about 60,000 tokens of context).
     if depth == Depth::Quick
-        && let Some(state) = conn.auth_state_soon().await
+        && !refused
+        && let Some(said) = conn.auth_state_soon().await
     {
         close_session(conn, &session).await;
-        return if state == "authenticated" {
+        return if said == "authenticated" {
             AuthState::SignedIn
         } else {
             AuthState::NeedsSignIn(methods_in(&conn.caps(), conn.speaks_v2(), harness))
@@ -259,8 +271,9 @@ async fn close_session(conn: &Conn, session: &str) {
 /// How sure a check has to be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Depth {
-    /// Believe what the agent says about being signed in; ask it a question only if it says nothing. Fast and
-    /// free, but an agent can say "signed in" about a login that has since expired.
+    /// An agent that answered before is believed without being started. Otherwise believe what it says about
+    /// being signed in, and ask it a question only when it says nothing. A login can have expired since: the
+    /// turn that finds out forgets the answer.
     Quick,
     /// Always ask the agent one tiny question. A few seconds and a real prompt.
     Thorough,
@@ -270,9 +283,41 @@ fn working_folder() -> String {
     std::env::current_dir().map_or_else(|_| ".".to_owned(), |d| d.display().to_string())
 }
 
-/// Whether the agent can be used now, asked of a fresh process with a real question (it costs one tiny
-/// prompt).
-pub async fn check(id: &str, depth: Depth) -> Result<AuthState, String> {
+/// Remembers how a check ended, so a quick check of a signed-in agent costs nothing next time.
+fn remember(harness: &str, state: &AuthState) {
+    match state {
+        AuthState::SignedIn => models::set_signed_in(harness, true),
+        AuthState::NeedsSignIn(_) => models::set_signed_in(harness, false),
+        AuthState::Failed(_) => {}
+    }
+}
+
+/// What a turn's end says about the sign-in: it answered, it failed for want of one, or nothing either way.
+fn proves(outcome: &Outcome) -> Option<bool> {
+    match outcome {
+        Outcome::Finished => Some(true),
+        Outcome::Failed(why) if says_sign_in(why) => Some(false),
+        Outcome::Failed(_) | Outcome::Stopped => None,
+    }
+}
+
+/// Remembers what a turn showed about the sign-in. True when it showed there is none.
+pub(super) fn turn_ended(harness: &str, outcome: &Outcome) -> bool {
+    let shown = proves(outcome);
+    if let Some(signed_in) = shown {
+        models::set_signed_in(harness, signed_in);
+    }
+    shown == Some(false)
+}
+
+/// Whether the agent was last found signed in. Reads a file, and starts nothing.
+#[must_use]
+pub fn remembered(id: &str) -> bool {
+    models::signed_in(id)
+}
+
+/// The agent, if it is installed and set up. Starts nothing.
+pub async fn usable(id: &str) -> Result<Harness, String> {
     let harness = find(id).await?;
     if !harness.available {
         return Err(format!("{} isn't installed.", harness.name));
@@ -280,9 +325,30 @@ pub async fn check(id: &str, depth: Depth) -> Result<AuthState, String> {
     if harness.needs_setup() {
         return Err(format!("{} isn't set up yet.", harness.name));
     }
+    Ok(harness)
+}
+
+/// Asks a fresh process, unless a quick check already knows.
+async fn ask(
+    harness: &Harness,
+    depth: Depth,
+    remembered: bool,
+    refused: bool,
+) -> Result<AuthState, String> {
+    if depth == Depth::Quick && remembered {
+        return Ok(AuthState::SignedIn);
+    }
     let cwd = working_folder();
-    let conn = spawn(&harness, &cwd).await?;
-    let state = verify(&conn, &harness, &cwd, depth).await;
+    let conn = spawn(harness, &cwd).await?;
+    Ok(verify(&conn, harness, &cwd, depth, refused).await)
+}
+
+/// Whether the agent can be used now.
+pub async fn check(id: &str, depth: Depth) -> Result<AuthState, String> {
+    let harness = usable(id).await?;
+    let (known, refused) = (models::signed_in(&harness.id), models::refused(&harness.id));
+    let state = ask(&harness, depth, known, refused).await?;
+    remember(&harness.id, &state);
     trace(&harness.name, format!("sign-in check: {state:?}"));
     Ok(state)
 }
@@ -329,186 +395,12 @@ pub async fn sign_in(id: &str, method_id: &str) -> Result<AuthState, String> {
         Some(SIGN_IN_TIMEOUT),
     )
     .await
-    .map_err(|e: RpcError| explain_start_failure(&harness, &e.to_string()))?;
-    Ok(verify(&conn, &harness, &cwd, Depth::Thorough).await)
+    .map_err(|e: RpcError| explain_rpc_failure(&harness, &e))?;
+    let state = verify(&conn, &harness, &cwd, Depth::Thorough, false).await;
+    remember(&harness.id, &state);
+    Ok(state)
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::super::conn::testing::harness;
-    use super::*;
-
-    #[test]
-    fn methods_are_read_in_each_versions_shape_with_terminal_ones_given_a_command() {
-        let mut claude = harness("claude-acp");
-        claude.name = "Claude Code".into();
-        let v2 = json!({"authMethods": [
-            {"methodId": "browser", "name": "Sign in with your browser", "type": "agent"},
-            {"methodId": "term", "name": "Terminal", "type": "terminal"}
-        ]});
-        let methods = methods_in(&v2, true, &claude);
-        assert_eq!(
-            (
-                methods[0].id.as_str(),
-                &methods[0].kind,
-                methods[0].command.as_deref()
-            ),
-            ("browser", &AuthKind::Agent, None)
-        );
-        assert_eq!(
-            (&methods[1].kind, methods[1].command.as_deref()),
-            (&AuthKind::Terminal, Some("claude"))
-        );
-        let v1 = json!({"authMethods": [{"id": "oauth", "name": "OAuth"}]});
-        let methods = methods_in(&v1, false, &claude);
-        assert_eq!(
-            (methods[0].id.as_str(), &methods[0].kind),
-            ("oauth", &AuthKind::Agent)
-        );
-    }
-
-    #[test]
-    fn an_agent_that_names_no_way_gets_the_one_it_is_known_to_take() {
-        let methods = methods_in(&json!({}), true, &harness("codex-acp"));
-        assert_eq!(methods.len(), 1);
-        assert_eq!(methods[0].command.as_deref(), Some("codex login"));
-        assert!(methods_in(&json!({}), true, &harness("unknown-agent")).is_empty());
-    }
-
-    /// An agent that has finished `initialize` as a v2 agent offering one browser sign-in.
-    async fn ready_agent() -> (std::sync::Arc<Conn>, super::super::conn::testing::Peer) {
-        use super::super::conn::testing::peer;
-        let (conn, mut agent) = peer("mock");
-        let ready = tokio::spawn({
-            let conn = conn.clone();
-            async move { super::super::conn::handshake(&conn, &harness("claude-acp")).await }
-        });
-        agent
-            .hello_version(
-                2,
-                json!({}),
-                json!([{"methodId": "browser", "name": "Browser", "type": "agent"}]),
-            )
-            .await;
-        assert!(ready.await.is_ok_and(|r| r.is_ok()));
-        (conn, agent)
-    }
-
-    #[tokio::test]
-    async fn an_agent_that_refuses_a_session_is_not_signed_in_and_lists_the_ways() {
-        let (conn, mut agent) = ready_agent().await;
-        let asked = tokio::spawn({
-            let conn = conn.clone();
-            async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough).await }
-        });
-        let request = agent.recv().await;
-        assert_eq!(request["method"], "session/new");
-        agent
-            .refuse(
-                &request["id"],
-                -32000,
-                "authentication required",
-                Value::Null,
-            )
-            .await;
-        let state = asked.await.unwrap_or(AuthState::Failed(String::new()));
-        assert!(
-            matches!(&state, AuthState::NeedsSignIn(m) if m.len() == 1 && m[0].id == "browser"),
-            "{state:?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn an_agent_that_opens_a_session_but_fails_the_question_is_not_signed_in() {
-        // The Claude adapter checks its credentials only when it is asked something.
-        let (conn, mut agent) = ready_agent().await;
-        let asked = tokio::spawn({
-            let conn = conn.clone();
-            async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough).await }
-        });
-        let open = agent.open("probe").await;
-        assert_eq!(open["method"], "session/new");
-        let prompt = agent.prompt().await;
-        agent
-            .refuse(
-                &prompt["id"],
-                -32000,
-                "Authentication required: OAuth session expired",
-                Value::Null,
-            )
-            .await;
-        let state = asked.await.unwrap_or(AuthState::Failed(String::new()));
-        assert!(matches!(&state, AuthState::NeedsSignIn(_)), "{state:?}");
-    }
-
-    #[tokio::test]
-    async fn an_agent_that_answers_the_question_is_signed_in() {
-        let (conn, mut agent) = ready_agent().await;
-        let asked = tokio::spawn({
-            let conn = conn.clone();
-            async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Thorough).await }
-        });
-        agent.open("probe").await;
-        let prompt = agent.prompt().await;
-        assert_eq!(
-            prompt["params"]["prompt"][0]["text"],
-            "Reply with the single word: ok"
-        );
-        agent
-            .update(
-                "probe",
-                json!({"sessionUpdate": "agent_message_chunk", "content": {"text": "ok"}}),
-            )
-            .await;
-        agent
-            .update(
-                "probe",
-                json!({"sessionUpdate": "state_update", "state": "idle"}),
-            )
-            .await;
-        agent.answer(&prompt["id"], json!({})).await;
-        assert_eq!(
-            asked.await.unwrap_or(AuthState::Failed(String::new())),
-            AuthState::SignedIn
-        );
-    }
-
-    #[tokio::test]
-    async fn a_quick_check_believes_what_the_agent_says_without_asking_it_a_question() {
-        for (state, signed_in) in [("authenticated", true), ("unauthenticated", false)] {
-            let (conn, mut agent) = ready_agent().await;
-            let asked = tokio::spawn({
-                let conn = conn.clone();
-                async move { verify(&conn, &harness("claude-acp"), "/p", Depth::Quick).await }
-            });
-            agent.send(json!({"jsonrpc": "2.0", "method": "auth/status_update", "params": {"state": state}})).await;
-            agent.open("probe").await;
-            let result = asked.await.unwrap_or(AuthState::Failed(String::new()));
-            if signed_in {
-                assert_eq!(result, AuthState::SignedIn);
-            } else {
-                assert!(matches!(result, AuthState::NeedsSignIn(_)), "{result:?}");
-            }
-            assert!(
-                agent
-                    .next_within(150)
-                    .await
-                    .is_none_or(|frame| frame["method"] != "session/prompt"),
-                "no question was asked"
-            );
-        }
-    }
-
-    #[test]
-    fn the_agents_own_sign_in_words_are_recognised() {
-        assert!(says_sign_in(
-            "Claude Agent needs you to sign in. Run `claude` once"
-        ));
-        assert!(says_sign_in(
-            "Authentication required: Failed to authenticate"
-        ));
-        assert!(!says_sign_in("rate limit reached"));
-    }
-}
+#[path = "auth_tests.rs"]
+mod tests;

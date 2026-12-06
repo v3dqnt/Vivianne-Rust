@@ -35,9 +35,8 @@ fn is_valid_thought_signature(sig: Option<&str>) -> bool {
     if sig.len() % 4 != 0 {
         return false;
     }
-    lazy_static::lazy_static! {
-        static ref BASE64_PATTERN: Regex = Regex::new(r"^[A-Za-z0-9+/]+=*$").unwrap();
-    }
+    static BASE64_PATTERN: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"^[A-Za-z0-9+/]+=*$").unwrap());
     BASE64_PATTERN.is_match(sig)
 }
 
@@ -59,9 +58,8 @@ pub fn requires_tool_call_id(model_id: &str) -> bool {
 // ── Gemini version helpers ────────────────────────────────────────────────────
 
 fn get_gemini_major_version(model_id: &str) -> Option<u32> {
-    lazy_static::lazy_static! {
-        static ref RE: Regex = Regex::new(r"(?i)^gemini(?:-live)?-(\d+)").unwrap();
-    }
+    static RE: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"(?i)^gemini(?:-live)?-(\d+)").unwrap());
     RE.captures(model_id)
         .and_then(|c| c.get(1))
         .and_then(|m| m.as_str().parse::<u32>().ok())
@@ -421,23 +419,20 @@ impl GoogleThinkingLevel {
 // ── Model type helpers ────────────────────────────────────────────────────────
 
 pub fn is_gemma4_model(model_id: &str) -> bool {
-    lazy_static::lazy_static! {
-        static ref RE: Regex = Regex::new(r"(?i)gemma-?4").unwrap();
-    }
+    static RE: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"(?i)gemma-?4").unwrap());
     RE.is_match(model_id)
 }
 
 pub fn is_gemini3_pro_model(model_id: &str) -> bool {
-    lazy_static::lazy_static! {
-        static ref RE: Regex = Regex::new(r"(?i)gemini-3(?:\.\d+)?-pro").unwrap();
-    }
+    static RE: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"(?i)gemini-3(?:\.\d+)?-pro").unwrap());
     RE.is_match(model_id)
 }
 
 pub fn is_gemini3_flash_model(model_id: &str) -> bool {
-    lazy_static::lazy_static! {
-        static ref RE: Regex = Regex::new(r"(?i)gemini-3(?:\.\d+)?-flash").unwrap();
-    }
+    static RE: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"(?i)gemini-3(?:\.\d+)?-flash").unwrap());
     let lower = model_id.to_lowercase();
     RE.is_match(&lower) || lower == "gemini-flash-latest" || lower == "gemini-flash-lite-latest"
 }

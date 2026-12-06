@@ -45,10 +45,17 @@ fn describe(entry: &Entry) -> Value {
 
 /// Reads the timing selector out of the arguments: exactly one of the ways to say when.
 fn timing_of(args: &Value) -> Result<Timing, ScheduleError> {
-    let selected: Vec<&str> = ["after_seconds", "at", "every_seconds", "daily", "weekly", "cron"]
-        .into_iter()
-        .filter(|k| !args[*k].is_null())
-        .collect();
+    let selected: Vec<&str> = [
+        "after_seconds",
+        "at",
+        "every_seconds",
+        "daily",
+        "weekly",
+        "cron",
+    ]
+    .into_iter()
+    .filter(|k| !args[*k].is_null())
+    .collect();
     let [which] = selected.as_slice() else {
         return Err(ScheduleError::InvalidSelector(
             "give exactly one of after_seconds, at, every_seconds, daily, weekly or cron".into(),
@@ -58,13 +65,24 @@ fn timing_of(args: &Value) -> Result<Timing, ScheduleError> {
     let text = |v: &Value, key: &str| v[key].as_str().map(str::to_owned).ok_or_else(bad);
     let value = &args[*which];
     Ok(match *which {
-        "after_seconds" => Timing::After { after_seconds: value.as_u64().ok_or_else(bad)? },
-        "every_seconds" => Timing::Every { every_seconds: value.as_u64().ok_or_else(bad)? },
+        "after_seconds" => Timing::After {
+            after_seconds: value.as_u64().ok_or_else(bad)?,
+        },
+        "every_seconds" => Timing::Every {
+            every_seconds: value.as_u64().ok_or_else(bad)?,
+        },
         "at" => match value.as_str() {
             Some(at) => Timing::At { at: at.to_owned() },
-            None => Timing::AtLocal { date: text(value, "date")?, time: text(value, "time")?, time_zone: text(value, "time_zone")? },
+            None => Timing::AtLocal {
+                date: text(value, "date")?,
+                time: text(value, "time")?,
+                time_zone: text(value, "time_zone")?,
+            },
         },
-        "daily" => Timing::Daily { time: text(value, "time")?, time_zone: text(value, "time_zone")? },
+        "daily" => Timing::Daily {
+            time: text(value, "time")?,
+            time_zone: text(value, "time_zone")?,
+        },
         "weekly" => Timing::Weekly {
             time: text(value, "time")?,
             time_zone: text(value, "time_zone")?,
@@ -72,10 +90,17 @@ fn timing_of(args: &Value) -> Result<Timing, ScheduleError> {
                 .as_array()
                 .ok_or_else(bad)?
                 .iter()
-                .map(|d| d.as_u64().and_then(|d| u8::try_from(d).ok()).ok_or_else(bad))
+                .map(|d| {
+                    d.as_u64()
+                        .and_then(|d| u8::try_from(d).ok())
+                        .ok_or_else(bad)
+                })
                 .collect::<Result<_, _>>()?,
         },
-        _ => Timing::Cron { expression: text(value, "expression")?, time_zone: text(value, "time_zone")? },
+        _ => Timing::Cron {
+            expression: text(value, "expression")?,
+            time_zone: text(value, "time_zone")?,
+        },
     })
 }
 
@@ -87,12 +112,19 @@ fn target_of(args: &Value, from: Option<&Caller>) -> Result<Target, ScheduleErro
     };
     match args["target"].as_str() {
         None | Some("this") => match from {
-            Some(c) => Ok(Target::Session { session_id: c.thread.clone() }),
+            Some(c) => Ok(Target::Session {
+                session_id: c.thread.clone(),
+            }),
             None => Ok(Target::New { create: create() }),
         },
         Some("new") => Ok(Target::New { create: create() }),
-        Some("new_once") => Ok(Target::NewOnce { session_id: String::new(), create: create() }),
-        Some(other) => Err(ScheduleError::InvalidSelector(format!("target is this, new or new_once, not `{other}`"))),
+        Some("new_once") => Ok(Target::NewOnce {
+            session_id: String::new(),
+            create: create(),
+        }),
+        Some(other) => Err(ScheduleError::InvalidSelector(format!(
+            "target is this, new or new_once, not `{other}`"
+        ))),
     }
 }
 
@@ -128,7 +160,8 @@ impl Tool for ScheduleCreate {
     fn definition(&self) -> Option<Value> {
         let mut properties = timing_properties();
         properties["title"] = json!({ "type": "string", "description": "A short name" });
-        properties["prompt"] = json!({ "type": "string", "description": "What to deliver when it fires" });
+        properties["prompt"] =
+            json!({ "type": "string", "description": "What to deliver when it fires" });
         properties["target"] = json!({ "type": "string", "enum": ["this", "new", "new_once"], "description": "this conversation (default), a new one each run, or one new one reused" });
         Some(json!({
             "name": "schedule_create",
@@ -183,8 +216,14 @@ impl Tool for ScheduleList {
     }
 
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
-        let offset = args["offset"].as_u64().and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
-        let limit = args["limit"].as_u64().and_then(|n| usize::try_from(n).ok()).unwrap_or(20);
+        let offset = args["offset"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0);
+        let limit = args["limit"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(20);
         match self.0.list(args["active"].as_bool(), offset, limit) {
             Ok((items, total)) => ToolResult::ok(
                 json!({ "items": items.iter().map(describe).collect::<Vec<_>>(), "shown": items.len(), "total": total, "offset": offset }).to_string(),
@@ -236,7 +275,7 @@ impl Tool for ScheduleEdit {
         patch["active"] = json!({ "type": "boolean", "description": "false pauses; true takes it up again from now" });
         Some(json!({
             "name": "schedule_edit",
-            "description": "Change or delete a scheduled task. Pass the updated_at you read so a change made meanwhile is not overwritten.",
+            "description": "Change or delete a scheduled task. Pass the updated_at you read as expected_updated_at, so a change made meanwhile is not overwritten.",
             "parameters": { "type": "object", "properties": {
                 "id": { "type": "string" },
                 "action": { "type": "string", "enum": ["update", "delete"] },
@@ -275,14 +314,24 @@ impl Tool for ScheduleEdit {
 }
 
 fn patch_of(p: &Value, from: Option<&Caller>) -> Result<Patch, ScheduleError> {
-    let says_when = ["after_seconds", "at", "every_seconds", "daily", "weekly", "cron"]
-        .iter()
-        .any(|k| !p[*k].is_null());
+    let says_when = [
+        "after_seconds",
+        "at",
+        "every_seconds",
+        "daily",
+        "weekly",
+        "cron",
+    ]
+    .iter()
+    .any(|k| !p[*k].is_null());
     Ok(Patch {
         title: p["title"].as_str().map(str::to_owned),
         prompt: p["prompt"].as_str().map(str::to_owned),
         timing: says_when.then(|| timing_of(p)).transpose()?,
-        target: p["target"].is_string().then(|| target_of(p, from)).transpose()?,
+        target: p["target"]
+            .is_string()
+            .then(|| target_of(p, from))
+            .transpose()?,
         active: p["active"].as_bool(),
     })
 }

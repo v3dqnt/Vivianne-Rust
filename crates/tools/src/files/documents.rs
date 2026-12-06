@@ -1802,11 +1802,22 @@ fn zip_entry_names(path: &Path) -> Result<Vec<String>, String> {
 /// Writes to a temp file and renames, so an interrupted edit leaves the
 /// original intact rather than a half-written zip that no application opens.
 fn replace_zip_entry(path: &Path, name: &str, new_contents: &str) -> Result<(), String> {
+    // A name of its own, beside the file: two edits of one document do not share a temp file, and a failure at any
+    // step takes it away again.
+    let file_name = path.file_name().map_or_else(|| "document".to_owned(), |n| n.to_string_lossy().into_owned());
+    let tmp: PathBuf = path.with_file_name(format!(".{file_name}.viv-{}.tmp", uuid::Uuid::new_v4().simple()));
+    let result = replace_zip_entry_via(path, name, new_contents, &tmp);
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+fn replace_zip_entry_via(path: &Path, name: &str, new_contents: &str, tmp: &Path) -> Result<(), String> {
     let file = std::fs::File::open(path).map_err(|e| format!("couldn't open {}: {e}", path.display()))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("not a valid Office file: {e}"))?;
 
-    let tmp: PathBuf = path.with_extension(format!("{}.viv-tmp", ext_of(path)));
-    let out = std::fs::File::create(&tmp).map_err(|e| format!("couldn't create temp file: {e}"))?;
+    let out = std::fs::File::create(tmp).map_err(|e| format!("couldn't create temp file: {e}"))?;
     let mut writer = zip::ZipWriter::new(out);
 
     let mut replaced = false;
@@ -1828,12 +1839,16 @@ fn replace_zip_entry(path: &Path, name: &str, new_contents: &str) -> Result<(), 
             writer.write_all(&buf).map_err(|e| format!("couldn't copy entry: {e}"))?;
         }
     }
-    writer.finish().map_err(|e| format!("couldn't finalize file: {e}"))?;
+    let finished = writer.finish().map_err(|e| format!("couldn't finalize file: {e}"))?;
     if !replaced {
-        let _ = std::fs::remove_file(&tmp);
         return Err(format!("'{name}' was not present in the archive"));
     }
-    std::fs::rename(&tmp, path).map_err(|e| format!("couldn't replace original: {e}"))?;
+    // On disk before it replaces the original, with the original's permissions.
+    finished.sync_all().map_err(|e| format!("couldn't flush the new file: {e}"))?;
+    if let Ok(old) = std::fs::metadata(path) {
+        let _ = std::fs::set_permissions(tmp, old.permissions());
+    }
+    std::fs::rename(tmp, path).map_err(|e| format!("couldn't replace original: {e}"))?;
     Ok(())
 }
 
@@ -2338,6 +2353,29 @@ impl Tool for EditDocumentTool {
 #[cfg(test)]
 mod edit_tests {
     use super::*;
+
+    #[test]
+    fn an_edit_of_a_document_leaves_no_temp_file_whether_it_works_or_not() {
+        use std::io::Write as _;
+        let dir = std::env::temp_dir().join(format!("viv-zip-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.docx");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default();
+        zip.start_file("word/document.xml", opts).unwrap();
+        zip.write_all(b"<w:body/>").unwrap();
+        zip.finish().unwrap();
+        let names = || -> Vec<String> { std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect() };
+        assert!(replace_zip_entry(&path, "word/missing.xml", "x").unwrap_err().contains("not present"));
+        assert_eq!(names(), ["a.docx"], "a failed edit leaves nothing behind");
+        replace_zip_entry(&path, "word/document.xml", "<w:body>new</w:body>").unwrap();
+        assert_eq!(names(), ["a.docx"], "a good one too");
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name("word/document.xml").unwrap(), &mut text).unwrap();
+        assert_eq!(text, "<w:body>new</w:body>");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn collects_runs_of_one_paragraph_as_one_block() {

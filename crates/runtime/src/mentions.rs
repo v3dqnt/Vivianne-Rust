@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use vivianne_context::file_ref::{self, Kind, WorkspaceSearch};
 use vivianne_core::{Mode, Thinking};
+use vivianne_providers::acp::AgentCommand;
 use vivianne_tools::confinement::{SandboxMode, hint, label};
 
 pub use vivianne_context::file_ref::Stop;
@@ -64,6 +65,8 @@ pub enum Command {
 pub enum Group {
     Files,
     Chats,
+    /// The slash commands of the coding agent in use: its own, and those of its plugins and skills.
+    Agent,
     Commands,
 }
 
@@ -73,6 +76,7 @@ impl Group {
         match self {
             Self::Files => "Files",
             Self::Chats => "Conversations",
+            Self::Agent => "From the agent",
             Self::Commands => "Commands",
         }
     }
@@ -114,21 +118,50 @@ fn all_commands() -> impl Iterator<Item = (String, String, Command)> {
     .map(|(name, detail, command)| (name.to_owned(), detail.to_owned(), command));
     let access = SandboxMode::ALL.map(|mode| {
         let name = label(mode).to_lowercase().replace(' ', "-");
-        (name, format!("File access: {}", hint(mode)), Command::Sandbox(mode))
+        (
+            name,
+            format!("File access: {}", hint(mode)),
+            Command::Sandbox(mode),
+        )
     });
     modes.into_iter().chain(levels).chain(access).chain(actions)
+}
+
+/// Whether `name` holds the letters of `query` (already lower case) in order.
+fn holds(name: &str, query: &str) -> bool {
+    let name = name.to_lowercase();
+    let mut rest = name.chars();
+    query.chars().all(|q| rest.any(|c| c == q))
+}
+
+/// A coding agent's commands that fit the query. Picking one writes `/name` into the message, to be finished and
+/// sent: the agent runs it.
+#[must_use]
+pub fn agent_commands(query: &str, offered: &[AgentCommand]) -> Vec<Pick> {
+    let query = query.to_lowercase();
+    let mut found: Vec<_> = offered.iter().filter(|c| holds(&c.name, &query)).collect();
+    found.sort_by_key(|c| !c.name.to_lowercase().starts_with(&query));
+    found
+        .into_iter()
+        .map(|c| Pick {
+            group: Group::Agent,
+            label: format!("/{}", c.name),
+            detail: match &c.hint {
+                Some(hint) => format!("{hint} · {}", c.description),
+                None => c.description.clone(),
+            },
+            insert: format!("/{}", c.name),
+            command: None,
+        })
+        .collect()
 }
 
 /// The commands whose name holds the query's letters in order, those starting with it first.
 #[must_use]
 pub fn commands(query: &str) -> Vec<Pick> {
     let query = query.to_lowercase();
-    let subsequence = |name: &str| {
-        let mut rest = name.chars();
-        query.chars().all(|q| rest.any(|c| c == q))
-    };
     let mut found: Vec<_> = all_commands()
-        .filter(|(name, ..)| subsequence(name))
+        .filter(|(name, ..)| holds(name, &query))
         .collect();
     found.sort_by_key(|(name, ..)| !name.starts_with(&query));
     found
@@ -247,6 +280,25 @@ mod tests {
     }
 
     #[test]
+    fn an_agents_commands_are_found_by_letters_and_written_into_the_message() {
+        let command = |name: &str| AgentCommand {
+            name: name.to_owned(),
+            description: "does it".to_owned(),
+            hint: None,
+        };
+        let offered = [
+            command("compact"),
+            command("plugin:review"),
+            command("init"),
+        ];
+        let found = agent_commands("PL", &offered);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].insert, "/plugin:review");
+        assert!(found[0].command.is_none(), "the agent runs it, not the app");
+        assert_eq!(agent_commands("", &offered).len(), 3);
+    }
+
+    #[test]
     fn a_pick_replaces_the_token_and_places_the_cursor() {
         let text = "see @sr and more";
         let found = token(text, 7).expect("token");
@@ -265,7 +317,10 @@ mod tests {
         assert_eq!(labels("pl"), ["/plan"]);
         assert_eq!(labels("a")[..2], ["/ask", "/auto"]);
         assert!(labels("zzz").is_empty());
-        assert_eq!(labels("").len(), Mode::ALL.len() + Thinking::ALL.len() + SandboxMode::ALL.len() + 3);
+        assert_eq!(
+            labels("").len(),
+            Mode::ALL.len() + Thinking::ALL.len() + SandboxMode::ALL.len() + 3
+        );
         assert_eq!(labels("full"), ["/full-access"]);
     }
 

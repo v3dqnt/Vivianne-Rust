@@ -38,6 +38,9 @@ webpki-roots = { version = "1", optional = true }
 # Tokens and ids come from the operating system's randomness; only a token's hash is kept.
 rand = "0.9"
 sha2 = "0.10"
+# Signing the short token Supabase takes (ES256), and writing it as JWT parts.
+ring = "0.17"
+base64 = "0.22"
 # Asking the sign-in provider who someone is.
 reqwest.workspace = true
 async-trait.workspace = true

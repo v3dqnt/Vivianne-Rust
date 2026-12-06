@@ -5,11 +5,9 @@
 //! Connect with a session connection (Supabase: the session pooler, port 5432): the schema to look in is set once
 //! per connection. Through a transaction pooler that setting is lost and every call fails, closed.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use rustls::pki_types::CertificateDer;
-use rustls::pki_types::pem::PemObject as _;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::runtime::Runtime;
@@ -24,9 +22,11 @@ use vivianne_projects::model::{Lifecycle, Project, ProjectId, UserId, Visibility
 use vivianne_projects::store::{Guard, MAX_PAGE, Store, StoreError, Stored, Write};
 
 use crate::backend::{Backend, unavailable};
+use crate::postgres_tls::tls;
 use crate::sessions::{new_token, plain_name, token_hash};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const QUERY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Held to the end of each writing transaction. Any number, as long as every writer uses the same one.
 // ponytail: one lock for all writes, as SQLite does; one per project if writes ever queue.
 const WRITING: i64 = 0x7669_7668_7562;
@@ -68,26 +68,6 @@ fn lost(error: &tokio_postgres::Error) -> StoreError {
         cause = next.source();
     }
     unavailable(said)
-}
-
-fn tls(extra_root: Option<&str>) -> Result<MakeRustlsConnect, String> {
-    let mut roots = rustls::RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    if let Some(pem) = extra_root {
-        for certificate in CertificateDer::pem_slice_iter(pem.as_bytes()) {
-            let certificate = certificate.map_err(|e| format!("the database certificate: {e}"))?;
-            roots
-                .add(certificate)
-                .map_err(|e| format!("the database certificate: {e}"))?;
-        }
-    }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Ok(MakeRustlsConnect::new(config))
 }
 
 fn number(value: u64) -> Stored<i64> {
@@ -368,9 +348,16 @@ impl Postgres {
                             Some(client) => client,
                             None => self.connect().await?,
                         };
-                        let done = work(&mut client).await;
-                        *held = Some(client);
-                        done
+                        // Given up on after QUERY_TIMEOUT, connection dropped: the next call connects afresh.
+                        match tokio::time::timeout(QUERY_TIMEOUT, work(&mut client)).await {
+                            Ok(done) => {
+                                *held = Some(client);
+                                done
+                            }
+                            Err(_) => {
+                                Err(unavailable(format!("a query ran past {QUERY_TIMEOUT:?}")))
+                            }
+                        }
                     })
                 })
                 .join()
@@ -403,6 +390,14 @@ impl Backend for Postgres {
         let token = new_token(user)?;
         let (hash, ends) = (token_hash(&token), until(now.saturating_add(lifetime_ms)));
         self.with(async |c| {
+            // Expired tokens are of no use to anyone: cleared as a new one is made, so the table does not grow.
+            let gone = until(now);
+            run(
+                c,
+                "DELETE FROM hub_sessions WHERE expires_at <= $1",
+                &[&gone],
+            )
+            .await?;
             let sql = "INSERT INTO hub_sessions (hash, member, expires_at) VALUES ($1, $2, $3)";
             run(c, sql, &[&hash, &user.0, &ends]).await
         })?;

@@ -1,4 +1,11 @@
-#![allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::unwrap_used, clippy::expect_used, missing_debug_implementations)]
+#![allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    missing_debug_implementations
+)]
 //! Where connection secrets live: the OS keychain (Windows Credential
 //! Manager, macOS Keychain, Secret Service), one entry per key. If the
 //! keychain can't be reached, a file in Vivianne's home, readable only by the
@@ -13,26 +20,30 @@ fn entry(key: &str) -> Option<keyring::Entry> {
 }
 
 fn file() -> Option<std::path::PathBuf> {
-    crate::host::viv_home().ok().map(|h| h.join("connections.secrets.json"))
+    crate::host::viv_home()
+        .ok()
+        .map(|h| h.join("connections.secrets.json"))
 }
 
 fn read_file() -> serde_json::Map<String, Value> {
-    file().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
 }
 
 fn write_file(map: &serde_json::Map<String, Value>) -> Result<(), String> {
     let p = file().ok_or("no home folder")?;
-    std::fs::write(&p, serde_json::to_string(map).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    std::fs::write(&p, serde_json::to_string(map).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
 }
 
 pub async fn get(key: &str) -> Option<Value> {
     let k = key.to_string();
-    tokio::task::spawn_blocking(move || {
-        match entry(&k).map(|e| e.get_password()) {
-            Some(Ok(s)) => serde_json::from_str(&s).ok(),
-            Some(Err(keyring::Error::NoEntry)) => read_file().get(&k).cloned(),
-            _ => read_file().get(&k).cloned(),
-        }
+    tokio::task::spawn_blocking(move || match entry(&k).map(|e| e.get_password()) {
+        Some(Ok(s)) => serde_json::from_str(&s).ok(),
+        Some(Err(keyring::Error::NoEntry)) => read_file().get(&k).cloned(),
+        _ => read_file().get(&k).cloned(),
     })
     .await
     .ok()

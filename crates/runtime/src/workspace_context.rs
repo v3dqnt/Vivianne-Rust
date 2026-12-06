@@ -7,7 +7,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use vivianne_context::instructions::files::{Fs, LocalFs, Probe};
 use vivianne_context::instructions::{Config as InstructionConfig, Engine, Resolved};
@@ -67,11 +66,7 @@ impl Runner for SystemRunner {
     }
 }
 
-pub(crate) fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
-}
+pub(crate) use crate::ledger::now_ms;
 
 /// The paths a tool call names, so a folder it reaches can bring its own instructions.
 #[must_use]

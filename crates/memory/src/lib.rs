@@ -29,11 +29,15 @@
 
 pub mod agent;
 pub mod budget;
+pub mod capture;
 pub mod defense;
 pub mod entities;
 pub mod evolve;
+pub mod follow;
 pub mod graph;
 pub mod hindsight;
+#[cfg(test)]
+mod hindsight_tests;
 pub mod observations;
 pub mod pages;
 pub mod paths;
@@ -43,16 +47,17 @@ pub mod rrf;
 pub mod sleep;
 pub mod store;
 pub mod temporal;
+#[cfg(test)]
+mod trigger_tests;
+mod writes;
+
+pub use writes::forget_id;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 const MAX_CONTEXT_BYTES: usize = 8_000;
 
-/// How many new turn-close (`kind = "auto"`) entries accumulate before an L1
-/// extraction batch runs. Chosen to bound cost — extraction is an opt-in LLM
-/// call, not something that should fire every single turn.
-pub const EXTRACTION_BATCH_SIZE: u64 = 5;
 /// How many new `kind = "persona"` facts (an L1 extraction output) accumulate
 /// before persona.md is re-synthesized.
 const PERSONA_BATCH_SIZE: u64 = 10;
@@ -364,20 +369,16 @@ async fn read_state(root: &str) -> MemoryState {
     serde_json::from_str(&content).unwrap_or_default()
 }
 
-pub(crate) async fn save_state(root: &str, state: &MemoryState) -> Result<(), String> {
-    write_state(root, state).await
-}
-
 /// Remember which model worked in `root` last, for sleep-time work.
 pub async fn note_model(root: &str, model: &vivianne_ai::host::ModelRef) {
-    let mut state = read_state(root).await;
+    let state = read_state(root).await;
     let same = state
         .last_model
         .as_ref()
         .is_some_and(|m| m.id == model.id && m.provider == model.provider);
-    if !same && state.enabled {
-        state.last_model = Some(model.clone());
-        let _ = write_state(root, &state).await;
+    if !same && state.enabled && !model.id.is_empty() {
+        let model = model.clone();
+        let _ = writes::update_state(root, |s| s.last_model = Some(model)).await;
     }
 }
 
@@ -411,6 +412,7 @@ async fn append_entry(root: &str, entry: &MemoryEntry) -> Result<(), String> {
         .map_err(|e| format!("failed to create memory dir: {e}"))?;
     let line =
         serde_json::to_string(entry).map_err(|e| format!("failed to serialize entry: {e}"))?;
+    let _held = writes::ENTRIES.lock().await;
     let mut file = tokio::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -418,6 +420,9 @@ async fn append_entry(root: &str, entry: &MemoryEntry) -> Result<(), String> {
         .await
         .map_err(|e| format!("failed to open entries file: {e}"))?;
     file.write_all(format!("{line}\n").as_bytes())
+        .await
+        .map_err(|e| format!("failed to append entry: {e}"))?;
+    file.flush()
         .await
         .map_err(|e| format!("failed to append entry: {e}"))?;
     Ok(())
@@ -488,29 +493,27 @@ fn cap_text(text: &str, max_bytes: usize) -> (String, bool) {
 }
 
 pub async fn enable(root: &str) -> Result<MemoryState, String> {
-    let mut state = read_state(root).await;
-    state.enabled = true;
-    state.updated_at = now_ms();
-    write_state(root, &state).await?;
-    Ok(state)
+    writes::update_state(root, |s| {
+        s.enabled = true;
+        s.updated_at = now_ms();
+    })
+    .await
 }
 
 pub async fn disable(root: &str) -> Result<MemoryState, String> {
-    let mut state = read_state(root).await;
-    state.enabled = false;
-    state.updated_at = now_ms();
-    write_state(root, &state).await?;
-    Ok(state)
+    writes::update_state(root, |s| {
+        s.enabled = false;
+        s.updated_at = now_ms();
+    })
+    .await
 }
 
 pub async fn configure(root: &str, auto_consolidate: Option<bool>) -> Result<MemoryState, String> {
-    let mut state = read_state(root).await;
-    if let Some(v) = auto_consolidate {
-        state.auto_consolidate = v;
-    }
-    state.updated_at = now_ms();
-    write_state(root, &state).await?;
-    Ok(state)
+    writes::update_state(root, |s| {
+        s.auto_consolidate = auto_consolidate.unwrap_or(s.auto_consolidate);
+        s.updated_at = now_ms();
+    })
+    .await
 }
 
 /// Read-only snapshot of the current `MemoryState` — used by the turn loop's
@@ -521,29 +524,30 @@ pub async fn state_snapshot(root: &str) -> MemoryState {
 }
 
 pub async fn configure_extraction(root: &str, enabled: bool) -> Result<MemoryState, String> {
-    let mut state = read_state(root).await;
-    state.extraction_enabled = enabled;
-    state.updated_at = now_ms();
-    write_state(root, &state).await?;
-    Ok(state)
+    writes::update_state(root, |s| {
+        s.extraction_enabled = enabled;
+        s.updated_at = now_ms();
+    })
+    .await
 }
 
 /// Memory defense policy: refuse text that holds a secret (true), or save it with the secret hidden (false, the default).
 pub async fn configure_defense(root: &str, block_secrets: bool) -> Result<MemoryState, String> {
-    let mut state = read_state(root).await;
-    state.block_secrets = block_secrets;
-    state.updated_at = now_ms();
-    write_state(root, &state).await?;
-    Ok(state)
+    writes::update_state(root, |s| {
+        s.block_secrets = block_secrets;
+        s.updated_at = now_ms();
+    })
+    .await
 }
 
 /// Set the project's pages. Pages dropped here are removed at the next sleep pass.
 pub async fn configure_pages(root: &str, defs: Vec<pages::PageDef>) -> Result<MemoryState, String> {
     let defs = pages::clean_defs(defs)?;
-    let mut state = read_state(root).await;
-    state.pages = defs;
-    state.updated_at = now_ms();
-    write_state(root, &state).await?;
+    let state = writes::update_state(root, |s| {
+        s.pages = defs;
+        s.updated_at = now_ms();
+    })
+    .await?;
     self::sleep::mark_dirty(root);
     Ok(state)
 }
@@ -553,6 +557,7 @@ pub async fn purge(root: &str) -> Result<bool, String> {
     if !dir.exists() {
         return Ok(false);
     }
+    self::store::close(root);
     tokio::fs::remove_dir_all(&dir)
         .await
         .map_err(|e| format!("failed to purge memory: {e}"))?;
@@ -561,7 +566,18 @@ pub async fn purge(root: &str) -> Result<bool, String> {
 
 pub async fn status(root: &str) -> MemoryStatus {
     let state = read_state(root).await;
-    let entries = read_entries(root).await;
+    // The database holds everything; the entries file only what was written one at a time. A project with
+    // neither is left without a store.
+    let dir = memory_dir(root);
+    let entries = if dir.join("memory.db").exists() || dir.join("entries.jsonl").exists() {
+        let mut live = self::store::list_live(root, 100_000)
+            .await
+            .unwrap_or_default();
+        live.reverse();
+        live
+    } else {
+        Vec::new()
+    };
     let full = format_entries(&entries);
     let (preview, _) = cap_text(&full, MAX_CONTEXT_BYTES);
     MemoryStatus {
@@ -595,7 +611,7 @@ pub async fn remember(
         return Err("text must not be empty".to_string());
     }
     // Memory defense: secrets and card numbers are hidden (or the memory refused), and counted.
-    let mut state = read_state(root).await;
+    let state = read_state(root).await;
     let policy = if state.block_secrets {
         defense::Policy::Block
     } else {
@@ -604,13 +620,24 @@ pub async fn remember(
     let screened = match defense::screen(text.trim(), policy) {
         Some(s) => s,
         None => {
-            state.redacted_count += defense::apply_redaction(text.trim()).count as u64;
-            let _ = write_state(root, &state).await;
+            let found = defense::apply_redaction(text.trim()).count as u64;
+            let _ = writes::update_state(root, |s| s.redacted_count += found).await;
             return Err("That text holds a secret or a card number, so it was not saved (memory defense is set to refuse these).".to_string());
         }
     };
-    state.redacted_count += screened.count as u64;
+    let hidden = screened.count as u64;
     let text = screened.text;
+    // Saving under a name the caller chose closes what was saved under it before.
+    let replaced: Vec<String> = match &key {
+        Some(key) => self::store::recent_by_kind(root, "fact", 200)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|e| e.key == *key)
+            .map(|e| e.id)
+            .collect(),
+        None => Vec::new(),
+    };
     let entry = MemoryEntry {
         id: uuid::Uuid::new_v4().to_string(),
         key: key.unwrap_or_else(|| slug(&text)),
@@ -632,10 +659,19 @@ pub async fn remember(
     // duplicate pair, never a lost fact.
     append_entry(root, &entry).await?;
     let _ = self::store::insert_entry(root, &entry).await;
+    for old in &replaced {
+        let _ = self::store::invalidate_entry(root, old, entry.created_at).await;
+    }
+    if !replaced.is_empty() {
+        writes::retain_entries(root, |e| !replaced.contains(&e.id)).await?;
+    }
     spawn_background_dedup(root, &entry, auth);
     self::sleep::mark_dirty(root);
-    state.updated_at = now_ms();
-    write_state(root, &state).await?;
+    writes::update_state(root, |s| {
+        s.redacted_count += hidden;
+        s.updated_at = now_ms();
+    })
+    .await?;
     // To a Hindsight server, when one is connected and sending is switched on (redacted again there).
     let mirrored = entry.text.clone();
     tokio::spawn(async move { self::hindsight::retain(&mirrored).await });
@@ -648,16 +684,13 @@ pub async fn forget(root: &str, query: &str) -> Result<usize, String> {
     if q.trim().is_empty() {
         return Err("query must not be empty".to_string());
     }
-    let entries = read_entries(root).await;
-    let (kept, removed): (Vec<_>, Vec<_>) = entries
-        .into_iter()
-        .partition(|e| !(e.text.to_lowercase().contains(&q) || e.key.to_lowercase().contains(&q)));
-    write_entries(root, &kept).await?;
-    let _ = self::store::delete_matching(root, &q).await;
-    let mut state = read_state(root).await;
-    state.updated_at = now_ms();
-    write_state(root, &state).await?;
-    Ok(removed.len())
+    let removed = writes::retain_entries(root, |e| {
+        !(e.text.to_lowercase().contains(&q) || e.key.to_lowercase().contains(&q))
+    })
+    .await?;
+    let stored = self::store::delete_matching(root, &q).await.unwrap_or(0);
+    writes::update_state(root, |s| s.updated_at = now_ms()).await?;
+    Ok(removed.max(stored))
 }
 
 /// Minimum cumulative weight for a BFS cascade result to be surfaced in
@@ -748,7 +781,7 @@ pub fn parse_as_of(s: &str) -> Option<u64> {
         [y, m, d] => (*y, *m, Some(*d)),
         _ => return None,
     };
-    if !(1..=12).contains(&m) || y < 1970 {
+    if !(1..=12).contains(&m) || !(1970..=9999).contains(&y) {
         return None;
     }
     // Days since 1970-01-01 for a civil date (Howard Hinnant's algorithm).
@@ -804,9 +837,31 @@ pub(crate) async fn recall_in(
         as_of,
         auth,
         reranker,
-        self::budget::Depth::Mid,
+        Effort {
+            depth: self::budget::Depth::Mid,
+            patience: None,
+        },
     )
     .await
+}
+
+/// How hard one recall tries.
+pub(crate) struct Effort {
+    pub depth: self::budget::Depth,
+    /// The longest to wait on anything outside this machine's store (the embedder, a Hindsight server); what has not
+    /// answered by then is left out.
+    pub patience: Option<std::time::Duration>,
+}
+
+/// `work`'s answer, or nothing if it takes longer than `patience`.
+async fn within<T>(
+    patience: Option<std::time::Duration>,
+    work: impl std::future::Future<Output = T>,
+) -> Option<T> {
+    match patience {
+        Some(limit) => tokio::time::timeout(limit, work).await.ok(),
+        None => Some(work.await),
+    }
 }
 
 /// `recall_in` at a chosen depth: how many hits, how many graph hops, and whether the reranker runs (see `budget`).
@@ -817,8 +872,9 @@ pub(crate) async fn recall_with(
     as_of: Option<u64>,
     auth: Option<&std::sync::Arc<vivianne_ai::ai::auth::AuthState>>,
     reranker: Option<RerankerOptions<'_>>,
-    depth: self::budget::Depth,
+    effort: Effort,
 ) -> Vec<MemoryEntry> {
+    let Effort { depth, patience } = effort;
     let hits_cap = depth.hits();
     let hops = depth.hops();
     let reranker = if depth.rerank() { reranker } else { None };
@@ -828,10 +884,13 @@ pub(crate) async fn recall_with(
         return Vec::new();
     }
 
-    let embedding = vivianne_ai::ai::embedding::embed_query(auth.map(|a| a.as_ref()), query)
-        .await
-        .ok()
-        .flatten();
+    let embedding = within(
+        patience,
+        vivianne_ai::ai::embedding::embed_query(auth.map(|a| a.as_ref()), query),
+    )
+    .await
+    .and_then(Result::ok)
+    .flatten();
     // A time in the question ("last spring", "in March 2025") is a window: what happened in it is its own list, and a fact that fits it ranks higher.
     let window = as_of
         .is_none()
@@ -867,17 +926,17 @@ pub(crate) async fn recall_with(
                 v
             };
             // Everything linked to an entity the query names: "what do we know about Tauri" is one lookup, not a guess at wording.
-            let ids = self::entities::recall_ids(&store_root, query).await;
+            let ids = match as_of {
+                // Entity links do not say when a fact stopped holding, so a question about then goes without them.
+                Some(_) => Vec::new(),
+                None => self::entities::recall_ids(&store_root, query).await,
+            };
             let named = if ids.is_empty() {
                 Vec::new()
             } else {
                 self::store::get_entries_by_ids(&store_root, &ids)
                     .await
                     .unwrap_or_default()
-            };
-            let named = match as_of {
-                Some(t) => named.into_iter().filter(|e| e.created_at <= t).collect(),
-                None => named,
             };
             let timed = match window {
                 Some(w) => {
@@ -895,7 +954,9 @@ pub(crate) async fn recall_with(
         if as_of.is_some() {
             Vec::new()
         } else {
-            self::hindsight::recall(query).await
+            within(patience, self::hindsight::recall(query))
+                .await
+                .unwrap_or_default()
         }
     };
     let (project_lists, user_lists, external) =
@@ -1019,7 +1080,7 @@ pub(crate) async fn recall_with(
     // own seeds — hop-wise edge fetches (`cascade_edges`) instead of a full
     // table scan per turn.
     for (store, user_wide) in [(root, false), (USER_ROOT, true)] {
-        if user_wide && !user_store {
+        if (user_wide && !user_store) || as_of.is_some() {
             continue;
         }
         let seed_ids: Vec<String> = gated
@@ -1052,12 +1113,11 @@ pub(crate) async fn recall_with(
         if let Ok(cascade_entries) = self::store::get_entries_by_ids(store, &new_ids).await {
             // Add cascade entries sorted by cumulative_weight descending,
             // ranked below direct matches.
-            let mut cascade_to_add: Vec<String> = cascade
+            let cascade_to_add: Vec<String> = cascade
                 .iter()
                 .filter(|r| !existing.contains(r.entry_id.as_str()))
                 .map(|r| r.entry_id.clone())
                 .collect();
-            cascade_to_add.sort();
             for cid in &cascade_to_add {
                 if let Some(entry) = cascade_entries.iter().find(|e| e.id == *cid) {
                     let mut entry = entry.clone();
@@ -1093,18 +1153,17 @@ pub(crate) async fn recall_with(
     gated
 }
 
-/// Record a distilled turn summary as a memory entry — the "turn-close" auto
-/// capture hook, called from the agent loop after every run that did real
-/// work. Only fires when memory is enabled and `autoConsolidate` is on;
-/// deduped against the most recent entry so an idle loop doesn't spam
+/// Record a turn's note as a memory entry (see `capture`). Only while memory
+/// is enabled; deduped against the most recent entry so an idle loop doesn't spam
 /// near-identical notes turn after turn.
 pub async fn auto_capture(
     root: &str,
     summary: &str,
+    thread: Option<&str>,
     auth: Option<std::sync::Arc<vivianne_ai::ai::auth::AuthState>>,
 ) -> Result<Option<MemoryEntry>, String> {
     let state = read_state(root).await;
-    if !state.enabled || !state.auto_consolidate || summary.trim().is_empty() {
+    if !state.enabled || summary.trim().is_empty() {
         return Ok(None);
     }
     let text = redact_secrets(summary.trim());
@@ -1117,7 +1176,7 @@ pub async fn auto_capture(
         key: format!("auto_{}", slug(&text)),
         text,
         kind: "auto".to_string(),
-        session_id: None,
+        session_id: thread.map(str::to_owned),
         created_at: now_ms(),
         confidence: 1.0,
         access_count: 0,
@@ -1157,7 +1216,10 @@ pub async fn run_l1_extraction(
     if !state.enabled || !state.extraction_enabled {
         return;
     }
-    let after_ms = state.last_extraction_at.unwrap_or(0);
+    let Some(_busy) = writes::Extracting::claim(&root) else {
+        return;
+    };
+    let after_ms = read_state(&root).await.last_extraction_at.unwrap_or(0);
     let batch = match self::store::entries_since(&root, "auto", after_ms, 20).await {
         Ok(b) if !b.is_empty() => b,
         _ => return,
@@ -1188,6 +1250,7 @@ pub async fn run_l1_extraction(
         vivianne_ai::ai::completion::extract_json_array(&response)
     else {
         log::warn!("[memory] L1 extraction returned unparseable output, skipping this batch");
+        extracted_up_to(&root, &batch).await;
         return;
     };
 
@@ -1255,9 +1318,8 @@ pub async fn run_l1_extraction(
         batch.len()
     );
 
-    let mut state = read_state(&root).await;
-    state.last_extraction_at = Some(now_ms());
-    let _ = write_state(&root, &state).await;
+    // Up to the last note read, not to now: any beyond this batch are still to be read.
+    extracted_up_to(&root, &batch).await;
 
     // The profile is the user's: built from their store, kept with it.
     let persona_after = read_state(USER_ROOT)
@@ -1268,6 +1330,12 @@ pub async fn run_l1_extraction(
         if n as u64 >= PERSONA_BATCH_SIZE {
             run_l3_persona_synthesis(app, USER_ROOT.to_string(), model).await;
         }
+    }
+}
+
+async fn extracted_up_to(root: &str, batch: &[MemoryEntry]) {
+    if let Some(last) = batch.last().map(|e| e.created_at) {
+        let _ = writes::update_state(root, |s| s.last_extraction_at = Some(last)).await;
     }
 }
 
@@ -1297,12 +1365,21 @@ pub async fn run_l3_persona_synthesis(
         Ok(f) if !f.is_empty() => f,
         _ => return,
     };
-    let Some(profile) = self::evolve::evolve_profile(&app, &model, &current, &persona_facts).await
-    else {
-        let mut state = read_state(&root).await;
-        state.last_persona_synthesis_at = Some(now_ms());
-        let _ = write_state(&root, &state).await;
+    let Some(read_up_to) = persona_facts.last().map(|e| e.created_at) else {
         return;
+    };
+    let profile = match self::evolve::evolve_profile(&app, &model, &current, &persona_facts).await {
+        Ok(Some(profile)) => profile,
+        Ok(None) => {
+            let _ = writes::update_state(&root, |s| s.last_persona_synthesis_at = Some(read_up_to))
+                .await;
+            return;
+        }
+        // The call failed: the same facts are read again next time.
+        Err(error) => {
+            log::warn!("[memory] profile not updated: {error}");
+            return;
+        }
     };
 
     if let Err(e) = tokio::fs::create_dir_all(memory_dir(&root)).await {
@@ -1314,9 +1391,7 @@ pub async fn run_l3_persona_synthesis(
         return;
     }
 
-    let mut state = read_state(&root).await;
-    state.last_persona_synthesis_at = Some(now_ms());
-    let _ = write_state(&root, &state).await;
+    let _ = writes::update_state(&root, |s| s.last_persona_synthesis_at = Some(read_up_to)).await;
     log::info!(
         "[memory] profile updated from {} new facts",
         persona_facts.len()
@@ -1429,11 +1504,7 @@ fn spawn_background_dedup(
         // Drop the fresh copy from both mirrors (SQLite store + entries.jsonl),
         // then reinforce the survivor.
         let _ = self::store::delete_entry(&root, &id).await;
-        let entries = read_entries(&root).await;
-        if entries.iter().any(|e| e.id == id) {
-            let kept: Vec<MemoryEntry> = entries.into_iter().filter(|e| e.id != id).collect();
-            let _ = write_entries(&root, &kept).await;
-        }
+        let _ = writes::retain_entries(&root, |e| e.id != id).await;
         let _ = self::store::touch_entry(&root, &existing.id).await;
     });
 }

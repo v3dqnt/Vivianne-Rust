@@ -21,9 +21,10 @@ declare -A ALLOWED=(
   [runtime]="core ai providers tools attachments context"
   [memory]="ai core tools"
   [multiplayer]="ai core tools"
-  [remote]="ai core providers runtime tools"
+  [remote]="ai core memory providers runtime tools"
   [cli]="core providers runtime tools remote ai attachments"
-  [shell]="hub-client projects memory multiplayer remote core ai telemetry providers runtime tools attachments"
+  [addon]="host core"
+  [host]="core ai providers tools runtime memory multiplayer remote telemetry attachments projects hub-client"
 )
 
 fail=0

@@ -122,9 +122,7 @@ pub async fn run(
     }
     report.merged = dedupe(root).await;
     report.archived = archive_unused(root).await;
-    let mut state = super::state_snapshot(root).await;
-    state.last_sleep_at = Some(now_ms());
-    let _ = super::save_state(root, &state).await;
+    let _ = super::writes::update_state(root, |s| s.last_sleep_at = Some(now_ms())).await;
     if report.reembedded
         + report.episodes
         + report.merged
@@ -225,7 +223,7 @@ async fn write_episodes(
     model: &vivianne_ai::host::ModelRef,
     auth: &std::sync::Arc<vivianne_ai::ai::auth::AuthState>,
 ) -> usize {
-    let mut state = super::state_snapshot(root).await;
+    let state = super::state_snapshot(root).await;
     let after = state.last_episode_at.unwrap_or(0);
     let Ok(notes) = store::entries_since(root, "auto", after, 2_000).await else {
         return 0;
@@ -266,8 +264,10 @@ async fn write_episodes(
                 // Try again next pass, from this burst.
                 break;
             };
+            // An answer that cannot be read is not asked for again and again.
             let Some(text) = episode_text(&reply, burst[0].created_at, end) else {
-                break;
+                let _ = super::writes::update_state(root, |s| s.last_episode_at = Some(end)).await;
+                continue;
             };
             let entry = MemoryEntry {
                 id: uuid::Uuid::new_v4().to_string(),
@@ -308,8 +308,7 @@ async fn write_episodes(
             }
             written += 1;
         }
-        state.last_episode_at = Some(end);
-        let _ = super::save_state(root, &state).await;
+        let _ = super::writes::update_state(root, |s| s.last_episode_at = Some(end)).await;
     }
     written
 }
@@ -466,7 +465,7 @@ fn normalised(mut v: Vec<f32>) -> Vec<f32> {
 
 /// Whether a fact has faded enough to archive at `now`.
 pub(crate) fn should_archive(e: &MemoryEntry, now: u64) -> bool {
-    if matches!(e.kind.as_str(), "correction" | "instruction") {
+    if matches!(e.kind.as_str(), "correction" | "instruction" | "fact") {
         return false;
     }
     if now.saturating_sub(e.created_at.max(e.last_accessed_at)) < ARCHIVE_UNUSED_MS {
@@ -539,7 +538,21 @@ fn quiet_for_ms() -> Option<u64> {
 /// a changed embedding model reaches them all.
 pub fn start(app: vivianne_ai::events::Events, projects: Vec<String>) {
     static STARTED: std::sync::Once = std::sync::Once::new();
+    static KNOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    {
+        let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+        for path in &projects {
+            if !known.contains(path) {
+                known.push(path.clone());
+            }
+        }
+    }
     STARTED.call_once(|| {
+        let again = app.clone();
+        crate::follow::follow_reembed(&app, move || {
+            let projects = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            reembed_everywhere(again.clone(), projects);
+        });
         tokio::spawn(async move {
             let started = now_ms();
             for path in projects.iter().filter(|p| !p.trim().is_empty()) {
@@ -554,16 +567,18 @@ pub fn start(app: vivianne_ai::events::Events, projects: Vec<String>) {
                 if quiet.min(now_ms().saturating_sub(started)) < IDLE_BEFORE_SLEEP_MS {
                     continue;
                 }
-                for root in take_dirty() {
-                    // Projects with memory off are left alone.
-                    if root != USER_ROOT && !super::state_snapshot(&root).await.enabled {
+                let mut dirty = take_dirty().into_iter();
+                while let Some(root) = dirty.next() {
+                    // Projects with memory off, or with tidying switched off, are left alone.
+                    let state = super::state_snapshot(&root).await;
+                    if root != USER_ROOT && !(state.enabled && state.auto_consolidate) {
                         continue;
                     }
                     let model = super::state_snapshot(&root).await.last_model;
                     run(&app, &root, model.as_ref()).await;
                     // Someone started working: finish this store, leave the rest for the next quiet spell.
                     if quiet_for_ms().is_none() {
-                        break;
+                        dirty.by_ref().for_each(|root| mark_dirty(&root));
                     }
                 }
             }

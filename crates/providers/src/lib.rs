@@ -84,6 +84,8 @@ impl Spent {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChatEvent {
     Text(String),
+    /// A piece of the model's reasoning, for showing. It is not part of the reply.
+    Thought(String),
     ToolCall(ToolCall),
     /// What the call used, sent once as it ends. The provider only reports it; whoever knows which
     /// thread it was for records it.

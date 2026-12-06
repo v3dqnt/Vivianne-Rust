@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use vivianne_tools::{Tool, ToolResult};
 
-use super::{Delivered, MAX_HOPS, caller, child_depth, hub, next_hop, record_depth};
+use super::{Delivered, Held, MAX_HOPS, caller, child_depth, hub, next_hop, record_depth};
 use crate::store;
 
 fn text<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
@@ -191,7 +191,12 @@ impl Tool for SpawnThread {
         };
         let title = text(args, "title").map(str::to_owned);
         let agent = text(args, "agent").map(str::to_owned);
-        match hub.spawn(title, prompt.to_owned(), agent).await {
+        // What the new thread may do is no more than what this one may.
+        let held = Held {
+            mode: caller.mode,
+            sandbox: caller.confinement.get(),
+        };
+        match hub.spawn(title, prompt.to_owned(), agent, held).await {
             Ok(thread) => {
                 record_depth(&thread.id, depth);
                 ToolResult::ok(format!(
@@ -206,7 +211,71 @@ impl Tool for SpawnThread {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use vivianne_core::Mode;
+    use vivianne_tools::confinement::{Confinement, SandboxMode};
+
+    use super::super::{Caller, NewThread, ThreadHub, scope, set_hub};
     use super::*;
+
+    #[derive(Default)]
+    struct Records(Mutex<Vec<Held>>);
+
+    #[async_trait]
+    impl ThreadHub for Records {
+        async fn deliver(&self, _: &str, _: String) -> Result<Delivered, String> {
+            Err("unused".to_owned())
+        }
+        async fn ask(&self, _: &str, _: String, _: Duration) -> Result<String, String> {
+            Err("unused".to_owned())
+        }
+        async fn spawn(
+            &self,
+            _: Option<String>,
+            _: String,
+            _: Option<String>,
+            held: Held,
+        ) -> Result<NewThread, String> {
+            self.0.lock().unwrap().push(held);
+            Ok(NewThread {
+                id: "new".to_owned(),
+                title: "t".to_owned(),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_thread_started_by_a_thread_is_held_to_the_one_that_started_it() {
+        let records = Arc::new(Records::default());
+        set_hub(records.clone());
+        let standing = Confinement::default();
+        standing.set(SandboxMode::ReadOnly);
+        let caller = Caller {
+            thread: "starter".to_owned(),
+            mode: Mode::Plan,
+            folder: std::env::temp_dir(),
+            model: None,
+            provider: None,
+            confinement: standing,
+            team: false,
+            member: None,
+            depth: 0,
+        };
+        let out = scope(
+            caller,
+            SpawnThread.execute(&json!({ "prompt": "do it" }), ""),
+        )
+        .await;
+        assert!(!out.is_error, "{}", out.content);
+        assert_eq!(
+            *records.0.lock().unwrap(),
+            [Held {
+                mode: Mode::Plan,
+                sandbox: SandboxMode::ReadOnly
+            }]
+        );
+    }
 
     #[test]
     fn a_message_says_who_it_is_from_and_how_it_may_be_answered() {

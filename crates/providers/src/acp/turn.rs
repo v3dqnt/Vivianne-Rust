@@ -18,15 +18,17 @@ use tokio_util::sync::CancellationToken;
 use vivianne_ai::ai::types::{CostBreakdown, Usage};
 
 use super::conn::{Conn, Incoming, RpcError, kill_tree, trace};
+use super::diffs::{Diff, tool_content};
 use super::info::{apply_session_info, remember_context};
+use super::limits;
 use super::permission::{
-    Disposition, call_id, cancelled_outcome, disposition, permission_ask, permission_outcome,
-    tool_name,
+    Disposition, call_id, cancelled_outcome, disposition, options_of, permission_ask,
+    permission_outcome, tool_name,
 };
 use super::registry::Harness;
 use super::session::{
-    DELEGATE, Line, digest, explain_start_failure, forget_session, looks_unauthenticated,
-    save_session, session_key,
+    DELEGATE, Line, digest, forget_session, looks_unauthenticated, needs_sign_in, save_session,
+    session_key,
 };
 use super::stderr;
 use crate::Spent;
@@ -134,44 +136,6 @@ pub struct TurnEnd {
 }
 
 // ── Reading the agent's updates ─────────────────────────────────────────────
-
-type Diff = (String, Option<String>, String);
-
-/// A tool call's content as text, and the first diff in it.
-fn tool_content(content: Option<&Value>) -> (String, Option<Diff>) {
-    let mut text = Vec::new();
-    let mut diff = None;
-    for block in content.and_then(Value::as_array).into_iter().flatten() {
-        match block.get("type").and_then(Value::as_str) {
-            Some("content") => {
-                if let Some(t) = block.pointer("/content/text").and_then(Value::as_str) {
-                    text.push(t.to_owned());
-                }
-            }
-            Some("diff") => {
-                let path = block
-                    .get("path")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                let old = block
-                    .get("oldText")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
-                let new = block
-                    .get("newText")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                text.push(format!("Edited {path}"));
-                diff.get_or_insert((path, old, new));
-            }
-            Some("terminal") => text.push("(terminal output)".to_owned()),
-            _ => {}
-        }
-    }
-    (text.join("\n"), diff)
-}
 
 /// The agent's plan as a checklist.
 fn plan_text(entries: &[Value]) -> String {
@@ -292,6 +256,26 @@ struct Call {
     /// The agent's own word for what it is (`read`, `edit`, `execute`...), kept because a permission request for
     /// the call may leave it out.
     kind: String,
+    /// The agent gave the tool's name when it announced the call, so nothing later says which tool it is.
+    named: bool,
+    /// Which of Vivianne's own tools it is, if it is one.
+    own: Option<String>,
+    /// What the agent last called it and where it said it was, kept for the updates that don't say again.
+    title: Option<String>,
+    path: Option<String>,
+    /// The change it said it was making: the update that ends a call may not say it again.
+    diff: Option<(String, Diff)>,
+}
+
+impl Call {
+    fn opening(&mut self, id: &str) -> AcpEvent {
+        self.started = true;
+        AcpEvent::ToolStart {
+            id: id.to_owned(),
+            name: self.name.to_owned(),
+            args: self.args.clone(),
+        }
+    }
 }
 
 /// Turns the agent's updates into events, remembering what is in flight and what the agent said about its state.
@@ -304,10 +288,16 @@ struct Updates {
     work: Option<String>,
     idle_reason: Option<String>,
     idle_error: Option<Value>,
+    /// The tokens of the work that ended (v2 says them there, not in the answer to `session/prompt`).
+    idle_usage: Option<Value>,
     cost: Option<f64>,
     shown_plan: Option<String>,
     compactions: HashMap<String, String>,
     unknown: HashSet<String>,
+    /// The agent's id, for what it says about the person's plan.
+    harness: String,
+    /// The model the usage belongs to by its API id, where the agent says (the Claude adapter does).
+    model: Option<String>,
 }
 
 impl Updates {
@@ -320,10 +310,13 @@ impl Updates {
             work: None,
             idle_reason: None,
             idle_error: None,
+            idle_usage: None,
             cost: None,
             shown_plan: None,
             compactions: HashMap::new(),
             unknown: HashSet::new(),
+            harness: String::new(),
+            model: None,
         }
     }
 
@@ -333,6 +326,19 @@ impl Updates {
             .get(id)
             .map(|c| c.kind.clone())
             .filter(|k| !k.is_empty())
+    }
+
+    /// Whether a question is about one of Vivianne's own tools that only looks, as offered to this agent: asking
+    /// the user about those would be asking to let Vivianne read what it offered to be read.
+    fn only_looks(&self, conn: &Conn, question: &Value) -> bool {
+        call_id(question)
+            .and_then(|id| self.calls.get(id))
+            .and_then(|c| c.own.as_deref())
+            .is_some_and(|name| {
+                conn.mcp.is_offered(name)
+                    && vivianne_core::Mode::Plan.allows(name)
+                    && super::permission::agrees(question, name)
+            })
     }
 
     fn apply(&mut self, conn: &Conn, update: &Value) -> Vec<AcpEvent> {
@@ -376,6 +382,13 @@ impl Updates {
                 Vec::new()
             }
             "usage_update" => {
+                limits::note(&self.harness, update);
+                if let Some(model) = update
+                    .pointer("/_meta/_claude~1model")
+                    .and_then(Value::as_str)
+                {
+                    self.model = Some(model.replace('/', "-").chars().take(80).collect());
+                }
                 if let (Some(used), Some(size)) = (
                     update.get("used").and_then(Value::as_u64),
                     update.get("size").and_then(Value::as_u64),
@@ -426,6 +439,12 @@ impl Updates {
                     .to_owned(),
             );
             self.idle_error = u.get("error").filter(|e| e.is_object()).cloned();
+            if let Some(usage) = u.get("usage").filter(|v| v.is_object()) {
+                self.idle_usage = Some(json!({ "usage": usage }));
+            }
+            if let Some(model) = busiest_model(u) {
+                self.model.get_or_insert(model);
+            }
         }
     }
 
@@ -442,7 +461,19 @@ impl Updates {
             args: json!({}),
             started: false,
             kind: String::new(),
+            named: false,
+            own: None,
+            title: None,
+            path: None,
+            diff: None,
         });
+        let names = u.get("name").is_some_and(Value::is_string);
+        // An agent that names its tools is believed about the name only. Otherwise the latest arguments say what
+        // the call is, and a call can turn into something else.
+        if names || (!call.named && u.get("rawInput").is_some_and(Value::is_object)) {
+            call.own = super::permission::own_tool(u).map(str::to_owned);
+            call.named |= names;
+        }
         if let Some(kind) = u.get("kind").and_then(Value::as_str) {
             call.name = tool_name(kind);
             kind.clone_into(&mut call.kind);
@@ -450,31 +481,38 @@ impl Updates {
         if let Some(raw) = u.get("rawInput").filter(|v| v.is_object()) {
             call.args = raw.clone();
         }
-        let name = call.name;
-        if let (Some(title), Some(args)) = (
-            u.get("title").and_then(Value::as_str),
-            call.args.as_object_mut(),
-        ) {
-            args.entry("title").or_insert_with(|| json!(title));
-            // What the chat's tool rows read: a command, a path.
-            if name == "bash" {
-                args.entry("command").or_insert_with(|| json!(title));
+        if let Some(title) = u.get("title").and_then(Value::as_str) {
+            call.title = Some(title.to_owned());
+        }
+        if let Some(path) = u.pointer("/locations/0/path").and_then(Value::as_str) {
+            call.path = Some(path.to_owned());
+        }
+        let (listing, diff) = tool_content(u.get("content"));
+        if let Some(diff) = diff {
+            call.path.get_or_insert_with(|| diff.path.clone());
+            call.diff = Some((listing, diff));
+        }
+        if let Some(args) = call.args.as_object_mut() {
+            if let Some(title) = &call.title {
+                args.entry("title").or_insert_with(|| json!(title));
+                // What the chat's tool rows read: a command, a path.
+                if call.name == "bash" {
+                    args.entry("command").or_insert_with(|| json!(title));
+                }
+            }
+            if let Some(path) = &call.path {
+                args.entry("path").or_insert_with(|| json!(path));
             }
         }
-        if let (Some(path), Some(args)) = (
-            u.pointer("/locations/0/path").and_then(Value::as_str),
-            call.args.as_object_mut(),
-        ) {
-            args.entry("path").or_insert_with(|| json!(path));
-        }
+        // A call announced with an empty input is still being written (Claude titles it "Terminal" or
+        // "Preparing file"): its row waits for the update that says what it is.
+        let blank = u["status"] == "pending"
+            && u["rawInput"]
+                .as_object()
+                .is_some_and(serde_json::Map::is_empty);
         let mut events = Vec::new();
-        if !call.started {
-            call.started = true;
-            events.push(AcpEvent::ToolStart {
-                id: id.clone(),
-                name: name.to_owned(),
-                args: call.args.clone(),
-            });
+        if !call.started && !blank {
+            events.push(call.opening(&id));
         }
         let status = u.get("status").and_then(Value::as_str).unwrap_or_default();
         if status == "completed" || status == "failed" {
@@ -490,13 +528,25 @@ impl Updates {
             args: json!({}),
             started: true,
             kind: String::new(),
+            named: false,
+            own: None,
+            title: None,
+            path: None,
+            diff: None,
         });
-        let (body, diff) = tool_content(u.get("content"));
+        let (mut body, mut diff) = tool_content(u.get("content"));
+        if let Some((listing, said)) = call.diff {
+            // What it said it would change is not what happened if it failed.
+            if body.is_empty() && !is_error {
+                body = listing;
+            }
+            diff.get_or_insert(said);
+        }
         let mut args = call.args;
-        let name = if let Some((path, old, new)) = diff {
+        let name = if let Some(Diff { path, old, new }) = diff {
             if let Some(map) = args.as_object_mut() {
                 map.insert("path".to_owned(), json!(path));
-                map.insert("old_string".to_owned(), json!(old.unwrap_or_default()));
+                map.insert("old_string".to_owned(), json!(old));
                 map.insert("new_string".to_owned(), json!(new));
             }
             "edit"
@@ -627,18 +677,19 @@ impl Updates {
                 is_error: true,
             })
             .collect();
-        events.extend(
-            self.calls
-                .drain()
-                .filter(|(_, call)| call.started)
-                .map(|(id, call)| AcpEvent::ToolEnd {
-                    id,
-                    name: call.name.to_owned(),
-                    args: call.args,
-                    output: "Stopped.".to_owned(),
-                    is_error: true,
-                }),
-        );
+        for (id, mut call) in self.calls.drain() {
+            // One still waiting for its input never drew a row: it did happen, so it gets one.
+            if !call.started {
+                events.push(call.opening(&id));
+            }
+            events.push(AcpEvent::ToolEnd {
+                id,
+                name: call.name.to_owned(),
+                args: call.args,
+                output: "Stopped.".to_owned(),
+                is_error: true,
+            });
+        }
         events
     }
 }
@@ -665,6 +716,22 @@ fn prompt_json(parts: &[PromptPart], images_ok: bool, who: &str) -> Vec<Value> {
             PromptPart::Image { base64, mime } => json!({ "type": "image", "data": base64, "mimeType": mime }),
         })
         .collect()
+}
+
+/// The API id of the model that did most of the work, from the per-model counts both adapters add to the idle
+/// state.
+fn busiest_model(state: &Value) -> Option<String> {
+    state
+        .pointer("/_meta/quota/model_usage")?
+        .as_array()?
+        .iter()
+        .max_by_key(|m| {
+            m.pointer("/token_count/totalTokens")
+                .and_then(Value::as_u64)
+        })?
+        .get("model")?
+        .as_str()
+        .map(|m| m.replace('/', "-").chars().take(80).collect())
 }
 
 /// A turn's tokens from the answer to `session/prompt`, and its cost when the agent reported one. `None` when
@@ -870,6 +937,19 @@ pub(super) async fn run(
     events: &UnboundedSender<AcpEvent>,
     cancel: &CancellationToken,
 ) -> TurnEnd {
+    // Before anything is said to it: an agent in the wrong mode would act without asking.
+    let want = super::modes::Want::of(request.plan_mode, request.bypass);
+    let held = super::modes::hold(conn, harness, session, want);
+    match super::startup::unless_stopped(cancel, held).await {
+        Some(Ok(())) => {}
+        Some(Err(why)) => {
+            return TurnEnd {
+                outcome: Outcome::Failed(why),
+                reply: String::new(),
+            };
+        }
+        None => return super::startup::stopped_before_starting(),
+    }
     let prompt = build_prompt(conn, harness, request);
     // Vivianne's own tools answer calls for this turn, and only this one.
     let _own = request.own.as_ref().map(|own| {
@@ -894,7 +974,8 @@ pub(super) async fn run(
 
     let follows_work = conn.speaks_v2();
     let mut updates = Updates::new(&harness.name, thread, follows_work);
-    let mut reply = String::new();
+    updates.harness.clone_from(&harness.id);
+    let mut reply = super::reply::Reply::default();
     let mut response = Value::Null;
     // A v2 turn ends on the session going idle, not on the answer to `session/prompt`.
     let mut accepted = !follows_work;
@@ -954,6 +1035,14 @@ pub(super) async fn run(
                 // Each is answered on a task of its own: a dialog waiting on the user must not hold up the
                 // agent's other updates, or Stop.
                 Incoming::Permission { id, params } => {
+                    if updates.only_looks(conn, &params) {
+                        let allow = permission_outcome(options_of(&params), true);
+                        let conn = conn.clone();
+                        tokio::spawn(async move {
+                            let _ = conn.reply(id, allow).await;
+                        });
+                        continue;
+                    }
                     let known_kind = call_id(&params).and_then(|call| updates.kind_of(call));
                     waiting.fetch_add(1, Ordering::SeqCst);
                     let (conn, events, cancel, waiting) = (conn.clone(), events.clone(), cancel.clone(), waiting.clone());
@@ -975,9 +1064,7 @@ pub(super) async fn run(
                 Incoming::Update(params) => {
                     let Some(update) = params.get("update") else { continue };
                     for event in updates.apply(conn, update) {
-                        if let AcpEvent::Text(piece) = &event {
-                            reply.push_str(piece);
-                        }
+                        reply.hear(&event);
                         let _ = events.send(event);
                     }
                     if follows_work && turn_settled(updates.work.as_deref(), accepted || stopped_at.is_some(), waiting.load(Ordering::SeqCst)) {
@@ -987,6 +1074,20 @@ pub(super) async fn run(
             },
         }
     };
+    // The answer to `session/prompt` can be taken before updates the agent sent ahead of it. They were read first,
+    // so they are queued here, and they are this turn's.
+    while let Ok(message) = incoming.try_recv() {
+        let Incoming::Update(params) = message else {
+            continue;
+        };
+        let Some(update) = params.get("update") else {
+            continue;
+        };
+        for event in updates.apply(conn, update) {
+            reply.hear(&event);
+            let _ = events.send(event);
+        }
+    }
     *conn
         .sink
         .lock()
@@ -998,17 +1099,26 @@ pub(super) async fn run(
     let outcome = outcome_of(conn, harness, &answer, &updates, stopped_at.is_some()).await;
     // This turn's tokens and cost, reported for whoever knows the thread to record.
     if let Ok(result) = &answer
-        && let Some(spent) = turn_spent(conn, harness, result, updates.cost)
+        && let Some(spent) = turn_spent(
+            conn,
+            harness,
+            updates.idle_usage.as_ref().unwrap_or(result),
+            updates.cost,
+            updates.model.take(),
+        )
     {
         let _ = events.send(AcpEvent::Usage(spent));
     }
     // What it has seen of the thread now: everything up to and including this exchange.
-    let seen = request.earlier.len() + 1 + usize::from(!reply.is_empty());
+    let seen = request.earlier.len() + 1 + usize::from(!reply.text.is_empty());
     conn.seen.store(seen, Ordering::SeqCst);
     if !closed && !thread.starts_with(DELEGATE) {
         save_session(&session_key(thread, &harness.id), session, seen);
     }
-    TurnEnd { outcome, reply }
+    TurnEnd {
+        outcome,
+        reply: reply.text,
+    }
 }
 
 /// What the end of the turn means: finished, stopped, or failed and why.
@@ -1045,7 +1155,7 @@ async fn outcome_of(
                     let said = if why.is_empty() {
                         format!("{} stopped: something went wrong.", harness.name)
                     } else if looks_unauthenticated(why) {
-                        explain_start_failure(harness, why)
+                        needs_sign_in(harness, why)
                     } else {
                         format!("{}: {why}", harness.name)
                     };
@@ -1067,7 +1177,7 @@ async fn outcome_of(
             }
             // A turn that fails because the agent isn't signed in says how to fix it.
             let said = if e.is_auth_required() || looks_unauthenticated(&e.message) {
-                explain_start_failure(harness, &e.message)
+                needs_sign_in(harness, &e.message)
             } else {
                 format!("{}: {e}", harness.name)
             };
@@ -1095,6 +1205,7 @@ fn turn_spent(
     harness: &Harness,
     result: &Value,
     cost_now: Option<f64>,
+    said_model: Option<String>,
 ) -> Option<Spent> {
     let share = cost_now.map(|now| {
         let mut last = conn
@@ -1108,12 +1219,14 @@ fn turn_spent(
     let usage = turn_usage(result, share)?;
     // The agent's own model is part of the usage key (`<agent>/<model>`), so what was used inside a coding agent
     // can be told apart; an agent that has not said which model it uses is counted under its own name.
-    let model = super::info::current_model(
-        &conn
-            .info
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    );
+    let model = said_model.or_else(|| {
+        super::info::current_model(
+            &conn
+                .info
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    });
     Some(Spent {
         provider: super::PROVIDER.to_owned(),
         model: model.map_or_else(|| harness.id.clone(), |m| format!("{}/{m}", harness.id)),

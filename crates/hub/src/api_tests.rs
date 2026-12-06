@@ -272,7 +272,18 @@ fn who_is_asking_comes_from_the_token_never_the_body() {
         json!({ "user": "owner", "role": "owner", "caller": "owner", "lifecycle": "archived" });
     let tried = hub.send(&eve, "PUT", &format!("/v1/projects/{id}/lifecycle"), &claim);
     assert_eq!(
-        tried.status, 403,
+        tried.status, 400,
+        "a body that names who is asking is refused outright, not read"
+    );
+    // The same call with only what it takes is still not Eve's to make.
+    let plain = hub.send(
+        &eve,
+        "PUT",
+        &format!("/v1/projects/{id}/lifecycle"),
+        &json!({ "lifecycle": "archived" }),
+    );
+    assert_ne!(
+        plain.status, 200,
         "claiming to be the owner changes nothing"
     );
     let public = hub.send(&eve, "GET", &format!("/v1/projects/{id}"), &json!({}));

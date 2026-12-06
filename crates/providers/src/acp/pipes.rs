@@ -29,6 +29,7 @@ fn piped() -> Harness {
         package: None,
         extra: Vec::new(),
         managed: true,
+        download: None,
     }
 }
 

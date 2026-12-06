@@ -6,6 +6,8 @@
 //! `max_agent_steps`, `max_tool_result_bytes` and `context`. Anything else in it, and above all anything about
 //! permissions, is ignored with a warning.
 
+pub mod stored;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -185,6 +187,9 @@ pub struct Resolved {
     pub team: Setting<bool>,
     /// What the per-run change recorder may spend; none of these can be set by a repository's `.viv.json`.
     pub changes: ChangeSettings,
+    /// The shell command's default timeout and the subagent limit: set in `settings.json` only (see `stored`).
+    pub shell_timeout_secs: Setting<usize>,
+    pub max_active_subagents: Setting<usize>,
     pub warnings: Vec<String>,
 }
 
@@ -300,18 +305,38 @@ pub fn resolve_with(
         }
     };
     let sandbox = if let Some(value) = env("VIV_SANDBOX") {
-        Setting { value: Some(value), origin: Origin::Env("VIV_SANDBOX".to_owned()) }
+        Setting {
+            value: Some(value),
+            origin: Origin::Env("VIV_SANDBOX".to_owned()),
+        }
     } else if let Some(value) = settings["workspaces"][&ws]["sandbox"].as_str() {
-        Setting { value: Some(value.to_owned()), origin: Origin::WorkspaceSettings }
+        Setting {
+            value: Some(value.to_owned()),
+            origin: Origin::WorkspaceSettings,
+        }
     } else if let Some(value) = settings["sandbox"].as_str() {
-        Setting { value: Some(value.to_owned()), origin: Origin::Settings }
+        Setting {
+            value: Some(value.to_owned()),
+            origin: Origin::Settings,
+        }
     } else {
-        Setting { value: None, origin: Origin::Default }
+        Setting {
+            value: None,
+            origin: Origin::Default,
+        }
     };
     Resolved {
         sandbox,
         team,
         changes,
+        shell_timeout_secs: Setting {
+            value: stored::shell_timeout_in(settings),
+            origin: stored::origin_in(settings, stored::SHELL_TIMEOUT_KEY),
+        },
+        max_active_subagents: Setting {
+            value: stored::max_active_in(settings),
+            origin: stored::origin_in(settings, stored::MAX_ACTIVE_KEY),
+        },
         max_agent_steps: resolve_number(
             "max_agent_steps",
             "VIV_MAX_AGENT_STEPS",
@@ -351,7 +376,11 @@ pub fn list(resolved: &Resolved) -> Vec<(&'static str, String, String)> {
         ),
         (
             "sandbox",
-            resolved.sandbox.value.clone().unwrap_or_else(|| "danger-full-access".to_owned()),
+            resolved
+                .sandbox
+                .value
+                .clone()
+                .unwrap_or_else(|| "danger-full-access".to_owned()),
             resolved.sandbox.origin.to_string(),
         ),
         (

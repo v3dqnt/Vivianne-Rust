@@ -58,6 +58,51 @@ pub(super) struct PermissionAsk {
     pub options: Vec<Value>,
 }
 
+/// Which of Vivianne's own tools a tool call is, from the update that announced it: the Claude adapter names the
+/// tool (`mcp__vivianne__recall`); Codex names none and describes the call as a server and a tool. An update
+/// that names anything else is never read by its arguments, which the model writes.
+pub(super) fn own_tool(update: &Value) -> Option<&str> {
+    if let Some(name) = update.get("name").and_then(Value::as_str) {
+        return name
+            .strip_prefix("mcp__")?
+            .strip_prefix(super::own_tools::SERVER_NAME)?
+            .strip_prefix("__");
+    }
+    let raw = update.get("rawInput")?.as_object()?;
+    let only = raw
+        .keys()
+        .all(|k| matches!(k.as_str(), "server" | "tool" | "arguments"));
+    if !only || raw.get("server")?.as_str()? != super::own_tools::SERVER_NAME {
+        return None;
+    }
+    raw.get("tool")?.as_str()
+}
+
+/// Whether a permission question says nothing against the call being Vivianne's `tool`. Codex's names nothing
+/// beyond the call's id; Claude's repeats the name, and says where the server of that name came from: only one
+/// Vivianne handed the session is Vivianne's.
+pub(super) fn agrees(question: &Value, tool: &str) -> bool {
+    let Some(call) = question
+        .pointer("/subject/toolCall")
+        .or_else(|| question.get("toolCall"))
+    else {
+        return true;
+    };
+    let says = call.get("name").is_some() || call.get("rawInput").is_some();
+    let elsewhere = call
+        .pointer("/_meta/claudeCode/mcpServer/source")
+        .is_some_and(|source| source != "dynamic");
+    (!says || own_tool(call) == Some(tool)) && !elsewhere
+}
+
+/// The answers a permission request offers.
+pub(super) fn options_of(params: &Value) -> &[Value] {
+    params
+        .get("options")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
 /// The id of the tool call a permission request is about, in either version's shape.
 pub(super) fn call_id(params: &Value) -> Option<&str> {
     params
@@ -91,11 +136,22 @@ pub(super) fn permission_ask(params: &Value, known_kind: Option<String>) -> Perm
     let text = |v: Option<&Value>| v.and_then(Value::as_str).map(str::to_owned);
     let kind = text(call.get("kind")).or(known_kind);
     let title = text(call.get("title")).or_else(|| text(params.get("title")));
-    let args = call
+    let paths: Vec<&str> = call
+        .get("locations")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|l| l.get("path").and_then(Value::as_str))
+        .collect();
+    let title = title.map(|title| naming(title, &paths));
+    let mut args = call
         .get("rawInput")
         .filter(|v| v.is_object())
         .cloned()
         .unwrap_or_else(|| json!({ "title": title }));
+    if let (Some(path), Some(args)) = (paths.first(), args.as_object_mut()) {
+        args.entry("path").or_insert_with(|| json!(path));
+    }
     PermissionAsk {
         id: text(call.get("toolCallId")).unwrap_or_default(),
         name: tool_name(kind.as_deref().unwrap_or_default()).to_owned(),
@@ -107,6 +163,29 @@ pub(super) fn permission_ask(params: &Value, known_kind: Option<String>) -> Perm
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default(),
+    }
+}
+
+/// Files named in a question before the rest are only counted.
+const NAMED_FILES: usize = 3;
+
+/// `title` with the files it is about, unless it names them already: "Edit files" alone is nothing to approve.
+fn naming(title: String, paths: &[&str]) -> String {
+    let unnamed: Vec<&str> = paths
+        .iter()
+        .copied()
+        .filter(|path| {
+            let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+            !title.contains(name)
+        })
+        .collect();
+    if unnamed.is_empty() {
+        return title;
+    }
+    let shown = unnamed[..unnamed.len().min(NAMED_FILES)].join(", ");
+    match unnamed.len().saturating_sub(NAMED_FILES) {
+        0 => format!("{title} ({shown})"),
+        more => format!("{title} ({shown} and {more} more)"),
     }
 }
 

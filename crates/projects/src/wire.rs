@@ -11,6 +11,7 @@ use crate::model::{JoinPolicy, Lifecycle, Project, ProjectId, Visibility};
 use crate::permission::Role;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Create {
     pub slug: String,
     pub name: String,
@@ -26,6 +27,7 @@ pub struct Create {
 
 /// The listing as it should now read. `revision` is the project's as the caller read it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct EditListing {
     pub revision: u64,
     pub name: String,
@@ -36,12 +38,14 @@ pub struct EditListing {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetVisibility {
     pub visibility: Visibility,
 }
 
 /// The repository as typed, or absent or null for none. `revision` is the project's as the caller read it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetRepository {
     pub revision: u64,
     #[serde(default)]
@@ -49,23 +53,27 @@ pub struct SetRepository {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetLifecycle {
     pub lifecycle: Lifecycle,
 }
 
 /// `user` here is the person being invited or offered, never the caller.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Invite {
     pub user: String,
     pub role: Role,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetRole {
     pub role: Role,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetStatus {
     pub status: Status,
     #[serde(default)]
@@ -73,12 +81,14 @@ pub struct SetStatus {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Join {
     #[serde(default)]
     pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Decide {
     pub revision: u64,
     /// The role to approve with; absent or null rejects.
@@ -87,6 +97,7 @@ pub struct Decide {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Offer {
     pub user: String,
     #[serde(default)]
@@ -252,6 +263,7 @@ pub struct SignInSettings {
 
 /// What the browser brought back, for the hub to exchange.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SignIn {
     pub code: String,
     pub code_verifier: String,
@@ -263,4 +275,18 @@ pub struct SignedIn {
     pub token: String,
     pub user: String,
     pub name: Option<String>,
+    /// The handle they signed in with (GitHub's, through Clerk), when there is one.
+    #[serde(default)]
+    pub username: Option<String>,
+    /// An `https` address of their picture, when there is one. Shown, never trusted.
+    #[serde(default)]
+    pub avatar: Option<String>,
+}
+
+/// A short token for the shared-project channel and database (`POST /v1/realtime-token`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RealtimeToken {
+    pub token: String,
+    /// When it stops working, in seconds since 1970. Ask again before.
+    pub expires_at: u64,
 }

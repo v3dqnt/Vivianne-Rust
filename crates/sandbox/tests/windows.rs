@@ -1,6 +1,7 @@
 //! The Windows runner against real children. Every folder that gets a grant is a fresh one inside the temporary
 //! folder, never the temporary folder itself: a grant relabels its whole tree for good.
 #![cfg(windows)]
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::pedantic)] // tests assert by panicking
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

@@ -1,0 +1,163 @@
+//! Settings, a page at a time: what it shows as JSON, and its changes.
+
+use napi::Result;
+use napi::bindgen_prelude::AsyncTask;
+use napi_derive::napi;
+use vivianne_host::saved::{appearance, shortcuts};
+use vivianne_host::settings::{file_access, layout, reliability, updates};
+
+use crate::chat::{failed, json};
+use crate::job::Job;
+
+/// A change that writes the disk, off the drawing thread. The promise is refused with why it was not saved.
+pub(crate) fn change<F>(work: impl FnOnce() -> F + Send + 'static) -> AsyncTask<Job>
+where
+    F: std::future::Future<Output = std::result::Result<(), String>>,
+{
+    Job::task(move || {
+        crate::runtime()?.block_on(work()).map_err(failed)?;
+        Ok(String::new())
+    })
+}
+
+#[napi(catch_unwind)]
+pub fn update_status() -> Result<String> {
+    json(&updates::status())
+}
+
+/// Asks the release feed. The answer is in `update_status`.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn check_for_update() -> AsyncTask<Job> {
+    change(|| async {
+        updates::check().await;
+        Ok(())
+    })
+}
+
+/// Downloads and verifies the offered build; progress is in `update_status`.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn download_update() -> AsyncTask<Job> {
+    change(|| async {
+        updates::download().await;
+        Ok(())
+    })
+}
+
+#[napi(catch_unwind)]
+pub fn open_update_installer() -> Result<()> {
+    updates::open_installer().map_err(failed)
+}
+
+#[napi(catch_unwind)]
+pub fn reliability_page() -> Result<String> {
+    json(&reliability::read())
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_auto_retry(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_auto_retry(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_archive_old_threads(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_archive_old_threads(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn restore_archived_thread(id: String) -> AsyncTask<Job> {
+    change(move || async move { reliability::restore_archived_thread(&id) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_reflect_on_use(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_reflect_on_use(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_hivemind(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_hivemind(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_hivemind_model(text: String) -> AsyncTask<Job> {
+    change(move || async move { reliability::set_hivemind_model(&text).await })
+}
+
+#[napi(catch_unwind)]
+pub fn export_hivemind() -> Result<String> {
+    reliability::export_hivemind().map_err(failed)
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_tool_tuning(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_tool_tuning(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_tool_tuning_model(text: String) -> AsyncTask<Job> {
+    change(move || async move { reliability::set_tool_tuning_model(&text).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn revert_tuned_tool(tool: String) -> AsyncTask<Job> {
+    change(move || async move {
+        reliability::revert_tuned_tool(&tool);
+        Ok(())
+    })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn add_fallback(text: String) -> AsyncTask<Job> {
+    change(move || async move { reliability::add_fallback(&text).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn remove_fallback(index: u32) -> AsyncTask<Job> {
+    change(move || reliability::remove_fallback(index as usize))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_limit(key: String, value: f64) -> AsyncTask<Job> {
+    change(move || async move { reliability::set_limit(&key, value).await })
+}
+
+#[napi(catch_unwind)]
+pub fn file_access_page() -> Result<String> {
+    json(&file_access::read())
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_default_sandbox(mode: String) -> AsyncTask<Job> {
+    change(move || async move { file_access::set_default(&mode).await })
+}
+
+#[napi(catch_unwind)]
+pub fn appearance_page() -> Result<String> {
+    json(&appearance::get())
+}
+
+#[napi(catch_unwind)]
+pub fn set_appearance(look: String) -> Result<()> {
+    appearance::set(serde_json::from_str(&look).map_err(failed)?);
+    Ok(())
+}
+
+#[napi(catch_unwind)]
+pub fn layout_page() -> Result<String> {
+    json(&layout::read())
+}
+
+#[napi(catch_unwind)]
+pub fn set_sidebar_side(side: String) -> Result<()> {
+    layout::set_sidebar_side(&side).map_err(failed)
+}
+
+#[napi(catch_unwind)]
+pub fn set_shortcut(id: String, keys: String) -> Result<()> {
+    shortcuts::set_keys(&id, &keys).map_err(failed)
+}
+
+#[napi(catch_unwind)]
+pub fn reset_shortcut(id: String) -> Result<()> {
+    shortcuts::reset(&id).map_err(failed)
+}

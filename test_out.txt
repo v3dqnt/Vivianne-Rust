@@ -1,0 +1,97 @@
+bun test v1.3.5 (1e86cebd)
+
+src\screens\shell\strip.test.tsx:
+18 |   const until = async (done: () => boolean | Promise<boolean>) => {
+19 |     const end = Date.now() + 20_000
+20 |     for (;;) {
+21 |       renderer.flush()
+22 |       if (await done()) return
+23 |       if (Date.now() > end) throw new Error(`timed out: ${said()}`)
+                                           ^
+error: timed out: viv-strip-aN4bHc
+Inbox
+Issues
+Reviews
+Changes
+Pair
+THREADS
+Hi
+Export as Markdown…
+Export with attachments (ZIP)…
+Show trace
+hi
+Read
+Cargo.toml
+Failed
+Listed
+crates
+0 entries
+Searched
+/fn main/
+0 matches
+Found files
+*.toml
+0 files
+Searched code
+agent loop that runs tools
+Overview
+.
+Checked
+Cargo.toml
+Failed
+Language server
+status
+Ask for approval
+viv-strip-aN4bHc
+Medium
+Model
+viv-strip-aN4bHc
+Inbox
+Issues
+Reviews
+Changes
+Pair
+THREADS
+Hi
+hi
+I'll look around the project first.
+Read
+Cargo.toml
+Failed
+error: Error reading file: Cargo.toml not found
+Listed
+crates
+0 entries
+Searched
+/fn main/
+0 matches
+Found files
+*.toml
+0 files
+Searched code
+agent loop that runs tools
+Overview
+.
+Checked
+Cargo.toml
+Failed
+error: Error: Cargo.toml is not a file
+Language server
+status
+That is the lay of the land: a Rust workspace with a native shell, an agent runtime and the tools.
+Message Vivianne…
+Ask for approval
+viv-strip-aN4bHc
+Medium
+Model
+Export as Markdown…
+Export with attachments (ZIP)…
+Show trace
+      at <anonymous> (C:\Users\v3dqn\Work\0901\Vivianne.rs-history\app\src\ui\harness.tsx:23:39)
+      at async <anonymous> (C:\Users\v3dqn\Work\0901\Vivianne.rs-history\app\src\screens\shell\strip.test.tsx:55:16)
+(fail) the conversation menu exports the thread, under its title, to the folder the person picks [21297.00ms]
+
+ 4 pass
+ 1 fail
+ 8 expect() calls
+Ran 5 tests across 1 file. [23.68s]

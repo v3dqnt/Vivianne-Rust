@@ -95,6 +95,10 @@ pub fn app() -> Option<AppHandle> {
 }
 
 /// Hand a note to a running thread.
-pub async fn deliver_if_running(_app: &AppHandle, _thread: &str, _note: &str) -> Result<(), String> {
+pub async fn deliver_if_running(
+    _app: &AppHandle,
+    _thread: &str,
+    _note: &str,
+) -> Result<(), String> {
     Err("no running thread".to_owned())
 }

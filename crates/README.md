@@ -1,6 +1,6 @@
 # crates
 
-Dependency direction: `shell` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
+Dependency direction: `host` -> `runtime` -> `providers`, `tools`, `plugins` -> `core`.
 
 | Crate | Role |
 |---|---|
@@ -15,6 +15,7 @@ Dependency direction: `shell` -> `runtime` -> `providers`, `tools`, `plugins` ->
 | `sandbox` | Starting and confining other programs; the only crate with OS-level `unsafe` |
 | `app-api` | API for micro-app processes |
 | `cli` | `viv`, headless chat through `runtime` |
-| `shell` | GPUI app; only crate that touches GPUI |
+| `host` | The app's logic, with no drawing code |
+| `addon` | Bindings over `host` for the TypeScript interface |
 
 Layout of each crate: `Cargo.toml`, `README.md`, `src/` (with its own `README.md`).

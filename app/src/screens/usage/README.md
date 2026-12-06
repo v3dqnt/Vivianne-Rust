@@ -1,0 +1,13 @@
+# app/src/screens/usage
+
+The Usage page. Rust adds everything up and words the figures.
+
+| File | Holds |
+| --- | --- |
+| `Usage.tsx` | the page: its range, the totals and the order of the cards |
+| `Agents.tsx` | a card per coding agent, with its limits (never its account, email or plan) |
+| `Charts.tsx` | tokens, cache and cost day by day |
+| `Tables.tsx` | by model and by day |
+| `Year.tsx` | a year as a heatmap |
+| `parts.tsx` | the raised card, cards side by side, a section's heading, the headline tiles and the figures |
+| `standIn.ts` | for tests: made-up figures |

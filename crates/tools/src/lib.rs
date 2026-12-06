@@ -13,14 +13,19 @@ pub mod builtin;
 pub mod browser;
 pub mod computer;
 pub mod git;
+mod grep;
 pub mod jobs;
+pub mod pack;
 pub mod present;
 pub mod ptc;
+mod read_text;
+pub mod reflect;
 pub mod run_code;
-pub mod validate;
-pub mod workdir;
+pub mod secrets;
 #[cfg(test)]
 mod testing;
+pub mod validate;
+pub mod workdir;
 #[rustfmt::skip]
 pub mod code;
 #[rustfmt::skip]
@@ -76,6 +81,14 @@ pub struct Toolbox {
     confinement: confinement::Confinement,
     /// Background work started from this box; cancelled when the box goes.
     jobs: jobs::Jobs,
+    /// The shell command's default timeout in seconds, shared with the `shell` tool (see `set_shell_timeout`).
+    shell_timeout: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    /// Whether the tools of the connected MCP servers are part of this box. The box a `run_code` program calls into is
+    /// without them: a program must not reach a tool the person would have been asked about.
+    mcp: bool,
+    /// The tunable layer of the tools, taken when the agent was built. `None` leaves every tool as its code says it is,
+    /// and records nothing: only an agent that asks for it (`with_tuning`) takes part.
+    tuning: Option<tuning::Tuning>,
 }
 
 impl std::fmt::Debug for Toolbox {
@@ -90,7 +103,18 @@ impl std::fmt::Debug for Toolbox {
 /// the kept results is exempt, so it can page through one without making a new one.
 fn capped(name: &str, mut result: ToolResult) -> ToolResult {
     if name != results::TOOL_NAME {
-        result.content = results::cap(std::mem::take(&mut result.content));
+        // Secrets go first, so that neither the model nor the copy kept aside for a long result holds one.
+        let content = std::mem::take(&mut result.content);
+        let (hidden_text, hidden) = secrets::mask(&content);
+        result.content = if hidden == 0 {
+            results::cap(content)
+        } else {
+            let note = format!(
+                "\n[{hidden} secret(s) were hidden from this result and are shown as {}.]",
+                secrets::MARKER
+            );
+            results::cap(hidden_text.into_owned() + &note)
+        };
     }
     result
 }
@@ -107,6 +131,11 @@ impl Toolbox {
             workdir: workdir::WorkingDirectory::new(cwd),
             confinement: confinement::Confinement::default(),
             jobs: jobs::Jobs::default(),
+            shell_timeout: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(
+                simple::DEFAULT_TIMEOUT_SECS,
+            )),
+            mcp: true,
+            tuning: None,
         }
     }
 
@@ -115,6 +144,7 @@ impl Toolbox {
     pub fn with_directory(root: &Path, workdir: workdir::WorkingDirectory) -> Self {
         let mut toolbox = Self::new(root);
         toolbox.workdir = workdir;
+        toolbox.mcp = false;
         toolbox
     }
 
@@ -122,6 +152,13 @@ impl Toolbox {
     #[must_use]
     pub fn working_directory(&self) -> &workdir::WorkingDirectory {
         &self.workdir
+    }
+
+    /// The default timeout of the `shell` tool, in seconds, for a call that gives none. The toolbox holds it, so the
+    /// tool sees the change without being rebuilt.
+    pub fn set_shell_timeout(&self, secs: u64) {
+        self.shell_timeout
+            .store(secs, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// The standing file mode; set it to confine what commands and edits may write.
@@ -134,6 +171,22 @@ impl Toolbox {
     #[must_use]
     pub fn jobs(&self) -> &jobs::Jobs {
         &self.jobs
+    }
+
+    /// The tools of a reviewer of someone else's change: it reads and searches the project and nothing else. No shell,
+    /// no edits, no network, no connected servers, since what it reads in the change may try to make it use them.
+    #[must_use]
+    pub fn reviewing(root: &Path) -> Self {
+        let mut toolbox = Self::new(root);
+        toolbox.mcp = false;
+        toolbox.confinement.set(confinement::SandboxMode::ReadOnly);
+        let cwd = toolbox.cwd.clone();
+        toolbox.add(builtin::ReadTool::new(cwd.clone()));
+        toolbox.add(builtin::LsTool::new(cwd.clone()));
+        toolbox.add(builtin::GrepTool::new(cwd.clone()));
+        toolbox.add(builtin::GlobTool::new(cwd));
+        toolbox.add(results::ReadToolResult);
+        toolbox
     }
 
     /// The coding tools, working in `root`.
@@ -159,22 +212,30 @@ impl Toolbox {
         toolbox.add(builtin::DiagnosticsTool::new(cwd.clone()));
         toolbox.add(dap::DebugTool::new(cwd.clone(), false));
         toolbox.add(dap::DebugTool::new(cwd.clone(), true));
-        toolbox.add(lsp::nav::LspTool::new(cwd));
+        toolbox.add(lsp::nav::LspTool::new(cwd.clone()));
+        toolbox.add(lsp::nav::LspEditTool::new(cwd).confined(toolbox.confinement.clone()));
         toolbox.add(
             simple::Shell::new(workspace.clone())
+                .with_default_timeout(toolbox.shell_timeout.clone())
                 .confined(toolbox.confinement.clone())
                 .with_jobs(toolbox.jobs.clone()),
         );
         toolbox.add(jobs::JobOutput(toolbox.jobs.clone()));
         toolbox.add(jobs::JobList(toolbox.jobs.clone()));
         toolbox.add(jobs::JobKill(toolbox.jobs.clone()));
-        toolbox.add(simple::WriteFile::new(workspace.clone()).confined(toolbox.confinement.clone()));
+        toolbox
+            .add(simple::WriteFile::new(workspace.clone()).confined(toolbox.confinement.clone()));
         toolbox.add(simple::EditFile::new(workspace).confined(toolbox.confinement.clone()));
         toolbox.add(results::ReadToolResult);
+        toolbox.add(skill_tool::SkillTool::new(root));
         toolbox.add(present::Present::new(root));
-        toolbox.add(run_code::RunCode::with_directory(root, toolbox.workdir.clone()));
+        toolbox.add(run_code::RunCode::with_directory(
+            root,
+            toolbox.workdir.clone(),
+        ));
         toolbox.add(workdir::WorkingDirectoryTool::new(toolbox.workdir.clone()));
-        let terminals = terminal::Terminals::new(root, toolbox.confinement.clone(), toolbox.jobs.clone());
+        let terminals =
+            terminal::Terminals::new(root, toolbox.confinement.clone(), toolbox.jobs.clone());
         for kind in terminal::Kind::ALL {
             toolbox.add(terminal::TerminalTool(kind, terminals.clone()));
         }
@@ -198,14 +259,21 @@ impl Toolbox {
 
     /// Says which step the conditions are judged against. The agent loop calls this before every model call.
     pub fn set_step(&self, step: StepInfo) {
-        *self.step.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = step;
+        *self
+            .step
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = step;
     }
 
     /// Whether `name` may be offered and called on the current step: no condition, or one that holds.
     #[must_use]
     pub fn is_active(&self, name: &str) -> bool {
         self.conditions.get(name).is_none_or(|condition| {
-            let step = self.step.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+            let step = self
+                .step
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
             condition(&step)
         })
     }
@@ -224,6 +292,58 @@ impl Toolbox {
             .map(AsRef::as_ref)
     }
 
+    /// Lets the tools' tunable layer take part: its overlays are applied to the descriptions and to the arguments, and
+    /// the mistakes made with the arguments are recorded.
+    #[must_use]
+    pub fn with_tuning(mut self, tuning: tuning::Tuning) -> Self {
+        self.tuning = Some(tuning);
+        self
+    }
+
+    /// A tool's own description and parameters, before anything of the tunable layer is added.
+    #[must_use]
+    pub fn base_definition(&self, name: &str) -> Option<ToolDef> {
+        let tool = self.get(name)?;
+        let found = tool.definition().or_else(|| {
+            schemas::definitions()
+                .into_iter()
+                .chain(simple::definitions())
+                .find(|d| d["name"] == name)
+        })?;
+        Some(ToolDef {
+            name: name.to_owned(),
+            description: found["description"].as_str().unwrap_or_default().to_owned(),
+            parameters: found["parameters"].clone(),
+        })
+    }
+
+    /// The arguments as the tool should be asked: the tunable layer's aliases and conversions applied. Judged and
+    /// approved as these, so what a person is shown is what runs.
+    #[must_use]
+    pub fn tuned_arguments(&self, name: &str, args: &Value) -> Value {
+        let (Some(tuning), Some(base)) = (&self.tuning, self.base_definition(name)) else {
+            return args.clone();
+        };
+        tuning.normalize(name, &base.description, &base.parameters, args)
+    }
+
+    /// The next step the tunable layer adds to an error about these arguments.
+    #[must_use]
+    pub fn tuning_hint(&self, name: &str, args: &Value) -> Option<String> {
+        let (tuning, base) = (self.tuning.as_ref()?, self.base_definition(name)?);
+        tuning.hint(name, &base.description, &base.parameters, args)
+    }
+
+    /// Notes one call of a tool, with the arguments as it was asked and whether they did not fit its schema.
+    pub fn note_call(&self, name: &str, args: &Value, invalid: bool) {
+        if self.tuning.is_none() {
+            return;
+        }
+        if let Some(base) = self.base_definition(name) {
+            tuning::note_call(name, &base.description, &base.parameters, args, invalid);
+        }
+    }
+
     /// Reads the connected MCP servers' tools again if any changed.
     pub async fn refresh(&self) {
         mcp::refresh_tools().await;
@@ -231,7 +351,7 @@ impl Toolbox {
 
     /// Run the named tool, or `None` if there is no such tool.
     pub async fn execute(&self, name: &str, args: &Value) -> Option<ToolResult> {
-        if name.starts_with("mcp__") && self.get(name).is_none() {
+        if self.mcp && name.starts_with("mcp__") && self.get(name).is_none() {
             // A tool of a connected MCP server: its text is the result, its failure an error result.
             if !mcp::definitions()
                 .iter()
@@ -264,7 +384,10 @@ impl Toolbox {
     pub fn definitions(&self) -> Vec<ToolDef> {
         let originals = schemas::definitions();
         let own = simple::definitions();
-        let servers = mcp::definitions()
+        let servers = self
+            .mcp
+            .then(mcp::definitions)
+            .unwrap_or_default()
             .into_iter()
             .map(|(name, description, parameters)| ToolDef {
                 name,
@@ -282,7 +405,11 @@ impl Toolbox {
                         .find(|d| d["name"] == tool.name())
                         .cloned()
                 })?;
+                let mut description = found["description"].as_str().unwrap_or_default().to_owned();
                 let mut parameters = found["parameters"].clone();
+                if let Some(tuning) = &self.tuning {
+                    tuning.apply(tool.name(), &mut description, &mut parameters);
+                }
                 // Asking to go wider only makes sense while a mode is standing.
                 if tool.name() == "shell" && self.confinement.is_confined() {
                     parameters["properties"]["sandbox_permissions"] = serde_json::json!({ "type": "string", "enum": ["workspace-write", "danger-full-access"], "description": "The narrowest wider sandbox mode for a one-shot retry of the exact command the sandbox just denied; the retry asks the user for approval." });
@@ -290,7 +417,7 @@ impl Toolbox {
                 }
                 Some(ToolDef {
                     name: tool.name().to_owned(),
-                    description: found["description"].as_str().unwrap_or_default().to_owned(),
+                    description,
                     parameters,
                 })
             })
@@ -307,3 +434,6 @@ pub use project::{dev_server, open_apps};
 #[rustfmt::skip]
 pub mod proc;
 pub mod results;
+pub mod skill_tool;
+pub mod skills;
+pub mod tuning;

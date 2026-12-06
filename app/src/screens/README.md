@@ -1,0 +1,3 @@
+# app/src/screens
+
+One folder per area of the interface. `shell/`: the window, the sidebar and which page shows. `chat/`: a thread. `home/`, `inbox/`, `issues/`, `changes/`, `git/`, `reviews/`, `pair/`, `explore/` (shared projects), `usage/`, `settings/`: the pages. `panels/`: the panel beside them.

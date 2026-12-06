@@ -170,11 +170,7 @@ const MAX_QUERY_CHARS: usize = 4000;
 ///
 /// Returns `None` when the prompt would be too long to be useful.
 fn build_rerank_prompt(focused_query: &str, candidates: &[MemoryEntry]) -> Option<String> {
-    let query = if focused_query.len() > MAX_QUERY_CHARS {
-        &focused_query[..MAX_QUERY_CHARS]
-    } else {
-        focused_query
-    };
+    let query = head(focused_query, MAX_QUERY_CHARS);
 
     let mut lines = Vec::with_capacity(candidates.len() + 2);
     lines.push(format!("CURRENT REQUEST: {query}"));
@@ -183,7 +179,7 @@ fn build_rerank_prompt(focused_query: &str, candidates: &[MemoryEntry]) -> Optio
 
     for (i, entry) in candidates.iter().enumerate() {
         let text = if entry.text.len() > MAX_CANDIDATE_CHARS {
-            format!("{}...", &entry.text[..MAX_CANDIDATE_CHARS])
+            format!("{}...", head(&entry.text, MAX_CANDIDATE_CHARS))
         } else {
             entry.text.clone()
         };
@@ -265,30 +261,20 @@ pub async fn rerank(
     Some(reordered)
 }
 
-/// Run the reranker but apply the dynamic gate to its output, so it still
-/// benefits from score-relative truncation after LLM reordering. The gate
-/// runs on the *re-ranked* candidates with a uniform placeholder score since
-/// the LLM doesn't produce numeric scores — only the position matters.
-///
-/// This is the function that `recall()` should call (not `rerank()` directly)
-/// when the reranker fires, because it preserves the dynamic gate's
-/// variable-k property on top of the LLM's judgment.
+/// The reranker's choice, no longer than a recall may be. It has already
+/// judged each one relevant, and it gives an order rather than scores, so
+/// there is nothing for the score gate to cut on.
 pub fn rerank_and_gate(candidates: Vec<MemoryEntry>, max_k: usize) -> Vec<MemoryEntry> {
-    if candidates.is_empty() {
-        return Vec::new();
+    candidates.into_iter().take(max_k).collect()
+}
+
+/// At most `bytes` of `text`, ending on a whole character.
+fn head(text: &str, bytes: usize) -> &str {
+    let mut end = bytes.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
     }
-    // Assign descending scores based on position (first = best)
-    let n = candidates.len() as f32;
-    let scored: Vec<(MemoryEntry, f32)> = candidates
-        .into_iter()
-        .enumerate()
-        .map(|(i, entry)| {
-            let score = 1.0 - (i as f32 / n.max(1.0)); // 1.0 → ~0.0
-            (entry, score)
-        })
-        .collect();
-    let gated = crate::dynamic_gate_select(scored, max_k);
-    gated.into_iter().map(|(e, _)| e).collect()
+    &text[..end]
 }
 
 #[cfg(test)]
@@ -355,29 +341,17 @@ mod tests {
     }
 
     #[test]
-    fn rerank_and_gate_drops_second_when_score_drops_below_gate() {
-        // With 2 uniformly-scored entries, the second has 50% of the top
-        // score — below GATE_REL_FLOOR (0.90), so the gate correctly cuts it.
-        let entries = vec![test_entry("a", "aaa"), test_entry("b", "bbb")];
-        let result = rerank_and_gate(entries, 8);
-        assert_eq!(
-            result.len(),
-            1,
-            "the dynamic gate should drop entries whose score falls below 90% of the top score"
-        );
+    fn a_long_text_in_any_script_is_cut_on_a_whole_character() {
+        let long = "é".repeat(MAX_QUERY_CHARS);
+        let prompt =
+            build_rerank_prompt(&format!("x{long}"), &[test_entry("a", &format!("x{long}"))]);
+        assert!(prompt.is_none() || prompt.unwrap().contains("MEMORIES:"));
     }
 
     #[test]
-    fn rerank_and_gate_can_truncate_with_many_entries() {
-        // The dynamic gate with uniform scores should keep all equally-scored
-        // entries since they don't drop from one to the next
-        let mut entries = Vec::new();
-        for i in 0..10 {
-            entries.push(test_entry(&format!("e{i}"), &format!("entry {i}")));
-        }
-        let result = rerank_and_gate(entries, 8);
-        assert!(!result.is_empty());
-        assert!(result.len() <= 8);
+    fn what_the_reranker_chose_is_capped_not_gated() {
+        let entries: Vec<_> = (0..10).map(|i| test_entry(&format!("e{i}"), "x")).collect();
+        assert_eq!(rerank_and_gate(entries, 8).len(), 8);
     }
 
     #[test]
