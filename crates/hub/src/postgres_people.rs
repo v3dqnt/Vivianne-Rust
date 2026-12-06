@@ -11,13 +11,15 @@ use crate::people::{Patch, People, Person};
 impl People for Postgres {
     fn person_of(&self, user: &UserId) -> Stored<Option<Person>> {
         self.with(async |c| {
-            let sql = "SELECT name, bio, avatar, banner FROM hub_people WHERE member = $1";
+            let sql =
+                "SELECT name, bio, avatar, banner, updated_at FROM hub_people WHERE member = $1";
             let row = c.query_opt(sql, &[&user.0]).await.map_err(unavailable)?;
             Ok(row.map(|r| Person {
                 name: Some(r.get::<_, String>(0)).filter(|n| !n.is_empty()),
                 bio: r.get(1),
                 avatar: r.get(2),
                 banner: r.get(3),
+                edited: r.get::<_, i64>(4) > 0,
             }))
         })
     }

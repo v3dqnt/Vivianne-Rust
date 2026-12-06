@@ -237,6 +237,9 @@ pub struct Me {
     pub avatar: Option<String>,
     #[serde(default)]
     pub banner: Option<String>,
+    /// Whether they have ever saved their own page, as against a name taken from signing in.
+    #[serde(default)]
+    pub edited: bool,
 }
 
 /// `PUT /v1/me`: what to change about the caller's page. A field left out is left alone.

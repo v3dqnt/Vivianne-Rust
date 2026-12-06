@@ -156,7 +156,7 @@ impl crate::people::People for Database {
     fn person_of(&self, user: &UserId) -> Stored<Option<crate::people::Person>> {
         self.connection()
             .query_row(
-                "SELECT name, bio, avatar, banner FROM people WHERE user = ?1",
+                "SELECT name, bio, avatar, banner, updated_at FROM people WHERE user = ?1",
                 [&user.0],
                 |r| {
                     let name: String = r.get(0)?;
@@ -165,6 +165,7 @@ impl crate::people::People for Database {
                         bio: r.get(1)?,
                         avatar: r.get(2)?,
                         banner: r.get(3)?,
+                        edited: r.get::<_, i64>(4)? > 0,
                     })
                 },
             )

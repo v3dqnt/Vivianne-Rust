@@ -196,7 +196,7 @@ fn me<B: Backend>(db: &B, user: &UserId) -> Result<Response, Response> {
         .unwrap_or_default();
     Ok(reply(
         200,
-        json!({ "user": user, "name": person.name, "bio": person.bio, "avatar": person.avatar, "banner": person.banner }),
+        json!({ "user": user, "name": person.name, "bio": person.bio, "avatar": person.avatar, "banner": person.banner, "edited": person.edited }),
     ))
 }
 
