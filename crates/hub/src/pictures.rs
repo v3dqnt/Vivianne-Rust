@@ -94,18 +94,28 @@ impl Uploads {
             "{}/storage/v1/object/upload/sign/{BUCKET}/{path}",
             self.base.as_str().trim_end_matches('/')
         );
-        let mut reply = self
+        let mut request = self
             .client
             .post(sign)
             .header("apikey", &self.key)
-            .header("authorization", format!("Bearer {}", self.key))
             .header("content-type", "application/json")
-            .body("{}")
+            .body("{}");
+        // Supabase's newer secret keys (`sb_secret_…`) are not tokens: sent as a bearer they are refused as a bad JWT.
+        // The older `service_role` key is a JWT and is sent both ways.
+        if !self.key.starts_with("sb_") {
+            request = request.header("authorization", format!("Bearer {}", self.key));
+        }
+        let mut reply = request
             .send()
             .await
             .map_err(|e| e.without_url().to_string())?;
         if !reply.status().is_success() {
-            return Err(format!("the file storage answered {}", reply.status()));
+            // What the storage says about the refusal never holds the key, and is what says which of the key, the
+            // address or the bucket is wrong.
+            let status = reply.status();
+            let said = reply.text().await.unwrap_or_default();
+            let said: String = said.chars().take(200).collect();
+            return Err(format!("the file storage answered {status}: {said}"));
         }
         let mut bytes = Vec::new();
         while let Some(chunk) = reply
