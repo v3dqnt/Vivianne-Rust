@@ -236,3 +236,19 @@ fn a_log_line_names_the_route_without_who_or_what() {
     assert_ne!(short("203.0.113.9"), "203.0.113.9");
     assert_eq!(short("203.0.113.9").len(), 12);
 }
+
+#[test]
+fn a_very_long_query_is_refused_before_anything_reads_it() {
+    let rig = Rig::new();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let mut long = request("GET", "/v1/directory", None, "");
+    long.query = format!("q={}", "a".repeat(MAX_QUERY));
+    let refused = runtime.block_on(answer(rig.db.clone(), &rig.sign_ins, NOW, long));
+    assert_eq!(refused.status, 414);
+    let mut short = request("GET", "/v1/directory", None, "");
+    short.query = "q=rust".to_owned();
+    let allowed = runtime.block_on(answer(rig.db.clone(), &rig.sign_ins, NOW, short));
+    assert_eq!(allowed.status, 200);
+}

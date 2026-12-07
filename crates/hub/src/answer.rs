@@ -15,6 +15,10 @@ use crate::signin::SignIns;
 /// The most a request body may be. A host reads no more than this.
 pub const MAX_BODY: usize = 64 * 1024;
 
+/// The most a request's query string may be. The longest the service reads is a search of a few hundred characters
+/// and a page cursor, so more than this is refused before anything decodes it.
+pub const MAX_QUERY: usize = 2 * 1024;
+
 const MINUTE: u64 = 60_000;
 const HOUR: u64 = 60 * MINUTE;
 /// Every call, from one address.
@@ -23,6 +27,8 @@ const PER_ADDRESS: u32 = 240;
 const SIGN_INS_PER_ADDRESS: u32 = 10;
 /// The website trades its Clerk session for a token here.
 const WEBSITE_SIGN_IN: &str = "/v1/sign-in/session";
+/// Where the app asks for an upload address for a picture.
+const PICTURE: &str = "/v1/me/picture";
 /// Channel tokens, from one address: a person needs one every quarter of an hour.
 const TOKENS_PER_ADDRESS: u32 = 30;
 /// Every call, with one session.
@@ -98,9 +104,11 @@ fn makes_something(method: &str, path: &str) -> bool {
         )
 }
 
-/// Changes to the caller's own page: rare for a person, so metered tighter than reading.
+/// Changes to the caller's own page: rare for a person, so metered tighter than reading. Asking where to put a picture
+/// counts too: it asks the file storage.
 fn writes_profile(method: &str, path: &str) -> bool {
-    method == "PUT" && path.trim_end_matches('/') == "/v1/me"
+    let path = path.trim_end_matches('/');
+    (method == "PUT" && path == "/v1/me") || (method == "POST" && path == PICTURE)
 }
 
 fn slow_down(wait: u64) -> Response {
@@ -240,6 +248,26 @@ async fn dispatch<B: Backend + 'static>(
         };
         return sign_ins.realtime_token(now, &request.method, who);
     }
+    // An upload address for the caller's own photo or banner: the sign-in lookup is storage, the asking after it is not.
+    if request.path == PICTURE {
+        let who = if sign_ins.pictures_on() {
+            let token = request
+                .authorization
+                .as_deref()
+                .and_then(|v| v.strip_prefix("Bearer "))
+                .map(str::to_owned);
+            let db = Arc::clone(&db);
+            match tokio::task::spawn_blocking(move || token.map(|t| db.user_of(&t, now))).await {
+                Ok(found) => found,
+                Err(_) => return api::failure(500, "the request could not be handled"),
+            }
+        } else {
+            None
+        };
+        return sign_ins
+            .picture_ticket(now, &request.method, who, &request.body)
+            .await;
+    }
     // Storage is synchronous, so it works on a thread that may block.
     let handled = tokio::task::spawn_blocking(move || {
         api::handle(
@@ -273,6 +301,9 @@ pub async fn answer<B: Backend + 'static>(
     let mut done = 'reply: {
         if request.body.len() > MAX_BODY {
             break 'reply api::failure(413, "the request body is too large or was cut off");
+        }
+        if request.query.len() > MAX_QUERY {
+            break 'reply api::failure(414, "the address is too long");
         }
         // Only the desktop app calls this service. A browser's preflight is refused outright, so no origin is ever
         // allowed to read a reply.

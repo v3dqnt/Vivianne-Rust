@@ -1,4 +1,4 @@
-//! Bearer tokens. A token is random bytes from the operating system, shown once; only its SHA-256 is stored, so a
+﻿//! Bearer tokens. A token is random bytes from the operating system, shown once; only its SHA-256 is stored, so a
 //! copied database signs nobody in. Tokens expire and can be revoked. There are no passwords.
 
 use std::fmt::Write as _;
@@ -176,9 +176,19 @@ impl crate::people::People for Database {
     fn save_person(&self, user: &UserId, patch: &crate::people::Patch, now: u64) -> Stored<()> {
         self.connection()
             .execute(
-                "INSERT INTO people (user, name, bio, updated_at) VALUES (?1, COALESCE(?2, ''), COALESCE(?3, ''), ?4) \
-                 ON CONFLICT (user) DO UPDATE SET name = COALESCE(?2, name), bio = COALESCE(?3, bio), updated_at = ?4",
-                params![user.0, patch.name, patch.bio, millis(now)],
+                "INSERT INTO people (user, name, bio, avatar, banner, updated_at) \
+                 VALUES (?1, COALESCE(?2, ''), COALESCE(?3, ''), NULLIF(?5, ''), NULLIF(?6, ''), ?4) \
+                 ON CONFLICT (user) DO UPDATE SET name = COALESCE(?2, name), bio = COALESCE(?3, bio), \
+                 avatar = CASE WHEN ?5 IS NULL THEN avatar ELSE NULLIF(?5, '') END, \
+                 banner = CASE WHEN ?6 IS NULL THEN banner ELSE NULLIF(?6, '') END, updated_at = ?4",
+                params![
+                    user.0,
+                    patch.name,
+                    patch.bio,
+                    millis(now),
+                    patch.avatar,
+                    patch.banner
+                ],
             )
             .map(|_| ())
             .map_err(unavailable)
@@ -228,6 +238,8 @@ mod tests {
         let mine = Patch {
             name: Some("Ann".into()),
             bio: Some("Writes Rust.".into()),
+            avatar: Some("ann/avatar-1.png".into()),
+            banner: Some("ann/banner-2.jpg".into()),
         };
         db.save_person(&ann, &mine, 5).expect("saved");
         db.set_name(&ann, "Ann Github").expect("second sign-in");
@@ -235,14 +247,29 @@ mod tests {
         assert_eq!(person.name.as_deref(), Some("Ann"));
         assert_eq!(person.bio, "Writes Rust.");
         let only_bio = Patch {
-            name: None,
             bio: Some(String::new()),
+            ..Patch::default()
         };
         db.save_person(&ann, &only_bio, 6).expect("cleared");
         let person = db.person_of(&ann).expect("read").expect("there");
         assert_eq!(
             (person.name.as_deref(), person.bio.as_str()),
             (Some("Ann"), "")
+        );
+        // A change that names no picture leaves the pictures; an empty one takes just that one away.
+        assert_eq!(
+            (person.avatar.as_deref(), person.banner.as_deref()),
+            (Some("ann/avatar-1.png"), Some("ann/banner-2.jpg"))
+        );
+        let no_avatar = Patch {
+            avatar: Some(String::new()),
+            ..Patch::default()
+        };
+        db.save_person(&ann, &no_avatar, 7).expect("cleared");
+        let person = db.person_of(&ann).expect("read").expect("there");
+        assert_eq!(
+            (person.avatar.as_deref(), person.banner.as_deref()),
+            (None, Some("ann/banner-2.jpg"))
         );
         assert_eq!(db.person_of(&"nobody".into()), Ok(None));
     }

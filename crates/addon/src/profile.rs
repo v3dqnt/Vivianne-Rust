@@ -1,4 +1,5 @@
-//! The person's profile: a name, a photo and a banner, kept and shown only in this app.
+//! The person's profile: a name, a bio, a photo and a banner. Signed in, the name and bio are also kept in the account
+//! (the app asks for that with the `pushProfile` explore command).
 
 use std::path::PathBuf;
 
@@ -25,13 +26,18 @@ pub fn profile_page() -> Result<String> {
     let shown = profile::current();
     let initials = profile::initials(&shown.name);
     json(
-        &serde_json::json!({ "name": shown.name, "initials": initials, "avatar": shown.avatar, "banner": shown.banner }),
+        &serde_json::json!({ "name": shown.name, "initials": initials, "bio": shown.bio, "avatar": shown.avatar, "banner": shown.banner }),
     )
 }
 
 #[napi(catch_unwind)]
 pub fn set_profile_name(name: String) -> Result<()> {
     profile::set_name(&name).map_err(failed)
+}
+
+#[napi(catch_unwind)]
+pub fn set_profile_bio(bio: String) -> Result<()> {
+    profile::set_bio(&bio).map_err(failed)
 }
 
 #[napi(catch_unwind)]

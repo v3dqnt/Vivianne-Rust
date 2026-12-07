@@ -27,11 +27,24 @@ impl People for Postgres {
     fn save_person(&self, user: &UserId, patch: &Patch, now: u64) -> Stored<()> {
         let at = i64::try_from(now).unwrap_or(i64::MAX);
         self.with(async |c| {
-            let sql = "INSERT INTO hub_people (member, name, bio, updated_at) \
-                       VALUES ($1, COALESCE($2::text, ''), COALESCE($3::text, ''), $4) \
+            let sql = "INSERT INTO hub_people (member, name, bio, avatar, banner, updated_at) \
+                       VALUES ($1, COALESCE($2::text, ''), COALESCE($3::text, ''), NULLIF($5::text, ''), NULLIF($6::text, ''), $4) \
                        ON CONFLICT (member) DO UPDATE SET name = COALESCE($2::text, hub_people.name), \
-                       bio = COALESCE($3::text, hub_people.bio), updated_at = $4";
-            c.execute(sql, &[&user.0, &patch.name, &patch.bio, &at])
+                       bio = COALESCE($3::text, hub_people.bio), \
+                       avatar = CASE WHEN $5::text IS NULL THEN hub_people.avatar ELSE NULLIF($5::text, '') END, \
+                       banner = CASE WHEN $6::text IS NULL THEN hub_people.banner ELSE NULLIF($6::text, '') END, \
+                       updated_at = $4";
+            c.execute(
+                sql,
+                &[
+                    &user.0,
+                    &patch.name,
+                    &patch.bio,
+                    &at,
+                    &patch.avatar,
+                    &patch.banner,
+                ],
+            )
                 .await
                 .map(|_| ())
                 .map_err(unavailable)

@@ -26,6 +26,35 @@ pub struct Person {
 pub struct Patch {
     pub name: Option<String>,
     pub bio: Option<String>,
+    /// A picture's path in file storage (see [`plain_picture`]); an empty one takes the picture away.
+    pub avatar: Option<String>,
+    pub banner: Option<String>,
+}
+
+/// Which picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Picture {
+    Avatar,
+    Banner,
+}
+
+/// The path to keep for `user`'s picture, if it is one: `<user>/avatar-<number>.<ext>` (or `banner-`) with a known
+/// extension, exactly what the file bucket lets that person write. An empty path is fine (it takes the picture away).
+/// Anything else, a path into someone else's folder included, is refused.
+#[must_use]
+pub fn plain_picture(user: &UserId, which: Picture, path: &str) -> Option<String> {
+    if path.is_empty() {
+        return Some(String::new());
+    }
+    let label = match which {
+        Picture::Avatar => "avatar-",
+        Picture::Banner => "banner-",
+    };
+    let rest = path.strip_prefix(user.0.as_str())?.strip_prefix('/')?;
+    let (stamp, ext) = rest.strip_prefix(label)?.split_once('.')?;
+    let stamp_ok = (1..=16).contains(&stamp.len()) && stamp.bytes().all(|b| b.is_ascii_digit());
+    let ext_ok = matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "gif");
+    (stamp_ok && ext_ok).then(|| path.to_owned())
 }
 
 /// The bio to keep, if it is one: at most [`MAX_BIO`] characters, with new lines allowed and no other control
@@ -58,5 +87,30 @@ mod tests {
             plain_bio(&"é".repeat(MAX_BIO)).is_some(),
             "counted in characters"
         );
+    }
+
+    #[test]
+    fn a_picture_path_is_one_in_the_persons_own_folder() {
+        let ann = UserId::from("user_ann");
+        let kept = |which, path: &str| plain_picture(&ann, which, path);
+        assert_eq!(
+            kept(Picture::Avatar, "user_ann/avatar-1700000000000.png"),
+            Some("user_ann/avatar-1700000000000.png".into())
+        );
+        assert_eq!(kept(Picture::Banner, ""), Some(String::new()));
+        for bad in [
+            "user_bob/avatar-1.png",
+            "user_ann/banner-1.png",
+            "user_ann/avatar-1.svg",
+            "user_ann/avatar-x.png",
+            "user_ann/avatar-.png",
+            "user_ann/../user_bob/avatar-1.png",
+            "user_ann/avatar-1.png/x",
+            "user_ann2/avatar-1.png",
+            "/user_ann/avatar-1.png",
+            "https://example.com/a.png",
+        ] {
+            assert_eq!(kept(Picture::Avatar, bad), None, "{bad}");
+        }
     }
 }

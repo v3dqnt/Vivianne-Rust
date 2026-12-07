@@ -249,12 +249,12 @@ fn check_claims(claims: &Value, issuer: &str, origins: &[String], now_s: u64) ->
     if !origins.iter().any(|o| o == azp) {
         return None;
     }
-    if claims["exp"].as_u64()? + LEEWAY_S < now_s {
+    if claims["exp"].as_u64()?.saturating_add(LEEWAY_S) < now_s {
         return None;
     }
     if claims["nbf"]
         .as_u64()
-        .is_some_and(|nbf| nbf > now_s + LEEWAY_S)
+        .is_some_and(|nbf| nbf > now_s.saturating_add(LEEWAY_S))
     {
         return None;
     }

@@ -17,7 +17,7 @@ use vivianne_projects::wire::{
 };
 
 use crate::backend::Backend;
-use crate::people::{Patch, plain_bio};
+use crate::people::{Patch, Picture, plain_bio, plain_picture};
 use crate::sessions::{plain_name, random_hex, valid_user};
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -221,9 +221,26 @@ fn route<B: Backend>(
                 Some(Some(bio)) => Some(bio),
                 Some(None) => return Err(failure(400, "that is not a bio")),
             };
+            let picture = |which, path: Option<&String>| match path {
+                None => Ok(None),
+                Some(path) => plain_picture(&call.user, which, path)
+                    .map(Some)
+                    .ok_or_else(|| failure(400, "that is not a picture of yours")),
+            };
+            let avatar = picture(Picture::Avatar, to.avatar.as_ref())?;
+            let banner = picture(Picture::Banner, to.banner.as_ref())?;
             projects
                 .store
-                .save_person(&call.user, &Patch { name, bio }, call.now)
+                .save_person(
+                    &call.user,
+                    &Patch {
+                        name,
+                        bio,
+                        avatar,
+                        banner,
+                    },
+                    call.now,
+                )
                 .map_err(|e| refused(&e.into()))?;
             me(projects.store, &call.user)?
         }

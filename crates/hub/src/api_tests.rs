@@ -378,11 +378,32 @@ fn a_person_edits_their_own_page_and_nobody_elses() {
     // Whose page it is comes from the token: a body that names someone else is refused, not obeyed.
     assert_eq!(put(&ann, json!({ "user": "bob", "bio": "x" })).status, 400);
     assert_eq!(put(&ann, json!({ "avatar": "../../x" })).status, 400);
+    // A picture is a path in the caller's own folder of the file bucket, of the right kind; nothing else is kept.
+    for bad in [
+        "bob/avatar-1.png",
+        "ann/banner-1.png",
+        "https://x.test/a.png",
+    ] {
+        assert_eq!(put(&ann, json!({ "avatar": bad })).status, 400, "{bad}");
+    }
+    let pictured = put(
+        &ann,
+        json!({ "avatar": "ann/avatar-17.png", "banner": "ann/banner-18.webp" }),
+    );
+    assert_eq!(pictured.status, 200);
+    assert_eq!(pictured.body["avatar"], "ann/avatar-17.png");
+    assert_eq!(pictured.body["banner"], "ann/banner-18.webp");
+    let kept = put(&ann, json!({ "bio": "still here" }));
+    assert_eq!(kept.body["avatar"], "ann/avatar-17.png", "left alone");
+    assert!(put(&ann, json!({ "avatar": "" })).body["avatar"].is_null());
     assert_eq!(put(&ann, json!({ "name": "  " })).status, 400);
     assert_eq!(put(&ann, json!({ "bio": "a".repeat(501) })).status, 400);
     assert_eq!(put(&ann, json!({ "bio": "bell\u{7}" })).status, 400);
     let bobs = hub.send(&bob, "GET", "/v1/me", &json!({}));
     assert_eq!((bobs.status, bobs.body["name"].is_null()), (200, true));
-    assert_eq!(bobs.body["edited"], false, "a page nobody saved is not edited");
+    assert_eq!(
+        bobs.body["edited"], false,
+        "a page nobody saved is not edited"
+    );
     assert_eq!(put("vivs_forged", json!({ "bio": "x" })).status, 401);
 }

@@ -243,13 +243,35 @@ pub struct Me {
 }
 
 /// `PUT /v1/me`: what to change about the caller's page. A field left out is left alone.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetProfile {
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
     pub bio: Option<String>,
+    /// Where a picture was put in file storage (`<user>/avatar-<number>.<ext>`); empty takes it away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub banner: Option<String>,
+}
+
+/// `POST /v1/me/picture`: which picture the caller is about to upload, and its kind of file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PictureRequest {
+    /// `avatar` or `banner`.
+    pub kind: String,
+    /// `png`, `jpg`, `webp` or `gif`.
+    pub ext: String,
+}
+
+/// Where to put one picture: send the file's bytes to `url` with `PUT`, then name `path` in `PUT /v1/me`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PictureTicket {
+    pub path: String,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

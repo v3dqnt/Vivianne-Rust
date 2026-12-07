@@ -114,6 +114,7 @@ impl Explore {
         state.address = Some(address.to_owned());
         state.user = None;
         state.name = None;
+        state.profile_synced = false;
         state.sign_in = None;
         state.waiting = None;
         state.open = None;

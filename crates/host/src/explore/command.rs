@@ -10,24 +10,43 @@ pub enum Command {
     Open,
     ConnectIfSignedIn,
     Refresh,
-    Search { text: String, category: String },
+    Search {
+        text: String,
+        category: String,
+    },
     More,
-    Front { front: Front },
+    Front {
+        front: Front,
+    },
     ToggleConnecting,
-    Show { id: String },
-    Section { section: Section },
+    Show {
+        id: String,
+    },
+    Section {
+        section: Section,
+    },
     Back,
-    Connect { address: String, token: String },
+    Connect {
+        address: String,
+        token: String,
+    },
     UseDefault,
     BeginSignIn,
     FinishSignIn,
     CancelSignIn,
     SignOut,
-    Act { action: Action, confirmed: bool },
+    /// Sends the name and bio kept here to the account, after a change here.
+    PushProfile,
+    Act {
+        action: Action,
+        confirmed: bool,
+    },
     NewProject,
     EditProject,
     CancelForm,
-    Submit { draft: Draft },
+    Submit {
+        draft: Draft,
+    },
 }
 
 // By hand: `Connect` carries a token.
@@ -58,6 +77,7 @@ impl Explore {
             Command::FinishSignIn => self.finish_sign_in().await,
             Command::CancelSignIn => self.cancel_sign_in(),
             Command::SignOut => self.sign_out().await,
+            Command::PushProfile => self.push_profile().await,
             Command::Act { action, confirmed } => self.act(action, confirmed).await?,
             Command::NewProject => self.new_project(),
             Command::EditProject => self.edit_project(),

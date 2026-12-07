@@ -1,10 +1,10 @@
-//! The Postgres store against a real database. Ignored by default: it needs one, over the network (R7).
+﻿//! The Postgres store against a real database. Ignored by default: it needs one, over the network (R7).
 //!
 //! Set `VIV_HUB_TEST_DATABASE_URL` to a connection string (and `VIV_HUB_DATABASE_CA` to the provider's certificate,
 //! PEM, if it has its own authority), then:
 //! `cargo test -p vivianne-hub --features postgres postgres -- --ignored`
 //!
-//! Each store gets a new schema named `viv_test_…`, and only those are dropped afterwards.
+//! Each store gets a new schema named `viv_test_â€¦`, and only those are dropped afterwards.
 
 use std::cell::RefCell;
 
@@ -14,16 +14,22 @@ use crate::sessions::random_hex;
 const MIGRATION: &str = include_str!("../../../supabase/migrations/0002_hub.sql");
 const PROFILE: &str = include_str!("../../../supabase/migrations/0005_profile.sql");
 
-/// The migration's table definitions, which it shares with these tests.
-fn tables() -> &'static str {
-    let (_, after) = MIGRATION
-        .split_once("-- tables:begin")
+/// The part of a migration between its `-- <name>:begin` line and its `-- <name>:end` marker, which it shares with
+/// these tests.
+fn between(sql: &'static str, name: &str) -> &'static str {
+    let (_, after) = sql
+        .split_once(&format!("-- {name}:begin"))
         .expect("start marker");
-    let (_, from_next_line) = after.split_once('\n').expect("a line");
-    let (tables, _) = from_next_line
-        .split_once("-- tables:end")
+    let (_, from_next_line) = after.split_once("\n").expect("a line");
+    let (part, _) = from_next_line
+        .split_once(&format!("-- {name}:end"))
         .expect("end marker");
-    tables
+    part
+}
+
+/// The migration's table definitions.
+fn tables() -> &'static str {
+    between(MIGRATION, "tables")
 }
 
 fn connect(schema: &str) -> Postgres {
@@ -48,7 +54,7 @@ impl Schemas {
         batch(&db, &format!("CREATE SCHEMA {schema}")).expect("schema");
         self.0.borrow_mut().push(schema);
         batch(&db, tables()).expect("tables");
-        batch(&db, PROFILE).expect("profile columns");
+        batch(&db, between(PROFILE, "columns")).expect("profile columns");
         db
     }
 }
@@ -144,6 +150,7 @@ fn a_persons_page_is_kept_and_a_sign_in_does_not_put_their_name_back() {
     let mine = Patch {
         name: Some("Ann".into()),
         bio: Some("Writes Rust.".into()),
+        ..Patch::default()
     };
     db.save_person(&ann, &mine, 5).expect("saved");
     db.set_name(&ann, "Ann Github").expect("second sign-in");
@@ -157,6 +164,7 @@ fn a_persons_page_is_kept_and_a_sign_in_does_not_put_their_name_back() {
         &Patch {
             name: None,
             bio: Some(String::new()),
+            ..Patch::default()
         },
         6,
     )
