@@ -11,6 +11,7 @@ vivianne-core.workspace = true
 vivianne-ai.workspace = true
 vivianne-providers.workspace = true
 vivianne-tools.workspace = true
+vivianne-interaction.workspace = true
 vivianne-attachments = { path = "../attachments" }
 vivianne-context = { path = "../context" }
 futures.workspace = true

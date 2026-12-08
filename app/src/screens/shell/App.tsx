@@ -1,10 +1,9 @@
-// The window: the sidebar beside the page. Settings is a page too: while it is open the sidebar lists its pages.
+// The window: the sidebar beside the page. Settings opens as a box over both.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGpuix } from '@gpuix/react'
 import { devServer as bridgeDevServer, openAddress as bridgeOpenAddress, settings, terminal } from '../../bridge'
 import { IconButton } from '../../ui/button'
-import { DragArea, framed, TrafficLights } from '../../ui/frame'
-import { overlayOpen } from '../../ui/overlays'
+import { framed } from '../../ui/frame'
 import { MessageBoxContext, type MessageBox } from '../../ui/messageBox'
 import { Text } from '../../ui/text'
 import { Surface, ThemeProvider, radius, useLook } from '../../ui/theme'
@@ -16,8 +15,7 @@ import type { Page } from './page'
 import type { PickFolder } from './threadMoves'
 import type { DevCalls } from './DevServerControl'
 import type { Session } from './session'
-import { SettingsView, useSettingsPages } from '../settings/Settings'
-import { CollapseButton } from './CollapseButton'
+import { SettingsDialog } from '../settings/Settings'
 import { Sidebar, SIDEBAR_WIDTH } from './Sidebar'
 import { TitleStrip } from './TitleStrip'
 import { UnderTerminal } from './UnderTerminal'
@@ -47,17 +45,8 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
   const shell = useShell(session, at)
   const members = useMembers(shared, shell.page.name)
   const [inSettings, setInSettings] = useState(false)
-  const settingsPages = useSettingsPages()
   // A thread that asks to be looked at is not left behind Settings.
   useEffect(() => session.onFront(() => setInSettings(false)), [session])
-  // Escape leaves Settings, unless a box opened over it takes the key first.
-  useEffect(() => {
-    if (!inSettings) return
-    return session.keys.listen(event => {
-      if (event.key?.toLowerCase() !== 'escape' || overlayOpen() || event.modifiers?.ctrl || event.modifiers?.alt || event.modifiers?.shift || event.modifiers?.cmd) return
-      setInSettings(false)
-    })
-  }, [session, inSettings])
   // Read again when Settings closes, so a change made there is followed.
   const onLeft = useMemo(() => settings.layout().sidebarSide !== 'right', [inSettings])
   const message = useRef<MessageBox>({ focus: null, wanted: false })
@@ -95,21 +84,12 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
   )
   const settingsOpen = inSettings && !!folder
   const closeSettings = () => setInSettings(false)
-  const side = sidebarOpen && <Sidebar shell={shell} onLeft={onLeft} onCollapse={toggleSidebar} onSettings={() => setInSettings(true)} members={members} pickPicture={picture} pickFolder={pick} settings={settingsOpen ? { pages: settingsPages, onClose: closeSettings } : undefined} />
+  const side = sidebarOpen && <Sidebar shell={shell} onLeft={onLeft} onCollapse={toggleSidebar} onSettings={() => setInSettings(true)} members={members} pickPicture={picture} pickFolder={pick} />
   return (
     <MessageBoxContext.Provider value={message}>
     <Surface>
       {onLeft && side}
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, height: '100%' }}>
-        {settingsOpen ? (
-          <SettingsView
-            folder={folder}
-            pages={settingsPages}
-            start={!sidebarOpen && <CollapseButton onPress={toggleSidebar} />}
-            end={framed && !(!onLeft && sidebarOpen) && <TrafficLights />}
-            drag={framed ? title => <DragArea>{title}</DragArea> : undefined}
-          />
-        ) : (
         <>
         <TitleStrip shell={shell} lights={framed && !(!onLeft && sidebarOpen && !!shell.sidebar)} sidebarOpen={sidebarOpen} onSidebar={toggleSidebar} terminalOpen={terminalOpen} onTerminal={toggleTerminal} devServer={devServer} openAddress={openAddress} />
         {shell.problem && (
@@ -124,10 +104,10 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
           <Body shell={shell} shared={shared} onSettings={() => setInSettings(true)} />
         </div>
         </>
-        )}
         {terminalOpen && folder && <UnderTerminal folder={folder} open={shells.open} beside={sidebarOpen ? SIDEBAR_WIDTH : 0} onClose={closeTerminal} />}
       </div>
       {!onLeft && side}
+      {settingsOpen && <SettingsDialog folder={folder} onClose={closeSettings} />}
     </Surface>
     </MessageBoxContext.Provider>
   )

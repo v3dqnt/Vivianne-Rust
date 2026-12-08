@@ -18,6 +18,7 @@ vivianne-remote.workspace = true
 vivianne-runtime.workspace = true
 vivianne-telemetry.workspace = true
 vivianne-tools.workspace = true
+vivianne-interaction.workspace = true
 alacritty_terminal = "0.25"
 async-trait.workspace = true
 base64 = "0.22"

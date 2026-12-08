@@ -1,7 +1,9 @@
 // A thread: its transcript, following what is new, over the message box.
 import { useSyncExternalStore } from 'react'
+import { useFit } from '../../ui/code'
 import { useLook } from '../../ui/theme'
 import { Question } from './boxes'
+import { UndoBox } from './UndoBox'
 import { Composer } from './Composer'
 import { Greeting, Starts } from './Empty'
 import { blocks } from './clusters'
@@ -9,7 +11,7 @@ import { Cluster } from './Cluster'
 import { Entry } from './Entry'
 import type { Place } from './ProjectMenu'
 import { Figures, Standing } from './Standing'
-import type { ThreadStore } from './store'
+import type { ThreadState, ThreadStore } from './store'
 import { Working } from './Working'
 import { fill } from '../../ui/layout'
 
@@ -26,20 +28,24 @@ export function Chat({ store, onNewThread, folder, project, place, onSettings }:
   project?: string
 }) {
   const { colors, scale, width, density } = useLook()
+  // A narrow window gives its margins back to the words.
+  const { narrow } = useFit()
   const state = useSyncExternalStore(store.subscribe, store.snapshot)
   const column = { display: 'flex', flexDirection: 'column', gap: 4, width: '100%', maxWidth: COLUMN[width] * scale } as const
   const boxes = (
     <>
-      {state.asking && <Question asking={state.asking} store={store} />}
+      {(state.asking === 'undo' || state.asking === 'rewind') && <UndoBox kind={state.asking} store={store} />}
+      {state.asking && state.asking !== 'undo' && state.asking !== 'rewind' && <Question asking={state.asking} store={store} />}
     </>
   )
   const empty = state.items.length === 0
   // A plan awaiting approval is the last reply while planning, once the agent has stopped.
-  const plan = !empty && !state.running && store.planReady() ? state.items.map(item => item.kind).lastIndexOf('assistant') : -1
+  // A plan sent through present_plan is that card, if it came after the person's last message.
+  const plan = !empty && !state.running && store.planReady() ? planAt(state.items) : -1
   // One tree for an empty thread and a begun one: the message box must stay the same box, or the caret leaves it when
   // the first words move it to the bottom. What is not shown leaves its place empty.
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: empty ? 'center' : 'flex-start', ...fill, paddingLeft: 32, paddingRight: 32, paddingBottom: empty ? 72 : 10, gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: empty ? 'center' : 'flex-start', ...fill, paddingLeft: narrow ? 16 : 32, paddingRight: narrow ? 16 : 32, paddingBottom: empty ? 72 : 10, gap: 8 }}>
       {!empty && (
         <virtual-list alignment="bottom" followTail estimatedItemHeight={80} style={{ width: '100%', ...fill, scrollbarColor: colors.hairlineStrong }}>
           {blocks(state.items).map((block, at, all) => {
@@ -70,4 +76,12 @@ export function Chat({ store, onNewThread, folder, project, place, onSettings }:
       {boxes}
     </div>
   )
+}
+
+/** Where the plan waiting for approval is: the last plan card of this turn, else the last reply. */
+function planAt(items: ThreadState['items']): number {
+  const kinds = items.map(item => item.kind)
+  let card = -1
+  items.forEach((item, at) => { if (item.kind === 'tool' && item.value.name === 'present_plan') card = at })
+  return card > kinds.lastIndexOf('user') ? card : kinds.lastIndexOf('assistant')
 }

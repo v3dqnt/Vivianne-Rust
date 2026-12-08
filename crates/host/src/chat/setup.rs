@@ -7,7 +7,9 @@ use tokio::runtime::Runtime;
 use vivianne_ai::host::ModelRef;
 use vivianne_providers::Provider;
 use vivianne_providers::env::{self, Selection};
-use vivianne_runtime::resilience::RetryPolicy;
+use vivianne_runtime::advisor::{Counsel, of_target};
+use vivianne_runtime::council::AcpCounsel;
+use vivianne_runtime::orchestration::Installed;
 use vivianne_runtime::{Agent, ContextSource, Target, coding_system_prompt};
 use vivianne_tools::Toolbox;
 use vivianne_tools::confinement::Confinement;
@@ -114,11 +116,6 @@ fn build_agent(
     team: Option<bool>,
     access: Option<Confinement>,
 ) -> Agent {
-    let retry = if env::auto_retry() {
-        RetryPolicy::default()
-    } else {
-        RetryPolicy::once()
-    };
     let mut tools = Toolbox::coding_under(workspace, access.clone().unwrap_or_default());
     if env::tool_tuning() {
         tools = tools.with_tuning(vivianne_tools::tuning::Tuning::load());
@@ -199,7 +196,23 @@ fn build_agent(
         .with_condensed(condensed)
         .with_instructions(vec![workspace.display().to_string()])
         .with_fallbacks(fallbacks)
-        .with_retry(retry);
+        .with_rules(crate::settings::failure_rules::run_rules())
+        // A person is at the window, so the agent may ask them questions.
+        .with_questions();
+    // A council, if the person set one up: several reviewers, API models and coding agents alike, shown finished
+    // work at once. Otherwise a lone advisor, if they picked one: a bigger model this one consults while it works.
+    // The two are different modules (`vivianne_runtime::council` and `::advisor`); a thread uses at most one.
+    let agent = match council_members(workspace) {
+        Some(members) => agent.with_council(members),
+        None => {
+            let advisor = env::advisor()
+                .and_then(|a| Some(Target::new(env::provider_for(&a.provider).ok()?, &a.model)));
+            match advisor {
+                Some(advisor) => agent.with_advisor(advisor),
+                None => agent,
+            }
+        }
+    };
     // Every change a run makes is kept in the project's edit history.
     let agent = vivianne_runtime::edits::attach(agent, workspace);
     // What each run changed, per file with line counts, kept for as long as the conversation's agent lives.
@@ -210,6 +223,39 @@ fn build_agent(
             agent
         }
     }
+}
+
+/// The council seats the person set up, each resolved to something that can be consulted: an api member over the
+/// provider it names, a coding agent over the Agent Client Protocol (run read-only, in this project's folder). A
+/// setting that breaks a rule is logged and treated as no council, same as any other settings problem here.
+fn council_members(workspace: &std::path::Path) -> Option<Vec<(String, Arc<dyn Counsel>)>> {
+    use vivianne_core::council::Member;
+    let members = match env::council() {
+        Ok(Some(members)) => members,
+        Ok(None) => return None,
+        Err(why) => {
+            vivianne_core::debuglog::log("app", format!("council: {why}"));
+            return None;
+        }
+    };
+    let seats = members
+        .into_iter()
+        .filter_map(|member| {
+            let name = member.name();
+            let counsel: Arc<dyn Counsel> = match member {
+                Member::Api { provider, model } => {
+                    of_target(Target::new(env::provider_for(&provider).ok()?, &model))
+                }
+                Member::Acp { agent } => Arc::new(AcpCounsel {
+                    agent,
+                    folder: workspace.to_path_buf(),
+                    agents: Arc::new(Installed),
+                }),
+            };
+            Some((name, counsel))
+        })
+        .collect();
+    Some(seats)
 }
 
 /// The saved fallback models other than the one chosen, as places to send a request.

@@ -298,7 +298,9 @@ fn pair(provider: Option<&Value>, model: Option<&Value>) -> Option<Selection> {
     })
 }
 
-fn is_usable(provider: &str) -> bool {
+/// Whether this provider is known and has a key.
+#[must_use]
+pub fn is_usable(provider: &str) -> bool {
     (provider == "vercel" || provider_spec(provider).is_some()) && key_for(provider).is_some()
 }
 
@@ -310,9 +312,79 @@ pub fn key_for(provider: &str) -> Option<String> {
     })
 }
 
+/// The advisor the person picked (`advisorModel`), when it is exactly an entry of the fixed table and its provider
+/// has a key. Anything else is no advisor: a model not on the list is never used to review.
+#[must_use]
+pub fn advisor() -> Option<Selection> {
+    advisor_in(&settings_blocking()).filter(|s| is_usable(&s.provider))
+}
+
+/// [`advisor`] read from the given settings, without the key check.
+#[must_use]
+pub fn advisor_in(settings: &Value) -> Option<Selection> {
+    let entry = settings.get("advisorModel")?;
+    let found = pair(entry.get("provider"), entry.get("id"))?;
+    vivianne_core::advisors::find(&found.provider, &found.model).map(|_| found)
+}
+
+/// The LLM council the person set up (`councilMembers`), a different setting from `advisorModel`: several models and
+/// coding agents that each review the same finished work, not one bigger model a smaller one consults. `Ok(None)` is
+/// no council (the setting was absent); `Err` says which rule failed, including an api member whose provider has no
+/// key. A coding agent's own availability is only found out when it is actually run.
+pub fn council() -> Result<Option<Vec<vivianne_core::council::Member>>, String> {
+    council_in(&settings_blocking())
+}
+
+/// [`council`] read from the given settings.
+pub fn council_in(settings: &Value) -> Result<Option<Vec<vivianne_core::council::Member>>, String> {
+    use vivianne_core::council::Member;
+    let Some(members) = vivianne_core::council::parse(settings)? else {
+        return Ok(None);
+    };
+    for member in &members {
+        if let Member::Api { provider, .. } = member
+            && !is_usable(provider)
+        {
+            return Err(format!("{provider} has no key"));
+        }
+    }
+    Ok(Some(members))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    use super::council_in;
+
+    #[test]
+    fn no_setting_is_no_council_and_an_acp_member_needs_no_key() {
+        assert_eq!(council_in(&json!({})), Ok(None));
+        let s = json!({"councilMembers": [
+            {"kind": "acp", "agent": "a"}, {"kind": "acp", "agent": "b"}, {"kind": "acp", "agent": "c"}]});
+        assert_eq!(council_in(&s).unwrap().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn an_api_member_whose_provider_has_no_key_is_an_error() {
+        // A provider nobody plausibly has a key for on a test machine must fail.
+        let s = json!({"councilMembers": [
+            {"kind": "api", "provider": "not-a-real-provider", "id": "x"},
+            {"kind": "acp", "agent": "b"},
+            {"kind": "acp", "agent": "c"}]});
+        assert!(council_in(&s).unwrap_err().contains("no key"));
+    }
+
+    #[test]
+    fn only_a_model_on_the_fixed_list_is_an_advisor() {
+        let on = json!({"advisorModel": {"provider": "anthropic", "id": "claude-opus-5-5"}});
+        assert_eq!(
+            advisor_in(&on).map(|s| s.model),
+            Some("claude-opus-5-5".to_owned())
+        );
+        let off = json!({"advisorModel": {"provider": "anthropic", "id": "some-cheap-model"}});
+        assert!(advisor_in(&off).is_none() && advisor_in(&json!({})).is_none());
+    }
 
     use super::*;
 

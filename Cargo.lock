@@ -5904,6 +5904,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-util",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -6534,6 +6535,7 @@ dependencies = [
  "tokio",
  "vivianne-ai",
  "vivianne-core",
+ "vivianne-interaction",
  "vivianne-providers",
  "vivianne-remote",
  "vivianne-runtime",
@@ -6586,6 +6588,7 @@ dependencies = [
  "vivianne-core",
  "vivianne-hub",
  "vivianne-hub-client",
+ "vivianne-interaction",
  "vivianne-memory",
  "vivianne-multiplayer",
  "vivianne-projects",
@@ -6602,12 +6605,14 @@ name = "vivianne-hub"
 version = "0.0.1"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "bytes",
  "http-body-util",
  "hyper",
  "hyper-util",
  "rand 0.9.5",
  "reqwest",
+ "ring",
  "rusqlite",
  "rustls",
  "serde",
@@ -6637,6 +6642,17 @@ dependencies = [
  "vivianne-ai",
  "vivianne-hub",
  "vivianne-projects",
+]
+
+[[package]]
+name = "vivianne-interaction"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "tokio",
+ "vivianne-tools",
 ]
 
 [[package]]
@@ -6711,6 +6727,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "vivianne-realtime"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "futures",
+ "http",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-websockets",
+ "vivianne-swarm",
+]
+
+[[package]]
 name = "vivianne-remote"
 version = "0.0.1"
 dependencies = [
@@ -6761,6 +6793,7 @@ dependencies = [
  "vivianne-attachments",
  "vivianne-context",
  "vivianne-core",
+ "vivianne-interaction",
  "vivianne-providers",
  "vivianne-tools",
 ]
@@ -6778,6 +6811,17 @@ dependencies = [
  "tokio-util",
  "which",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "vivianne-swarm"
+version = "0.0.1"
+dependencies = [
+ "hmac 0.12.1",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "vivianne-projects",
 ]
 
 [[package]]

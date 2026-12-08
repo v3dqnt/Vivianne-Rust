@@ -15,18 +15,28 @@ use crate::signin::SignIns;
 /// The most a request body may be. A host reads no more than this.
 pub const MAX_BODY: usize = 64 * 1024;
 
+/// The most a request's query string may be. The longest the service reads is a search of a few hundred characters
+/// and a page cursor, so more than this is refused before anything decodes it.
+pub const MAX_QUERY: usize = 2 * 1024;
+
 const MINUTE: u64 = 60_000;
 const HOUR: u64 = 60 * MINUTE;
 /// Every call, from one address.
 const PER_ADDRESS: u32 = 240;
 /// Signing in, from one address: it asks the provider, and it is the call a guesser would use.
 const SIGN_INS_PER_ADDRESS: u32 = 10;
+/// The website trades its Clerk session for a token here.
+const WEBSITE_SIGN_IN: &str = "/v1/sign-in/session";
+/// Where the app asks for an upload address for a picture.
+const PICTURE: &str = "/v1/me/picture";
 /// Channel tokens, from one address: a person needs one every quarter of an hour.
 const TOKENS_PER_ADDRESS: u32 = 30;
 /// Every call, with one session.
 const PER_SESSION: u32 = 300;
 /// Calls that make something new (a project, an invitation, a request, an offer), with one session.
 const MAKING_PER_SESSION: u32 = 20;
+/// Changes to a person's own page (`PUT /v1/me`), with one session.
+const PROFILE_WRITES_PER_SESSION: u32 = 30;
 /// Refused sign-ins and unknown tokens from one address, in five minutes, before it is told to wait.
 const FAILURES_PER_ADDRESS: u32 = 20;
 const FAILURE_WINDOW: u64 = 5 * MINUTE;
@@ -94,6 +104,13 @@ fn makes_something(method: &str, path: &str) -> bool {
         )
 }
 
+/// Changes to the caller's own page: rare for a person, so metered tighter than reading. Asking where to put a picture
+/// counts too: it asks the file storage.
+fn writes_profile(method: &str, path: &str) -> bool {
+    let path = path.trim_end_matches('/');
+    (method == "PUT" && path == "/v1/me") || (method == "POST" && path == PICTURE)
+}
+
 fn slow_down(wait: u64) -> Response {
     Response {
         status: 429,
@@ -133,7 +150,7 @@ fn limited(sign_ins: &SignIns, now: u64, request: &Incoming) -> Option<Response>
         .authorization
         .as_deref()
         .and_then(|v| v.strip_prefix("Bearer "));
-    let signing_in = request.path == "/v1/sign-in";
+    let signing_in = request.path == "/v1/sign-in" || request.path == WEBSITE_SIGN_IN;
     let token_call = request.path == "/v1/realtime-token";
     // An address that keeps being refused is slowed down for everything that sends credentials.
     if (bearer.is_some() || signing_in)
@@ -169,6 +186,16 @@ fn limited(sign_ins: &SignIns, now: u64, request: &Incoming) -> Option<Response>
         {
             return Some(done);
         }
+        if writes_profile(&request.method, &request.path)
+            && let Some(done) = refuse(limits.hit(
+                &format!("p:{session}"),
+                PROFILE_WRITES_PER_SESSION,
+                HOUR,
+                now,
+            ))
+        {
+            return Some(done);
+        }
     }
     None
 }
@@ -192,6 +219,16 @@ async fn dispatch<B: Backend + 'static>(
             .handle(&*db, now, &request.method, &request.body)
             .await;
     }
+    // The website's session, traded for a short token of the hub's own. The bearer here is Clerk's, not the hub's.
+    if request.path == WEBSITE_SIGN_IN {
+        let token = request
+            .authorization
+            .as_deref()
+            .and_then(|v| v.strip_prefix("Bearer "));
+        return sign_ins
+            .website_session(&*db, now, &request.method, token)
+            .await;
+    }
     // A short token for the shared-project channel. The session lookup is storage, so it is made where storage may
     // block; the signing after it is local and quick.
     if request.path == "/v1/realtime-token" {
@@ -210,6 +247,26 @@ async fn dispatch<B: Backend + 'static>(
             None
         };
         return sign_ins.realtime_token(now, &request.method, who);
+    }
+    // An upload address for the caller's own photo or banner: the sign-in lookup is storage, the asking after it is not.
+    if request.path == PICTURE {
+        let who = if sign_ins.pictures_on() {
+            let token = request
+                .authorization
+                .as_deref()
+                .and_then(|v| v.strip_prefix("Bearer "))
+                .map(str::to_owned);
+            let db = Arc::clone(&db);
+            match tokio::task::spawn_blocking(move || token.map(|t| db.user_of(&t, now))).await {
+                Ok(found) => found,
+                Err(_) => return api::failure(500, "the request could not be handled"),
+            }
+        } else {
+            None
+        };
+        return sign_ins
+            .picture_ticket(now, &request.method, who, &request.body)
+            .await;
     }
     // Storage is synchronous, so it works on a thread that may block.
     let handled = tokio::task::spawn_blocking(move || {
@@ -245,6 +302,9 @@ pub async fn answer<B: Backend + 'static>(
         if request.body.len() > MAX_BODY {
             break 'reply api::failure(413, "the request body is too large or was cut off");
         }
+        if request.query.len() > MAX_QUERY {
+            break 'reply api::failure(414, "the address is too long");
+        }
         // Only the desktop app calls this service. A browser's preflight is refused outright, so no origin is ever
         // allowed to read a reply.
         if request.method == "OPTIONS" {
@@ -256,7 +316,8 @@ pub async fn answer<B: Backend + 'static>(
         if let Some(refused) = limited(sign_ins, now, &request) {
             break 'reply refused;
         }
-        let signing_in = request.path == "/v1/sign-in" && request.method == "POST";
+        let signing_in = (request.path == "/v1/sign-in" || request.path == WEBSITE_SIGN_IN)
+            && request.method == "POST";
         let (shown, client) = (
             Incoming {
                 method: request.method.clone(),

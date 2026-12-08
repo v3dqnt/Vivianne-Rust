@@ -1,5 +1,5 @@
 // Across the app: no header is ruled off from what is under it, nothing is edged with a line, a thread's own moves are
-// on its row's right click, the project's banner is low, and code is wrapped rather than run off to the side.
+// on its row's right click, the project's banner is low, and output is wrapped rather than run off to the side.
 import { expect, test } from 'bun:test'
 import { mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,8 +56,8 @@ test('Settings has no lines, and sits in the middle of its room', async () => {
     // The first card follows the page's name and what it is for, with no gulf between them.
     const about = await screen.window.getByTestId('settings-about').bounds()
     expect(about.height).toBeLessThan(80)
-    if (at === 'appearance') await screen.until(() => screen.there('mode'))
-    if (at === 'appearance') expect((await screen.window.getByTestId('mode').bounds()).y - about.y - about.height).toBeLessThan(140)
+    if (at === 'appearance') await screen.until(() => screen.there('mode-dark'))
+    if (at === 'appearance') expect((await screen.window.getByTestId('mode-dark').bounds()).y - about.y - about.height).toBeLessThan(140)
     screen.unmount()
   }
 }, 120_000)
@@ -76,7 +76,8 @@ test('Issues is two cards with no lines, and a message box to write in', async (
   await screen.shows('It loses a second.')
   expect(edged(screen.renderer)).toEqual([])
   const shadows = tree(screen.renderer).filter(({ node }) => node.testId?.startsWith('pane-') && (node.style?.boxShadow as unknown[] | undefined)?.length)
-  expect(shadows.map(({ node }) => node.testId)).toEqual(['pane-list', 'pane-detail'])
+  // Flat, as in `DESIGN.md`: a tone and no shadow.
+  expect(shadows).toEqual([])
   screen.unmount()
 }, 120_000)
 
@@ -94,9 +95,15 @@ async function wraps(node: ReactNode, words: string) {
 
 const LONG = `const everything = ${'"a long run of words" + '.repeat(8)}""`
 
-test('code is wrapped in a tool call, in a diff and in a reply', async () => {
+test('output and a diff wrap; source in a reply is coloured and scrolls inside its card, never widening the page', async () => {
   const box = (node: ReactNode) => <div style={{ display: 'flex', flexDirection: 'column', width: 400 }}>{node}</div>
   await wraps(box(<div testId="long" style={{ display: 'flex', flexDirection: 'column' }}><ToolView id="a" body={{ kind: 'plain' }} output={LONG} /></div>), 'everything')
   await wraps(box(<div testId="long" style={{ display: 'flex', flexDirection: 'column' }}><Patch patch={`@@ -1 +1 @@\n-old\n+${LONG}\n`} /></div>), 'everything')
-  await wraps(box(<div testId="long" style={{ display: 'flex', flexDirection: 'column' }}><Reply source={`\`\`\`ts\n${LONG}\n\`\`\``} /></div>), 'everything')
+  // Source is the one thing drawn as a native code block: coloured by its language, its long line scrolling in its card.
+  const screen = await mount(box(<div testId="long" style={{ display: 'flex', flexDirection: 'column' }}><Reply source={`\`\`\`ts\n${LONG}\n\`\`\``} /></div>), 420, 400)
+  await screen.until(() => tree(screen.renderer).some(({ node }) => node.type === 'code'))
+  const card = tree(screen.renderer).find(({ node }) => node.type === 'code')!.node
+  expect(card.text ?? JSON.stringify(card)).toContain('everything')
+  expect((await screen.window.getByTestId('long').bounds()).width).toBeLessThanOrEqual(420)
+  screen.unmount()
 }, 120_000)

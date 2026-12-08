@@ -4,7 +4,7 @@ use napi::Result;
 use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use vivianne_host::saved::{appearance, shortcuts};
-use vivianne_host::settings::{file_access, layout, reliability, updates};
+use vivianne_host::settings::{failure_rules, file_access, layout, reliability, updates};
 
 use crate::chat::{failed, json};
 use crate::job::Job;
@@ -54,8 +54,23 @@ pub fn reliability_page() -> Result<String> {
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
-pub fn set_auto_retry(on: bool) -> AsyncTask<Job> {
-    change(move || reliability::set_auto_retry(on))
+pub fn set_failure_rule(id: String, retries: u32, wait: u32, then: String) -> AsyncTask<Job> {
+    change(move || async move { failure_rules::set_rule(&id, retries, wait, &then).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn add_failure_rule_model(id: String, text: String) -> AsyncTask<Job> {
+    change(move || async move { failure_rules::add_rule_model(&id, &text).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn remove_failure_rule_model(id: String, index: u32) -> AsyncTask<Job> {
+    change(move || async move { failure_rules::remove_rule_model(&id, index as usize).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn reset_failure_rules() -> AsyncTask<Job> {
+    change(failure_rules::reset_rules)
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]

@@ -73,6 +73,7 @@ fn what_the_person_chose_is_never_replaced() {
         &dir,
         &Profile {
             name: "My Own Name".into(),
+            bio: String::new(),
             avatar: Some(chosen.clone()),
             banner: None,
         },
@@ -151,5 +152,37 @@ fn a_failed_save_leaves_no_picture_behind() {
         })
         .count();
     assert_eq!(left, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_bio_is_plain_text_of_limited_length_and_the_account_wins_when_it_was_edited_there() {
+    assert_eq!(clean_bio("  hi\r\nthere "), Ok("hi\nthere".to_owned()));
+    assert!(clean_bio("bell\u{7}").is_err());
+    assert!(clean_bio(&"a".repeat(MAX_BIO + 1)).is_err());
+    assert!(
+        clean_bio(&"é".repeat(MAX_BIO)).is_ok(),
+        "counted in characters"
+    );
+    let dir = temp();
+    let mut slot = None;
+    update_in(&mut slot, &dir, |p| {
+        p.name = "Mine".into();
+        p.bio = "old".into();
+        None
+    })
+    .expect("saved");
+    // What the account says replaces name and bio, and never the pictures.
+    update_in(&mut slot, &dir, |p| {
+        p.name = "Ann".into();
+        p.bio = "from the account".into();
+        None
+    })
+    .expect("applied");
+    let back = read_in(&dir);
+    assert_eq!(
+        (back.name.as_str(), back.bio.as_str()),
+        ("Ann", "from the account")
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

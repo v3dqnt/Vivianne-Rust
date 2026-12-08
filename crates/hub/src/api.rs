@@ -12,12 +12,13 @@ use vivianne_projects::service::{Call, Error, NewProject, Projects};
 use vivianne_projects::store::StoreError;
 use vivianne_projects::wire::{
     self, Create, Decide, Directory, EditListing, Invite, Join, Listing, MineEntry, Offer,
-    OwnRequest, Requested, SetLifecycle, SetRepository, SetRole, SetStatus, SetVisibility,
-    Standing,
+    OwnRequest, Requested, SetLifecycle, SetProfile, SetRepository, SetRole, SetStatus,
+    SetVisibility, Standing,
 };
 
 use crate::backend::Backend;
-use crate::sessions::{random_hex, valid_user};
+use crate::people::{Patch, Picture, plain_bio, plain_picture};
+use crate::sessions::{plain_name, random_hex, valid_user};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Request<'a> {
@@ -187,6 +188,18 @@ fn names<'a, B: Backend>(
     Ok(found)
 }
 
+/// The caller's own page.
+fn me<B: Backend>(db: &B, user: &UserId) -> Result<Response, Response> {
+    let person = db
+        .person_of(user)
+        .map_err(|e| refused(&e.into()))?
+        .unwrap_or_default();
+    Ok(reply(
+        200,
+        json!({ "user": user, "name": person.name, "bio": person.bio, "avatar": person.avatar, "banner": person.banner, "edited": person.edited }),
+    ))
+}
+
 fn route<B: Backend>(
     projects: &Projects<'_, B>,
     call: &Call,
@@ -195,12 +208,41 @@ fn route<B: Backend>(
 ) -> Result<Response, Response> {
     let key = request.idempotency_key;
     Ok(match (request.method, segments) {
-        ("GET", ["v1", "me"]) => {
-            let name = projects
+        ("GET", ["v1", "me"]) => me(projects.store, &call.user)?,
+        ("PUT", ["v1", "me"]) => {
+            let to: SetProfile = body(request)?;
+            let name = match to.name.as_deref().map(plain_name) {
+                None => None,
+                Some(Some(name)) => Some(name.to_owned()),
+                Some(None) => return Err(failure(400, "that is not a name")),
+            };
+            let bio = match to.bio.as_deref().map(plain_bio) {
+                None => None,
+                Some(Some(bio)) => Some(bio),
+                Some(None) => return Err(failure(400, "that is not a bio")),
+            };
+            let picture = |which, path: Option<&String>| match path {
+                None => Ok(None),
+                Some(path) => plain_picture(&call.user, which, path)
+                    .map(Some)
+                    .ok_or_else(|| failure(400, "that is not a picture of yours")),
+            };
+            let avatar = picture(Picture::Avatar, to.avatar.as_ref())?;
+            let banner = picture(Picture::Banner, to.banner.as_ref())?;
+            projects
                 .store
-                .name_of(&call.user)
+                .save_person(
+                    &call.user,
+                    &Patch {
+                        name,
+                        bio,
+                        avatar,
+                        banner,
+                    },
+                    call.now,
+                )
                 .map_err(|e| refused(&e.into()))?;
-            reply(200, json!({ "user": call.user, "name": name }))
+            me(projects.store, &call.user)?
         }
         ("GET", ["v1", "mine"]) => {
             let mine = projects.mine(call).map_err(|e| refused(&e))?;

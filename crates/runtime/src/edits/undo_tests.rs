@@ -204,3 +204,59 @@ fn undoing_a_moment_goes_on_past_a_refused_file() {
     assert_eq!(f.text("a.txt").as_deref(), Some("a3\n"));
     assert_eq!(f.text("b.txt").as_deref(), Some("b1\n"));
 }
+
+// Going back as a plan: look first, choose, then only the chosen files are written.
+
+#[test]
+fn a_plan_lists_each_file_since_a_turn_and_says_what_would_happen() {
+    let f = folder("plan-list");
+    f.tool("old.txt", Some("kept\n"), 1);
+    f.tool("a.txt", Some("one\n"), 2);
+    f.tool("a.txt", Some("one\ntwo\n"), 3);
+    f.tool("new.txt", Some("fresh\n"), 3);
+    let plan = f.recording.plan_since("t", 2).expect("plans");
+    let names: Vec<&str> = plan.iter().map(|p| p.path.as_str()).collect();
+    assert_eq!(names, ["a.txt", "new.txt"], "turn 1 is before the cut");
+    assert_eq!(plan[0].kind, crate::edits::Kind::Added);
+    assert_eq!(plan[0].changes, 2);
+    assert!(plan.iter().all(|p| p.blocked.is_none()));
+    assert_eq!(f.recording.newest_turn("t").expect("reads"), Some(3));
+}
+
+#[test]
+fn only_the_ticked_files_are_put_back_and_the_rest_are_left() {
+    let f = folder("plan-pick");
+    f.tool("a.txt", Some("v1\n"), 1);
+    f.tool("a.txt", Some("v2\n"), 2);
+    f.tool("b.txt", Some("b\n"), 2);
+    let steps = f.recording.undo_paths_since("t", 1, &["a.txt".to_owned()]);
+    assert!(steps.iter().all(|s| s.result.is_ok()));
+    assert_eq!(
+        f.text("a.txt"),
+        None,
+        "a was created at turn 1, so it is gone"
+    );
+    assert_eq!(f.text("b.txt").as_deref(), Some("b\n"), "b was not ticked");
+}
+
+#[test]
+fn a_file_changed_since_is_blocked_in_the_plan_and_refused_when_asked() {
+    let f = folder("plan-blocked");
+    f.tool("a.txt", Some("mine\n"), 1);
+    std::fs::write(f.dir.join("a.txt"), "edited by hand\n").expect("written");
+    let plan = f.recording.plan_since("t", 1).expect("plans");
+    assert_eq!(plan[0].blocked, Some(UndoRefused::ChangedSince));
+    let steps = f.recording.undo_paths_since("t", 1, &["a.txt".to_owned()]);
+    assert_eq!(steps[0].result, Err(UndoRefused::ChangedSince));
+    assert_eq!(f.text("a.txt").as_deref(), Some("edited by hand\n"));
+}
+
+#[test]
+fn the_diff_is_what_the_thread_changed_and_a_path_it_never_touched_has_none() {
+    let f = folder("plan-diff");
+    f.tool("a.txt", Some("one\n"), 1);
+    f.tool("a.txt", Some("two\n"), 2);
+    let diff = f.recording.diff_since("t", 1, "a.txt").expect("diff");
+    assert!(diff.contains("+two") && !diff.contains("-one"), "{diff}");
+    assert!(f.recording.diff_since("t", 1, "other.txt").is_err());
+}

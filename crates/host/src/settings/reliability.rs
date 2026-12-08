@@ -41,7 +41,8 @@ pub struct Limit {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reliability {
-    pub auto_retry: bool,
+    /// What to do about each kind of failure: tries, waits, and where to go after.
+    pub rules: Vec<super::failure_rules::RuleView>,
     pub tool_tuning: bool,
     pub archive_old_threads: bool,
     pub reflect_on_use: bool,
@@ -173,7 +174,7 @@ pub fn write_limit(settings: &mut Value, key: &str, value: f64) {
 pub fn read_in(settings: &Value) -> Reliability {
     let (hivemind_records, hivemind_bytes) = vivianne_runtime::hivemind::totals();
     Reliability {
-        auto_retry: env::auto_retry_in(settings),
+        rules: super::failure_rules::rules_in(settings),
         tool_tuning: env::tool_tuning_in(settings),
         archive_old_threads: env::archive_old_threads_in(settings),
         reflect_on_use: env::reflect_on_use_in(settings),
@@ -206,12 +207,6 @@ pub fn read_in(settings: &Value) -> Reliability {
 #[must_use]
 pub fn read() -> Reliability {
     read_in(&super::stored())
-}
-
-/// # Errors
-/// When it could not be written.
-pub async fn set_auto_retry(on: bool) -> Result<(), String> {
-    super::save(move |s| env::set_auto_retry_in(s, on)).await
 }
 
 /// # Errors

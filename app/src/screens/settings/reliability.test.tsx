@@ -11,8 +11,8 @@ const limit = (id: number) => backend.settings.reliability().limits[id]!
 
 test('fallbacks are numbered, limits are stepped or typed, and full access is asked about first', async () => {
   await backend.settings.setDefaultSandbox('workspace-write')
-  const screen = await mount(<Settings folder={mkdtempSync(join(tmpdir(), 'viv-retry-'))} api={backend} at="reliability" />, 1100, 1400)
-  for (const words of ['Retry temporary failures', 'Try again after a timeout.', 'Tried in order if the chosen model fails.', 'No fallbacks. A failing model just fails.', 'Higher values use more of your plan and machine.', 'Default 120 seconds.', 'Where new conversations may write.']) await screen.shows(words)
+  const screen = await mount(<Settings folder={mkdtempSync(join(tmpdir(), 'viv-retry-'))} api={backend} at="reliability" />, 1100, 2400)
+  for (const words of ['When a model fails', 'The model is overloaded', 'There is no connection', 'Where a failing model goes', 'No fallbacks. A failing model just fails.', 'Higher values use more of your plan and machine.', 'Default 120 seconds.', 'Where new conversations may write.']) await screen.shows(words)
 
   await screen.type('fallback', 'o n e')
   await screen.press('fallback-keep')
@@ -22,6 +22,22 @@ test('fallbacks are numbered, limits are stepped or typed, and full access is as
   await screen.shows('1. one/two')
   await screen.press('remove-fallback-0')
   await screen.shows('No fallbacks. A failing model just fails.')
+
+  // A rule: more tries, then its own models in place of the fallbacks.
+  await backend.settings.resetFailureRules()
+  const rule = (id: string) => backend.settings.reliability().rules.find(r => r.id === id)!
+  await screen.press('rule-timeout-retries-more')
+  await screen.until(() => rule('timeout').retries === 4)
+  await screen.shows('up to 4 times')
+  await screen.press('rule-timeout-then-models')
+  await screen.until(() => rule('timeout').then === 'models')
+  await screen.shows('No model chosen')
+  await screen.type('rule-timeout-model', 'a / b')
+  await screen.press('rule-timeout-model-keep')
+  await screen.shows('1. a/b')
+  await screen.press('rule-timeout-then-stop')
+  await screen.until(() => rule('timeout').then === 'stop')
+  await backend.settings.resetFailureRules()
 
   const [shell, agents] = [limit(0), limit(1)]
   await screen.press(`limit-${agents.id}-more`)

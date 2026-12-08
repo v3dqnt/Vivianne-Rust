@@ -71,6 +71,56 @@ impl Recording {
     /// # Errors
     /// See [`UndoRefused`]; nothing is written then.
     pub fn undo(&self, file: &Changed) -> Result<Undone, UndoRefused> {
+        let (project, path, old) = self.prepare(file)?;
+        let did = if let Some(bytes) = old {
+            if let Some(folder) = path.parent() {
+                std::fs::create_dir_all(folder).map_err(failed)?;
+            }
+            vivianne_tools::files::guard::write_atomic_blocking(&path, &bytes).map_err(failed)?;
+            if file.after == Content::Absent {
+                Did::Recreated
+            } else {
+                Did::Restored
+            }
+        } else {
+            std::fs::remove_file(&path).map_err(failed)?;
+            Did::Removed
+        };
+        if let Err(error) = project.record_undo(&file.path, file.before.clone()) {
+            // The file is already back; only the timeline misses it.
+            vivianne_core::debuglog::log("edits", error.to_string());
+        }
+        Ok(Undone {
+            path: file.path.clone(),
+            did,
+        })
+    }
+
+    /// What [`Self::undo`] would do to the file, with every check it makes and nothing written. Blocks.
+    ///
+    /// # Errors
+    /// The same as [`Self::undo`] would give.
+    pub fn check(&self, file: &Changed) -> Result<Did, UndoRefused> {
+        let (_, _, old) = self.prepare(file)?;
+        Ok(match (old, &file.after) {
+            (Some(_), Content::Absent) => Did::Recreated,
+            (Some(_), _) => Did::Restored,
+            (None, _) => Did::Removed,
+        })
+    }
+
+    /// The checks before a file is touched, and what is to be put back (`None` is to delete it).
+    fn prepare(
+        &self,
+        file: &Changed,
+    ) -> Result<
+        (
+            &super::project::Project,
+            std::path::PathBuf,
+            Option<Vec<u8>>,
+        ),
+        UndoRefused,
+    > {
         let project = self.project().ok_or(UndoRefused::NoHistory)?;
         let path = project.root().join(&file.path);
         // Inside the project, not read through a link, and the same file the history names.
@@ -96,28 +146,7 @@ impl Recording {
         if !now.same_as(&file.after) {
             return Err(UndoRefused::ChangedSince);
         }
-        let did = if let Some(bytes) = old {
-            if let Some(folder) = path.parent() {
-                std::fs::create_dir_all(folder).map_err(failed)?;
-            }
-            vivianne_tools::files::guard::write_atomic_blocking(&path, &bytes).map_err(failed)?;
-            if file.after == Content::Absent {
-                Did::Recreated
-            } else {
-                Did::Restored
-            }
-        } else {
-            std::fs::remove_file(&path).map_err(failed)?;
-            Did::Removed
-        };
-        if let Err(error) = project.record_undo(&file.path, file.before.clone()) {
-            // The file is already back; only the timeline misses it.
-            vivianne_core::debuglog::log("edits", error.to_string());
-        }
-        Ok(Undone {
-            path: file.path.clone(),
-            did,
-        })
+        Ok((project, path, old))
     }
 
     /// [`Self::undo`] for every file of a moment, each with its own answer: one that is refused does not stop the

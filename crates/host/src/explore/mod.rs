@@ -9,6 +9,7 @@ mod actions;
 mod command;
 mod connect;
 mod page;
+mod profile_sync;
 mod project;
 mod words;
 
@@ -105,6 +106,8 @@ struct State {
     /// How to sign in here, when the service offers it.
     sign_in: Option<SignInSettings>,
     waiting: Option<connect::Waiting>,
+    /// Your name and bio have been reconciled with the account on this connection.
+    profile_synced: bool,
     /// The panel for using another service is showing.
     connecting: bool,
     /// The search last answered; behind `asked` while one is running.
@@ -352,14 +355,23 @@ impl Explore {
         if state.generation != generation {
             return;
         }
-        match found {
+        let to_sync = match found {
             Ok((me, mine)) => {
-                state.user = Some(me.user);
+                state.user = Some(me.user.clone());
                 // An interface is never given an address (R4.8).
-                state.name = me.name.filter(|name| !name.contains('@'));
+                state.name = me.name.clone().filter(|name| !name.contains('@'));
                 state.mine = mine;
+                // Once per connection: later reads must not overwrite a change made here and not yet sent.
+                (!std::mem::replace(&mut state.profile_synced, true)).then_some(me)
             }
-            Err(error) => state.failed(&error),
+            Err(error) => {
+                state.failed(&error);
+                None
+            }
+        };
+        drop(state);
+        if let Some(me) = to_sync {
+            self.sync_profile_down(&service, me).await;
         }
     }
 

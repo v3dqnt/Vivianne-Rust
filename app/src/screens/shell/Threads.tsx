@@ -59,8 +59,8 @@ export function Threads({ sidebar, shell, pickFolder }: { sidebar: Sidebar; shel
   const rows = [...sidebar.open, ...sidebar.saved]
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 1, ...fill, overflow: 'scroll', scrollbarColor: colors.hairlineStrong }}>
-      <div style={{ paddingLeft: 8, paddingTop: 16, paddingBottom: 4, flexShrink: 0 }}>
-        <Text size="xs" tone="subtle" weight={600}>Threads</Text>
+      <div style={{ paddingLeft: 10, paddingTop: 16, paddingBottom: 4, flexShrink: 0 }}>
+        <Text size="xs" tone="subtle" weight={500}>Threads</Text>
       </div>
       {rows.map(thread => <Thread key={thread.id} thread={thread} shell={shell} pickFolder={pickFolder} />)}
       {sidebar.moreOpen && <Note>{sidebar.moreOpen}</Note>}

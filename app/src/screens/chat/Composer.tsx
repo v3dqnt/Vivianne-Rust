@@ -6,14 +6,13 @@ import type { Asked } from '../../bridge'
 import { IconButton } from '../../ui/button'
 import { AccessMenu, PlanChip } from './AccessMenu'
 import { MessageBoxContext } from '../../ui/messageBox'
-import { lifted, paper, ring } from '../../ui/raised'
+import { ring } from '../../ui/raised'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Attachments } from './Attachments'
-import { AgentModelMenu, ModelMenu } from './ModelMenu'
+import { ModelMenu } from './ModelMenu'
 import { Offered } from './Offered'
 import { ProjectMenu, type Place } from './ProjectMenu'
-import { ThinkingMenu } from './ThinkingMenu'
 import { QuoteCards } from './QuoteCards'
 import type { ThreadState, ThreadStore } from './store'
 
@@ -29,8 +28,7 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
   /** Drawn under the box. `fill` puts words in it and leaves the caret there. */
   under?: (fill: (text: string) => void) => ReactNode
 }) {
-  const look = useLook()
-  const { colors, scale, font, dark } = look
+  const { colors, scale, font } = useLook()
   const renderer = useGpuixRequired()
   const input = useRef<PublicInstance>(null)
   const box = useContext(MessageBoxContext)?.current
@@ -79,11 +77,11 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* It stands off the page by its shadow; a thin line joins it while it is being typed into. */}
+      {/* Flat: a step of tone off the page and a hairline drawn by the shadow, brighter while it is typed into. */}
       <div
         testId="composer-card"
         onFileDrop={event => store.addAttachments(event.paths ?? [])}
-        style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 12, paddingRight: 12, paddingTop: 12, paddingBottom: 10, borderRadius: radius.composer + 4, backgroundColor: paper(look), boxShadow: typing ? [ring(colors.hairlineStrong), ...lifted(dark)] : lifted(dark) }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 12, paddingRight: 12, paddingTop: 12, paddingBottom: 10, borderRadius: radius.composer, backgroundColor: colors.surface1, boxShadow: [ring(typing ? colors.hairlineStrong : colors.hairline)] }}
       >
         {state.problem && <Text testId="composer-problem" tone="danger">{state.problem}</Text>}
         {state.quotes.length > 0 && <QuoteCards quotes={state.quotes} onRemove={store.unquote} />}
@@ -121,9 +119,7 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
             {place && <ProjectMenu place={place} branch={state.figures?.branch ?? null} />}
           </div>
           <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 2 }}>
-            <ThinkingMenu state={state} store={store} />
             <ModelMenu state={state} store={store} onSettings={onSettings} />
-            <AgentModelMenu state={state} store={store} />
             <IconButton testId="voice" icon="mic" label="Voice input is not available yet" box={28 * scale} glyph={16 * scale} disabled onPress={() => {}} />
             {state.running ? (
               <IconButton testId="stop" icon="stop" label="Stop" primary round box={28 * scale} glyph={16 * scale} onPress={store.stop} />

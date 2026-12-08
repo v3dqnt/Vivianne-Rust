@@ -19,7 +19,7 @@ export function Scroll({ children, id, padding = 20, width, gap = 16 }: { childr
 export function Section({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
   const look = useLook()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 16, padding: 20, borderRadius: radius.composer, backgroundColor: look.colors.surface1 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 16, padding: 20, borderRadius: radius.surface, backgroundColor: look.colors.surface1 }}>
       {(title || hint) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {title && <Text size="base" weight={600}>{title}</Text>}

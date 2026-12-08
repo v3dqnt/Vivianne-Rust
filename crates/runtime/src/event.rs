@@ -25,6 +25,11 @@ pub enum AgentEvent {
     /// Something a coding agent wants to do and asks first. The answer goes back through whoever holds the
     /// request, by `id`.
     Approval { id: String, title: String },
+    /// The agent asks the person questions and waits. The answer goes back by `id` (`Agent::answer_questions`).
+    Question {
+        id: String,
+        questions: Vec<vivianne_interaction::Question>,
+    },
     /// A model call failed for a passing reason and will be made again after `delay`.
     Retrying {
         attempt: u32,

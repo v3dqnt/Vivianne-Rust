@@ -300,3 +300,51 @@ fn a_flood_of_sign_ins_does_not_stop_the_channel_token() {
         200
     );
 }
+
+async fn ask(
+    routes: &SignIns,
+    who: Option<Stored<Option<UserId>>>,
+    method: &str,
+    body: Value,
+) -> Response {
+    routes
+        .picture_ticket(1, method, who, body.to_string().as_bytes())
+        .await
+}
+
+#[tokio::test]
+async fn a_picture_address_is_asked_for_only_by_a_signed_in_person_and_only_for_their_own_kinds() {
+    let db = Database::in_memory().expect("opens");
+    let token = db
+        .issue_token(&"user_2abc".into(), 0, 60_000)
+        .expect("issues");
+    let off = route("user_2abc");
+    let on = route("user_2abc").with_pictures(
+        crate::pictures::Uploads::new("https://nowhere.invalid", "key").expect("builds"),
+    );
+    let signed = || who(&db, &token, 1);
+    let good = json!({ "kind": "avatar", "ext": "png" });
+    // Not set up: nothing is asked of any storage. Wrong method, no sign-in, and a token nobody issued.
+    assert_eq!(ask(&off, signed(), "POST", good.clone()).await.status, 404);
+    assert_eq!(ask(&on, signed(), "GET", good.clone()).await.status, 404);
+    assert_eq!(ask(&on, None, "POST", good.clone()).await.status, 401);
+    assert_eq!(
+        ask(&on, who(&db, "vivs_nope", 1), "POST", good.clone())
+            .await
+            .status,
+        401
+    );
+    // What may be asked for: an avatar or a banner, of a kind of file the bucket takes; nothing else is looked at.
+    for bad in [
+        json!({ "kind": "cover", "ext": "png" }),
+        json!({ "kind": "avatar", "ext": "svg" }),
+        json!({ "kind": "avatar", "ext": "png", "path": "user_bob/avatar-1.png" }),
+        json!({ "kind": "avatar" }),
+    ] {
+        assert_eq!(
+            ask(&on, signed(), "POST", bad.clone()).await.status,
+            400,
+            "{bad}"
+        );
+    }
+}

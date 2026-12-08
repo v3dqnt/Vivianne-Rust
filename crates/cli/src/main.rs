@@ -8,7 +8,7 @@ mod inspect;
 mod remote_cli;
 mod thread_query;
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 
 use tokio::sync::mpsc::unbounded_channel;
 use vivianne_core::{Message, Mode, Role, Thinking};
@@ -142,6 +142,10 @@ async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
         agent = agent.with_changes(std::sync::Arc::new(recorder));
     }
     agent = memory.attach(vivianne_runtime::edits::attach(agent, &workdir));
+    // A question needs a person at the keyboard; a piped run decides for itself.
+    if std::io::stdin().is_terminal() {
+        agent = agent.with_questions();
+    }
     let thread = vivianne_runtime::orchestration::new_thread_id();
     agent.set_thread(&thread);
     agent.set_mode(mode);
@@ -205,12 +209,50 @@ async fn ask(
                 .unwrap_or_default();
                 agent.answer(id, is_yes(&answer));
             }
+            if let AgentEvent::Question { id, questions } = &event {
+                loop {
+                    let answer = ask_on_terminal(questions).await;
+                    match agent.answer_questions(id, answer) {
+                        Ok(()) => break,
+                        Err(why) => eprintln!("{why}; try again"),
+                    }
+                }
+            }
         }
     };
     let (result, ()) = tokio::join!(run, events);
     memory.note(history, thread, &request).await;
     println!();
     result.map_err(|e| e.to_string())
+}
+
+/// Puts each question to the person on the terminal, one at a time, and reads a line for each.
+async fn ask_on_terminal(
+    questions: &[vivianne_interaction::Question],
+) -> vivianne_interaction::Answer {
+    use vivianne_interaction::terminal;
+    let mut answers = Vec::new();
+    for q in questions {
+        eprint!("\n{}", terminal::show(q));
+        loop {
+            eprint!("{}", terminal::hint(q));
+            let line = tokio::task::spawn_blocking(|| {
+                let mut line = String::new();
+                let _ = std::io::stdin().read_line(&mut line);
+                line
+            })
+            .await
+            .unwrap_or_default();
+            match terminal::read(q, &line) {
+                Ok(item) => {
+                    answers.push(item);
+                    break;
+                }
+                Err(why) => eprintln!("{why}"),
+            }
+        }
+    }
+    vivianne_interaction::Answer { answers }
 }
 
 fn print_event(event: &AgentEvent) {
@@ -230,6 +272,7 @@ fn print_event(event: &AgentEvent) {
         | AgentEvent::Usage { .. }
         | AgentEvent::Done => {}
         AgentEvent::Approval { title, .. } => eprintln!("[asks] {title}"),
+        AgentEvent::Question { .. } => {}
         AgentEvent::StepLimit => eprintln!("\n[stopped: step limit]"),
         AgentEvent::Stopped => eprintln!("\n[stopped]"),
         AgentEvent::Retrying {

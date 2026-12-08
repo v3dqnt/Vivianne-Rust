@@ -2,9 +2,11 @@
 // while it shows.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useLook } from '../../ui/theme'
+import { PressButton } from '../../ui/button'
 import { Detail } from './Detail'
+import { Feed } from './Feed'
 import { CommitBox, Discard } from './dialogs'
-import { Pane, Panes } from '../../ui/panes'
+import { Pane, PaneHead, Panes } from '../../ui/panes'
 import { Text } from '../../ui/text'
 import { createChangesStore } from './store'
 import { Timeline } from './Timeline'
@@ -24,12 +26,17 @@ export function Changes({ root, onOpenPull }: { root: string; onOpenPull: (numbe
   }, [store])
   return (
     <Panes>
-      <Pane testId="pane-list" width={420}>
+      <Pane testId="pane-list" width={440}>
         {state.problem && <div style={{ display: 'flex', padding: 8 }}><Text testId="changes-problem" tone="danger">{state.problem}</Text></div>}
+        <PaneHead title="Changes" about="What was asked, what changed, and where it went." />
+        <div style={{ display: 'flex', flexDirection: 'row', flexShrink: 0, gap: 4, paddingLeft: 12, paddingRight: 12, paddingBottom: 4 }}>
+          <PressButton testId="lens-feed" kind="quiet" selected={state.lens === 'feed'} onPress={() => store.show('feed')}>Feed</PressButton>
+          <PressButton testId="lens-timeline" kind="quiet" selected={state.lens === 'timeline'} onPress={() => store.show('timeline')}>Timeline</PressButton>
+        </div>
         {/* Only the rows in sight are laid out: a history is as long as the repository's. */}
         <virtual-list estimatedItemHeight={40} style={{ ...fill, scrollbarColor: colors.hairlineStrong }}>
           <WorkingTree state={state} store={store} />
-          <Timeline state={state} store={store} onOpenPull={onOpenPull} />
+          {state.lens === 'feed' ? <Feed state={state} store={store} onOpenPull={onOpenPull} /> : <Timeline state={state} store={store} onOpenPull={onOpenPull} />}
         </virtual-list>
       </Pane>
       <Pane testId="pane-detail">

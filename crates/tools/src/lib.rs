@@ -324,14 +324,29 @@ impl Toolbox {
         let (Some(tuning), Some(base)) = (&self.tuning, self.base_definition(name)) else {
             return args.clone();
         };
-        tuning.normalize(name, &base.description, &base.parameters, args)
+        let mut tuned = tuning.normalize(
+            name,
+            &base.description,
+            &base.parameters,
+            &without_why(args),
+        );
+        // The reason is for the person reading the row, not for the tool: it goes back as it came.
+        if let (Some(why), Some(object)) = (args.get(WHY), tuned.as_object_mut()) {
+            object.insert(WHY.to_owned(), why.clone());
+        }
+        tuned
     }
 
     /// The next step the tunable layer adds to an error about these arguments.
     #[must_use]
     pub fn tuning_hint(&self, name: &str, args: &Value) -> Option<String> {
         let (tuning, base) = (self.tuning.as_ref()?, self.base_definition(name)?);
-        tuning.hint(name, &base.description, &base.parameters, args)
+        tuning.hint(
+            name,
+            &base.description,
+            &base.parameters,
+            &without_why(args),
+        )
     }
 
     /// Notes one call of a tool, with the arguments as it was asked and whether they did not fit its schema.
@@ -340,7 +355,13 @@ impl Toolbox {
             return;
         }
         if let Some(base) = self.base_definition(name) {
-            tuning::note_call(name, &base.description, &base.parameters, args, invalid);
+            tuning::note_call(
+                name,
+                &base.description,
+                &base.parameters,
+                &without_why(args),
+                invalid,
+            );
         }
     }
 
@@ -415,6 +436,7 @@ impl Toolbox {
                     parameters["properties"]["sandbox_permissions"] = serde_json::json!({ "type": "string", "enum": ["workspace-write", "danger-full-access"], "description": "The narrowest wider sandbox mode for a one-shot retry of the exact command the sandbox just denied; the retry asks the user for approval." });
                     parameters["properties"]["justification"] = serde_json::json!({ "type": "string", "description": "Why, in one sentence. Only with sandbox_permissions." });
                 }
+                with_why(&mut parameters);
                 Some(ToolDef {
                     name: tool.name().to_owned(),
                     description,
@@ -424,6 +446,31 @@ impl Toolbox {
             .chain(servers)
             .collect()
     }
+}
+
+/// The argument every tool of this box takes besides its own: a few words on why the call is made, shown on its row.
+/// It is optional, and a tool never reads it.
+pub const WHY: &str = "why";
+
+/// Adds the optional reason to a tool's parameters, unless the tool already has an argument of that name.
+fn with_why(parameters: &mut Value) {
+    if let Some(properties) = parameters
+        .get_mut("properties")
+        .and_then(Value::as_object_mut)
+    {
+        properties.entry(WHY).or_insert_with(|| {
+            serde_json::json!({ "type": "string", "description": "Why you make this call, in a few words; shown to the person." })
+        });
+    }
+}
+
+/// The arguments without the reason, for the checks that compare them with what the tool declares.
+fn without_why(args: &Value) -> Value {
+    let mut args = args.clone();
+    if let Some(object) = args.as_object_mut() {
+        object.remove(WHY);
+    }
+    args
 }
 
 pub mod host;
@@ -437,3 +484,34 @@ pub mod results;
 pub mod skill_tool;
 pub mod skills;
 pub mod tuning;
+
+#[cfg(test)]
+mod why_tests {
+    use serde_json::json;
+
+    use super::{WHY, with_why, without_why};
+
+    #[test]
+    fn every_tool_may_say_why_and_a_tool_that_has_its_own_why_keeps_it() {
+        let mut plain = json!({ "type": "object", "properties": { "path": { "type": "string" } } });
+        with_why(&mut plain);
+        assert_eq!(plain["properties"][WHY]["type"], "string");
+        assert!(plain.get("required").is_none(), "it is never required");
+
+        let mut own = json!({ "type": "object", "properties": { "why": { "type": "number" } } });
+        with_why(&mut own);
+        assert_eq!(own["properties"][WHY]["type"], "number");
+
+        // A schema with no properties is left as it is.
+        let mut none = json!({ "type": "object" });
+        with_why(&mut none);
+        assert_eq!(none, json!({ "type": "object" }));
+    }
+
+    #[test]
+    fn the_checks_against_a_schema_do_not_see_the_reason() {
+        let args = json!({ "path": "a.txt", "why": "to see the config" });
+        assert_eq!(without_why(&args), json!({ "path": "a.txt" }));
+        assert_eq!(without_why(&json!("text")), json!("text"));
+    }
+}

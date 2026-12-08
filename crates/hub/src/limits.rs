@@ -5,8 +5,9 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-/// The most keys kept at once. Past it, expired windows are dropped, and if that is not enough all are: bounded memory
-/// matters more than remembering every address of a flood.
+/// The most keys kept at once. Past it, expired windows are dropped, and if that is not enough a key not seen before is
+/// refused (a failure it would cause is not counted): bounded memory matters, but clearing every window to make room
+/// would hand anyone who can name 20 000 addresses a way to reset the limits on all of them, their own included.
 const MAX_KEYS: usize = 20_000;
 
 /// What a check found.
@@ -46,7 +47,13 @@ impl Limits {
         if windows.len() >= MAX_KEYS && !windows.contains_key(key) {
             windows.retain(|_, (start, _)| start.saturating_add(window_ms) > now);
             if windows.len() >= MAX_KEYS {
-                windows.clear();
+                // Full of live windows: wait for the soonest to end, and keep every window as it is.
+                let soonest = windows
+                    .values()
+                    .map(|&(start, _)| start)
+                    .min()
+                    .unwrap_or(now);
+                return Verdict::Wait(seconds_until(soonest, window_ms, now));
             }
         }
         let entry = windows.entry(key.to_owned()).or_insert((now, 0));
@@ -75,7 +82,10 @@ impl Limits {
     pub fn note(&self, key: &str, window_ms: u64, now: u64) {
         let mut windows = self.state();
         if windows.len() >= MAX_KEYS && !windows.contains_key(key) {
-            windows.clear();
+            windows.retain(|_, (start, _)| start.saturating_add(window_ms) > now);
+            if windows.len() >= MAX_KEYS {
+                return;
+            }
         }
         let entry = windows.entry(key.to_owned()).or_insert((now, 0));
         if entry.0.saturating_add(window_ms) <= now {
@@ -133,5 +143,31 @@ mod tests {
             limits.hit(&format!("ip{i}"), 1, 60_000, 5);
         }
         assert!(limits.state().len() <= MAX_KEYS);
+    }
+
+    #[test]
+    fn a_flood_of_new_addresses_does_not_reset_anyone_already_limited() {
+        let limits = Limits::new();
+        assert_eq!(limits.hit("guesser", 1, 60_000, 5), Verdict::Allowed);
+        assert!(matches!(
+            limits.hit("guesser", 1, 60_000, 6),
+            Verdict::Wait(_)
+        ));
+        for i in 0..(MAX_KEYS * 2) {
+            limits.hit(&format!("ip{i}"), 1, 60_000, 7);
+        }
+        assert!(
+            matches!(limits.hit("guesser", 1, 60_000, 8), Verdict::Wait(_)),
+            "still limited after the table filled"
+        );
+        assert!(
+            matches!(limits.hit("newcomer", 1, 60_000, 9), Verdict::Wait(_)),
+            "a new key waits while the table is full of live windows"
+        );
+        assert_eq!(
+            limits.hit("newcomer", 1, 60_000, 70_000),
+            Verdict::Allowed,
+            "and is let in once windows end"
+        );
     }
 }

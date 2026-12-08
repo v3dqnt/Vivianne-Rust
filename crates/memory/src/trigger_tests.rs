@@ -368,10 +368,24 @@ async fn the_tools_work_where_there_is_no_sign_in() {
     let mut toolbox = Toolbox::new(std::path::Path::new(&root));
     crate::agent::add_tools(&mut toolbox, &root, &Events::new(), ModelRef::default());
     let saved = toolbox
-        .execute("remember", &json!({"text": "the port is 4000"}))
+        .execute(
+            "remember",
+            &json!({"kind": "fact", "scope": "project", "text": "the port is 4000"}),
+        )
         .await
         .expect("offered");
     assert!(!saved.is_error, "{}", saved.content);
+    // A write that breaks a rule is refused with the rule, and saves nothing.
+    let refused = toolbox
+        .execute("remember", &json!({"text": "the port is 4000"}))
+        .await
+        .expect("offered");
+    assert!(
+        refused.is_error && refused.content.contains("kind is required"),
+        "{}",
+        refused.content
+    );
+    assert_eq!(store::all_entries(&root).await.expect("read").len(), 1);
     let found = toolbox
         .execute("recall", &json!({"query": "which port"}))
         .await
@@ -389,4 +403,89 @@ fn a_model_can_forget_one_memory() {
     crate::agent::add_tools(&mut toolbox, "/p", &Events::new(), ModelRef::default());
     let names: Vec<String> = toolbox.definitions().into_iter().map(|d| d.name).collect();
     assert_eq!(names, ["remember", "recall", "reflect", "forget"]);
+}
+
+#[tokio::test]
+async fn a_topic_the_person_names_is_fetched_whatever_it_is_and_says_so_when_there_is_nothing() {
+    let root = on().await;
+    // A saved fact, which an automatic recall leaves out because the core block carries it, is what they asked for.
+    crate::remember(&root, "the release branch is main", None, None)
+        .await
+        .expect("saved");
+    let found = crate::capture::recall_topic(&root, "release branch", None)
+        .await
+        .expect("memory is on");
+    assert!(
+        found.starts_with("<recalled_memory topic=\"release branch\">")
+            && found.contains("the release branch is main"),
+        "{found}"
+    );
+    let nothing = crate::capture::recall_topic(&root, "zebra crossing", None)
+        .await
+        .expect("memory is on");
+    assert!(
+        nothing.contains("Memory holds nothing on this."),
+        "{nothing}"
+    );
+    // A quote in the topic cannot break out of the tag.
+    let quoted = crate::capture::recall_topic(&root, "a\"b", None)
+        .await
+        .unwrap();
+    assert!(
+        quoted.starts_with("<recalled_memory topic=\"a'b\">"),
+        "{quoted}"
+    );
+}
+
+#[tokio::test]
+async fn a_topic_is_not_fetched_while_memory_is_off() {
+    let root = folder();
+    assert!(
+        crate::capture::recall_topic(&root, "anything", None)
+            .await
+            .is_none()
+    );
+    assert!(
+        crate::capture::topic_choices(&root, "anything", None)
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn what_memory_does_is_written_to_the_debug_log_with_what_it_found() {
+    let root = on().await;
+    let mut toolbox = Toolbox::new(std::path::Path::new(&root));
+    crate::agent::add_tools(&mut toolbox, &root, &Events::new(), ModelRef::default());
+    toolbox
+        .execute(
+            "remember",
+            &json!({"kind": "fact", "scope": "project", "text": "the quokka port is 4321"}),
+        )
+        .await
+        .expect("offered");
+    toolbox
+        .execute("recall", &json!({"query": "quokka port"}))
+        .await
+        .expect("offered");
+    toolbox
+        .execute("remember", &json!({"text": "no kind given quokka"}))
+        .await
+        .expect("offered");
+    let lines: Vec<String> = vivianne_core::debuglog::entries()
+        .into_iter()
+        .filter(|e| e.category == "memory")
+        .map(|e| e.text)
+        .collect();
+    let said = |part: &str| lines.iter().any(|l| l.contains(part));
+    assert!(
+        said("remember: [project fact, 0 hidden] the quokka port is 4321"),
+        "{lines:?}"
+    );
+    assert!(
+        said("recall [tool] \"quokka port\" depth=mid words only"),
+        "{lines:?}"
+    );
+    assert!(said("the quokka port is 4321"), "{lines:?}");
+    assert!(said("remember refused: kind is required"), "{lines:?}");
 }

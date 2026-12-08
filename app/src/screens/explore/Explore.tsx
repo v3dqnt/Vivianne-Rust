@@ -79,10 +79,13 @@ export function Explore({ calls, browse = openAddress, at, embedded }: {
   }
 
   const shared: Shared = { page, run: command => void send(command), act }
+  const account = <Account shared={shared} signIn={() => void signIn()} busy={busy} />
+  // Signed in on the front, who you are sits in the page's header; otherwise the account comes first, on its own.
+  const inHeader = !!page.account.user && page.connected && !page.form && !page.open
   const body = (
     <>
-      <Account shared={shared} signIn={() => void signIn()} />
-      {busy && <Text size="xs" tone="subtle">Working…</Text>}
+      {!inHeader && account}
+      {busy && !page.account.user && <Text size="xs" tone="subtle">Working…</Text>}
       {(problem ?? page.problem) && <Text testId="problem" tone="danger">{(problem ?? page.problem)!}</Text>}
       {page.notice && <Text testId="said" tone="muted">{page.notice}</Text>}
       {page.form ? (
@@ -90,7 +93,7 @@ export function Explore({ calls, browse = openAddress, at, embedded }: {
       ) : page.open ? (
         <ProjectView project={page.open} shared={shared} />
       ) : (
-        page.connected && <Front shared={shared} />
+        page.connected && <Front shared={shared} account={inHeader ? account : undefined} />
       )}
       {confirm.box}
     </>
@@ -98,7 +101,7 @@ export function Explore({ calls, browse = openAddress, at, embedded }: {
   if (embedded) return body
   return (
     <Scroll width={1040}>
-      <Text testId="explore-title" size="lg" weight={600}>Shared projects</Text>
+      <Text testId="explore-title" size="lg" weight={500}>Shared projects</Text>
       {body}
     </Scroll>
   )

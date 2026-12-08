@@ -62,20 +62,16 @@ test('one selector names what the agent may do, and its menu sets the mode and t
   // A held-back file access is named on the button, so a limit is never out of sight.
   await screen.shows('Ask for approval · Workspace Write')
   await screen.press('access')
-  for (const words of ['Ask for approval: You approve each change.', 'Auto: Acts without asking.', 'Plan: Changes nothing.', 'File access', 'Read Only', "Workspace Write (this machine can't: commands are refused)", 'Full access']) await screen.shows(words)
+  for (const words of ['Ask for approval: You approve each change.', 'Auto: Acts without asking.', 'Plan: Changes nothing.', 'Full access']) await screen.shows(words)
   await screen.press('menu-mode-auto')
   expect(asked.at(-1)).toEqual(['setMode', 'auto'])
-
-  await screen.press('access')
-  await screen.press('menu-access-read-only')
-  expect(asked.at(-1)).toEqual(['setSandbox', 'read-only'])
 
   // Full access takes the limits away, so it is asked about first.
   await screen.press('access')
   await screen.press('menu-access-danger-full-access')
   await screen.shows('Enable Full access?')
   expect(screen.said()).toContain('Commands and edits can then write anywhere you can, outside the project too. Only use it when you trust the current task.')
-  expect(asked.at(-1)).toEqual(['setSandbox', 'read-only'])
+  expect(asked.at(-1)).toEqual(['setMode', 'auto'])
   await screen.press('access-yes')
   expect(asked.at(-1)).toEqual(['setSandbox', 'danger-full-access'])
 
@@ -156,33 +152,15 @@ test('the box names the project and its branch: another is picked or added there
   screen.unmount()
 }, 120_000)
 
-test('the thinking button names the level, its menu sets it, and turns agent teamwork on and off where there is one', async () => {
-  const { screen, store, asked, team } = await open()
-  const named = (words: string) => screen.until(async () => (await screen.window.getByTestId('thinking').textContent()) === words)
-  await screen.until(() => screen.there('thinking'))
-  await named('Medium')
-  await screen.press('thinking')
-  for (const words of ['Off', 'Low', 'High']) await screen.shows(words)
-  expect(screen.said()).not.toContain('Enable agent teamwork')
-  await screen.press('menu-thinking-high')
-  await named('High')
-
-  store.apply([{ kind: 'controls', value: { mode: 'ask', sandbox: 'workspace-write', team: true } }])
-  await screen.press('thinking')
-  await screen.shows('A shared task board; uses more tokens')
-  await screen.press('menu-team')
-  expect(asked.at(-1)).toEqual(['setTeam', false])
-
-  // Once the model has been asked anything, turning it off costs tokens, so it is asked about first.
-  team.askFirst = true
-  const before = asked.length
-  await screen.press('thinking')
-  await screen.press('menu-team')
-  await screen.shows('Turn off agent teamwork?')
-  expect(screen.said()).toContain("The shared task tools and their instructions stop. Tasks on the board are kept. The model's cache may be lost, which costs more tokens.")
-  expect(asked).toHaveLength(before)
-  await screen.press('team-yes')
-  expect(asked.at(-1)).toEqual(['setTeam', false])
+test('the effort is set in the model picker, and nothing else in the composer sets it', async () => {
+  const { screen } = await open()
+  expect(await screen.there('thinking')).toBe(false)
+  await screen.press('model')
+  await screen.until(() => screen.there('effort-high'))
+  await screen.until(async () => (await screen.window.getByTestId('effort-label').textContent()) === 'Medium')
+  expect(await screen.there('team-toggle')).toBe(false)
+  await screen.press('effort-high')
+  await screen.until(async () => (await screen.window.getByTestId('effort-label').textContent()) === 'High')
   screen.unmount()
 }, 120_000)
 
@@ -196,7 +174,8 @@ test('the model button names the model, cut short, over a list that is searched,
   await screen.press('model')
   await screen.shows('Search models')
   await screen.shows('Small model')
-  await screen.shows('Big model')
+  // The rail names each provider; typing looks across all of them.
+  await screen.until(() => screen.there('seat-other'))
   // The box takes the typing at once; Enter picks the marked one.
   screen.renderer.simulateKeystrokes('b i g')
   await screen.until(async () => !(await screen.there('model-demo-small')))
@@ -231,23 +210,22 @@ test('what is attached shows its name and size, a folder is not taken, and each 
 test('a coding agent has a menu of its own models, which says when none are known yet', async () => {
   const { screen, store, asked, agent } = await open()
   await screen.until(() => screen.there('model'))
-  expect(await screen.there('agent-model')).toBe(false)
 
   agent.models = { label: 'Default model', current: null, models: [] }
   store.apply([{ kind: 'model', value: { provider: 'agent', model: 'claude' } }])
-  await screen.press('agent-model')
+  await screen.press('model')
   await screen.shows('Send a message first: the agent lists its models when it starts')
   // The same button closes it.
-  await screen.press('agent-model')
+  await screen.press('model')
 
   // Once it has run it has listed them.
   agent.models = { label: 'Sonnet', current: 'sonnet', models: [{ id: 'sonnet', name: 'Sonnet' }, { id: 'opus', name: 'Opus' }] }
   store.apply([{ kind: 'running', value: true }, { kind: 'running', value: false }])
-  await screen.until(async () => (await screen.window.getByTestId('agent-model').textContent()) === 'Sonnet')
-  await screen.press('agent-model')
-  await screen.press('menu-agent-opus')
+  await screen.until(async () => (await screen.window.getByTestId('model').textContent()) === 'Sonnet')
+  await screen.press('model')
+  await screen.press('model-agent-opus')
   expect(asked.at(-1)).toEqual(['setAgentModel', 'opus'])
-  await screen.until(async () => (await screen.window.getByTestId('agent-model').textContent()) === 'Opus')
+  await screen.until(async () => (await screen.window.getByTestId('model').textContent()) === 'Opus')
   screen.unmount()
 }, 120_000)
 

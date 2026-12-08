@@ -10,12 +10,15 @@ use serde_json::{Value, json};
 use tokio::sync::{OnceCell, Semaphore};
 use vivianne_projects::model::UserId;
 use vivianne_projects::store::Stored;
-use vivianne_projects::wire::{RealtimeToken, SignIn, SignInSettings, SignedIn};
+use vivianne_projects::wire::{PictureRequest, RealtimeToken, SignIn, SignInSettings, SignedIn};
 
 use crate::api::Response;
 use crate::backend::Backend;
 use crate::limits::Limits;
+use crate::people::Picture;
+use crate::pictures::{Uploads, path_for};
 use crate::realtime::Minter;
+use crate::session_jwt::SessionVerifier;
 use crate::sessions::valid_user;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -23,6 +26,8 @@ const MAX_REPLY: usize = 64 * 1024;
 /// Sign-ins asking the provider at once: the route needs no token, so it is bounded.
 const AT_ONCE: usize = 8;
 const LIFETIME_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+/// A token traded for the website's session: short, because the website asks again whenever it needs one.
+const WEBSITE_LIFETIME_MS: u64 = 60 * 60 * 1000;
 /// Who the person is and their name; no email, and no lasting access.
 pub const SCOPE: &str = "openid profile";
 
@@ -299,6 +304,8 @@ fn refused(failed: &Failed) -> Response {
 pub struct SignIns {
     provider: Option<Box<dyn IdentityProvider>>,
     realtime: Option<Minter>,
+    pictures: Option<Uploads>,
+    sessions: Option<SessionVerifier>,
     slots: Semaphore,
     /// The request limits live here because this is the one piece of per-process state every host already holds.
     limits: Limits,
@@ -309,6 +316,7 @@ impl std::fmt::Debug for SignIns {
         f.debug_struct("SignIns")
             .field("configured", &self.provider.is_some())
             .field("realtime", &self.realtime.is_some())
+            .field("website", &self.sessions.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -319,6 +327,8 @@ impl SignIns {
         Self {
             provider,
             realtime: None,
+            pictures: None,
+            sessions: None,
             slots: Semaphore::new(AT_ONCE),
             limits: Limits::new(),
         }
@@ -335,6 +345,101 @@ impl SignIns {
     pub fn with_realtime(mut self, minter: Minter) -> Self {
         self.realtime = Some(minter);
         self
+    }
+
+    /// Turns on `POST /v1/me/picture`: an upload address in the file storage for the caller's own photo or banner.
+    #[must_use]
+    pub fn with_pictures(mut self, uploads: Uploads) -> Self {
+        self.pictures = Some(uploads);
+        self
+    }
+
+    /// Whether `POST /v1/me/picture` is set up, so a host can skip the storage lookup when it is not.
+    #[must_use]
+    pub fn pictures_on(&self) -> bool {
+        self.pictures.is_some()
+    }
+
+    /// `POST /v1/me/picture`: an address to send one picture to. `who` is what storage said of the bearer token.
+    pub async fn picture_ticket(
+        &self,
+        now: u64,
+        method: &str,
+        who: Option<Stored<Option<UserId>>>,
+        body: &[u8],
+    ) -> Response {
+        let Some(uploads) = &self.pictures else {
+            return said(404, "this service keeps no pictures");
+        };
+        if method != "POST" {
+            return said(404, "there is no such call");
+        }
+        let user = match who {
+            Some(Ok(Some(user))) => user,
+            Some(Err(_)) => return said(503, "the service could not check the sign-in"),
+            None | Some(Ok(None)) => return said(401, "sign in first"),
+        };
+        let Ok(asked) = serde_json::from_slice::<PictureRequest>(body) else {
+            return said(400, "say which picture, and its kind of file");
+        };
+        let which = match asked.kind.as_str() {
+            "avatar" => Picture::Avatar,
+            "banner" => Picture::Banner,
+            _ => return said(400, "a picture is an avatar or a banner"),
+        };
+        let Some(path) = path_for(&user, which, &asked.ext, now) else {
+            return said(400, "a picture is a png, jpg, webp or gif file");
+        };
+        match uploads.ticket(&path).await {
+            Ok(ticket) => answer(&ticket),
+            Err(why) => {
+                eprintln!("viv-hub: picture upload: {why}");
+                said(503, "a place for the picture could not be made")
+            }
+        }
+    }
+
+    /// Turns on `POST /v1/sign-in/session`: the website's Clerk session, checked by `verifier`, for a short token.
+    #[must_use]
+    pub fn with_sessions(mut self, verifier: SessionVerifier) -> Self {
+        self.sessions = Some(verifier);
+        self
+    }
+
+    /// `POST /v1/sign-in/session`: the bearer is the website's Clerk session token, not one of the hub's.
+    pub async fn website_session<B: Backend>(
+        &self,
+        db: &B,
+        now: u64,
+        method: &str,
+        token: Option<&str>,
+    ) -> Response {
+        let Some(verifier) = &self.sessions else {
+            return said(404, "this service takes no sign-in from the website");
+        };
+        if method != "POST" {
+            return said(404, "there is no such call");
+        }
+        let Some(token) = token else {
+            return said(401, "sign in first");
+        };
+        let Ok(_slot) = self.slots.try_acquire() else {
+            return said(429, "too many sign-ins at once; try again");
+        };
+        let user = match verifier.verify(token, now).await {
+            Ok(user) => user,
+            Err(failed) => return refused(&failed),
+        };
+        match db.issue_token(&user.as_str().into(), now, WEBSITE_LIFETIME_MS) {
+            Ok(token) => answer(&SignedIn {
+                token,
+                user,
+                name: None,
+                username: None,
+                avatar: None,
+            }),
+            Err(_) => said(503, "the sign-in could not be saved"),
+        }
     }
 
     /// Whether `POST /v1/realtime-token` is set up, so a host can skip the storage lookup when it is not.

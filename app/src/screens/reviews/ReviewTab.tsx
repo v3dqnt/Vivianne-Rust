@@ -1,7 +1,6 @@
 // A second model's review of the pull request, and the findings that can be sent back to the author's thread.
 import { useEffect } from 'react'
 import { PressButton, Row } from '../../ui/button'
-import { paper, raised } from '../../ui/raised'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Reply } from '../chat/Reply'
@@ -47,7 +46,7 @@ export function ReviewTab({ state, store }: { state: ReviewsState; store: Review
               {pane.found.findings.map((finding, at) => {
                 const ticked = state.chosen.includes(at)
                 return (
-                  <div key={at} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4, padding: 10, borderRadius: radius.composer, backgroundColor: ticked ? colors.surface3 : look.dark ? colors.surface2 : paper(look), boxShadow: raised(look.dark) }}>
+                  <div key={at} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4, padding: 10, borderRadius: radius.surface, backgroundColor: ticked ? colors.surface3 : colors.surface2 }}>
                     <Row testId={`finding-${at}`} label={`${finding.severity} ${finding.location}`} selected={ticked} onPress={() => store.tick(at)}>
                       <Text tone={ticked ? 'accent' : 'subtle'}>{ticked ? 'Chosen' : 'Choose'}</Text>
                       <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>

@@ -1,14 +1,15 @@
 // One open thread as the screen sees it. Rust sends what changed; this keeps it, so a thread that is not on screen
 // misses nothing.
-import type { openApp, AgentModels, Asked, Taken, AttachedFile, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
+import type { openApp, AgentModels, AskAnswer, Asked, Taken, AttachedFile, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
 import { createState } from '../../ui/state'
+import { DEBUG_COMMAND, debugItems } from './debugThread'
 
 type Bridged = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
 
 /** What a thread's screen asks of the conversation. */
 export type Calls = Pick<
   Bridged,
-  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'setMode' | 'setSandbox' | 'setTeam' | 'teamOffNeedsOk' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'planReady' | 'approvePlan' | 'leavePlan' | 'choices' | 'attached' | 'agentModels' | 'setAgentModel'
+  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'answerQuestions' | 'setMode' | 'setSandbox' | 'setTeam' | 'teamOffNeedsOk' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'undoPreview' | 'undoDiff' | 'undoApply' | 'planReady' | 'approvePlan' | 'leavePlan' | 'choices' | 'attached' | 'agentModels' | 'setAgentModel' | 'forgetMemory' | 'rememberComposer' | 'restoreComposer'
 >
 
 export interface CardState {
@@ -31,6 +32,8 @@ export interface ThreadState {
   /** What the approval mode and file access can be set to; `null` until it is known. */
   choices: Choices | null
   model: string | null
+  /** The provider of that model, when the host said. */
+  provider: string | null
   /** A coding agent's own models, while one answers the thread. */
   agent: AgentModels | null
   thinking: Thinking
@@ -65,6 +68,9 @@ export interface ThreadState {
   problem: string | null
 }
 
+/** How long typing rests before the box is kept for the next launch. */
+const KEEP_AFTER = 400
+
 /** How often, and for how long, the model box looks for the providers' answers. */
 const LOOK = 300
 const LOOKS = 100
@@ -72,12 +78,43 @@ const LOOKS = 100
 /** `front` is called when the thread asks to be looked at, as after a click on its notification. */
 export function createThreadStore(chat: Calls, copy: (text: string) => Promise<void>, front?: () => void) {
   const state = createState<ThreadState>({
-    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), choices: null, model: null, thinking: 'medium', draft: '', agent: null, attachments: [], files: {}, quotes: [], revealed: [], flipped: [], cards: {}, back: 0, focus: 0,
+    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), choices: null, model: null, provider: null, thinking: 'medium', draft: '', agent: null, attachments: [], files: {}, quotes: [], revealed: [], flipped: [], cards: {}, back: 0, focus: 0,
     offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
   })
   const { get, change } = state
   let typed = 0
   let looking: ReturnType<typeof setInterval> | null = null
+  let keeping: ReturnType<typeof setTimeout> | null = null
+  let chose = false
+
+  /** Keeps the box (text and thinking level) now. A failure to keep it never gets in the way of typing. */
+  const keepBox = () => {
+    if (keeping) clearTimeout(keeping)
+    keeping = null
+    try {
+      chat.rememberComposer(get().draft, get().thinking, chose)
+    } catch {
+      // nothing to do: the box is only kept for the next launch
+    }
+  }
+  const keepBoxSoon = () => {
+    if (keeping) clearTimeout(keeping)
+    keeping = setTimeout(keepBox, KEEP_AFTER)
+  }
+
+  // What was left in the box last time: only put back into an empty box, so nothing typed since is lost.
+  try {
+    const left = chat.restoreComposer()
+    const next: Partial<ThreadState> = {}
+    if (left.draft && !get().draft) next.draft = left.draft
+    if (left.thinking) {
+      next.thinking = left.thinking
+      chose = true
+    }
+    if (Object.keys(next).length) change(next)
+  } catch {
+    // an unreadable saved box is the same as none
+  }
 
   const attempt = (work: () => void) => {
     try {
@@ -119,7 +156,7 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
         next.retry = null
       } else if (update.kind === 'retry') next.retry = update.value
       else if (update.kind === 'controls') next.controls = update.value
-      else if (update.kind === 'model') next.model = update.value.model
+      else if (update.kind === 'model') Object.assign(next, { model: update.value.model, provider: update.value.provider })
       else if (update.kind === 'draft') next.draft = update.value
       else if (update.kind === 'copy') put(update.value)
       else if (update.kind === 'figures') next.figures = update.value
@@ -138,7 +175,9 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     if (!/(^|\s)[@/]\S*$/.test(text)) return change({ offered: [], at: 0 })
     try {
       // The library does not say where the caret is, so what is offered is for the end of the text.
-      const offered = await chat.suggest(text, text.length)
+      const found = await chat.suggest(text, text.length)
+      const debug = DEBUG_COMMAND.startsWith(text.trim().toLowerCase()) && text.trim().length > 1
+      const offered = debug ? [{ group: 'Commands', label: DEBUG_COMMAND, detail: 'Show one of everything the chat draws', text: DEBUG_COMMAND, cursor: DEBUG_COMMAND.length }, ...found] : found
       if (mine === typed) change({ offered, at: 0 })
     } catch (error) {
       if (mine === typed) change({ offered: [], problem: error instanceof Error ? error.message : String(error) })
@@ -158,11 +197,15 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     const { draft, attachments, quotes, thinking } = get()
     const text = draft.trim()
     if (!text && attachments.length === 0) return
+    // `/ui-debug` fills the thread with one of everything the conversation draws, for looking at the design.
+    if (text === DEBUG_COMMAND) return change({ items: debugItems(), draft: '', offered: [], flipped: [], cards: {} })
     let taken = 'nothing' as Taken
     attempt(() => void (taken = chat.send({ text, quotes, attachments, thinking })))
     if (taken === 'all') change({ draft: '', attachments: [], quotes: [], offered: [] })
     // A run that is going takes only the words.
     else if (taken === 'words') change({ draft: '', offered: [] })
+    // What was sent is not kept as a draft.
+    if (taken === 'all' || taken === 'words') keepBox()
   }
 
   return {
@@ -172,6 +215,7 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     setDraft(draft: string) {
       if (draft === get().draft) return
       change({ draft })
+      keepBoxSoon()
       void offer(draft)
     },
     move(by: number) {
@@ -211,6 +255,8 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     },
     stop: () => attempt(() => chat.cancel()),
     answer: (id: string, allow: boolean) => attempt(() => void chat.answer(id, allow)),
+    /** Sends the person's answers to the agent's questions. `null` once taken, else why it was refused. */
+    answerQuestions: (id: string, answer: AskAnswer): string | null => chat.answerQuestions(id, answer),
     setMode: (mode: Controls['mode']) => attempt(() => chat.setMode(mode)),
     /** Full access takes the limits away, so it is asked about first. */
     pickAccess(mode: string) {
@@ -232,7 +278,11 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
         else chat.setTeam(!on)
       })
     },
-    setThinking: (thinking: Thinking) => change({ thinking }),
+    setThinking(thinking: Thinking) {
+      change({ thinking })
+      chose = true
+      keepBox()
+    },
     /** Looks at the files first: a folder, or what cannot be read, is not attached. */
     addAttachments(paths: string[]) {
       void chat.attached(paths).then(
@@ -252,6 +302,8 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     },
     /** A plan is finished and nothing is running. */
     planReady: () => chat.planReady(),
+    /** Takes back a memory the agent wrote; resolves with what it said. */
+    forgetMemory: (id: string) => chat.forgetMemory(id),
     approvePlan: () => attempt(() => chat.approvePlan(get().thinking)),
     keepPlanning: () => change({ draft: 'Change the plan: ', offered: [], focus: get().focus + 1 }),
     unquote: (at: number) => change({ quotes: get().quotes.filter((_, index) => index !== at) }),
@@ -277,11 +329,27 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
       }, LOOK)
     },
     closePicker,
-    selectModel(provider: string, id: string) {
+    /** `agentModel`: for a coding agent, which of its own models to work with. */
+    selectModel(provider: string, id: string, agentModel?: string) {
       closePicker()
-      attempt(() => chat.selectModel(provider, id))
+      attempt(() => chat.selectModel(provider, id, agentModel))
     },
     askUndo: () => change({ asking: 'undo' }),
+    /** What undoing the newest run, or going back to the asked message, would do. Nothing is written. */
+    previewUndo: () => chat.undoPreview(get().asking === 'rewind' ? 'rewind' : 'run', get().back),
+    /** The change one file would lose. */
+    undoDiff: (path: string) => chat.undoDiff(get().asking === 'rewind' ? 'rewind' : 'run', get().back, path),
+    /** Puts back the chosen files; a rewind also cuts the conversation when `cut`. */
+    applyUndo(paths: string[], cut: boolean) {
+      const kind = get().asking === 'rewind' ? 'rewind' : 'run'
+      change({ asking: null })
+      attempt(() => chat.undoApply(kind, get().back, paths, cut))
+    },
+    /** The old way, for a folder whose edits were not recorded: the newest run's checkpoints, all or nothing. */
+    undoFromCheckpoints() {
+      change({ asking: null })
+      attempt(() => chat.undoLastRun())
+    },
     answerQuestion(yes: boolean) {
       const asking = get().asking
       change({ asking: null })

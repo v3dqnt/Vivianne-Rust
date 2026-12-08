@@ -7,8 +7,8 @@ stranger's text, shown as written.
 | --- | --- |
 | `Reviews.tsx` | the page. It takes the repository it asks, so tests give it a stand-in |
 | `store.ts` | the list, the picked pull request and what is done to it |
-| `PullList.tsx`, `PullView.tsx` | the list, and the head and actions of the picked one |
-| `Tabs.tsx` | conversation, changed files, checks |
+| `PullList.tsx`, `PullView.tsx` | the list (heading, Open/Closed, search), and the picked one: a bar of tabs and actions, its facts, description, conversation, checks and review |
+| `Tabs.tsx` | conversation, changed files, checks (the pieces Summary and Files are made of) |
 | `ReviewTab.tsx` | a second model's review, and sending findings to a thread |
 | `MergeBox.tsx` | the message shown before a merge |
 | `parts.tsx` | waiting, failing and a person's comment |

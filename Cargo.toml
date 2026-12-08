@@ -19,8 +19,11 @@ members = [
     "crates/host",
     "crates/addon",
     "crates/projects",
+    "crates/swarm",
+    "crates/realtime",
     "crates/hub",
     "crates/sandbox",
+    "crates/interaction",
 ]
 
 [workspace.package]
@@ -45,6 +48,7 @@ vivianne-runtime = { path = "crates/runtime" }
 vivianne-providers = { path = "crates/providers" }
 vivianne-ai = { path = "crates/ai" }
 vivianne-telemetry = { path = "crates/telemetry" }
+vivianne-interaction = { path = "crates/interaction" }
 vivianne-memory = { path = "crates/memory" }
 vivianne-multiplayer = { path = "crates/multiplayer" }
 vivianne-remote = { path = "crates/remote" }
@@ -52,6 +56,8 @@ vivianne-tools = { path = "crates/tools" }
 vivianne-plugins = { path = "crates/plugins" }
 vivianne-app-api = { path = "crates/app-api" }
 vivianne-projects = { path = "crates/projects" }
+vivianne-swarm = { path = "crates/swarm" }
+vivianne-realtime = { path = "crates/realtime" }
 vivianne-hub-client = { path = "crates/hub-client" }
 vivianne-sandbox = { path = "crates/sandbox" }
 vivianne-host = { path = "crates/host" }

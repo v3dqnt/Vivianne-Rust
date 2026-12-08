@@ -12,6 +12,10 @@ import { Item, Lists, Section, TINT } from '../List'
 import { Picker } from '../Picker'
 import { Tools } from './SourceTools'
 
+/** How messages are worded, and where review findings go: fixed choices, so kept here and not built on each draw. */
+const WRITING = [{ id: 'conventions', label: 'Repository’s' }, { id: 'plain', label: 'Plain' }] as const
+const REVIEW_THREAD = [{ id: 'author', label: 'Author’s thread' }, { id: 'new', label: 'New thread' }] as const
+
 const SWITCHES: [SourceControlSwitch, string, string, IconName, string][] = [
   ['removeAgentCredits', 'Drop agent credit lines', 'Strip them from merged commits', 'close', TINT.red],
   ['followTemplates', 'Follow repository templates', 'Fill in its own templates', 'page', TINT.blue],
@@ -49,7 +53,7 @@ export function SourceControlPage(props: PageProps) {
                 } />
               ))}
               <Item icon="pencil" color={TINT.orange} title="Writing style" detail="How messages are worded" end={
-                <Choice testId="writing" options={[{ id: 'conventions', label: 'Repository’s' }, { id: 'plain', label: 'Plain' }] as const} value={page.writing} onPick={writing => save(() => api.sourceControl.setWriting(project, writing))} />
+                <Choice testId="writing" options={WRITING} value={page.writing} onPick={writing => save(() => api.sourceControl.setWriting(project, writing))} />
               } />
             </Section>
             <Section title="Models">
@@ -63,16 +67,15 @@ export function SourceControlPage(props: PageProps) {
                 <PressButton testId="reviewer" onPress={() => setPicking('reviewer')}>Choose</PressButton>
               } />
               <Item icon="inbox" color={TINT.pink} title="Findings go to" detail="Where review comments are sent" end={
-                <Choice testId="review-thread" options={[{ id: 'author', label: 'Author’s thread' }, { id: 'new', label: 'New thread' }] as const} value={page.reviewThread} onPick={thread => save(() => api.sourceControl.setReviewThread(project, thread))} />
+                <Choice testId="review-thread" options={REVIEW_THREAD} value={page.reviewThread} onPick={thread => save(() => api.sourceControl.setReviewThread(project, thread))} />
               } />
             </Section>
             {picking && (
               <Picker
                 title={picking === 'writer' ? 'Model that writes' : 'Model that reviews'}
-                load={async () => (await api.sourceControl.models()).map(m => ({ value: `${m.provider}\n${m.model}`, label: `${m.provider}/${m.model}` }))}
+                load={async () => (await api.sourceControl.models()).map(m => ({ provider: m.provider, id: m.model, name: m.model }))}
                 onClose={() => setPicking(null)}
-                onPick={value => {
-                  const [provider = '', model = ''] = value.split('\n')
+                onPick={(provider, model) => {
                   setPicking(null)
                   save(() => (picking === 'writer' ? api.sourceControl.setWriter(project, { provider, model }) : api.sourceControl.setReviewer(project, { provider, model })))
                 }}

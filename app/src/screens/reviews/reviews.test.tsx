@@ -1,8 +1,6 @@
 // The Reviews page drawn offscreen over a stand-in repository: GitHub, and the saved token, are never touched.
 import { expect, test } from 'bun:test'
-import { createTestRoot } from '@gpuix/react/testing'
-import { connectTest } from '@gpuix/react/automation'
-import { Surface, ThemeProvider } from '../../ui/theme'
+import { mount } from '../../ui/harness'
 import { Reviews } from './Reviews'
 import type { ReviewsRepository } from './store'
 
@@ -34,65 +32,39 @@ function standIn() {
 test('a pull request is read, commented on, reviewed and merged only after its message is shown', async () => {
   const { repo, asked } = standIn()
   const delivered: string[][] = []
-  const { render, renderer, unmount } = createTestRoot({ width: 1200, height: 800 })
-  render(
-    <ThemeProvider>
-      <Surface>
-        <Reviews repository={repo} deliver={async (thread, text) => void delivered.push([thread, text])} />
-      </Surface>
-    </ThemeProvider>,
-  )
-  const window = await connectTest(renderer)
-  const said = () => [...renderer.getAllText(), ...renderer.getPaintedText()].join('\n')
-  const until = async (done: () => boolean | Promise<boolean>) => {
-    const end = Date.now() + 20_000
-    while (!(await done())) {
-      if (Date.now() > end) throw new Error(`timed out: ${said()} ${JSON.stringify(asked)}`)
-      await Bun.sleep(30)
-      renderer.flush()
-    }
-  }
-  const there = async (testId: string) => (await window.getByTestId(testId).count()) > 0
-  const press = async (testId: string) => {
-    await until(() => there(testId))
-    await window.getByTestId(testId).click()
-    renderer.flush()
-  }
+  const screen = await mount(<Reviews repository={repo} deliver={async (thread, text) => void delivered.push([thread, text])} />)
 
-  await press('pull-7')
-  await until(() => said().includes('It waited too long.') && said().includes('Looks close.'))
+  await screen.press('pull-7')
+  await screen.until(() => screen.said().includes('It waited too long.') && screen.said().includes('Looks close.'))
 
-  await press('comment-box')
-  renderer.simulateKeystrokes('o k')
-  renderer.flush()
-  await press('comment-send')
-  await until(() => asked.some(call => call[0] === 'comment'))
+  await screen.type('comment-box', 'o k')
+  await screen.press('comment-send')
+  await screen.until(() => asked.some(call => call[0] === 'comment'))
   expect(asked.at(-1)).toEqual(['comment', 7, 'ok'])
 
-  await press('tab-files')
-  await press('diff-login.rs')
-  await until(() => said().includes('wait(5)'))
+  await screen.press('tab-files')
+  await screen.press('diff-login.rs')
+  await screen.until(() => screen.said().includes('wait(5)'))
 
-  await press('tab-checks')
-  await until(() => said().includes('unit-tests'))
-
-  await press('tab-review')
-  await until(() => said().includes('The wait is too short.'))
-  await press('finding-0')
-  await press('send-findings')
-  await until(() => said().includes('Sent 1 finding'))
+  await screen.press('tab-talk')
+  await screen.until(() => screen.said().includes('unit-tests') && screen.said().includes('The wait is too short.'))
+  await screen.press('finding-0')
+  screen.renderer.nativeSimulateScrollWheel(900, 400, 0, -400)
+  screen.renderer.flush()
+  await screen.press('send-findings')
+  await screen.until(() => screen.said().includes('Sent 1 finding'))
   expect(delivered).toEqual([['t1', 'Please fix']])
 
-  await press('merge')
-  await until(() => said().includes('1 agent credit line was taken out'))
+  await screen.press('merge')
+  await screen.until(() => screen.said().includes('1 agent credit line was taken out'))
   expect(asked.some(call => call[0] === 'merge')).toBe(false)
-  if (process.env.SHOT) await window.screenshot({ path: process.env.SHOT })
-  await press('merge-go')
-  await until(() => said().includes('Merged.'))
+  if (process.env.SHOT) await screen.window.screenshot({ path: process.env.SHOT })
+  await screen.press('merge-go')
+  await screen.until(() => screen.said().includes('Merged.'))
   expect(asked.find(call => call[0] === 'merge')).toEqual(['merge', 7, 'Fix the login timeout (#7)', 'Shorter wait.', false])
 
-  await press('checkout')
-  await until(() => said().includes('Checked out fix-login.'))
-  expect(await there('problem')).toBe(false)
-  unmount()
+  await screen.press('checkout')
+  await screen.until(() => screen.said().includes('Checked out fix-login.'))
+  expect(await screen.there('problem')).toBe(false)
+  screen.unmount()
 }, 60_000)

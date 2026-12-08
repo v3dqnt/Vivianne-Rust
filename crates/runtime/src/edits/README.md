@@ -21,6 +21,9 @@ Reading and changing the history, for the Changes page (no UI here):
 - `undo.rs`: `Recording::undo` and `undo_moment` put a moment's files back as they were before it, and refuse (with a reason
   a person can read) when the file changed afterwards, its old content is not kept, or the path is outside the project or a
   link. The undo is recorded as a change made outside any thread (`Source::Outside`). It never touches git.
+- `plan.rs`: going back as a plan. `plan_since` lists each file a thread changed from a turn on, with what putting it
+  back would do and why it cannot be; `diff_since` shows the change; `undo_paths_since` puts back only the files named.
+  `Recording::check` is `undo` with nothing written. The newest run is the thread's newest recorded turn.
 - `after.rs`: `after_last_edit` lists the tool calls made after a turn's last successful `write`, `edit` or `lsp_edit`, each
   with whether it failed, and says apart "no edits" from "edited, nothing run". `after_edits_of` finds a moment's turn in the
   saved thread and refuses when the turn can no longer be matched. It reports facts, never "verified".

@@ -4,8 +4,11 @@ import { useWindowSize } from '@gpuix/react'
 import { Appear, tips } from './motion'
 import { floating } from './raised'
 import { radius, SECONDARY, useLook } from './theme'
+import { LEADING, TYPE } from './typeset'
 
-const SIZES = { label: 11, xs: 12, sm: 13, base: 15, lg: 17, title: 28 } as const
+/** `xs` is the label size under its older name: nothing is set smaller than 12. */
+const SIZES = { label: TYPE.label, xs: TYPE.label, sm: TYPE.small, base: TYPE.body, lg: TYPE.large, title: TYPE.title } as const
+const LINES = { label: LEADING.label, xs: LEADING.label, sm: LEADING.small, base: LEADING.body, lg: LEADING.large, title: LEADING.title } as const
 
 export interface TextProps {
   children: string
@@ -21,7 +24,7 @@ export interface TextProps {
   testId?: string
 }
 
-export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLine, mono, second = tone === 'subtle' || size === 'label' || size === 'xs', testId }: TextProps) {
+export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLine, mono, second = false, testId }: TextProps) {
   const { colors, scale } = useLook()
   const color = {
     ink: colors.ink,
@@ -36,7 +39,8 @@ export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLin
       style={{
         color,
         fontSize: SIZES[size] * scale,
-        fontWeight: weight,
+        lineHeight: Math.round(SIZES[size] * LINES[size] * scale),
+        fontWeight: weight === 600 ? 500 : weight,
         ...(mono ? { fontFamily: 'Consolas' } : second ? { fontFamily: SECONDARY } : {}),
         ...(oneLine ? { whiteSpace: 'nowrap' as const, textOverflow: 'ellipsis' as const, overflow: 'hidden' as const, minWidth: 0 } : {}),
       }}

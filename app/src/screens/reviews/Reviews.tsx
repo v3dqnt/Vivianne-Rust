@@ -24,7 +24,7 @@ export function Reviews({ repository, deliver, at }: {
   }, [store, at])
   return (
     <Panes>
-      <Pane testId="pane-list" width={340}>
+      <Pane testId="pane-list" width={400}>
         <PullList state={state} store={store} />
       </Pane>
       <Pane testId="pane-detail">

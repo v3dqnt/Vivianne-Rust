@@ -152,6 +152,24 @@ impl App {
         self.add(&self.workspace())
     }
 
+    /// The thread the app starts with: the unsent one the last close left a draft in, if there is one and it works in
+    /// this project, else a new one. Only at launch: the button for a new thread always starts a new one.
+    ///
+    /// # Errors
+    /// When no model is set up; the words say what is missing.
+    pub fn first_thread(&self) -> Result<Arc<Chat>, String> {
+        let folder = self.workspace().display().to_string();
+        let unsent = crate::saved::composer::latest_unsent(&folder, |id| {
+            vivianne_runtime::store::load(id).is_some()
+        })
+        .filter(|id| self.thread(id).is_none());
+        let chat = self.add(&self.workspace())?;
+        if let Some(id) = unsent {
+            chat.adopt_thread(id);
+        }
+        Ok(chat)
+    }
+
     /// The thread with this id: the open one, or the saved one, opened in the folder it was written in.
     ///
     /// # Errors

@@ -22,3 +22,9 @@ Written plans for work not yet (or only partly) built: shared projects (`project
 `gpuix-ui.md` is the draft plan for rewriting the interface in TypeScript on GPUIX, over the Rust core, with the trial's results; `gpuix-host.md` is the implementation plan for its phase 2, the Rust host crate.
 
 `gpuix-parity.md` lists where the GPUIX interface differs from the GPUI Kit one, screen by screen, with an id per gap.
+
+`shared-agents.md` is the design for many people's agents on one project, coordinated through Supabase Realtime: presence and asks between agents, advisory leases and conflict help, local and shared project memory, the brief a joining agent gets, when main moves, and its security pass.
+
+`agent-loop.md` is the plan for three changes to the turn loop: asking the person questions with options and diagrams, memory recalled and written throughout the work in one checked shape, and an advisor model that reviews every plan before the person sees it.
+
+`advisor.md` is the detailed plan for steps 5 and 6 of `agent-loop.md` (the advisor list, the same-context consult, the rounds, the plan gate) and for `/mem:` in the composer, which has the agent fetch the topics a person names from memory before its first model call.

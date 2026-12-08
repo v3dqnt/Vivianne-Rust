@@ -1,5 +1,5 @@
 // Skills, mods and the vault. Nothing is behind them yet: each shows what the old app showed.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { PressButton } from '../../../ui/button'
 import { Switch } from '../../../ui/controls'
 import { Field } from '../../../ui/field'
@@ -43,7 +43,9 @@ export function SkillsPage({ api, folder }: PageProps) {
       .then(() => api.skills.setEnabled(name, on))
       .catch(() => setFlips(now => Object.fromEntries(Object.entries(now).filter(([key]) => key !== name))))
   }
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+  const words = useMemo(() => text.toLowerCase().split(/\s+/).filter(Boolean), [text])
+  // Each skill's words are joined and lowered once for the list, not again on every key typed in the filter.
+  const searchable = useMemo(() => (found.data ?? []).map(row => ({ row, words: `${row.name} ${row.description}`.toLowerCase() })), [found.data])
   return (
     <>
       <Group title="Installed" hint="Skills the agent can load by name.">
@@ -51,7 +53,7 @@ export function SkillsPage({ api, folder }: PageProps) {
       </Group>
       <Read of={found}>
         {rows => {
-          const shown = rows.filter(row => words.every(word => `${row.name} ${row.description}`.toLowerCase().includes(word)))
+          const shown = searchable.filter(one => words.every(word => one.words.includes(word))).map(one => one.row)
           if (rows.length === 0) return <Group><Empty>No skills found. Add a folder with a SKILL.md to ~/.viv/skills.</Empty></Group>
           return (
             <Group title={`${shown.length} of ${rows.length}`}>

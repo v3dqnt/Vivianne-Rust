@@ -122,11 +122,14 @@ impl Chat {
         let mut state = self.lock();
         if mode == Mode::Plan && state.mode != Mode::Plan {
             state.before_plan = state.mode;
+            state.planned = false;
         }
         state.mode = mode;
+        state.box_.touched = true;
         state.session.set_mode(mode);
         Self::fit_context(&state);
         self.tell_controls(&state);
+        self.persist_box(&state);
     }
 
     /// Whether there is a plan to approve: plan mode, nothing running, and a reply to the last message.
@@ -134,6 +137,7 @@ impl Chat {
     pub fn plan_ready(&self) -> bool {
         let state = self.lock();
         state.mode == Mode::Plan
+            && state.planned
             && !state.running
             && crate::chat::items::last_reply(&state.items)
                 .is_some_and(|text| !text.trim().is_empty())

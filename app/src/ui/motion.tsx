@@ -9,7 +9,7 @@ import { useLook } from './theme'
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1]
 
 /** Seconds each takes to arrive. */
-const TAKES = { tip: 0.125, menu: 0.15, box: 0.25 } as const
+const TAKES = { tip: 0.12, menu: 0.16, box: 0.2 } as const
 
 /** Once a tip has been up, the next one asked for this soon after comes at once: no rest, no fade. */
 const WARM = 400

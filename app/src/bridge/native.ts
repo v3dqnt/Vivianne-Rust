@@ -4,6 +4,8 @@ export interface NativeChat {
   send(json: string): string
   cancel(): void
   answer(id: string, allow: boolean): boolean
+  /** `null` once taken, else why the answer was refused; the question stays open. */
+  answerQuestions(id: string, answer: string): string | null
   items(): string
   work(): string
   jobOutput(id: string): string
@@ -14,6 +16,7 @@ export interface NativeChat {
   setMode(mode: string): void
   setSandbox(mode: string): void
   agentModels(): Promise<string>
+  forgetMemory(id: string): Promise<string>
   setAgentModel(id: string): void
   setTeam(on: boolean): void
   teamOffNeedsOk(): boolean
@@ -22,7 +25,7 @@ export interface NativeChat {
   approvePlan(thinking: string): void
   lookUpModels(): void
   models(): string
-  selectModel(provider: string, id: string): void
+  selectModel(provider: string, id: string, agentModel?: string): void
   suggest(text: string, cursor: number): Promise<string>
   command(name: string): string
   runAutomation(name: string, prompt: string, steps: string, thinking: string): void
@@ -31,6 +34,11 @@ export interface NativeChat {
   signedIn(name: string): void
   undoLastRun(): void
   rewind(index: number): void
+  rememberComposer(draft: string, thinking: string, chose: boolean): void
+  restoreComposer(): string
+  undoPreview(kind: string, index: number): Promise<string>
+  undoDiff(kind: string, index: number, path: string): Promise<string>
+  undoApply(kind: string, index: number, paths: string[], cut: boolean): void
   messageText(index: number): string | null
   refreshFigures(): void
   setFocused(focused: boolean): void
@@ -40,6 +48,7 @@ export interface NativeApp {
   start(): void
   workspace(): string
   newThread(): string
+  firstThread(): string
   openSaved(id: string): string
   thread(id: string): NativeChat | null
   listen(id: string, onUpdates: (json: string) => void): boolean
@@ -73,7 +82,10 @@ export const native = require('../../native/vivianne.node') as {
   downloadUpdate(): Promise<string>
   openUpdateInstaller(): void
   reliabilityPage(): string
-  setAutoRetry(on: boolean): Promise<string>
+  setFailureRule(id: string, retries: number, wait: number, then: string): Promise<string>
+  addFailureRuleModel(id: string, text: string): Promise<string>
+  removeFailureRuleModel(id: string, index: number): Promise<string>
+  resetFailureRules(): Promise<string>
   setArchiveOldThreads(on: boolean): Promise<string>
   restoreArchivedThread(id: string): Promise<string>
   setReflectOnUse(on: boolean): Promise<string>
@@ -171,6 +183,7 @@ export const native = require('../../native/vivianne.node') as {
   appVersion(): string
   profilePage(): string
   setProfileName(name: string): void
+  setProfileBio(bio: string): void
   clearProfilePictures(): void
   checkPicture(which: string, path: string): string
   keepPicture(which: string, path: string, zoom: number, x: number, y: number): Promise<string>
@@ -278,6 +291,10 @@ export const native = require('../../native/vivianne.node') as {
   routingModels(): Promise<string>
   setRoutingSwitch(which: string, on: boolean): Promise<string>
   setRoutingModel(slot: string, model?: string): Promise<string>
+  advisorsPage(): Promise<string>
+  setAdvisor(model?: string): Promise<string>
+  addCouncilMember(kind: string, value: string): Promise<string>
+  removeCouncilMember(kind: string, value: string): Promise<string>
   codingAgents(): Promise<string>
   checkAgent(id: string, thorough: boolean): Promise<string>
   signInAgent(id: string, method: string): Promise<string>

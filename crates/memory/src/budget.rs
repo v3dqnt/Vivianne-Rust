@@ -29,6 +29,15 @@ impl Depth {
         }
     }
 
+    /// The depth as a word, as the tool's `depth` argument spells it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Depth::Low => "low",
+            Depth::Mid => "mid",
+            Depth::High => "high",
+        }
+    }
+
     /// How many hits the ranking keeps.
     pub fn hits(self) -> usize {
         match self {

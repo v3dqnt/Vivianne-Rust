@@ -34,7 +34,7 @@ export interface ProjectDraft {
 
 export type ExploreCommand =
   | { call: 'open' | 'connectIfSignedIn' | 'refresh' | 'more' | 'toggleConnecting' | 'back' | 'useDefault' }
-  | { call: 'beginSignIn' | 'finishSignIn' | 'cancelSignIn' | 'signOut' | 'newProject' | 'editProject' | 'cancelForm' }
+  | { call: 'beginSignIn' | 'finishSignIn' | 'cancelSignIn' | 'signOut' | 'pushProfile' | 'newProject' | 'editProject' | 'cancelForm' }
   | { call: 'search'; text: string; category: string }
   | { call: 'front'; front: 'discover' | 'yours' }
   | { call: 'show'; id: string }

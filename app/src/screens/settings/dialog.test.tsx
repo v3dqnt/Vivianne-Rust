@@ -12,8 +12,8 @@ const folder = () => mkdtempSync(join(tmpdir(), 'viv-settings-'))
 
 const ORDER = [
   'account', 'appearance', 'characters', 'layout',
-  'providers', 'local', 'reliability', 'memory', 'skills', 'automations',
-  'computer', 'web', 'connections', 'source-control', 'mods', 'vault', 'machines',
+  'providers', 'reliability', 'memory', 'skills', 'automations',
+  'computer', 'web', 'connections', 'source-control',
   'diagnostics', 'components', 'updates',
 ]
 
@@ -29,20 +29,35 @@ test('it opens on Account, and lists every page in order under its section', asy
 
 test('the search narrows the list to the pages that match, and shows the first', async () => {
   const screen = await mount(<Settings folder={folder()} api={backend} />, 1100, 900)
-  await screen.type('settings-search', 'v a u l t')
+  await screen.type('settings-search', 'reliability')
   await screen.until(async () => !(await screen.there('settings-account')))
-  expect(await screen.window.getByTestId('settings-title').textContent()).toBe('Vault')
-  await screen.shows('Nothing saved yet')
+  expect(await screen.window.getByTestId('settings-title').textContent()).toBe('Reliability')
+  await screen.shows('When a model fails')
   screen.unmount()
 }, 120_000)
 
-test('the pages with nothing behind them yet say what the old app said', async () => {
-  const screen = await mount(<Settings folder={folder()} api={backend} at="local" />, 1100, 900)
-  for (const words of ['Hardware not checked yet.', 'No servers set up.', "Ollama has no models, or isn't running."]) await screen.shows(words)
+test('a page that cannot install says so, and Updates says the version', async () => {
+  const screen = await mount(<Settings folder={folder()} api={backend} />, 1100, 900)
   await screen.press('settings-components')
   await screen.press('component-docker')
   await screen.shows('Installing from this page is not available yet.')
   await screen.press('settings-updates')
   await screen.shows('Vivianne 0.0.1')
   screen.unmount()
+}, 120_000)
+
+const service = (user: string | null) => {
+  const page = { connected: true, address: 'x', defaultAddress: true, connecting: false, account: { user, shown: user, signInHost: null, waiting: null } } as never
+  return () => ({ page: () => page, run: async () => page, question: () => null })
+}
+
+test('Account shows no profile until you have signed in, then shows it', async () => {
+  const out = await mount(<Settings folder={folder()} api={{ ...backend, explore: service(null) }} />, 1100, 900)
+  await out.shows('Sign in to Vivianne')
+  expect(await out.there('avatar')).toBe(false)
+  out.unmount()
+  const signedIn = await mount(<Settings folder={folder()} api={{ ...backend, explore: service('ada') }} />, 1100, 900)
+  await signedIn.shows('Sign out')
+  expect(await signedIn.there('avatar')).toBe(true)
+  signedIn.unmount()
 }, 120_000)

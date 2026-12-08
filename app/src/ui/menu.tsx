@@ -30,7 +30,7 @@ export function Menu({ entries, trigger, grow, side = 'bottom', align = 'start',
   // Room is kept for the check mark only in a list that has one.
   const marks = entries.some(entry => entry !== 'separator' && 'checked' in entry && entry.checked !== undefined)
   const inset = 8 * scale + (marks ? 16 * scale : 0)
-  const words = { color: colors.ink, fontSize: 14 * scale, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 } as const
+  const words = { color: colors.ink, fontSize: 13.5 * scale, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 } as const
   return (
     <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', alignItems: grow ? 'stretch' : 'start', flexGrow: grow ? 1 : 0, minWidth: 0 }}>
       {trigger(opener.press, open)}

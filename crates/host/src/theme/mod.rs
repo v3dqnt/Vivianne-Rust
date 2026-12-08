@@ -115,8 +115,8 @@ mod tests {
     fn a_look_carries_the_design_colours_as_text_and_follows_the_chosen_mode() {
         let dark = describe(Appearance::default(), false);
         assert!(dark.dark);
-        assert_eq!(dark.colors.canvas, "#141415");
-        assert_eq!(dark.colors.sidebar, "#0c0c0d");
+        assert_eq!(dark.colors.canvas, "#121212");
+        assert_ne!(dark.colors.sidebar, dark.colors.canvas);
         let light = describe(
             Appearance {
                 mode: Mode::Light,

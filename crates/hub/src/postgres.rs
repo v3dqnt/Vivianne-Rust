@@ -423,7 +423,7 @@ impl Backend for Postgres {
         };
         self.with(async |c| {
             let sql = "INSERT INTO hub_people (member, name) VALUES ($1, $2) \
-                       ON CONFLICT (member) DO UPDATE SET name = $2";
+                       ON CONFLICT (member) DO NOTHING";
             run(c, sql, &[&user.0, &name]).await
         })
         .map(|_| ())
@@ -584,6 +584,8 @@ impl Store for Postgres {
     }
 }
 
+#[path = "postgres_people.rs"]
+mod people_on_postgres;
 #[cfg(test)]
 #[path = "postgres_tests.rs"]
 mod tests;

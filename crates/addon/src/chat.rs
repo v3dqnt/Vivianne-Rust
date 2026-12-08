@@ -210,6 +210,14 @@ impl ChatHandle {
         self.chat.answer(&id, allow)
     }
 
+    /// The person's answers to the agent's questions, as JSON (`{ "answers": [...] }`). Returns `null` once it is
+    /// taken, or the reason it was refused, in which case the question stays open.
+    #[napi(catch_unwind)]
+    pub fn answer_questions(&self, id: String, answer: String) -> Result<Option<String>> {
+        let answer = serde_json::from_str(&answer).map_err(failed)?;
+        Ok(self.chat.answer_questions(&id, answer).err())
+    }
+
     /// The whole transcript, as JSON.
     /// The background work and the newest run, or `null`. Ask on a timer while the chat shows.
     #[napi(catch_unwind)]

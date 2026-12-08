@@ -19,6 +19,26 @@ fn request(method: &str, path: &str, token: Option<&str>, body: &str) -> Incomin
     }
 }
 
+#[test]
+fn the_websites_sign_in_is_off_unless_set_up_and_needs_a_token() {
+    let rig = Rig::new();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let asked = |token: Option<&str>| {
+        runtime
+            .block_on(answer(
+                rig.db.clone(),
+                &rig.sign_ins,
+                NOW,
+                request("POST", "/v1/sign-in/session", token, ""),
+            ))
+            .status
+    };
+    assert_eq!(asked(Some("a.b.c")), 404);
+    assert_eq!(asked(None), 404);
+}
+
 struct Rig {
     db: Arc<Database>,
     sign_ins: SignIns,
@@ -180,6 +200,28 @@ async fn making_things_is_metered_for_each_session() {
     assert_eq!(theirs.status, 200, "another session has its own allowance");
 }
 
+#[tokio::test]
+async fn changing_your_own_page_is_metered_tighter_than_reading_it() {
+    let rig = Rig::new();
+    let token = rig.token("ann");
+    for i in 0..PROFILE_WRITES_PER_SESSION {
+        let body = format!(r#"{{"bio":"v{i}"}}"#);
+        let done = rig.ask(request("PUT", "/v1/me", Some(&token), &body)).await;
+        assert_eq!(done.status, 200, "{i}: {:?}", done.body);
+    }
+    let over = rig
+        .ask(request(
+            "PUT",
+            "/v1/me",
+            Some(&token),
+            r#"{"bio":"one more"}"#,
+        ))
+        .await;
+    assert_eq!(over.status, 429, "{:?}", over.body);
+    let reading = rig.ask(request("GET", "/v1/me", Some(&token), "")).await;
+    assert_eq!(reading.status, 200, "reading is not metered like writing");
+}
+
 #[test]
 fn a_log_line_names_the_route_without_who_or_what() {
     assert_eq!(
@@ -193,4 +235,20 @@ fn a_log_line_names_the_route_without_who_or_what() {
     assert_eq!(route_label("/v1/me"), "/v1/me");
     assert_ne!(short("203.0.113.9"), "203.0.113.9");
     assert_eq!(short("203.0.113.9").len(), 12);
+}
+
+#[test]
+fn a_very_long_query_is_refused_before_anything_reads_it() {
+    let rig = Rig::new();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let mut long = request("GET", "/v1/directory", None, "");
+    long.query = format!("q={}", "a".repeat(MAX_QUERY));
+    let refused = runtime.block_on(answer(rig.db.clone(), &rig.sign_ins, NOW, long));
+    assert_eq!(refused.status, 414);
+    let mut short = request("GET", "/v1/directory", None, "");
+    short.query = "q=rust".to_owned();
+    let allowed = runtime.block_on(answer(rig.db.clone(), &rig.sign_ins, NOW, short));
+    assert_eq!(allowed.status, 200);
 }

@@ -58,10 +58,16 @@ pub enum Permission {
     ManagePolicy,
     TransferOwnership,
     DeleteProject,
+    /// Presence, claims, questions and shared-memory notes of the project's agents (`docs/plans/shared-agents.md`).
+    JoinTeam,
+    /// Mark a shared-memory note retracted.
+    RetractMemory,
+    /// Write the brief a joining agent is given.
+    EditBrief,
 }
 
 impl Permission {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 19] = [
         Self::ViewContent,
         Self::EditSettings,
         Self::ChangeLifecycle,
@@ -78,6 +84,9 @@ impl Permission {
         Self::ManagePolicy,
         Self::TransferOwnership,
         Self::DeleteProject,
+        Self::JoinTeam,
+        Self::RetractMemory,
+        Self::EditBrief,
     ];
 }
 
@@ -89,11 +98,11 @@ pub fn grants(role: Role, permission: Permission, policy: &Policy) -> bool {
     let admin_up = role >= Role::Admin;
     match permission {
         P::ViewContent => true,
-        P::CreateTasks | P::SubmitChanges => role >= Role::Contributor,
+        P::CreateTasks | P::SubmitChanges | P::JoinTeam => role >= Role::Contributor,
         P::RunAgents => {
             maintainer_up || (role == Role::Contributor && policy.contributors_run_agents)
         }
-        P::ApproveChanges => maintainer_up,
+        P::ApproveChanges | P::RetractMemory | P::EditBrief => maintainer_up,
         P::ReviewJoinRequests => {
             admin_up || (role == Role::Maintainer && policy.maintainers_review_requests)
         }
@@ -267,8 +276,13 @@ mod tests {
                 held(Role::Admin),
                 held(Role::Owner)
             ],
-            [1, 4, 5, 13, 16]
+            [1, 5, 8, 16, 19]
         );
+        assert!(!grants(Role::Viewer, Permission::JoinTeam, &p));
+        assert!(grants(Role::Contributor, Permission::JoinTeam, &p));
+        assert!(!grants(Role::Contributor, Permission::RetractMemory, &p));
+        assert!(!grants(Role::Contributor, Permission::EditBrief, &p));
+        assert!(grants(Role::Maintainer, Permission::RetractMemory, &p));
         assert!(!grants(Role::Viewer, Permission::RunAgents, &p));
         assert!(!grants(Role::Contributor, Permission::ApproveChanges, &p));
         assert!(!grants(Role::Admin, Permission::TransferOwnership, &p));

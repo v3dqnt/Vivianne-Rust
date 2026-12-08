@@ -177,3 +177,24 @@ fn a_coding_agents_model_menu_names_the_one_in_use_or_says_it_is_the_default() {
     assert_eq!(agent_menu(listed(), Some("haiku".into())).label, "haiku");
     assert_eq!(agent_menu(Vec::new(), None).label, "Default model");
 }
+
+#[test]
+fn switching_to_plan_after_a_reply_does_not_make_that_reply_the_plan() {
+    if !in_own_home() {
+        return;
+    }
+    let mut w = world(Arc::new(Demo));
+    w.chat.send(text("find the vulnerabilities"));
+    finished(&mut w.updates);
+    w.chat.set_mode(Mode::Plan);
+    assert!(
+        !w.chat.plan_ready(),
+        "the answer came before planning began"
+    );
+    w.chat.send(text("plan how to fix them"));
+    finished(&mut w.updates);
+    assert!(w.chat.plan_ready(), "a reply made in plan mode is the plan");
+    w.chat.set_mode(Mode::Ask);
+    w.chat.set_mode(Mode::Plan);
+    assert!(!w.chat.plan_ready(), "entering plan mode again starts over");
+}

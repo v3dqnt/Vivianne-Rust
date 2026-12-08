@@ -4,8 +4,10 @@ One file per settings page.
 
 | File | Holds |
 | --- | --- |
-| `Account.tsx`, `Providers.tsx`, `Reliability.tsx` | you, providers, retries, limits and file access |
+| `Account.tsx`, `Providers.tsx`, `Reliability.tsx` | you, providers, limits and file access |
+| `FailureRules.tsx` | the fallback models and a rule for each kind of failure, on the Reliability page |
 | `Connections.tsx`, `Web.tsx`, `Computer.tsx` | apps and MCP servers; the agent browser; computer use |
+| `Advisors.tsx` | the advisor and the council: who may review, kept in settings.json |
 | `Local.tsx`, `Upkeep.tsx` | local models; components and updates. Nothing is behind these yet |
 | `Library.tsx` | skills (real: found, filtered, switched on and off); mods and the vault (nothing behind them yet) |
 | `Memory.tsx`, `MemoryEngines.tsx` | memory, its search engine and Hindsight |

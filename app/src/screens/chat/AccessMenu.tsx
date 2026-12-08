@@ -6,7 +6,6 @@ import { Icon } from '../../ui/icon'
 import { Menu, type MenuEntry } from '../../ui/menu'
 import { MenuButton } from '../../ui/menuButton'
 import { Text } from '../../ui/text'
-import { soft } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import type { ThreadState, ThreadStore } from './store'
 
@@ -26,16 +25,17 @@ export function AccessMenu({ state, store }: { state: ThreadState; store: Thread
     checked: choice.value === mode,
     onPress: () => store.setMode(choice.value as Mode),
   }))
-  if (sandbox !== null) {
-    entries.push('separator', { heading: 'File access' })
-    for (const choice of choices?.access ?? []) {
-      entries.push({
-        id: `access-${choice.value}`,
-        label: choice.refused ? `${choice.label} (this machine can't: commands are refused)` : choice.label,
-        checked: choice.value === sandbox,
-        onPress: () => store.pickAccess(choice.value),
-      })
-    }
+  // Three modes, and one switch for the only file-access choice most people make: whether it may write outside the project.
+  // Anything between (read only, workspace write) is what a mode already implies, so it is not a menu of its own.
+  const full = choices?.access.find(choice => choice.value === FULL)
+  if (sandbox !== null && full) {
+    const on = sandbox === FULL
+    entries.push('separator', {
+      id: `access-${full.value}`,
+      label: full.refused ? `Full access (this machine can't: commands are refused)` : `Full access: ${full.hint}`,
+      checked: on,
+      onPress: () => (on ? store.pickAccess(choices?.access.find(choice => choice.value !== FULL && !choice.refused)?.value ?? sandbox) : store.pickAccess(full.value)),
+    })
   }
   const tip = [current?.hint, access?.hint].filter(Boolean).join(' ')
   return <Menu side="top" wide entries={entries} trigger={(press, open) => <MenuButton testId="access" label={label} tip={tip} open={open} press={press} />} />
@@ -48,7 +48,7 @@ export function PlanChip({ onLeave }: { onLeave: () => void }) {
       testId="plan-chip"
       aria-label="Leave plan mode"
       onClick={onLeave}
-      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 4 * scale, height: 28 * scale, paddingLeft: 8 * scale, paddingRight: 8 * scale, borderRadius: radius.control, backgroundColor: colors.surface2, boxShadow: soft(dark), cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 4 * scale, height: 28 * scale, paddingLeft: 8 * scale, paddingRight: 8 * scale, borderRadius: radius.control, backgroundColor: colors.surface2, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
     >
       <Icon name="close" color={colors.inkMuted} size={12 * scale} />
       <Text tone="muted" weight={500} second>Plan</Text>

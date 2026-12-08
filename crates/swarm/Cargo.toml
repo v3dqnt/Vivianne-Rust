@@ -1,0 +1,18 @@
+[package]
+name = "vivianne-swarm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+vivianne-projects.workspace = true
+# Checking a GitHub webhook's signature. Both are already in the dependency tree (through iroh and rustls).
+hmac = "0.12"
+sha2 = "0.10"
+
+[lints]
+workspace = true

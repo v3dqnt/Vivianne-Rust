@@ -74,6 +74,6 @@ test('an empty thread has no lines either, and its quieter words are in the seco
   expect(face('What are we working on?')).toBe('General Sans')
   expect(face('Ask about demo, or have the agent change something in it.')).toBe('Quicksand')
   expect(face('Summarise this project')).toBe('Quicksand')
-  expect(face('Medium')).toBe('Quicksand')
+  expect(face('Model')).toBe('Quicksand')
   screen.unmount()
 }, 120_000)

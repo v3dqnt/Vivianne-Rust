@@ -1,0 +1,178 @@
+//! Going back as a plan: what putting a thread's files back to before one of its turns would do, file by file, for the
+//! person to look at and change before anything is written. Nothing here writes until `undo_paths_since` is called, and
+//! that takes only the paths the person kept.
+
+use std::collections::BTreeMap;
+
+use super::read::NoDiff;
+use super::record::Recording;
+use super::store::Content;
+use super::timeline::{Changed, Kind, Moment};
+use super::undo::UndoRefused;
+
+/// What putting one file back would do, over all the thread's changes to it since the turn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Planned {
+    pub path: String,
+    /// Added: the thread created it, so it would be deleted. Deleted: it would be made again. Modified: restored.
+    pub kind: Kind,
+    /// How many moments of the thread touched it since.
+    pub changes: usize,
+    /// Lines the file has now, and lines it would have after.
+    pub lines_now: usize,
+    pub lines_back: usize,
+    /// Why it cannot be put back, when it cannot. It is shown and left unticked, never silently skipped.
+    pub blocked: Option<UndoRefused>,
+}
+
+/// How putting one file back went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    pub path: String,
+    pub result: Result<(), UndoRefused>,
+}
+
+/// The thread's changes from `turn` on, oldest first, by path.
+fn by_path(moments: &[Moment], thread: &str, turn: u64) -> BTreeMap<String, Vec<Changed>> {
+    let mut mine: Vec<&Moment> = moments
+        .iter()
+        .filter(|m| {
+            m.origin.thread.as_deref() == Some(thread) && m.origin.turn.is_some_and(|t| t >= turn)
+        })
+        .collect();
+    mine.sort_by_key(|m| m.at_ms);
+    let mut found: BTreeMap<String, Vec<Changed>> = BTreeMap::new();
+    for moment in mine {
+        for file in &moment.files {
+            found
+                .entry(file.path.clone())
+                .or_default()
+                .push(file.clone());
+        }
+    }
+    found
+}
+
+fn lines(recording: &Recording, content: &Content) -> usize {
+    match content {
+        Content::Stored { .. } => recording
+            .project()
+            .and_then(|p| p.read(content))
+            .map_or(0, |bytes| bytes.iter().filter(|b| **b == b'\n').count() + 1),
+        _ => 0,
+    }
+}
+
+/// The file as one change: from what it was before the first of them to what it was after the last.
+fn net(changes: &[Changed]) -> Option<Changed> {
+    let (first, last) = (changes.first()?, changes.last()?);
+    Some(Changed {
+        path: first.path.clone(),
+        source: last.source,
+        before: first.before.clone(),
+        after: last.after.clone(),
+    })
+}
+
+impl Recording {
+    /// The turn of this thread's newest recorded change, which is the newest run.
+    ///
+    /// # Errors
+    /// No history can be kept for the folder.
+    pub fn newest_turn(&self, thread: &str) -> Result<Option<u64>, String> {
+        let timeline = self.moments_since(None, 1_000)?;
+        Ok(timeline.and_then(|t| {
+            t.moments
+                .iter()
+                .filter(|m| m.origin.thread.as_deref() == Some(thread))
+                .filter_map(|m| m.origin.turn)
+                .max()
+        }))
+    }
+
+    /// Each file the thread changed from `turn` on, with what putting it back would do and whether it can be. A file
+    /// the thread changed and then put back by hand has nothing to undo and is left out. Blocks.
+    ///
+    /// # Errors
+    /// No history can be kept for the folder.
+    pub fn plan_since(&self, thread: &str, turn: u64) -> Result<Vec<Planned>, String> {
+        let Some(timeline) = self.moments_since(None, 1_000)? else {
+            return Ok(Vec::new());
+        };
+        let mut plan = Vec::new();
+        for (path, changes) in by_path(&timeline.moments, thread, turn) {
+            let Some(whole) = net(&changes) else { continue };
+            if whole.before.same_as(&whole.after) {
+                continue;
+            }
+            // The newest change must still be what is on disk; the older ones then follow in order.
+            let newest = changes.last().expect("a path has a change");
+            let blocked = self.check(newest).err().or_else(|| match &whole.before {
+                Content::Omitted { .. } => Some(UndoRefused::NotKept),
+                Content::Stored { .. }
+                    if self.project().and_then(|p| p.read(&whole.before)).is_none() =>
+                {
+                    Some(UndoRefused::Gone)
+                }
+                _ => None,
+            });
+            plan.push(Planned {
+                kind: whole.kind(),
+                changes: changes.len(),
+                lines_now: lines(self, &whole.after),
+                lines_back: lines(self, &whole.before),
+                blocked,
+                path,
+            });
+        }
+        Ok(plan)
+    }
+
+    /// The unified diff of what putting `path` back would change: its content now against what it would hold. Blocks.
+    ///
+    /// # Errors
+    /// See [`NoDiff`]; also when the thread did not change the file.
+    pub fn diff_since(&self, thread: &str, turn: u64, path: &str) -> Result<String, NoDiff> {
+        let timeline = self
+            .moments_since(None, 1_000)
+            .ok()
+            .flatten()
+            .ok_or(NoDiff::NoHistory)?;
+        let all = by_path(&timeline.moments, thread, turn);
+        let whole = all.get(path).and_then(|c| net(c)).ok_or(NoDiff::Gone)?;
+        // Shown as the change the thread made; what undoing does is its reverse.
+        self.diff(&whole)
+    }
+
+    /// Puts back the named files only, each from its newest change to its oldest, stopping at a file's first refusal
+    /// and going on with the next file. A path the thread did not change is refused. Blocks.
+    #[must_use]
+    pub fn undo_paths_since(&self, thread: &str, turn: u64, paths: &[String]) -> Vec<Step> {
+        let Ok(Some(timeline)) = self.moments_since(None, 1_000) else {
+            return paths
+                .iter()
+                .map(|p| Step {
+                    path: p.clone(),
+                    result: Err(UndoRefused::NoHistory),
+                })
+                .collect();
+        };
+        let all = by_path(&timeline.moments, thread, turn);
+        paths
+            .iter()
+            .map(|path| {
+                let result = match all.get(path) {
+                    None => Err(UndoRefused::ChangedSince),
+                    Some(changes) => changes
+                        .iter()
+                        .rev()
+                        .try_for_each(|c| self.undo(c).map(|_| ())),
+                };
+                Step {
+                    path: path.clone(),
+                    result,
+                }
+            })
+            .collect()
+    }
+}

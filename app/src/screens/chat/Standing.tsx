@@ -2,7 +2,6 @@
 import { useState } from 'react'
 import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
-import { paper, raised } from '../../ui/raised'
 import { radius, useLook } from '../../ui/theme'
 import { SignInBox } from '../panels/SignInBox'
 import type { ThreadState, ThreadStore } from './store'
@@ -16,7 +15,7 @@ export function Standing({ state, store, folder }: { state: ThreadState; store: 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {state.signIn && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: radius.composer, backgroundColor: paper(look), boxShadow: raised(dark) }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
           <Text>{`${state.signIn.name} is not signed in. Run this in a terminal:`}</Text>
           <text style={{ color: colors.ink, fontFamily: 'Consolas', fontSize: 13 }}>{state.signIn.command}</text>
           <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>

@@ -4,10 +4,59 @@
 
 use std::sync::Arc;
 
-use vivianne_runtime::edits::{Moment, Recording};
+use serde::Serialize;
+use vivianne_runtime::edits::{Kind, Moment, Recording, UndoRefused};
 
 use super::{Chat, ChatUpdate, State};
 use crate::chat::items::{Item, NoticeKind};
+
+/// One file the undo would touch, for the person to tick or not.
+#[derive(Debug, Serialize)]
+pub struct FileView {
+    pub path: String,
+    /// `restore`, `remove` (the thread created it) or `recreate` (the thread deleted it).
+    pub action: &'static str,
+    /// How many of the thread's changes to it are undone.
+    pub changes: usize,
+    pub lines_now: usize,
+    pub lines_back: usize,
+    /// Why it cannot be put back; such a file is shown and cannot be ticked.
+    pub blocked: Option<String>,
+}
+
+/// One message the conversation would lose.
+#[derive(Debug, Serialize)]
+pub struct CutView {
+    pub who: &'static str,
+    pub text: String,
+}
+
+/// What an undo or a rewind would do, before anything is written.
+#[derive(Debug, Serialize)]
+pub struct UndoView {
+    pub kind: String,
+    pub files: Vec<FileView>,
+    /// The messages cut, for a rewind; empty for undoing a run.
+    pub cut: Vec<CutView>,
+    /// Why nothing can be undone, when that is so.
+    pub problem: Option<String>,
+}
+
+struct Target {
+    folder: std::path::PathBuf,
+    thread: String,
+    turn: u64,
+}
+
+fn first_line(text: &str) -> String {
+    let masked = vivianne_runtime::secrets::mask(text);
+    let line = masked.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    let mut out: String = line.chars().take(140).collect();
+    if line.chars().count() > 140 {
+        out.push('…');
+    }
+    out
+}
 
 /// The turn to cut before, given how many messages the person typed in the whole history and how many are shown
 /// from the picked one on. Counted from the end, so a history whose start was condensed still cuts in the right place.
@@ -60,6 +109,201 @@ fn said(restored: usize, left: usize) -> String {
 }
 
 impl Chat {
+    /// Which turn an undo reaches back to, and where: the newest run's, or the one the picked message started.
+    fn target(&self, kind: &str, index: usize) -> Result<Target, String> {
+        let state = self.lock();
+        if state.running {
+            return Err("Wait for the reply to finish, or stop it, first.".to_owned());
+        }
+        let folder = state.session.folder().to_path_buf();
+        let thread = state.session.thread_id().to_owned();
+        let turn = match kind {
+            "run" => Recording::for_folder(&folder)
+                .newest_turn(&thread)?
+                .ok_or("The newest run changed no file that was recorded.")?,
+            "rewind" => {
+                let from_picked = state
+                    .items
+                    .iter()
+                    .skip(index)
+                    .filter(|i| matches!(i, Item::User(_)))
+                    .count();
+                let typed = state
+                    .session
+                    .history()
+                    .map_or(0, |h| h.iter().filter(|m| m.is_typed()).count());
+                turn_to_cut(typed, from_picked).ok_or(
+                    "That message is no longer in the saved conversation (it was condensed), so it cannot be gone back to.",
+                )? as u64
+            }
+            other => return Err(format!("There is nothing to undo called {other}.")),
+        };
+        Ok(Target {
+            folder,
+            thread,
+            turn,
+        })
+    }
+
+    /// What undoing the newest run, or going back to the message at `index`, would do. Nothing is written. Blocks.
+    ///
+    /// # Errors
+    /// A reply still running, or a message that can no longer be gone back to.
+    pub fn undo_preview(&self, kind: &str, index: usize) -> Result<UndoView, String> {
+        let Target {
+            folder,
+            thread,
+            turn,
+        } = self.target(kind, index)?;
+        let plan = Recording::for_folder(&folder).plan_since(&thread, turn)?;
+        let files = plan
+            .into_iter()
+            .map(|p| FileView {
+                action: match p.kind {
+                    Kind::Added => "remove",
+                    Kind::Deleted => "recreate",
+                    Kind::Modified => "restore",
+                },
+                changes: p.changes,
+                lines_now: p.lines_now,
+                lines_back: p.lines_back,
+                blocked: p.blocked.as_ref().map(UndoRefused::to_string),
+                path: p.path,
+            })
+            .collect();
+        let cut = if kind == "rewind" {
+            self.lock()
+                .items
+                .iter()
+                .skip(index)
+                .filter_map(|item| match item {
+                    Item::User(text) => Some(CutView {
+                        who: "you",
+                        text: first_line(text),
+                    }),
+                    Item::Assistant(text) => Some(CutView {
+                        who: "agent",
+                        text: first_line(text),
+                    }),
+                    _ => None,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(UndoView {
+            kind: kind.to_owned(),
+            files,
+            cut,
+            problem: None,
+        })
+    }
+
+    /// The change the thread made to one file, as a unified diff: what undoing would take out. Blocks.
+    ///
+    /// # Errors
+    /// The file's content was not kept, or the thread did not change it.
+    pub fn undo_diff(&self, kind: &str, index: usize, path: &str) -> Result<String, String> {
+        let Target {
+            folder,
+            thread,
+            turn,
+        } = self.target(kind, index)?;
+        Recording::for_folder(&folder)
+            .diff_since(&thread, turn, path)
+            .map_err(|why| match why {
+                vivianne_runtime::edits::NoDiff::NotKept => {
+                    "It is binary or too large, so no diff was kept.".to_owned()
+                }
+                vivianne_runtime::edits::NoDiff::Gone => "No change to it was found.".to_owned(),
+                vivianne_runtime::edits::NoDiff::NoHistory => {
+                    "No edit history can be kept for this folder.".to_owned()
+                }
+            })
+    }
+
+    /// Puts back only the files in `paths`; for a rewind, `cut` also cuts the conversation back to the message.
+    pub fn undo_apply(self: &Arc<Self>, kind: &str, index: usize, paths: Vec<String>, cut: bool) {
+        if kind == "rewind" {
+            let mut state = self.lock();
+            let Some(planned) = self.plan_rewind_with(&mut state, index, Some(paths), cut) else {
+                return;
+            };
+            state.undoing = true;
+            drop(state);
+            let chat = self.clone();
+            self.runtime.spawn(async move {
+                let cut = planned.cut;
+                let done = tokio::task::spawn_blocking(move || planned.carry_out())
+                    .await
+                    .unwrap_or_else(|e| Err(e.to_string()));
+                let mut state = chat.lock();
+                state.undoing = false;
+                match done {
+                    Ok(done) if cut => {
+                        state.session.restore(done.thread, done.kept);
+                        state.items.truncate(index);
+                        chat.tell(ChatUpdate::Reset(state.items.clone()));
+                        chat.tell(ChatUpdate::Copy(done.draft));
+                        chat.push(&mut state, Item::Notice(said(done.restored, done.left)));
+                    }
+                    Ok(done) => {
+                        let text = format!(
+                            "Put back {} file{}. The conversation was left as it is.",
+                            done.restored,
+                            if done.restored == 1 { "" } else { "s" }
+                        );
+                        chat.push(
+                            &mut state,
+                            Item::Notice(if done.left > 0 {
+                                format!(
+                                    "{text} {} could not be put back and were left as they are.",
+                                    done.left
+                                )
+                            } else {
+                                text
+                            }),
+                        );
+                    }
+                    Err(why) => chat.push(
+                        &mut state,
+                        Item::Alert(NoticeKind::Error, format!("Couldn't go back: {why}")),
+                    ),
+                }
+                drop(state);
+                chat.refresh_changes();
+            });
+            return;
+        }
+        let Ok(Target {
+            folder,
+            thread,
+            turn,
+        }) = self.target(kind, index)
+        else {
+            self.say(Item::Notice(
+                "Wait for the reply to finish, or stop it, before undoing it.".to_owned(),
+            ));
+            return;
+        };
+        let chat = self.clone();
+        self.runtime.spawn(async move {
+            let steps = tokio::task::spawn_blocking(move || {
+                Recording::for_folder(&folder).undo_paths_since(&thread, turn, &paths)
+            })
+            .await
+            .unwrap_or_default();
+            let done = steps.iter().filter(|s| s.result.is_ok()).count();
+            let left = steps.len() - done;
+            let mut text = format!("Undid {done} file{}.", if done == 1 { "" } else { "s" });
+            if left > 0 {
+                text.push_str(&format!(" {left} could not be put back (changed again since, or no longer kept) and were left as they are."));
+            }
+            chat.say(if left > 0 { Item::Alert(NoticeKind::Warning, text) } else { Item::Notice(text) });
+            chat.refresh_changes();
+        });
+    }
+
     /// A message of the person's or the agent's, as it may be copied: credentials masked.
     #[must_use]
     pub fn message_text(&self, index: usize) -> Option<String> {
@@ -188,6 +432,16 @@ impl Chat {
 
     /// What going back would do; `None` when it cannot, having said why.
     fn plan_rewind(&self, state: &mut State, index: usize) -> Option<Planned> {
+        self.plan_rewind_with(state, index, None, true)
+    }
+
+    fn plan_rewind_with(
+        &self,
+        state: &mut State,
+        index: usize,
+        paths: Option<Vec<String>>,
+        cut: bool,
+    ) -> Option<Planned> {
         if state.undoing {
             return None;
         }
@@ -211,13 +465,13 @@ impl Chat {
             .count();
         let history = state.session.history()?.to_vec();
         let typed = history.iter().filter(|m| m.is_typed()).count();
-        let cut = turn_to_cut(typed, from_picked).and_then(|turn| {
+        let found = turn_to_cut(typed, from_picked).and_then(|turn| {
             Some((
                 turn,
                 vivianne_runtime::session::fork_before(&history, turn)?,
             ))
         });
-        let Some((turn, kept)) = cut else {
+        let Some((turn, kept)) = found else {
             self.push(state, refusal("That message is no longer in the saved conversation (it was condensed), so it cannot be gone back to."));
             return None;
         };
@@ -226,6 +480,8 @@ impl Chat {
             _ => String::new(),
         };
         Some(Planned {
+            paths,
+            cut,
             folder: state.session.folder().to_path_buf(),
             thread: state.session.thread_id().to_owned(),
             provider: state.selection.provider.clone(),
@@ -239,6 +495,10 @@ impl Chat {
 }
 
 struct Planned {
+    /// The files the person kept ticked; `None` puts back every file the thread changed since.
+    paths: Option<Vec<String>>,
+    /// Whether the conversation is cut too, or only the files are put back.
+    cut: bool,
     folder: std::path::PathBuf,
     thread: String,
     provider: String,
@@ -260,25 +520,33 @@ struct Done {
 impl Planned {
     /// Saves the whole conversation as a copy, puts the files back, and saves the cut one.
     fn carry_out(self) -> Result<Done, String> {
-        if let Some(mut saved) = vivianne_runtime::store::load(&self.thread) {
+        if self.cut
+            && let Some(mut saved) = vivianne_runtime::store::load(&self.thread)
+        {
             saved.id = vivianne_runtime::orchestration::new_thread_id();
             saved.title = format!("{} (before rewind)", saved.title);
             saved.title_source = "user".to_owned();
             vivianne_runtime::store::save(&saved)?;
         }
-        let (restored, left) = put_back(
-            &Recording::for_folder(&self.folder),
-            &self.thread,
-            self.turn,
-        );
-        vivianne_runtime::store::checkpoint(
-            &self.thread,
-            &self.folder.display().to_string(),
-            &self.provider,
-            &self.model,
-            self.mode,
-            &self.kept,
-        )?;
+        let recording = Recording::for_folder(&self.folder);
+        let (restored, left) = match &self.paths {
+            None => put_back(&recording, &self.thread, self.turn),
+            Some(paths) => {
+                let steps = recording.undo_paths_since(&self.thread, self.turn, paths);
+                let done = steps.iter().filter(|s| s.result.is_ok()).count();
+                (done, steps.len() - done)
+            }
+        };
+        if self.cut {
+            vivianne_runtime::store::checkpoint(
+                &self.thread,
+                &self.folder.display().to_string(),
+                &self.provider,
+                &self.model,
+                self.mode,
+                &self.kept,
+            )?;
+        }
         Ok(Done {
             thread: self.thread,
             kept: self.kept,

@@ -78,9 +78,9 @@ export function PressButton({ children, onPress, kind = 'secondary', selected, t
       aria-label={label ?? children}
       aria-selected={selected}
       onClick={onPress}
-      style={{ display: 'flex', flexShrink: 0, alignItems: 'center', height: 32 * scale, paddingLeft: kind === 'quiet' ? 10 : 14, paddingRight: kind === 'quiet' ? 10 : 14, borderRadius: radius.control, cursor: 'pointer', backgroundColor: fill, hover: { backgroundColor: over }, active: { backgroundColor: pressed }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+      style={{ display: 'flex', flexShrink: 0, alignItems: 'center', height: 28 * scale, paddingLeft: 10, paddingRight: 10, borderRadius: radius.control, cursor: 'pointer', backgroundColor: fill, hover: { backgroundColor: over }, active: { backgroundColor: pressed }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
     >
-      <text style={{ fontSize: 13 * scale, fontWeight: 500, color: ink }}>{children}</text>
+      <text style={{ fontSize: 13.5 * scale, fontWeight: 400, color: ink }}>{children}</text>
     </Button>
   )
 }
@@ -109,9 +109,9 @@ export function Row({ label, onPress, selected, children, end, testId, onMenu }:
         flexShrink: 0,
         paddingRight: end ? 2 : 0,
         borderRadius: radius.control,
-        backgroundColor: selected ? colors.surface2 : 'transparent',
+        backgroundColor: selected ? colors.surface3 : 'transparent',
         // Half as strong under the pointer as when picked, so the picked row still stands out.
-        hover: { backgroundColor: selected ? colors.surface2 : `${colors.surface2}80` },
+        hover: { backgroundColor: selected ? colors.surface3 : colors.surface2 },
       }}
     >
       <Button
@@ -131,7 +131,7 @@ export function Row({ label, onPress, selected, children, end, testId, onMenu }:
           gap: 8,
           flexGrow: 1,
           minWidth: 0,
-          minHeight: 30,
+          minHeight: 28,
           paddingLeft: 8,
           paddingRight: 8,
           borderRadius: radius.control,

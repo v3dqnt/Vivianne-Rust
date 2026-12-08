@@ -1,9 +1,11 @@
 //! What the Settings pages show and change, a module per page. A change writes only its own keys, and says why when
 //! it was not saved.
 
+pub mod advisors;
 pub mod automations;
 pub mod connections;
 pub mod diagnostics;
+pub mod failure_rules;
 pub mod file_access;
 pub mod layout;
 pub mod machines;

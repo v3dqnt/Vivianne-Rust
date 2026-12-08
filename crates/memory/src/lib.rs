@@ -44,9 +44,11 @@ pub mod paths;
 pub mod reflect;
 pub mod rerank;
 pub mod rrf;
+pub mod shape;
 pub mod sleep;
 pub mod store;
 pub mod temporal;
+mod trace;
 #[cfg(test)]
 mod trigger_tests;
 mod writes;
@@ -601,17 +603,43 @@ fn format_entries(entries: &[MemoryEntry]) -> String {
         .join("\n")
 }
 
+/// A plain note: a project fact, as the older callers and tests write one.
 pub async fn remember(
     root: &str,
     text: &str,
     key: Option<String>,
     auth: Option<std::sync::Arc<vivianne_ai::ai::auth::AuthState>>,
 ) -> Result<MemoryEntry, String> {
+    let write = shape::Write {
+        kind: shape::Kind::Fact,
+        scope: shape::Scope::Project,
+        text: text.trim().to_owned(),
+        why: None,
+        key,
+        evidence: None,
+    };
+    remember_write(root, &write, auth).await
+}
+
+/// Saves a write that passed `shape::parse`, into the user's own store or this project's by its scope.
+pub async fn remember_write(
+    project: &str,
+    write: &shape::Write,
+    auth: Option<std::sync::Arc<vivianne_ai::ai::auth::AuthState>>,
+) -> Result<MemoryEntry, String> {
+    let root = match write.scope {
+        shape::Scope::User => USER_ROOT,
+        shape::Scope::Project => project,
+    };
+    let text = write.stored_text();
+    let text = text.as_str();
+    let key = write.key.clone();
+    let kind = write.kind.as_str();
     if text.trim().is_empty() {
         return Err("text must not be empty".to_string());
     }
     // Memory defense: secrets and card numbers are hidden (or the memory refused), and counted.
-    let state = read_state(root).await;
+    let state = read_state(project).await;
     let policy = if state.block_secrets {
         defense::Policy::Block
     } else {
@@ -622,6 +650,7 @@ pub async fn remember(
         None => {
             let found = defense::apply_redaction(text.trim()).count as u64;
             let _ = writes::update_state(root, |s| s.redacted_count += found).await;
+            self::trace::event("remember refused", "it held a secret or a card number");
             return Err("That text holds a secret or a card number, so it was not saved (memory defense is set to refuse these).".to_string());
         }
     };
@@ -629,7 +658,7 @@ pub async fn remember(
     let text = screened.text;
     // Saving under a name the caller chose closes what was saved under it before.
     let replaced: Vec<String> = match &key {
-        Some(key) => self::store::recent_by_kind(root, "fact", 200)
+        Some(key) => self::store::recent_by_kind(root, kind, 200)
             .await
             .unwrap_or_default()
             .into_iter()
@@ -642,7 +671,7 @@ pub async fn remember(
         id: uuid::Uuid::new_v4().to_string(),
         key: key.unwrap_or_else(|| slug(&text)),
         text,
-        kind: "fact".to_string(),
+        kind: kind.to_string(),
         session_id: None,
         created_at: now_ms(),
         confidence: 1.0,
@@ -665,6 +694,16 @@ pub async fn remember(
     if !replaced.is_empty() {
         writes::retain_entries(root, |e| !replaced.contains(&e.id)).await?;
     }
+    self::trace::event(
+        "remember",
+        &format!(
+            "[{} {}, {} hidden] {}",
+            write.scope.name(),
+            kind,
+            hidden,
+            entry.text
+        ),
+    );
     spawn_background_dedup(root, &entry, auth);
     self::sleep::mark_dirty(root);
     writes::update_state(root, |s| {
@@ -840,6 +879,7 @@ pub(crate) async fn recall_in(
         Effort {
             depth: self::budget::Depth::Mid,
             patience: None,
+            source: "api",
         },
     )
     .await
@@ -851,6 +891,8 @@ pub(crate) struct Effort {
     /// The longest to wait on anything outside this machine's store (the embedder, a Hindsight server); what has not
     /// answered by then is left out.
     pub patience: Option<std::time::Duration>,
+    /// Who is asking, for the debug log: `tool`, `context`, `topic`, `list` or `api`.
+    pub source: &'static str,
 }
 
 /// `work`'s answer, or nothing if it takes longer than `patience`.
@@ -874,7 +916,13 @@ pub(crate) async fn recall_with(
     reranker: Option<RerankerOptions<'_>>,
     effort: Effort,
 ) -> Vec<MemoryEntry> {
-    let Effort { depth, patience } = effort;
+    let Effort {
+        depth,
+        patience,
+        source,
+    } = effort;
+    let started = std::time::Instant::now();
+    let asked_with_reranker = reranker.is_some() && depth.rerank();
     let hits_cap = depth.hits();
     let hops = depth.hops();
     let reranker = if depth.rerank() { reranker } else { None };
@@ -891,6 +939,7 @@ pub(crate) async fn recall_with(
     .await
     .and_then(Result::ok)
     .flatten();
+    let embedded = embedding.is_some();
     // A time in the question ("last spring", "in March 2025") is a window: what happened in it is its own list, and a fact that fits it ranks higher.
     let window = as_of
         .is_none()
@@ -1150,6 +1199,15 @@ pub(crate) async fn recall_with(
         }
     }
 
+    self::trace::note(self::trace::recall_line(&self::trace::Recalled {
+        source,
+        query,
+        depth: depth.name(),
+        took_ms: started.elapsed().as_millis(),
+        embedded,
+        reranked: asked_with_reranker,
+        hits: &gated,
+    }));
     gated
 }
 
@@ -1169,6 +1227,7 @@ pub async fn auto_capture(
     let text = redact_secrets(summary.trim());
     let entries = read_entries(root).await;
     if entries.last().is_some_and(|e| e.text == text) {
+        self::trace::event("note skipped", "same as the last one");
         return Ok(None);
     }
     let entry = MemoryEntry {
@@ -1186,6 +1245,7 @@ pub async fn auto_capture(
     };
     append_entry(root, &entry).await?;
     let _ = self::store::insert_entry(root, &entry).await;
+    self::trace::event("note written", &entry.text);
     spawn_background_embed(root, &entry, auth);
     self::sleep::mark_dirty(root);
     Ok(Some(entry))

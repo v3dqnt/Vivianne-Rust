@@ -1,4 +1,4 @@
-# app/src/screens/chat
+﻿# app/src/screens/chat
 
 A thread.
 
@@ -13,15 +13,21 @@ A thread.
 | `ToolView.tsx` | what is under a tool call's row, one view per tool |
 | `Notices.tsx` | notes, warnings, errors and asking to be allowed |
 | `QuoteCards.tsx` | the passages the next message replies to |
-| `Planned.tsx` | the frame and approval of a finished plan |
+| `Panel.tsx` | the one card a plan, a question, an approval and another model's review sit in: a tinted mark, a heading, room around what is decided; the ones the person is asked about come in as they appear |
+| `kinds.ts` | the one table that places a tool call as looking, changing, running or reaching out, and gives it its icon; `Tool.tsx` tints a 24px tile with the kind's hue and sets the words 40px in, where the output below also starts |
+| `Lists.tsx`, `Tables.tsx`, `listing.ts` | lists and tables drawn by hand from the parsed markdown: dot, ring and square marks, numbers and task boxes in a hanging column; a table as a card with a header ground, hairline rows and the markdown's own alignment. `Inline.tsx` is the markdown element they share with `Reply` |
+| `debugThread.ts` | the `/ui-debug` thread: every kind of tool call, plan, card and markdown, to see how it all looks |
+| `Planned.tsx`, `PlanCard.tsx` | the frame and approval of a finished plan; a plan sent through `present_plan` as a card of its own, with the advisor's review and its approval |
 | `Thought.tsx` | the model's reasoning, folded |
 | `Cards.tsx`, `ChartCard.tsx` | the cards a reply can hold |
 | `Composer.tsx` | the message box |
 | `AccessMenu.tsx` | the approval mode and file access selector, and the plan chip |
 | `ProjectMenu.tsx` | the project the thread works in, and its branch |
-| `ThinkingMenu.tsx`, `ModelMenu.tsx` | how hard the model thinks (and teamwork), which model, and a coding agent's own |
+| `ModelMenu.tsx` | which model, a coding agent's own included, the effort, and agent teamwork, in the shared `ui/modelPanel` |
 | `Offered.tsx`, `Attachments.tsx` | what `@` and `/` offer, and the files that go along |
 | `Standing.tsx` | a waited-for sign-in and undoing the newest run; under the box, the thread's figures |
+| `UndoBox.tsx` | undoing the newest run, or going back to a message: the files to put back, ticked or not, the change each would lose, and the messages a rewind cuts |
+| `keptBox.test.ts` | the box kept for the next launch: restore into an empty box, a rest before saving, nothing kept after a send |
 | `boxes.tsx` | the questions a thread asks |
 | `plain.ts` | a reply's words for a screen reader |
 

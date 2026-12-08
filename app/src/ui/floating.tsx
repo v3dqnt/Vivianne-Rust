@@ -23,7 +23,7 @@ export function useOpener(open: boolean, set: (open: boolean) => void) {
   }
 }
 
-export function Floating({ side, align, role, testId, onEscape, onOutside, width, minWidth, maxWidth, padding = 4, gap = 0, children }: {
+export function Floating({ side, align, role, testId, onEscape, onOutside, width, minWidth, maxWidth, padding = 3, gap = 0, children }: {
   /** Where it floats: over a button that sits at the bottom of the window. */
   side: 'top' | 'bottom'
   /** Which edge of the button it lines up with. */
@@ -44,10 +44,10 @@ export function Floating({ side, align, role, testId, onEscape, onOutside, width
   return (
     <DismissableLayer onEscapeKeyDown={onEscape}>
       {/* Left to itself the layer shows dark behind the box's rounded corners. */}
-      <anchored side={side} align={align} gap={4} fit="snap" snapMargin={8} deferred priority={1} occlude style={{ backgroundColor: '#00000000', borderRadius: radius.surface }}>
+      <anchored side={side} align={align} gap={4} fit="snap" snapMargin={8} deferred priority={1} occlude style={{ backgroundColor: '#00000000', borderRadius: radius.composer }}>
         {/* It comes from the side its button is on. */}
         <Appear as="menu" from={side === 'bottom' ? -4 : 4}>
-          <div testId={testId} role={role} onMouseDownOutside={onOutside} style={{ display: 'flex', flexDirection: 'column', gap, width, minWidth, maxWidth, padding, borderRadius: radius.surface, backgroundColor: colors.surface2, boxShadow: floating(dark), fontFamily: font }}>
+          <div testId={testId} role={role} onMouseDownOutside={onOutside} style={{ display: 'flex', flexDirection: 'column', gap, width, minWidth, maxWidth, padding, borderRadius: radius.composer, backgroundColor: colors.surface1, boxShadow: floating(dark), fontFamily: font }}>
             {children}
           </div>
         </Appear>

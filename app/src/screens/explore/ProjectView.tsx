@@ -17,7 +17,7 @@ export function ProjectView({ project, shared }: { project: ProjectPage; shared:
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
         <PressButton testId="project-back" kind="quiet" onPress={() => run({ call: 'back' })}>Back</PressButton>
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
-          <Text testId="project-name" size="base" weight={600}>{project.name}</Text>
+          <Text testId="project-name" size="base" weight={500}>{project.name}</Text>
           <Text size="xs" tone="subtle">{project.chips.map(chip => chip.text).join(' · ')}</Text>
         </div>
         {project.canEdit && <PressButton testId="project-edit" onPress={() => run({ call: 'editProject' })}>Edit</PressButton>}
