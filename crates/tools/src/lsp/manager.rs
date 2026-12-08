@@ -161,6 +161,7 @@ fn no_server_message(path: &str, workspace: &str) -> String {
     if !c.ignored.is_empty() {
         msg.push_str(&format!("; this project defines {} but it is ignored until the project is trusted", c.ignored.join(" and ")));
     }
+    msg.push_str(". lsp_edit action 'check' runs the project's own checker without a server; for a rename, edit the uses by hand");
     msg
 }
 

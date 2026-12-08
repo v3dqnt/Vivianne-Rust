@@ -65,6 +65,7 @@ pub use models::{known_commands, known_models, preferred_model};
 pub use own_tools::{CallFn, McpServerSpec, OfferedTool, OwnTools, ToolOutput};
 pub use pipes::{DELEGATED, run_over};
 pub use registry::{Harness, find, harnesses, is_usable};
+pub use reply::Reply;
 pub use session::Line;
 pub use turn::{AcpEvent, Outcome, PermissionRequest, PromptPart, ToolInfo, TurnEnd, TurnRequest};
 
