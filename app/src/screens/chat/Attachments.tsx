@@ -26,7 +26,7 @@ function Card({ file, onRemove }: { file: AttachedFile; onRemove: () => void }) 
           <Icon name="file" color={colors.ink} size={16 * scale} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
-          <Clipped size="xs" weight={500}>{file.name}</Clipped>
+          <Clipped size="xs" weight={600}>{file.name}</Clipped>
           <Text size="label" tone="muted">{file.size}</Text>
         </div>
       </div>

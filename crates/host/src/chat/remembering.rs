@@ -10,8 +10,10 @@ use vivianne_ai::host::ModelRef;
 use vivianne_core::Message;
 use vivianne_core::context::ContextSource;
 use vivianne_memory::capture;
+use vivianne_runtime::AgentEvent;
 use vivianne_runtime::Condensed;
 use vivianne_runtime::history::without_desktop_content;
+use vivianne_runtime::mentions;
 
 /// What embeds a memory and finds one by meaning. Without the services (or before sign-in is ready) memory is
 /// searched by its words.
@@ -26,18 +28,49 @@ fn events() -> Events {
     crate::services::get().map_or_else(Events::new, |services| services.events.clone())
 }
 
-/// Adds what earlier memory has on `request` that the conversation does not, as context the person does not see.
+/// Adds what earlier memory has on the request that the conversation does not, as context for the model, and tells the
+/// person it was fetched: a row in the transcript, so memory at work is never out of sight.
 pub(super) async fn recall_into(
     history: &mut Vec<Message>,
     folder: &str,
     thread: &str,
     request: &str,
+    events: &tokio::sync::mpsc::UnboundedSender<AgentEvent>,
 ) {
+    let mut blocks = Vec::new();
     if let Some(found) =
         capture::recall_context(folder, Some(thread), history, request, auth().as_ref()).await
     {
-        history.push(Message::context(found, ContextSource::Memory));
+        blocks.push(found);
     }
+    blocks.extend(named_topics(folder, request).await);
+    for block in blocks {
+        let id = format!("{}{}", super::items::MEMORY, history.len());
+        let _ = events.send(AgentEvent::ToolStart {
+            id: id.clone(),
+            name: super::items::MEMORY_ROW.to_owned(),
+            args: serde_json::json!({}),
+        });
+        let _ = events.send(AgentEvent::ToolEnd {
+            id,
+            name: super::items::MEMORY_ROW.to_owned(),
+            output: block.clone(),
+            is_error: false,
+            details: None,
+            args: None,
+        });
+        history.push(Message::context(block, ContextSource::Memory));
+    }
+}
+
+/// What memory holds on each topic the message names with `/mem:`, fetched before the model is asked anything.
+async fn named_topics(folder: &str, request: &str) -> Vec<String> {
+    let auth = auth();
+    let mut blocks = Vec::new();
+    for topic in mentions::memory_topics(request) {
+        blocks.extend(capture::recall_topic(folder, &topic, auth.as_ref()).await);
+    }
+    blocks
 }
 
 /// What a coding agent has been told from memory. It keeps its own conversation, so nothing is said to it twice.
@@ -80,6 +113,19 @@ pub(super) async fn for_agent(
         told.recalled
             .push(Message::context(found.clone(), ContextSource::Memory));
     }
+    let named = named_topics(folder, request).await;
+    for block in &named {
+        told.recalled
+            .push(Message::context(block.clone(), ContextSource::Memory));
+    }
+    let found = [found.into_iter().collect::<Vec<_>>(), named]
+        .concat()
+        .join(
+            "
+
+",
+        );
+    let found = (!found.is_empty()).then_some(found);
     let say: Vec<String> = [changed, found].into_iter().flatten().collect();
     (!say.is_empty()).then(|| say.join("\n\n"))
 }
@@ -120,4 +166,9 @@ pub(super) fn when_condensed(folder: String, model: ModelRef) -> Condensed {
             crate::tuning::nudge();
         });
     })
+}
+
+/// Takes back a memory the agent wrote in this project, by the id its row carries. Gives back what it said.
+pub async fn forget_memory(folder: &str, id: &str) -> Result<String, String> {
+    vivianne_memory::forget_id(folder, id).await
 }

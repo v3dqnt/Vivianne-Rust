@@ -1,4 +1,4 @@
-// Reliability: retrying, fallback models, limits, and what new conversations may write.
+// Reliability: what to do when a model fails, limits, and what new conversations may write.
 import { useState } from 'react'
 import { PressButton } from '../../../ui/button'
 import { Keep, Switch, useConfirm } from '../../../ui/controls'
@@ -7,6 +7,7 @@ import { Line, Read } from '../../../ui/page'
 import { useResource } from '../../../ui/resource'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
+import { FailureRules } from './FailureRules'
 import { Group } from '../Group'
 
 export function ReliabilityPage({ api }: PageProps) {
@@ -19,11 +20,7 @@ export function ReliabilityPage({ api }: PageProps) {
       <Read of={of}>
         {page => (
           <>
-            <Group>
-              <Line label="Retry temporary failures" hint="Try again after a timeout.">
-                <Switch testId="auto-retry" label="Retry temporary failures" on={page.autoRetry} onChange={on => void of.run('Saving', () => api.settings.setAutoRetry(on))} />
-              </Line>
-            </Group>
+            <FailureRules page={page} api={api} run={(what, work) => of.run(what, work)} />
             <Group title="Old conversations" hint="A conversation untouched for 90 days shrinks to its name, a summary and a context file.">
               <Line label="Shrink old conversations" hint="Up to 5 a day while the app is idle. A summary is written by your current chat model from a masked excerpt, which may go to a different provider than the one the conversation used. The whole conversation is kept compressed for 30 days.">
                 <Switch testId="archive-old-threads" label="Shrink old conversations" on={page.archiveOldThreads} onChange={on => void of.run('Saving', () => api.settings.setArchiveOldThreads(on))} />
@@ -63,16 +60,6 @@ export function ReliabilityPage({ api }: PageProps) {
                   <PressButton testId={`revert-${row.tool}`} kind="quiet" onPress={() => void of.run('Reverting', () => api.settings.revertTunedTool(row.tool))}>Revert</PressButton>
                 </Line>
               ))}
-            </Group>
-            <Group title="Fallback models" hint="Tried in order if the chosen model fails.">
-              {page.fallbacks.length === 0 && <Text tone="muted">No fallbacks. A failing model just fails.</Text>}
-              {page.fallbacks.map((model, index) => (
-                <Line key={`${model.provider}/${model.id}`} label={`${index + 1}. ${model.provider}/${model.id}`} hint="Takes it off the list.">
-                  <PressButton testId={`remove-fallback-${index}`} kind="quiet" onPress={() => void of.run('Removing', () => api.settings.removeFallback(index))}>Remove</PressButton>
-                </Line>
-              ))}
-              <Keep testId="fallback" label="Fallback model" width={320} placeholder="provider/model, e.g. openai/gpt-5-nano" action="Add" onKeep={text => of.run('Adding', () => api.settings.addFallback(text.trim()))} />
-              <Text size="xs" tone="subtle">Add a model to try next.</Text>
             </Group>
             <Group title="Limits" hint="Higher values use more of your plan and machine.">
               {page.limits.map(limit => (

@@ -5,7 +5,9 @@ What the Settings pages show and change, with no screen.
 | File | What |
 |---|---|
 | `mod.rs` | reading `settings.json` and writing one change |
-| `reliability.rs` | retries, fallback models, limits |
+| `advisors.rs` | the advisor and the council: read, pick, seat, unseat |
+| `reliability.rs` | fallback models, limits, and the other switches of the Reliability page |
+| `failure_rules.rs` | what to do for each kind of failure (`failureRules`): tries, waits, and where to go after |
 | `file_access.rs` | the file access mode new conversations start in |
 | `layout.rs` | the sidebar's side and the shortcut table |
 | `memory/` | a project's memory, Hindsight and the search engine |

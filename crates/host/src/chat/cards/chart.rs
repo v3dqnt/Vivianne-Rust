@@ -98,7 +98,7 @@ pub fn guide(visuals: Visuals) -> &'static str {
     match visuals {
         Visuals::Never => "",
         Visuals::Helps => {
-            "\n\nA ```chart block {\"kind\":\"bar\"|\"line\"|\"pie\",\"title\",\"labels\":[],\"values\":[],\"unit\"} draws a chart: one series, equal-length labels and numbers. Use one only when a chart explains the numbers better than prose."
+            "\n\nA ```chart block {\"kind\":\"bar\"|\"line\"|\"pie\",\"title\",\"labels\":[],\"values\":[],\"unit\"} draws one series, labels and numbers of equal length. Use one when a reply compares 3+ numbers or shows a trend."
         }
         Visuals::Always => {
             "\n\nA ```chart block {\"kind\":\"bar\"|\"line\"|\"pie\",\"title\",\"labels\":[],\"values\":[],\"unit\"} draws a chart: one series, equal-length labels and numbers. Include one whenever the reply compares numbers."
@@ -212,7 +212,7 @@ mod tests {
             );
             assert!(text.contains("```chart"), "{visuals:?}");
         }
-        assert!(guide(Visuals::Helps).contains("better than prose"));
+        assert!(guide(Visuals::Helps).contains("3+ numbers"));
         assert!(guide(Visuals::Always).contains("compares"));
     }
 }

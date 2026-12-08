@@ -24,19 +24,19 @@ const PAGE = 24
 function CardView({ app, onOpen }: { app: ConnectionApp; onOpen: (id: string) => void }) {
   const { colors, scale } = useLook()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', gap: 10, width: '32.2%', minWidth: 0, minHeight: 156, padding: 16, borderRadius: radius.composer, backgroundColor: colors.surface1, hover: { backgroundColor: colors.surface2 } }}>
+    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', gap: 10, width: '32.2%', minWidth: 0, minHeight: 156, padding: 16, borderRadius: radius.surface, backgroundColor: colors.surface1, hover: { backgroundColor: colors.surface2 } }}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'start', gap: 8 }}>
         <AppTile id={app.id} name={app.name} size={40} />
         <div style={{ display: 'flex', flexGrow: 1 }} />
         {app.connected && (
-          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 5, height: 22, paddingLeft: 8, paddingRight: 8, borderRadius: 4, backgroundColor: colors.surface2 }}>
+          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 5, height: 22, paddingLeft: 8, paddingRight: 8, borderRadius: 5, backgroundColor: colors.surface2 }}>
             <div style={{ display: 'flex', width: 6, height: 6, borderRadius: 3, backgroundColor: colors.success }} />
             <Text size="xs" tone="muted">Connected</Text>
           </div>
         )}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <text style={{ color: colors.ink, fontSize: 14 * scale, fontWeight: 600 }}>{app.name}</text>
+        <text style={{ color: colors.ink, fontSize: 14 * scale, fontWeight: 500 }}>{app.name}</text>
         <Text size="xs" tone="subtle">{app.category}</Text>
       </div>
       <text style={{ color: colors.inkMuted, fontSize: 12 * scale, lineHeight: 17 * scale }}>{app.description}</text>
@@ -44,7 +44,7 @@ function CardView({ app, onOpen }: { app: ConnectionApp; onOpen: (id: string) =>
         testId={`app-${app.id}`}
         aria-label={app.name}
         onClick={() => onOpen(app.id)}
-        style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.composer, cursor: 'pointer', focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+        style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.surface, cursor: 'pointer', focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
       />
     </div>
   )

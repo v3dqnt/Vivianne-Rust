@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PAGES, Settings } from '../screens/settings/Settings'
-import { page, standIn } from '../screens/usage/standIn'
+import { busy, standIn } from '../screens/usage/standIn'
 import { Usage } from '../screens/usage/Usage'
 import { frameCost, type Cost } from '../ui/frames'
 import { mount } from '../ui/harness'
@@ -28,7 +28,8 @@ async function measureScreen(name: string, node: Parameters<typeof mount>[0]) {
 run('every page draws within the frame budget, still and scrolling', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'viv-perf-'))
   for (const entry of PAGES) await measureScreen(`settings/${entry.id}`, <Settings folder={folder} at={entry.id} />)
-  const { calls } = standIn(() => page({}))
+  // A full page: an empty one draws next to nothing, which is how a slow Usage page went unseen.
+  const { calls } = standIn(busy)
   await measureScreen('usage', <Usage calls={calls} />)
 
   const line = (name: string, still: Cost, moving: Cost) =>

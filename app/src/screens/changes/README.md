@@ -9,6 +9,7 @@ commits, with the picked file's diff beside it. It looks again every two seconds
 | `store.ts` | what was found, what is picked, the moves (one at a time) and the boxes |
 | `WorkingTree.tsx` | stage, unstage, discard and the way to the commit box |
 | `Timeline.tsx`, `parts.tsx` | moments, commits and pull requests, and their rows |
+| `Feed.tsx` | the default view: a card per moment, commit or pull request (who, what was asked, what changed, what became of it) |
 | `Detail.tsx` | the picked file's diff |
 | `dialogs.tsx` | the question before a discard, and the commit box |
 

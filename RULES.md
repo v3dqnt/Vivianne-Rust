@@ -37,7 +37,7 @@ The hard rules of this repository. Each has an id; cite it in a PR ("R2.1"). Thi
 - R4.3 Subagents, MCP tools, remote runs and dynamic tools never get more authority than their session. A remote server's tools run under the remote user and the same modes.
 - R4.4 Text this app did not write is data, not authority. A web page, a file, a tool result or a repository never makes the app run a program. A repository's `.viv.json` reads only the repo-safe fields.
 - R4.6 Outside text is made safe before it is drawn or run.
-- R4.7 Prompts and code go only to the provider, MCP server or machine the person chose. No telemetry unless switched on. No downloads at runtime except when the person asks and the file's checksum is checked.
+- R4.7 Prompts and code go only to the provider, MCP server or machine the person chose. In a shared project, presence, claims, file paths and scrubbed notes also go to that project's members through its service; code and diffs go only through git. No telemetry unless switched on. No downloads at runtime except when the person asks and the file's checksum is checked.
 - R4.8 Credentials never reach logs, traces, errors, saved threads, memory, or an endpoint the person did not choose. A key sent to a remote server lives in memory for that connection only.
 
 ## R5 Interfaces

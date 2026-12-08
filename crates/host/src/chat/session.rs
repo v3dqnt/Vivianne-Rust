@@ -350,7 +350,8 @@ impl Session {
                         None => None,
                     };
                     // What memory already has on this goes in beside it, whether or not the model thinks to look.
-                    remembering::recall_into(&mut history, &folder, &thread, &request).await;
+                    remembering::recall_into(&mut history, &folder, &thread, &request, &events_tx)
+                        .await;
                     let result = agent.run(&mut history, &events_tx, thinking).await;
                     checkpoints::after_turn(&folder, &thread).await;
                     let new = vivianne_runtime::history::since_request(&history, &request);
@@ -483,6 +484,19 @@ impl Session {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(id);
         request.map(|r| r.answer(allow)).is_some()
+    }
+
+    /// The person's answer to the agent's questions. `Err` says why it was refused; a refused answer leaves the
+    /// question open.
+    pub fn answer_questions(
+        &self,
+        id: &str,
+        answer: vivianne_interaction::Answer,
+    ) -> Result<(), String> {
+        match &self.engine {
+            Engine::Own(agent) => agent.answer_questions(id, answer),
+            _ => Err("this conversation asks no questions".to_owned()),
+        }
     }
 
     /// The run ended without reporting (its task panicked). The conversation goes back to before the run, and the

@@ -4,10 +4,11 @@ import { useState } from 'react'
 import type { linearIssues, repository } from '../../bridge'
 import { PressButton, Row } from '../../ui/button'
 import { Read, Scroll, Section, Standing } from '../../ui/page'
-import { KeepBox, Nothing, Pane, Panes } from '../../ui/panes'
+import { KeepBox, Nothing, Pane, PaneHead, Panes } from '../../ui/panes'
 import { useResource } from '../../ui/resource'
 import { Text } from '../../ui/text'
 import { Comment } from '../reviews/parts'
+import { Mark, TINT } from '../settings/List'
 
 export type IssuesRepository = Pick<ReturnType<typeof repository>, 'issues' | 'issue' | 'createIssue' | 'setIssueOpen' | 'comment'>
 export type Linear = typeof linearIssues
@@ -57,6 +58,7 @@ export function Issues({ repository: repo, linear }: { repository: IssuesReposit
   return (
     <Panes>
       <Pane testId="pane-list" width={360}>
+        <PaneHead title="Issues" about="The repository's issues, and what Linear assigned you." />
         <Scroll padding={12} gap={12}>
           <div style={{ display: 'flex', flexDirection: 'row', gap: 4 }}>
             <PressButton testId="issues-open" kind="quiet" selected={!closed} onPress={() => setClosed(false)}>Open</PressButton>
@@ -72,7 +74,8 @@ export function Issues({ repository: repo, linear }: { repository: IssuesReposit
                 {found.rows.length === 0 && <Text tone="subtle">{`No ${closed ? 'closed' : 'open'} issues.`}</Text>}
                 {found.rows.map(issue => (
                   <Row key={issue.number} testId={`issue-${issue.number}`} label={`#${issue.number} ${issue.title}`} selected={picked === issue.number} onPress={() => setPicked(issue.number)}>
-                    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, paddingTop: 5, paddingBottom: 5 }}>
+                    <Mark icon="issues" color={issue.open ? TINT.green : TINT.grey} />
+                    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, paddingTop: 6, paddingBottom: 6, gap: 2 }}>
                       <Text weight={500} oneLine>{issue.title}</Text>
                       <Text size="xs" tone="subtle" oneLine>{`#${issue.number} · ${issue.author} · ${issue.updated} · ${issue.comments} comments`}</Text>
                     </div>

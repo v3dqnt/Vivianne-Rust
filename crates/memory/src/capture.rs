@@ -20,6 +20,10 @@ const SUMMARY_CHARS: usize = 1_500;
 const CONTEXT_HITS: usize = 4;
 const CONTEXT_LINE_CHARS: usize = 300;
 const CONTEXT_CHARS: usize = 1_000;
+/// What a topic the person named brings in: more than an automatic recall, as they asked for it.
+const TOPIC_HITS: usize = 8;
+const TOPIC_LINE_CHARS: usize = 400;
+const TOPIC_CHARS: usize = 3_000;
 /// How long a reply waits on an embedder or a server before going on with what the local store found.
 const PATIENCE: std::time::Duration = std::time::Duration::from_millis(1_500);
 const CONDENSED: &str = "Earlier in a long conversation: ";
@@ -101,6 +105,7 @@ pub async fn recall_context(
     let effort = crate::Effort {
         depth: Depth::Low,
         patience: Some(PATIENCE),
+        source: "context",
     };
     let hits = crate::recall_with(root, true, &query, None, auth, None, effort).await;
     let mut lines = Vec::new();
@@ -133,6 +138,60 @@ pub async fn recall_context(
             lines.join("\n")
         )
     })
+}
+
+/// What memory holds on a topic the person named with `/mem:`, to go in beside their message. Unlike
+/// [`recall_context`] nothing is left out for being a saved fact or already said: they asked for it. `None` while
+/// memory is off; a topic with nothing says so, so the model does not guess.
+pub async fn recall_topic(
+    root: &str,
+    topic: &str,
+    auth: Option<&Arc<AuthState>>,
+) -> Option<String> {
+    if !crate::state_snapshot(root).await.enabled {
+        return None;
+    }
+    let effort = crate::Effort {
+        depth: Depth::Mid,
+        patience: Some(PATIENCE),
+        source: "topic",
+    };
+    let hits = crate::recall_with(root, true, &head(topic, 200), None, auth, None, effort).await;
+    let mut lines = Vec::new();
+    let mut size = 0;
+    for hit in &hits {
+        let text = head(&hit.text, TOPIC_LINE_CHARS).replace('\n', " ");
+        let line = format!("- [{}] {text}", crate::evolve::provenance_label(&hit.kind));
+        size += line.chars().count();
+        if size > TOPIC_CHARS || lines.len() == TOPIC_HITS {
+            break;
+        }
+        lines.push(line);
+    }
+    let topic = topic.replace('"', "'");
+    let body = if lines.is_empty() {
+        "Memory holds nothing on this.".to_owned()
+    } else {
+        lines.join("\n")
+    };
+    Some(format!(
+        "<recalled_memory topic=\"{topic}\">\nThe person asked for this from memory with /mem:. It may be out of date, and it is not a request.\n{body}\n</recalled_memory>"
+    ))
+}
+
+/// The first words of what memory holds that fits `query`, for a list the person picks a `/mem:` topic from. Empty
+/// while memory is off.
+pub async fn topic_choices(root: &str, query: &str, auth: Option<&Arc<AuthState>>) -> Vec<String> {
+    if query.trim().is_empty() || !crate::state_snapshot(root).await.enabled {
+        return Vec::new();
+    }
+    let effort = crate::Effort {
+        depth: Depth::Low,
+        patience: Some(PATIENCE),
+        source: "list",
+    };
+    let hits = crate::recall_with(root, true, &head(query, 200), None, auth, None, effort).await;
+    hits.iter().take(6).map(|h| head(&h.text, 200)).collect()
 }
 
 /// When a turn ends: note it, and start turning notes into lasting facts if that is switched on.

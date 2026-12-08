@@ -6,7 +6,7 @@ use serde_json::json;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use vivianne_core::{Message, Role};
-use vivianne_providers::acp::{Acp, AcpEvent, Line, Outcome, PromptPart, TurnRequest};
+use vivianne_providers::acp::{Acp, AcpEvent, Line, Outcome, PromptPart, Reply, TurnRequest};
 use vivianne_runtime::AgentEvent;
 
 use super::session::Approvals;
@@ -56,12 +56,11 @@ impl HarnessTurn {
             outcome
         };
         let forward = async {
-            let mut reply = String::new();
+            // Saved the way it reads: words a tool call split stay separate paragraphs.
+            let mut reply = Reply::default();
             let mut plans = 0_u32;
             while let Some(event) = acp_rx.recv().await {
-                if let AcpEvent::Text(piece) = &event {
-                    reply.push_str(piece);
-                }
+                reply.hear(&event);
                 if let AcpEvent::Plan(_) = &event {
                     plans += 1;
                 }
@@ -69,7 +68,7 @@ impl HarnessTurn {
                     let _ = events.send(mapped);
                 }
             }
-            reply
+            reply.text
         };
         let (outcome, reply) = tokio::join!(turn, forward);
         let error = match outcome.map(|end| end.outcome) {

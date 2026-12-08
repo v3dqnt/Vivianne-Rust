@@ -8,7 +8,7 @@ import { useLook } from '../../ui/theme'
 export function Mark({ mark }: { mark: string }) {
   const { colors, scale } = useLook()
   const color = mark === 'A' ? colors.success : mark === 'D' || mark === 'U' ? colors.danger : colors.accentText
-  return <text style={{ color, fontSize: 12 * scale, fontWeight: 600, width: 12, flexShrink: 0 }}>{mark}</text>
+  return <text style={{ color, fontSize: 12 * scale, fontWeight: 500, width: 12, flexShrink: 0 }}>{mark}</text>
 }
 
 export function Counts({ added, removed }: { added: number | null; removed: number | null }) {

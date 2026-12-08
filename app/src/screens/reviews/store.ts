@@ -8,11 +8,13 @@ export type ReviewsRepository = Pick<
   'pulls' | 'pull' | 'checkOut' | 'setPullOpen' | 'comment' | 'prepareMerge' | 'merge' | 'reviewPane' | 'startReview' | 'stopReview' | 'sendFindings' | 'explain'
 >
 
-export type Tab = 'talk' | 'files' | 'checks' | 'review'
+export type Tab = 'talk' | 'files'
 
 export type Read<T> = { value: T } | { problem: string } | null
 
 export interface ReviewsState {
+  /** What the list is narrowed to: words in a title, number, branch or author. */
+  search: string
   closed: boolean
   list: Read<{ rows: PullRow[]; capped: boolean }>
   picked: number | null
@@ -38,7 +40,7 @@ const words = (error: unknown) => (error instanceof Error ? error.message : Stri
 const unpicked = { detail: null, open: {}, draft: '', pane: null, chosen: [], explanation: null, merging: null, said: null, problem: null } as const
 
 export function createReviewsStore(repo: ReviewsRepository, deliver: (thread: string, text: string) => Promise<void>) {
-  const state = createState<ReviewsState>({ ...unpicked, chosen: [], closed: false, list: null, picked: null, tab: 'talk', busy: null })
+  const state = createState<ReviewsState>({ ...unpicked, chosen: [], search: '', closed: false, list: null, picked: null, tab: 'talk', busy: null })
   const { get, change } = state
   let listAsked = 0
   let pickAsked = 0
@@ -102,6 +104,7 @@ export function createReviewsStore(repo: ReviewsRepository, deliver: (thread: st
     ...state,
     readList,
     readPane,
+    find: (search: string) => change({ search }),
     showClosed(closed: boolean) {
       change({ closed, list: null })
       void readList()
@@ -109,11 +112,10 @@ export function createReviewsStore(repo: ReviewsRepository, deliver: (thread: st
     pick(number: number) {
       pickAsked++
       change({ ...unpicked, chosen: [], picked: number, tab: 'talk' })
-      void readDetail(number)
+      void readDetail(number).then(readPane)
     },
     show(tab: Tab) {
       change({ tab })
-      if (tab === 'review' && !get().pane) void readPane()
     },
     toggleFile: (name: string) => change({ open: { ...get().open, [name]: !get().open[name] } }),
     type: (draft: string) => change({ draft }),

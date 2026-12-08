@@ -7,13 +7,16 @@ import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
-import type { AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
+import type { AdvisorsPage, AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
 import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
 import { native } from './native'
 
 export const settings = {
   reliability: (): Reliability => JSON.parse(native.reliabilityPage()),
-  setAutoRetry: async (on: boolean) => void (await native.setAutoRetry(on)),
+  setFailureRule: async (id: string, retries: number, wait: number, then: string) => void (await native.setFailureRule(id, retries, wait, then)),
+  addFailureRuleModel: async (id: string, text: string) => void (await native.addFailureRuleModel(id, text)),
+  removeFailureRuleModel: async (id: string, index: number) => void (await native.removeFailureRuleModel(id, index)),
+  resetFailureRules: async () => void (await native.resetFailureRules()),
   setArchiveOldThreads: async (on: boolean) => void (await native.setArchiveOldThreads(on)),
   restoreArchivedThread: async (id: string) => void (await native.restoreArchivedThread(id)),
   setReflectOnUse: async (on: boolean) => void (await native.setReflectOnUse(on)),
@@ -59,6 +62,10 @@ export const providers = {
   removeModel: async (provider: string, model: string) => void (await native.removeCustomModel(provider, model)),
   removeCustom: async (provider: string) => void (await native.removeCustomProvider(provider)),
   routing: async (): Promise<Routing> => JSON.parse(await native.routingPage()),
+  advisors: async (): Promise<AdvisorsPage> => JSON.parse(await native.advisorsPage()),
+  setAdvisor: async (model: string | null) => void (await native.setAdvisor(model ?? undefined)),
+  addCouncilMember: async (kind: 'api' | 'acp', value: string) => void (await native.addCouncilMember(kind, value)),
+  removeCouncilMember: async (kind: 'api' | 'acp', value: string) => void (await native.removeCouncilMember(kind, value)),
   routingModels: async (): Promise<{ value: string; label: string }[]> => JSON.parse(await native.routingModels()),
   setRoutingSwitch: async (which: 'enabled' | 'auto', on: boolean) => void (await native.setRoutingSwitch(which, on)),
   setRoutingModel: async (slot: string, model?: string) => void (await native.setRoutingModel(slot, model)),
@@ -190,6 +197,7 @@ export const skills = {
 export const profile = {
   page: (): Profile => JSON.parse(native.profilePage()),
   setName: (name: string) => native.setProfileName(name),
+  setBio: (bio: string) => native.setProfileBio(bio),
   clearPictures: () => native.clearProfilePictures(),
   check: (which: PictureKind, path: string): Picture => JSON.parse(native.checkPicture(which, path)),
   // `zoom` is how many times smaller than the biggest frame that fits; `x` and `y` are its centre in picture pixels.

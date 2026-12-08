@@ -75,7 +75,7 @@ test('changes are read, discarded only after a yes, staged and committed', async
   const log = Bun.spawnSync(['git', 'log', '-1', '--format=%s'], { cwd: root }).stdout.toString().trim()
   expect(log).toBe('fix')
 
-  // The commit is on the Timeline, and opens to its files.
+  // The commit is on the Feed as a card, and opens to its files.
   await until(() => said().includes('fix'))
   const hash = Bun.spawnSync(['git', 'log', '-1', '--format=%H'], { cwd: root }).stdout.toString().trim()
   await press(`commit-${hash}`)

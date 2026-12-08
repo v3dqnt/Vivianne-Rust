@@ -17,7 +17,7 @@ test('the buttons under the box are one comfortable height', async () => {
     await screen.until(() => screen.there(testId))
     return Math.round((await screen.window.getByTestId(testId).bounds()).height)
   }
-  for (const testId of ['attach', 'access', 'thinking', 'model', 'voice', 'send']) expect([testId, await tall(testId)]).toEqual([testId, 28])
+  for (const testId of ['attach', 'access', 'model', 'voice', 'send']) expect([testId, await tall(testId)]).toEqual([testId, 28])
   store.apply([{ kind: 'controls', value: { mode: 'plan', sandbox: 'workspace-write', team: null } }, { kind: 'running', value: true }])
   for (const testId of ['plan-chip', 'stop']) expect([testId, await tall(testId)]).toEqual([testId, 28])
   screen.unmount()

@@ -86,7 +86,7 @@ export function Banner({ sidebar, shell, members, pickPicture, lights }: {
           entries={entries}
           trigger={press => (
             <Button testId="workspace" aria-label={`Project ${sidebar.name}`} onClick={press} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, height: 28, paddingLeft: 6, paddingRight: 6, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: shade('59') }, active: { backgroundColor: shade('80') }, focusVisible: { outlineWidth: 1, outlineColor: LIGHT } }}>
-              <text style={{ color: LIGHT, fontSize: 15 * scale, fontWeight: 600, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 }}>{sidebar.name}</text>
+              <text style={{ color: LIGHT, fontSize: 15 * scale, fontWeight: 500, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 }}>{sidebar.name}</text>
               <Icon name="chevronDown" color="#ffffffb3" size={14} />
             </Button>
           )}

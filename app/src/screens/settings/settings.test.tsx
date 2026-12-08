@@ -54,9 +54,10 @@ test('a switch is saved, a key is handed on and emptied, and erasing asks first'
   const { api, asked } = standIn()
   const screen = await mount(<Settings folder={folder} api={api} at="reliability" />)
 
-  const before = backend.settings.reliability().autoRetry
-  await screen.press('auto-retry')
-  await screen.until(() => backend.settings.reliability().autoRetry !== before)
+  await backend.settings.resetFailureRules()
+  await screen.press('rule-overloaded-retries-more')
+  await screen.until(() => backend.settings.reliability().rules[0]!.retries === 4)
+  await backend.settings.resetFailureRules()
 
   await screen.press('settings-providers')
   await screen.press('provider-sample')

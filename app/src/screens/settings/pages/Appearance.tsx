@@ -31,7 +31,7 @@ const ChatPreview = memo(function ChatPreview({ density, width }: { density: App
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, margin: 4, paddingTop: 18, paddingBottom: 18, borderRadius: radius.surface, backgroundColor: colors.canvas }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap, width: SHARE[width] }}>
         <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'end' }}>
-          <div style={{ display: 'flex', paddingLeft: 12, paddingRight: 12, paddingTop: 8, paddingBottom: 8, borderRadius: 10, backgroundColor: colors.surface2 }}>{line(120, colors.inkSubtle)}</div>
+          <div style={{ display: 'flex', paddingLeft: 12, paddingRight: 12, paddingTop: 8, paddingBottom: 8, borderRadius: 12, backgroundColor: colors.surface2 }}>{line(120, colors.inkSubtle)}</div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: gap / 2 }}>
           {line('92%')}

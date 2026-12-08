@@ -28,11 +28,11 @@ export function createSession(workspace: string) {
       threads.set(id, store)
       return store
     },
-    /** What the app starts with: a new thread to type in, and behind it the runs the last close cut off. Home if no
+    /** What the app starts with: a thread to type in (the unsent one left last time, else a new one), and behind it the runs the last close cut off. Home if no
      * thread can be started. */
     begin(): Page {
       try {
-        const id = app.newThread()
+        const id = app.firstThread()
         app.offerResumable()
         return { name: 'thread', id }
       } catch {

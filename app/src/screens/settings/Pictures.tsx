@@ -54,7 +54,7 @@ export const PictureChoice = memo(function PictureChoice({ testId, label, on, on
         aria-label={label}
         aria-selected={on}
         onClick={onPick}
-        style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.surface, cursor: 'pointer', focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+        style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.surface, cursor: 'pointer', hover: { backgroundColor: `${colors.ink}0d` }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
       />
     </div>
   )

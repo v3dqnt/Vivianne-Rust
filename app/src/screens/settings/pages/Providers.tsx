@@ -21,11 +21,11 @@ import { Routing } from './providers/Routing'
 type Cloud = { id: string; name: string; connected: boolean; saved: boolean; sourceLabel: string }
 
 /** The connected providers' marks, overlapping, and how many of how many are connected. */
-function Summary({ cloud }: { cloud: Cloud[] }) {
+const Summary = memo(function Summary({ cloud }: { cloud: Cloud[] }) {
   const { colors, scale } = useLook()
   const on = cloud.filter(provider => provider.connected)
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 0, padding: 20, borderRadius: radius.composer, backgroundColor: colors.surface1 }}>
+    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 0, padding: 20, borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
       {on.length > 0 && (
         // Placed, not pulled back with a negative margin: each mark sits 30 to the right of the one before.
         <div style={{ display: 'flex', position: 'relative', flexShrink: 0, height: 44, width: 44 + (Math.min(on.length, 5) - 1) * 30 }}>
@@ -37,18 +37,18 @@ function Summary({ cloud }: { cloud: Cloud[] }) {
         </div>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 2 }}>
-        <text style={{ color: colors.ink, fontSize: 20 * scale, fontWeight: 700 }}>{on.length ? `${on.length} of ${cloud.length} connected` : 'No provider connected yet'}</text>
+        <text style={{ color: colors.ink, fontSize: 20 * scale, fontWeight: 500 }}>{on.length ? `${on.length} of ${cloud.length} connected` : 'No provider connected yet'}</text>
         <Text size="sm" tone="subtle">{on.length ? on.map(provider => provider.name).join(', ') : 'Pick one below and paste its key to start.'}</Text>
       </div>
     </div>
   )
-}
+})
 
 /** A connected provider: its mark large, where its key comes from, and what can be done with it. */
 function Card({ provider, wide, onReplace, onMore, onRemove }: { provider: Cloud; wide: boolean; onReplace: () => void; onMore: () => void; onRemove: () => void }) {
   const { colors } = useLook()
   return (
-    <div testId={`provider-card-${provider.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 14, flexShrink: 0, width: wide ? '100%' : '48.9%', minWidth: 0, padding: 16, borderRadius: radius.composer, backgroundColor: colors.surface1 }}>
+    <div testId={`provider-card-${provider.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 14, flexShrink: 0, width: wide ? '100%' : '48.9%', minWidth: 0, padding: 16, borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <ProviderTile id={provider.id} name={provider.name} size={44} />
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 2 }}>
@@ -81,7 +81,7 @@ function PickView({ provider, picked, onPick }: { provider: Cloud; picked: boole
         aria-label={provider.name}
         aria-selected={picked}
         onClick={() => onPick(provider.id)}
-        style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.surface, cursor: 'pointer', focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+        style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.surface, cursor: 'pointer', hover: { backgroundColor: `${colors.ink}0d` }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
       />
     </div>
   )
@@ -122,7 +122,7 @@ export function ProvidersPage(props: PageProps) {
               <Summary cloud={page.cloud} />
               {on.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
-                  <div style={{ display: 'flex', paddingLeft: 16 }}><Text size="xs" tone="subtle" weight={600}>CONNECTED</Text></div>
+                  <div style={{ display: 'flex', paddingLeft: 16 }}><Text size="xs" tone="subtle" weight={600}>Connected</Text></div>
                   <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, flexShrink: 0 }}>
                     {on.map((provider, at) => (
                       <Card key={provider.id} provider={provider} wide={on.length % 2 === 1 && at === on.length - 1} onReplace={() => setPicked(picked === provider.id ? null : provider.id)} onMore={() => setKeysOf(provider)} onRemove={() => confirm.ask({ title: `Remove the ${provider.name} key?`, detail: 'It is deleted from this computer.', yes: 'Remove the key', go: () => void of.run('Removing', () => api.providers.deleteKey(provider.id)) })} />

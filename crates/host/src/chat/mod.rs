@@ -11,6 +11,7 @@ pub mod items;
 pub mod models;
 mod own_tools;
 mod remembering;
+pub use remembering::forget_memory;
 pub mod session;
 pub mod setup;
 pub mod shown;

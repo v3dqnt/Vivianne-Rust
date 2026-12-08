@@ -145,6 +145,47 @@ fn browser_header(tool: &ToolItem) -> Header {
     }
 }
 
+/// The advisor and the council, which are different things and read differently: the smaller model "consults the
+/// advisor" (one bigger model, mid-task), and the "council reviews" (several reviewers, finished work). While the
+/// call runs the row says so, so the person sees who the agent is waiting on; after, the chip is what they decided.
+fn review_header(tool: &ToolItem) -> Header {
+    let running = tool.output.is_none();
+    let (verb, target) = match (tool.name.as_str(), running) {
+        ("council_review", true) => ("Council reviewing", "the work"),
+        ("council_review", false) => ("Council reviewed", "the work"),
+        ("present_plan", true) => ("Advisor reviewing", "the plan"),
+        ("present_plan", false) => ("Advisor reviewed", "the plan"),
+        (_, true) => ("Consulting the advisor", ""),
+        (_, false) => ("Consulted the advisor", ""),
+    };
+    let key = if tool.name == "council_review" {
+        "council"
+    } else {
+        "advisor"
+    };
+    let verdict = tool
+        .details
+        .as_ref()
+        .and_then(|d| d[key]["verdict"].as_str());
+    let chip = verdict.map(|v| {
+        let (text, tone) = match v {
+            "approve" => ("Approved", Tone::Good),
+            "revise" | "open" => ("Changes suggested", Tone::Bad),
+            "need_facts" => ("Wants more facts", Tone::Plain),
+            "no_progress" => ("Closed, still open", Tone::Plain),
+            "not_reviewed" => ("Not reviewed", Tone::Bad),
+            _ => ("Answered", Tone::Plain),
+        };
+        (text.to_owned(), tone)
+    });
+    Header {
+        symbol: Symbol::Bot,
+        verb,
+        target: target.to_owned(),
+        chip,
+    }
+}
+
 /// A flat match: one arm per tool, so it stays one long function.
 #[must_use]
 #[allow(clippy::too_many_lines)]
@@ -299,6 +340,19 @@ pub fn header_of(tool: &ToolItem) -> Header {
             target: path,
             chip: None,
         },
+        "remember" => Header {
+            symbol: Symbol::Search,
+            verb: "Remembered",
+            target: "for later".to_owned(),
+            chip: None,
+        },
+        "memory_recall" => Header {
+            symbol: Symbol::Search,
+            verb: "Recalled",
+            target: "from memory".to_owned(),
+            chip: None,
+        },
+        "consult_advisor" | "present_plan" | "council_review" => review_header(tool),
         other if other.starts_with(vivianne_core::COMPUTER_PREFIX) => desktop_header(tool),
         other if other.starts_with(vivianne_core::BROWSER_PREFIX) => browser_header(tool),
         other => Header {
@@ -329,6 +383,36 @@ mod tests {
             is_error: false,
             details,
         }
+    }
+
+    #[test]
+    fn the_advisor_and_the_council_say_who_is_being_waited_on_and_what_they_decided() {
+        let running = |name| header_of(&tool(name, json!({}), None, None));
+        assert_eq!(running("consult_advisor").verb, "Consulting the advisor");
+        assert_eq!(running("council_review").verb, "Council reviewing");
+        assert_eq!(running("present_plan").verb, "Advisor reviewing");
+        assert!(running("council_review").chip.is_none());
+
+        let done = header_of(&tool(
+            "council_review",
+            json!({}),
+            Some("Council verdict: approve."),
+            Some(json!({"council": {"verdict": "approve"}})),
+        ));
+        assert_eq!(done.verb, "Council reviewed");
+        assert_eq!(done.chip, Some(("Approved".to_owned(), Tone::Good)));
+
+        let revised = header_of(&tool(
+            "consult_advisor",
+            json!({}),
+            Some("Advisor verdict: revise."),
+            Some(json!({"advisor": {"verdict": "revise"}})),
+        ));
+        assert_eq!(revised.verb, "Consulted the advisor");
+        assert_eq!(
+            revised.chip,
+            Some(("Changes suggested".to_owned(), Tone::Bad))
+        );
     }
 
     #[test]

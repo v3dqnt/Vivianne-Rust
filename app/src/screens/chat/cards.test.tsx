@@ -62,3 +62,23 @@ test('a block that is not a card stays shown as it was written', async () => {
   await screen.until(() => screen.said().includes('"kind":"bar"'))
   screen.unmount()
 }, 120_000)
+
+test('bars stand on an axis in proportion, a point says its value under the pointer, and a pie lists every slice', async () => {
+  const bar = block('chart', { kind: 'bar', title: 'Calls', labels: ['a', 'b', 'c'], values: [10, 40, 20], unit: 'calls' })
+  const pie = block('chart', { kind: 'pie', title: 'Share', labels: ['x', 'y'], values: [1, 3], unit: '' })
+  const { screen } = await reply(`${bar}\n\n${pie}`)
+  await screen.shows('Calls')
+  const tall = (await screen.window.getByTestId('chart-0-0-bar-1').bounds()).height
+  const short = (await screen.window.getByTestId('chart-0-0-bar-0').bounds()).height
+  expect(tall / short).toBeGreaterThan(3.5)
+  expect(tall / short).toBeLessThan(4.5)
+  // The plot takes the column's width, like the words.
+  expect((await screen.window.getByTestId('chart-0-0').bounds()).width).toBeGreaterThan(500)
+  await screen.hover('chart-0-0-point-1')
+  await screen.shows('b: 40 calls')
+  await screen.shows('25%')
+  await screen.shows('75%')
+  expect(await screen.there('chart-0-1-pie')).toBe(true)
+  if (process.env.SHOT) await screen.window.screenshot({ path: process.env.SHOT })
+  screen.unmount()
+}, 120_000)

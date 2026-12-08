@@ -299,8 +299,9 @@ pub fn resolve_with(
             origin: Origin::Settings,
         }
     } else {
+        // Teamwork is on unless it was turned off in settings or the environment.
         Setting {
-            value: false,
+            value: true,
             origin: Origin::Default,
         }
     };

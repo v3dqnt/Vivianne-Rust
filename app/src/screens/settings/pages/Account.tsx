@@ -36,11 +36,11 @@ const ACHIEVEMENTS: { name: string; about: string; icon: IconName }[] = [
 const Badge = memo(function Badge({ badge }: { badge: (typeof ACHIEVEMENTS)[number] }) {
   const { colors, scale } = useLook()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '32.6%', paddingTop: 16, paddingBottom: 14, paddingLeft: 8, paddingRight: 8, borderRadius: radius.composer - 4, backgroundColor: colors.surface2 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '32.6%', paddingTop: 16, paddingBottom: 14, paddingLeft: 8, paddingRight: 8, borderRadius: radius.surface - 4, backgroundColor: colors.surface2 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface3 }}>
         <Icon name={badge.icon} color={colors.inkSubtle} size={18} />
       </div>
-      <text style={{ width: '100%', textAlign: 'center', color: colors.inkMuted, fontSize: 13 * scale, fontWeight: 600 }}>{badge.name}</text>
+      <text style={{ width: '100%', textAlign: 'center', color: colors.inkMuted, fontSize: 13 * scale, fontWeight: 500 }}>{badge.name}</text>
       <text style={{ width: '100%', textAlign: 'center', color: colors.inkSubtle, fontSize: 11 * scale }}>{badge.about}</text>
     </div>
   )
@@ -77,13 +77,13 @@ function Profile({ api, shown, signOut, push }: PageProps & { shown: string | nu
           <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
             {/* Banner and picture share one box of fixed height; the picture sits absolutely on the banner's lower edge. */}
             <div style={{ display: 'flex', position: 'relative', flexShrink: 0, height: BANNER + FACE / 2 + 5 }}>
-            <div testId="account-banner" style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, height: BANNER, borderRadius: radius.composer, overflow: 'hidden', backgroundColor: colors.surface2 }}>
-              {profile.banner && <img src={profile.banner} objectFit="cover" style={{ width: '100%', height: BANNER, borderRadius: radius.composer }} />}
+            <div testId="account-banner" style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, height: BANNER, borderRadius: radius.surface, overflow: 'hidden', backgroundColor: colors.surface2 }}>
+              {profile.banner && <img src={profile.banner} objectFit="cover" style={{ width: '100%', height: BANNER, borderRadius: radius.surface }} />}
             </div>
             <div style={{ display: 'flex', position: 'absolute', top: BANNER - FACE / 2 - 5, left: 0, right: 0, justifyContent: 'center' }}>
             <div style={{ display: 'flex', flexShrink: 0, padding: 5, borderRadius: FACE / 2 + 5, backgroundColor: colors.canvas }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: colors.surface3 }}>
-                {profile.avatar ? <img src={profile.avatar} objectFit="cover" style={{ width: FACE, height: FACE, borderRadius: FACE / 2 }} /> : <text style={{ color: colors.ink, fontSize: 32 * scale, fontWeight: 600 }}>{profile.initials}</text>}
+                {profile.avatar ? <img src={profile.avatar} objectFit="cover" style={{ width: FACE, height: FACE, borderRadius: FACE / 2 }} /> : <text style={{ color: colors.ink, fontSize: 32 * scale, fontWeight: 500 }}>{profile.initials}</text>}
               </div>
             </div>
             </div>

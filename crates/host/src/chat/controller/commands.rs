@@ -59,7 +59,9 @@ impl Chat {
         let Some(token) = mentions::token(text, cursor) else {
             return Vec::new();
         };
-        let picks = if token.command {
+        let picks = if token.memory {
+            self.memory_choices(&token.query)
+        } else if token.command {
             self.slash_picks(&token.query)
         } else {
             self.completer().mentions(&token, &Stop::new())
@@ -80,6 +82,28 @@ impl Chat {
                 }
             })
             .collect()
+    }
+
+    /// What `/mem:` offers: the first words of what memory holds on the typed words, and the words themselves as a
+    /// topic. Memory is searched here, off the UI thread, as files are for `@`.
+    fn memory_choices(&self, query: &str) -> Vec<Pick> {
+        let root = self.workspace.display().to_string();
+        let found = crate::services::get()
+            .map(|services| {
+                let auth = services
+                    .events
+                    .try_state::<Arc<vivianne_ai::ai::auth::AuthState>>()
+                    .map(|state| (*state).clone());
+                services
+                    .handle()
+                    .block_on(vivianne_memory::capture::topic_choices(
+                        &root,
+                        query,
+                        auth.as_ref(),
+                    ))
+            })
+            .unwrap_or_default();
+        mentions::memory_picks(query, &found)
     }
 
     /// The project's files and conversations, looked after between keystrokes.

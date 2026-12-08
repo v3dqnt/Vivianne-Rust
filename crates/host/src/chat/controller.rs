@@ -30,6 +30,7 @@ const BATCH: Duration = Duration::from_millis(40);
 mod agent_models;
 mod alerts;
 mod commands;
+mod composer;
 mod controls;
 mod figures;
 mod models;
@@ -135,6 +136,9 @@ struct State {
     mode: Mode,
     /// The approval mode that approving a plan goes back to.
     before_plan: Mode,
+    /// A run has begun in plan mode since it was entered: only then is the last reply a plan, and not something said
+    /// before the person switched to planning.
+    planned: bool,
     /// The provider and model the next message goes to.
     selection: Selection,
     /// Every model the saved keys reach; empty until they are looked up.
@@ -157,6 +161,8 @@ struct State {
     run: u64,
     /// Who waits to hear what the turn under way answers.
     waiting: Vec<tokio::sync::oneshot::Sender<String>>,
+    /// What the message box holds and was set to, kept between launches (`saved::composer`).
+    box_: composer::Held,
 }
 
 pub struct Chat {
@@ -191,6 +197,7 @@ impl Chat {
                 title: None,
                 mode: Mode::default(),
                 before_plan: Mode::Ask,
+                planned: false,
                 selection,
                 models: Vec::new(),
                 completer: None,
@@ -202,6 +209,7 @@ impl Chat {
                 focused: true,
                 run: 0,
                 waiting: Vec::new(),
+                box_: composer::Held::default(),
             }),
             runtime,
             workspace,
@@ -297,6 +305,7 @@ impl Chat {
     /// Follows a run the session has started.
     fn start(self: &Arc<Self>, mut state: MutexGuard<'_, State>, run: Run) {
         state.running = true;
+        state.planned = state.mode == Mode::Plan;
         crate::tuning::run_started();
         state.run += 1;
         self.tell(ChatUpdate::Running(true));
@@ -399,6 +408,7 @@ impl Chat {
             // A workflow does not go on after a step that failed.
             state.steps.clear();
         }
+        self.settle_rows(&mut state);
         // Saved before the end is said, so whoever hears it finds the thread on disk.
         self.save(&state);
         state.running = false;
@@ -414,6 +424,14 @@ impl Chat {
         self.watch_jobs();
     }
 
+    /// Ends the tool rows a finished or stopped run left waiting, so none shows as running with nothing behind it.
+    fn settle_rows(&self, state: &mut State) {
+        for index in items::settle(&mut state.items) {
+            let item = state.items[index].clone();
+            self.tell(ChatUpdate::Updated { index, item });
+        }
+    }
+
     /// Stops the run in progress.
     pub fn cancel(&self) {
         let mut state = self.lock();
@@ -425,6 +443,7 @@ impl Chat {
         state.run += 1;
         state.running = false;
         crate::tuning::run_ended();
+        self.settle_rows(&mut state);
         self.push(&mut state, Item::Notice("Stopped.".to_owned()));
         self.tell(ChatUpdate::Running(false));
         Self::release(&mut state);
@@ -441,6 +460,63 @@ impl Chat {
             self.tell(ChatUpdate::Updated { index, item });
         }
         waiting
+    }
+
+    /// The person's answer to the agent's questions. `Err` says why it was refused, and the question stays open.
+    pub fn answer_questions(
+        self: &Arc<Self>,
+        id: &str,
+        answer: vivianne_interaction::Answer,
+    ) -> Result<(), String> {
+        if id.starts_with(items::LATE) {
+            return self.answer_late(id, answer);
+        }
+        let mut state = self.lock();
+        state.session.answer_questions(id, answer.clone())?;
+        if let Some(index) = items::answer_question(&mut state.items, id, &answer) {
+            let item = state.items[index].clone();
+            self.tell(ChatUpdate::Updated { index, item });
+        }
+        Ok(())
+    }
+
+    /// The answer to a question that was open when the app closed: its run is gone, so what the person chose is sent as
+    /// their next message, with the question it answers, and the agent carries on from there.
+    fn answer_late(
+        self: &Arc<Self>,
+        id: &str,
+        answer: vivianne_interaction::Answer,
+    ) -> Result<(), String> {
+        let mut state = self.lock();
+        if state.running {
+            return Err("wait for the run under way to finish".to_owned());
+        }
+        let questions = state
+            .items
+            .iter()
+            .find_map(|item| match item {
+                Item::Question {
+                    id: open,
+                    questions,
+                    answer: None,
+                } if open == id => Some(questions.clone()),
+                _ => None,
+            })
+            .ok_or_else(|| "that question is no longer open".to_owned())?;
+        vivianne_interaction::validate::check_answer(&questions, &answer)?;
+        if let Some(index) = items::answer_question(&mut state.items, id, &answer) {
+            let item = state.items[index].clone();
+            self.tell(ChatUpdate::Updated { index, item });
+        }
+        let thinking = state.thinking;
+        drop(state);
+        let text = format!(
+            "My answers to the questions you asked before the app was closed:
+{}",
+            vivianne_interaction::tool::render(&questions, &answer)
+        );
+        self.send(Message::words(&text, thinking));
+        Ok(())
     }
 
     /// Fills the chat from a saved thread: what was said, its name and its mode.

@@ -25,7 +25,7 @@ export function UnderTerminal({ folder, open, beside, onClose }: {
   return (
     <div testId="terminal-strip" style={{ display: 'flex', flexDirection: 'column', height: HEIGHT, flexShrink: 0, backgroundColor: colors.recess }}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 12, paddingRight: 12, flexShrink: 0 }}>
-        <Text size="label" tone="subtle" weight={600}>TERMINAL</Text>
+        <Text size="label" tone="subtle" weight={600}>Terminal</Text>
         <IconButton testId="terminal-close" icon="close" label="Hide the terminal" onPress={onClose} />
       </div>
       <TerminalPanel key={folder} folder={folder} open={open} columns={columns} lines={LINES} />

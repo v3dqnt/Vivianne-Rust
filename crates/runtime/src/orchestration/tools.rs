@@ -240,7 +240,9 @@ impl Tool for TaskOutput {
         };
         let id = text(args, "task_id").unwrap_or_default();
         let Some(handle) = Registry::global().get(&caller.thread, id) else {
-            return ToolResult::failure(format!("no subagent '{id}' in this conversation."));
+            return ToolResult::failure(format!(
+                "no subagent '{id}' in this conversation; task_output only reads subagents this conversation started with the task tool."
+            ));
         };
         if args.get("wait").and_then(Value::as_bool).unwrap_or(false) {
             handle.wait(wait_of(args, DEFAULT_WAIT_SECS)).await;
@@ -301,7 +303,7 @@ impl Tool for WaitTasks {
                     Some(h) => found.push(h),
                     None => {
                         return ToolResult::failure(format!(
-                            "no subagent '{id}' in this conversation."
+                            "no subagent '{id}' in this conversation; task_output only reads subagents this conversation started with the task tool."
                         ));
                     }
                 }
@@ -354,7 +356,9 @@ impl Tool for KillTask {
         };
         let id = text(args, "task_id").unwrap_or_default();
         let Some(handle) = Registry::global().get(&caller.thread, id) else {
-            return ToolResult::failure(format!("no subagent '{id}' in this conversation."));
+            return ToolResult::failure(format!(
+                "no subagent '{id}' in this conversation; task_output only reads subagents this conversation started with the task tool."
+            ));
         };
         if handle.kill(text(args, "reason").map(str::to_owned)) {
             ToolResult::ok(format!("Stopped {}.", handle.name))

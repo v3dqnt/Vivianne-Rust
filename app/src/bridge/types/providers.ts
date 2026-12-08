@@ -37,6 +37,17 @@ export interface Routing {
   slots: { id: string; label: string; value: string | null }[]
 }
 
+export interface AdvisorsPage {
+  advisor: string | null
+  advisors: { value: string; label: string; keyed: boolean }[]
+  members: { kind: 'api' | 'acp'; value: string; name: string }[]
+  /** Why the council as written is not in use. */
+  problem: string | null
+  agents: { id: string; name: string; ready: boolean }[]
+  min: number
+  max: number
+}
+
 export interface CodingAgent {
   id: string
   name: string

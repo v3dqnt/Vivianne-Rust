@@ -23,6 +23,15 @@ impl ChatHandle {
         Job::task(move || json(&chat.agent_models()))
     }
 
+    /// Takes back a memory the agent wrote in this conversation; says what it was.
+    #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+    pub fn forget_memory(&self, id: String) -> AsyncTask<Job> {
+        let root = self.chat.workspace().display().to_string();
+        crate::providers::read(move || async move {
+            vivianne_host::chat::forget_memory(&root, &id).await
+        })
+    }
+
     #[napi(catch_unwind)]
     pub fn set_agent_model(&self, id: String) {
         self.chat.set_agent_model(&id);
@@ -65,6 +74,20 @@ impl ChatHandle {
         self.chat.leave_plan();
     }
 
+    /// Keeps what is typed in the box and its thinking level, for the next launch. `chose`: the level was picked.
+    #[napi(catch_unwind)]
+    pub fn remember_composer(&self, draft: String, thinking: String, chose: bool) -> Result<()> {
+        self.chat
+            .remember_composer(&draft, word::<Thinking>(thinking)?, chose);
+        Ok(())
+    }
+
+    /// Puts the box back as it was left; the mode and model are set here. `{draft, thinking}` for the interface.
+    #[napi(catch_unwind)]
+    pub fn restore_composer(&self) -> Result<String> {
+        json(&self.chat.restore_composer())
+    }
+
     #[napi(catch_unwind)]
     pub fn approve_plan(&self, thinking: String) -> Result<()> {
         self.chat.approve_plan(word::<Thinking>(thinking)?);
@@ -86,8 +109,9 @@ impl ChatHandle {
     }
 
     #[napi(catch_unwind)]
-    pub fn select_model(&self, provider: String, id: String) {
-        self.chat.select_model(&provider, &id);
+    pub fn select_model(&self, provider: String, id: String, agent_model: Option<String>) {
+        self.chat
+            .select_model_with(&provider, &id, agent_model.as_deref());
     }
 
     /// What to offer for the `@` or `/` ending at `cursor`.
@@ -139,6 +163,26 @@ impl ChatHandle {
     #[napi(catch_unwind)]
     pub fn undo_last_run(&self) {
         self.chat.undo_last_run();
+    }
+
+    /// What undoing the newest run (`run`) or going back to a message (`rewind`) would do, file by file. Writes nothing.
+    #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+    pub fn undo_preview(&self, kind: String, index: u32) -> AsyncTask<Job> {
+        let chat = self.chat.clone();
+        Job::task(move || json(&chat.undo_preview(&kind, index as usize).map_err(failed)?))
+    }
+
+    /// The change one file would lose, as a unified diff.
+    #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+    pub fn undo_diff(&self, kind: String, index: u32, path: String) -> AsyncTask<Job> {
+        let chat = self.chat.clone();
+        Job::task(move || chat.undo_diff(&kind, index as usize, &path).map_err(failed))
+    }
+
+    /// Puts back only the named files; for `rewind`, `cut` also cuts the conversation back to the message.
+    #[napi(catch_unwind)]
+    pub fn undo_apply(&self, kind: String, index: u32, paths: Vec<String>, cut: bool) {
+        self.chat.undo_apply(&kind, index as usize, paths, cut);
     }
 
     #[napi(catch_unwind)]

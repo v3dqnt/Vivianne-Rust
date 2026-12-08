@@ -13,7 +13,19 @@ export interface UpdateStatus {
 }
 
 export interface Reliability {
-  autoRetry: boolean
+  /** What to do about each kind of failure: tries, waits, and where to go after. */
+  rules: {
+    id: string
+    label: string
+    hint: string
+    retries: number
+    wait: number
+    then: string
+    models: { provider: string; id: string }[]
+    maxRetries: number
+    minWait: number
+    maxWait: number
+  }[]
   toolTuning: boolean
   hivemind: boolean
   hivemindModel: string

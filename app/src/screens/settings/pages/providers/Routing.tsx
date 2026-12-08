@@ -1,5 +1,5 @@
 // Which model does which job.
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { PressButton } from '../../../../ui/button'
 import { Switch } from '../../../../ui/controls'
 import { Read } from '../../../../ui/page'
@@ -8,7 +8,7 @@ import { Picker } from '../../Picker'
 import type { PageProps } from '../../backend'
 import { Item, Section, TINT } from '../../List'
 
-export function Routing({ api }: PageProps) {
+export const Routing = memo(function Routing({ api }: PageProps) {
   const of = useResource(() => api.providers.routing())
   const [slot, setSlot] = useState<{ id: string; label: string } | null>(null)
   return (
@@ -32,11 +32,11 @@ export function Routing({ api }: PageProps) {
           {slot && (
             <Picker
               title={`Model for ${slot.label}`}
-              load={async () => api.providers.routingModels()}
+              load={async () => (await api.providers.routingModels()).map(one => { const [provider = '', ...id] = one.value.split('/'); return { provider, id: id.join('/'), name: one.label.replace(' (' + provider + ')', '') } })}
               onClose={() => setSlot(null)}
-              onPick={value => {
+              onPick={(provider, id) => {
                 setSlot(null)
-                void of.run('Saving', () => api.providers.setRoutingModel(slot.id, value))
+                void of.run('Saving', () => api.providers.setRoutingModel(slot.id, provider + '/' + id))
               }}
             />
           )}
@@ -44,4 +44,4 @@ export function Routing({ api }: PageProps) {
       )}
     </Read>
   )
-}
+})

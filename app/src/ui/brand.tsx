@@ -71,11 +71,11 @@ export function BrandTile({ id, name, size = 22 }: { id: string; name: string; s
   const mark = MARKS[id.toLowerCase()]
   const side = size * scale
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: side, height: side, borderRadius: side * 0.26, backgroundColor: mark ? colors.surface2 : tone(name) }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: side, height: side, borderRadius: side * 0.26, backgroundColor: mark ? colors.surface2 : tone(name), pointerEvents: 'none' }}>
       {mark ? (
         <svg source={recoloured(mark)} style={{ width: side * 0.64, height: side * 0.64, color: colors.ink }} />
       ) : (
-        <text style={{ color: '#ffffff', fontSize: side * 0.5, fontWeight: 600 }}>{(name[0] ?? '?').toUpperCase()}</text>
+        <text style={{ color: '#ffffff', fontSize: side * 0.5, fontWeight: 500 }}>{(name[0] ?? '?').toUpperCase()}</text>
       )}
     </div>
   )
@@ -87,11 +87,11 @@ function ProviderTileView({ id, name, size = 40 }: { id: string; name: string; s
   const brand = PROVIDERS[id]
   const side = size * scale
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: side, height: side, borderRadius: side * 0.22, backgroundColor: brand?.ground ?? tone(name) }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: side, height: side, borderRadius: side * 0.22, backgroundColor: brand?.ground ?? tone(name), pointerEvents: 'none' }}>
       {brand ? (
         <svg source={recoloured(brand.mark)} style={{ width: side * 0.56, height: side * 0.56, color: brand.ink }} />
       ) : (
-        <text style={{ color: '#ffffff', fontSize: side * 0.46, fontWeight: 700 }}>{(name[0] ?? '?').toUpperCase()}</text>
+        <text style={{ color: '#ffffff', fontSize: side * 0.46, fontWeight: 500 }}>{(name[0] ?? '?').toUpperCase()}</text>
       )}
     </div>
   )
@@ -120,7 +120,7 @@ function AppTileView({ id, name, size = 40 }: { id: string; name: string; size?:
       {app?.svg ? (
         <svg source={recoloured(app.svg)} style={{ width: side * 0.56, height: side * 0.56, color: app.ground ? ink : colors.ink }} />
       ) : (
-        <text style={{ color: '#ffffff', fontSize: side * 0.46, fontWeight: 700 }}>{(name[0] ?? '?').toUpperCase()}</text>
+        <text style={{ color: '#ffffff', fontSize: side * 0.46, fontWeight: 500 }}>{(name[0] ?? '?').toUpperCase()}</text>
       )}
     </div>
   )

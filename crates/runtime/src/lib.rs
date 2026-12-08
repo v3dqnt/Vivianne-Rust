@@ -7,6 +7,7 @@
 //! other models live in [`resilience`].
 
 pub mod activity;
+pub mod advisor;
 mod agent;
 pub mod archive;
 pub mod attachments;
@@ -19,6 +20,7 @@ mod condensed;
 pub mod config;
 pub mod context;
 mod controls;
+pub mod council;
 pub mod deliverables;
 pub mod dormant;
 pub mod edits;
@@ -55,6 +57,7 @@ pub mod thread_refs;
 pub mod thread_tools;
 pub mod title;
 pub mod workspace_context;
+mod write_cap;
 
 pub use agent::{Agent, AgentError, Checkpoint, ContextSource, ResultFilter, Target};
 pub use condensed::Condensed;

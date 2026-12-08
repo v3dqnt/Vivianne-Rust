@@ -16,7 +16,7 @@ test('the strip shows and hides a terminal under the page, and the shell is kept
   expect(await screen.there('terminal')).toBe(false)
 
   await screen.press('toggle-terminal')
-  await screen.shows('TERMINAL')
+  await screen.shows('Terminal')
   await screen.until(() => screen.said().includes('viv-under-'))
   await screen.type('terminal', 'e c h o space k e p t - h e r e enter')
   await screen.until(() => screen.said().split('kept-here').length > 2)

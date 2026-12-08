@@ -18,8 +18,8 @@ pub struct Seed {
 impl Default for Seed {
     fn default() -> Self {
         Self {
-            background: 0x141415,
-            accent: 0x5e6ad2,
+            background: 0x121212,
+            accent: 0x4c9dff,
             contrast: 0.5,
         }
     }
@@ -105,14 +105,27 @@ pub fn derive(seed: Seed) -> Palette {
     let (pole, anti) = if dark { (WHITE, BLACK) } else { (BLACK, WHITE) };
     let canvas = ensure(seed.background, anti, &[pole], 12.0);
     let step = |t: f64| mix(canvas, pole, t * k);
-    let (recess, surface_1, surface_2, surface_3) =
-        (step(0.04), step(0.055), step(0.087), step(0.125));
-    let sidebar = mix(canvas, BLACK, if dark { 0.4 } else { 0.04 });
+    // Taste Code's ladder (`DESIGN.md`): one rung per step, flat, the page darker than the rail.
+    let (recess, surface_1, surface_2, surface_3) = if dark {
+        (step(0.034), step(0.06), step(0.094), step(0.125))
+    } else {
+        (step(0.02), step(0.012), step(0.04), step(0.075))
+    };
+    // The page is the darkest ground in the dark and the lightest in the light; the sidebar sits one clear step off it.
+    let sidebar = if dark {
+        mix(canvas, WHITE, 0.05)
+    } else {
+        mix(canvas, BLACK, 0.035)
+    };
     let on = [canvas, sidebar, recess, surface_1, surface_2, surface_3];
     let text = |t: f64, min: f64| ensure(mix(canvas, pole, t), pole, &on, min);
-    let ink = text(0.97, 7.0);
+    let ink = text(if dark { 0.957 } else { 0.88 }, 7.0);
     let status = |base: u32| ensure(base, pole, &on, 4.5);
-    let (success, warning, danger) = (status(0x30d158), status(0xff9f0a), status(0xff453a));
+    let (success, warning, danger) = if dark {
+        (status(0x6fbf8e), status(0xf2c94c), status(0xe5687a))
+    } else {
+        (status(0x16803c), status(0x946800), status(0xbe123c))
+    };
     let on_accent = if contrast_ratio(seed.accent, WHITE) >= contrast_ratio(seed.accent, BLACK) {
         WHITE
     } else {
@@ -126,11 +139,25 @@ pub fn derive(seed: Seed) -> Palette {
         surface_1,
         surface_2,
         surface_3,
-        hairline: step(0.14),
-        hairline_strong: step(0.205),
+        hairline: step(if dark { 0.094 } else { 0.098 }),
+        hairline_strong: step(if dark { 0.162 } else { 0.157 }),
         ink,
-        ink_muted: text(0.77 + 0.16 * c, 4.5),
-        ink_subtle: text(0.46 + 0.20 * c, 4.5),
+        ink_muted: text(
+            if dark {
+                0.60 + 0.16 * c
+            } else {
+                0.63 + 0.15 * c
+            },
+            7.0,
+        ),
+        ink_subtle: text(
+            if dark {
+                0.44 + 0.16 * c
+            } else {
+                0.51 + 0.16 * c
+            },
+            5.5,
+        ),
         ink_disabled: mix(canvas, pole, 0.40),
         accent: seed.accent,
         accent_text: ensure(seed.accent, pole, &on, 4.5),

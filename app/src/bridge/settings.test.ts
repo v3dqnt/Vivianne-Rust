@@ -5,12 +5,10 @@ import { settings } from './index'
 test('reliability changes are saved and refused ones say why', async () => {
   // The whole run shares one home, so what is set here is put back for the screens drawn after.
   const before = settings.reliability()
-  await settings.setAutoRetry(false)
   await settings.addFallback('openai/gpt-5-nano')
   await settings.addFallback('openai/gpt-5-nano')
   await settings.setLimit('maxActiveSubagents', 1_000_000)
   const page = settings.reliability()
-  expect(page.autoRetry).toBe(false)
   expect(page.fallbacks).toEqual([{ provider: 'openai', id: 'gpt-5-nano' }])
   const limit = page.limits.find(l => l.id === 'maxActiveSubagents')!
   expect(limit.value).toBe(limit.max)
@@ -19,8 +17,26 @@ test('reliability changes are saved and refused ones say why', async () => {
   await settings.removeFallback(0)
   expect(settings.reliability().fallbacks).toEqual([])
 
-  await settings.setAutoRetry(before.autoRetry)
   await settings.setLimit('maxActiveSubagents', before.limits.find(l => l.id === 'maxActiveSubagents')!.value)
+})
+
+test('a rule for a kind of failure is saved with its models, held in range, and put back to the default', async () => {
+  await settings.resetFailureRules()
+  const ids = settings.reliability().rules.map(rule => rule.id)
+  expect(ids).toEqual(['overloaded', 'connection_lost', 'timeout', 'no_connection', 'quota', 'key'])
+  await settings.setFailureRule('timeout', 99, 0, 'models')
+  await settings.addFailureRuleModel('timeout', 'openai/gpt-5-nano')
+  await settings.addFailureRuleModel('timeout', 'openai/gpt-5-nano')
+  const timeout = settings.reliability().rules.find(rule => rule.id === 'timeout')!
+  expect([timeout.retries, timeout.wait, timeout.then]).toEqual([timeout.maxRetries, timeout.minWait, 'models'])
+  expect(timeout.models).toEqual([{ provider: 'openai', id: 'gpt-5-nano' }])
+  expect(settings.setFailureRule('nonsense', 1, 1, 'stop')).rejects.toThrow('no rule')
+  expect(settings.setFailureRule('timeout', 1, 1, 'elsewhere')).rejects.toThrow('stop, fallbacks or models')
+  expect(settings.addFailureRuleModel('timeout', 'nonsense')).rejects.toThrow('provider/model-id')
+  await settings.removeFailureRuleModel('timeout', 0)
+  expect(settings.reliability().rules.find(rule => rule.id === 'timeout')!.models).toEqual([])
+  await settings.resetFailureRules()
+  expect(settings.reliability().rules.find(rule => rule.id === 'timeout')!.then).toBe('fallbacks')
 })
 
 test('the old-conversation, learning, hivemind and tuning switches are saved and read back', async () => {

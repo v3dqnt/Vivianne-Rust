@@ -10,10 +10,9 @@ import { ring } from '../../ui/raised'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Attachments } from './Attachments'
-import { AgentModelMenu, ModelMenu } from './ModelMenu'
+import { ModelMenu } from './ModelMenu'
 import { Offered } from './Offered'
 import { ProjectMenu, type Place } from './ProjectMenu'
-import { ThinkingMenu } from './ThinkingMenu'
 import { QuoteCards } from './QuoteCards'
 import type { ThreadState, ThreadStore } from './store'
 
@@ -82,7 +81,7 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
       <div
         testId="composer-card"
         onFileDrop={event => store.addAttachments(event.paths ?? [])}
-        style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 12, paddingRight: 12, paddingTop: 12, paddingBottom: 10, borderRadius: radius.composer + 2, backgroundColor: colors.surface1, boxShadow: [ring(typing ? colors.hairlineStrong : colors.hairline)] }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 12, paddingRight: 12, paddingTop: 12, paddingBottom: 10, borderRadius: radius.composer, backgroundColor: colors.surface1, boxShadow: [ring(typing ? colors.hairlineStrong : colors.hairline)] }}
       >
         {state.problem && <Text testId="composer-problem" tone="danger">{state.problem}</Text>}
         {state.quotes.length > 0 && <QuoteCards quotes={state.quotes} onRemove={store.unquote} />}
@@ -120,9 +119,7 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
             {place && <ProjectMenu place={place} branch={state.figures?.branch ?? null} />}
           </div>
           <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 2 }}>
-            <ThinkingMenu state={state} store={store} />
             <ModelMenu state={state} store={store} onSettings={onSettings} />
-            <AgentModelMenu state={state} store={store} />
             <IconButton testId="voice" icon="mic" label="Voice input is not available yet" box={28 * scale} glyph={16 * scale} disabled onPress={() => {}} />
             {state.running ? (
               <IconButton testId="stop" icon="stop" label="Stop" primary round box={28 * scale} glyph={16 * scale} onPress={store.stop} />

@@ -1,15 +1,29 @@
 // The marketplace's front: search and categories over the directory, the first project wide, and the rest as cards;
 // or the projects you are in and the ones you asked to join.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { PressButton } from '../../ui/button'
-import { Choice, Keep } from '../../ui/controls'
+import { Choice } from '../../ui/controls'
+import { raised } from '../../ui/raised'
+import { SearchBar } from '../../ui/search'
+import { radius, useLook } from '../../ui/theme'
 import { Line } from '../../ui/page'
 import { Text } from '../../ui/text'
 import { Empty, Group } from '../settings/Group'
 import type { Shared } from './Explore'
 import { AppCard, Featured, Grid } from './Market'
 
-export function Front({ shared }: { shared: Shared }) {
+/** A section's name in the label style, with how many are in it. */
+function Heading({ title, count }: { title: string; count?: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'baseline', gap: 6, flexShrink: 0, paddingTop: 4 }}>
+      <Text size="label" tone="subtle" weight={500}>{title}</Text>
+      {count !== undefined && <Text size="label" tone="subtle">{count}</Text>}
+    </div>
+  )
+}
+
+export function Front({ shared, account }: { shared: Shared; account?: ReactNode }) {
+  const { colors, dark } = useLook()
   const { page, run, act } = shared
   const front = page.front
   const [category, setCategory] = useState(front.category)
@@ -18,35 +32,51 @@ export function Front({ shared }: { shared: Shared }) {
   const [first, ...rest] = front.listings
   const featured = !searching && first && rest.length >= 3 ? first : null
   const cards = featured ? rest : front.listings
+  const browsing = front.tab === 'discover'
+  const pick = (picked: string) => {
+    setCategory(picked)
+    run({ call: 'search', text: front.search, category: picked })
+  }
   return (
     <>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+      <div testId="explore-header" style={{ display: 'flex', flexDirection: 'column', gap: 20, flexShrink: 0, padding: 24, borderRadius: radius.composer, backgroundColor: colors.surface1, boxShadow: raised(dark) }}>
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'start', gap: 16 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 4 }}>
+            <Text size="title" weight={600}>Shared projects</Text>
+            <Text tone="muted">{browsing ? 'Find a project to join or copy, or share one of yours.' : 'The projects you are in, and the ones you asked to join.'}</Text>
+          </div>
+          {account}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {browsing ? <SearchBar testId="project-search" label="Search projects" placeholder="Search projects by name or what they do" initial={front.search} onSearch={text => run({ call: 'search', text, category })} /> : <div style={{ display: 'flex', flexGrow: 1 }} />}
+          <PressButton testId="new-project" kind="primary" onPress={() => run({ call: 'newProject' })}>New project</PressButton>
+        </div>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, flexShrink: 0 }}>
         <Choice testId="front" value={front.tab} onPick={tab => run({ call: 'front', front: tab })} options={[{ id: 'discover', label: 'Browse' }, { id: 'yours', label: 'Joined' }] as const} />
-        <div style={{ display: 'flex', flexGrow: 1 }} />
-        <PressButton testId="new-project" kind="primary" onPress={() => run({ call: 'newProject' })}>New project</PressButton>
+        {browsing && front.categories.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 2, minWidth: 0 }}>
+            {[{ id: '', label: 'All' }, ...front.categories.map(id => ({ id, label: id.length <= 2 ? id.toUpperCase() : id[0]!.toUpperCase() + id.slice(1) }))].map(option => (
+              <PressButton key={option.id} testId={`category-${option.id}`} kind="quiet" selected={category === option.id} onPress={() => pick(option.id)}>{option.label}</PressButton>
+            ))}
+          </div>
+        )}
       </div>
       {front.tab === 'discover' ? (
         <>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flexShrink: 0 }}>
-            <Keep testId="project-search" width={460} label="Search projects" placeholder="Search projects" initial={front.search} action="Search" onKeep={text => run({ call: 'search', text: text.trim(), category })} />
-            {front.categories.length > 0 && (
-              <Choice testId="category" options={[{ id: '', label: 'All' }, ...front.categories.map(id => ({ id, label: id }))]} value={category} onPick={picked => {
-                setCategory(picked)
-                run({ call: 'search', text: front.search, category: picked })
-              }} />
-            )}
-          </div>
-          {featured && <Featured id={featured.id} name={featured.name} summary={featured.summary} chips={featured.chips} onOpen={() => run({ call: 'show', id: featured.id })} />}
+          {featured && (
+            <>
+              <Heading title="Featured" />
+              <Featured id={featured.id} name={featured.name} summary={featured.summary} chips={featured.chips} onOpen={() => run({ call: 'show', id: featured.id })} />
+            </>
+          )}
           {front.listings.length === 0 ? (
             <Group>
               <Empty>{front.looking ? 'Looking…' : searching ? 'No project matches. Try other words, or All.' : 'No projects shared yet. Yours could be the first: press New project.'}</Empty>
             </Group>
           ) : (
             <>
-              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'baseline', gap: 8, flexShrink: 0 }}>
-                <Text size="base" weight={600}>{searching ? 'Results' : featured ? 'More projects' : 'Projects'}</Text>
-                <Text size="xs" tone="subtle">{`${front.listings.length}${front.more ? '+' : ''}`}</Text>
-              </div>
+              <Heading title={searching ? 'Results' : featured ? 'More projects' : 'Projects'} count={`${front.listings.length}${front.more ? '+' : ''}`} />
               <Grid>
                 {cards.map(card => <AppCard key={card.id} testId={`project-${card.id}`} id={card.id} name={card.name} summary={card.summary} chips={card.chips} onOpen={() => run({ call: 'show', id: card.id })} />)}
               </Grid>
@@ -62,11 +92,11 @@ export function Front({ shared }: { shared: Shared }) {
         <>
           {front.yours.length === 0 ? (
             <Group title="Your projects">
-              <Empty>None yet. Start one with New project, or join one from Discover.</Empty>
+              <Empty>None yet. Start one with New project, or join one from Browse.</Empty>
             </Group>
           ) : (
             <>
-              <Text size="base" weight={600}>Your projects</Text>
+              <Heading title="Your projects" count={String(front.yours.length)} />
               <Grid>
                 {front.yours.map(mine => (
                   <AppCard

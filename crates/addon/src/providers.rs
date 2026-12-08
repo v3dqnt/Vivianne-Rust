@@ -5,6 +5,7 @@ use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use serde::Serialize;
 use vivianne_host::services::{self, Services};
+use vivianne_host::settings::advisors;
 use vivianne_host::settings::providers::{self, agents, custom, keys, routing};
 
 use crate::chat::{failed, json};
@@ -122,6 +123,26 @@ pub fn set_routing_switch(which: String, on: bool) -> AsyncTask<Job> {
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn set_routing_model(slot: String, model: Option<String>) -> AsyncTask<Job> {
     change(move || async move { routing::set_model(&slot, model.as_deref()).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn advisors_page() -> AsyncTask<Job> {
+    read(|| async { Ok(advisors::read().await) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_advisor(model: Option<String>) -> AsyncTask<Job> {
+    change(move || async move { advisors::set_advisor(model.as_deref()).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn add_council_member(kind: String, value: String) -> AsyncTask<Job> {
+    change(move || async move { advisors::add_member(&kind, &value).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn remove_council_member(kind: String, value: String) -> AsyncTask<Job> {
+    change(move || async move { advisors::remove_member(&kind, &value).await })
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]

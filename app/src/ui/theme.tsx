@@ -47,4 +47,4 @@ export function Surface({ children }: { children: ReactNode }) {
 export const SECONDARY = 'Quicksand'
 
 /** Corner radii (`DESIGN.md`, `rounded`). */
-export const radius = { tab: 4, control: 5, surface: 8, composer: 10 } as const
+export const radius = { tab: 8, control: 8, surface: 12, composer: 20 } as const

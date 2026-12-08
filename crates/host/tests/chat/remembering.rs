@@ -101,13 +101,16 @@ fn every_turn_is_noted_and_comes_back_with_a_later_request() {
     // The same conversation has it already; another one is told.
     let mut w = crate::world(provider.clone());
     say(&mut w, "release the new version");
+    // What memory brought is shown as a row of its own, "Recalled from memory", and never inside a message.
+    let items = w.chat.items();
+    let rows = items
+        .iter()
+        .filter(|i| format!("{i:?}").contains("<recalled_memory>"))
+        .collect::<Vec<_>>();
+    assert_eq!(rows.len(), 1, "{items:?}");
     assert!(
-        w.chat
-            .items()
-            .iter()
-            .all(|i| !format!("{i:?}").contains("<recalled_memory>")),
-        "{:?}",
-        w.chat.items()
+        format!("{:?}", rows[0]).contains("memory_recall"),
+        "{rows:?}"
     );
     let sent = provider.sent.lock().unwrap();
     let last = sent.last().unwrap();

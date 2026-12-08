@@ -59,7 +59,6 @@ export function Choice<T extends string>({ options, value, onPick, testId }: {
               borderRadius: radius.tab,
               cursor: 'pointer',
               backgroundColor: on ? colors.surface3 : 'transparent',
-              boxShadow: on ? { offsetX: 0, offsetY: 1, blurRadius: 3, spreadRadius: 0, color: '#00000059' } : [],
               hover: on ? {} : { backgroundColor: colors.surface2 },
               focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },
             }}

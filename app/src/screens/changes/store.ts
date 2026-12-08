@@ -2,7 +2,11 @@
 import { history, suggestMessage, type HistoryFile, type HistoryPick, type HistoryView } from '../../bridge'
 import { createState } from '../../ui/state'
 
+export type Lens = 'feed' | 'timeline'
+
 export interface ChangesState {
+  /** How the history is shown: as the Feed's cards, or as the Timeline's rows. */
+  lens: Lens
   view: HistoryView | null
   picked: HistoryPick | null
   diff: { patch: string } | { note: string } | null
@@ -24,7 +28,7 @@ const words = (error: unknown) => (error instanceof Error ? error.message : Stri
 
 export function createChangesStore(root: string) {
   const page = history(root)
-  const state = createState<ChangesState>({ view: null, picked: null, diff: null, open: {}, files: {}, busy: null, problem: null, discard: null, commit: null })
+  const state = createState<ChangesState>({ lens: 'feed', view: null, picked: null, diff: null, open: {}, files: {}, busy: null, problem: null, discard: null, commit: null })
   const { get, change } = state
   let asked = 0
   let reading = false
@@ -103,6 +107,7 @@ export function createChangesStore(root: string) {
   return {
     ...state,
     refresh,
+    show: (lens: Lens) => change({ lens }),
     pick(picked: HistoryPick) {
       change({ picked, diff: null })
       void readDiff()

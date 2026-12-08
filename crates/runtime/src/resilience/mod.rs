@@ -5,8 +5,10 @@ mod backoff;
 mod chain;
 mod failure;
 mod retry;
+mod scenario;
 
 pub use backoff::Backoff;
 pub use chain::{Chain, STICKY_FOR};
 pub use failure::{Failure, FailureKind};
-pub use retry::{RetryPolicy, Retrying, Stopped, retry};
+pub use retry::{Plan, RetryPolicy, Retrying, Stopped, retry, retry_by};
+pub use scenario::{BUDGET, MAX_RETRIES, Rule, Rules, Scenario, Then, WAIT_RANGE};

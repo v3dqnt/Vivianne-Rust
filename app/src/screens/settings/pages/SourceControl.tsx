@@ -73,10 +73,9 @@ export function SourceControlPage(props: PageProps) {
             {picking && (
               <Picker
                 title={picking === 'writer' ? 'Model that writes' : 'Model that reviews'}
-                load={async () => (await api.sourceControl.models()).map(m => ({ value: `${m.provider}\n${m.model}`, label: `${m.provider}/${m.model}` }))}
+                load={async () => (await api.sourceControl.models()).map(m => ({ provider: m.provider, id: m.model, name: m.model }))}
                 onClose={() => setPicking(null)}
-                onPick={value => {
-                  const [provider = '', model = ''] = value.split('\n')
+                onPick={(provider, model) => {
                   setPicking(null)
                   save(() => (picking === 'writer' ? api.sourceControl.setWriter(project, { provider, model }) : api.sourceControl.setReviewer(project, { provider, model })))
                 }}

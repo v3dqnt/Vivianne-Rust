@@ -11,10 +11,9 @@ import type { ReviewsState, ReviewsStore } from './store'
 type Shared = { detail: PullDetail; state: ReviewsState; store: ReviewsStore }
 
 export function Conversation({ detail, state, store }: Shared) {
-  const { pull, reviews } = detail
+  const { reviews } = detail
   return (
     <>
-      <Comment who={pull.author} when={pull.opened} text={pull.body} />
       {reviews.problem && <Text tone="danger">{reviews.problem}</Text>}
       {reviews.rows.map(said => <Comment key={said.id} who={said.who} when={said.when} text={said.text} />)}
       <WriteBox testId="comment-box" send="comment-send" label="Comment" placeholder="Leave a comment" action="Comment" value={state.draft} rows={2} onChange={store.type} onSend={store.comment} />

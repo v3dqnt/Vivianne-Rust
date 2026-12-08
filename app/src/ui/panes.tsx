@@ -8,15 +8,38 @@ import { radius, useLook } from './theme'
 import { fill } from './layout'
 
 export function Panes({ children }: { children: ReactNode }) {
-  return <div style={{ display: 'flex', flexDirection: 'row', ...fill, gap: 14, paddingLeft: 14, paddingRight: 14, paddingTop: 4, paddingBottom: 14 }}>{children}</div>
+  const { colors } = useLook()
+  // One surface for the list and what is picked from it, with a line between: not two cards.
+  return (
+    <div style={{ display: 'flex', flexDirection: 'row', ...fill, paddingLeft: 14, paddingRight: 14, paddingTop: 4, paddingBottom: 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'row', ...fill, overflow: 'hidden', borderRadius: radius.surface + 4, backgroundColor: colors.surface1 }}>{children}</div>
+    </div>
+  )
 }
 
 /** `width` holds it to a side; without one it takes the room left. */
 export function Pane({ testId, width, children }: { testId: string; width?: number; children: ReactNode }) {
-  const look = useLook()
+  const { colors } = useLook()
+  // A column of the one surface `Panes` draws; one that is held to a side has a line on its edge.
   return (
-    <div testId={testId} style={{ display: 'flex', flexDirection: 'column', ...(width ? { width, flexShrink: 0, minHeight: 0 } : fill), overflow: 'hidden', borderRadius: radius.composer + 4, backgroundColor: paper(look), boxShadow: raised(look.dark) }}>
-      {children}
+    <div style={{ display: 'flex', flexDirection: 'row', ...(width ? { width, flexShrink: 0, minHeight: 0 } : fill) }}>
+      <div testId={testId} style={{ display: 'flex', flexDirection: 'column', ...fill, minWidth: 0 }}>
+        {children}
+      </div>
+      {width && <div style={{ width: 1, flexShrink: 0, backgroundColor: colors.hairline }} />}
+    </div>
+  )
+}
+
+/** A pane's heading, as a Settings page's: its name, and a line on what it is for. */
+export function PaneHead({ title, about, end }: { title: string; about?: string; end?: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 8, paddingLeft: 16, paddingRight: 12, paddingTop: 14, paddingBottom: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 2 }}>
+        <Text size="lg" weight={600}>{title}</Text>
+        {about && <Text size="xs" tone="subtle">{about}</Text>}
+      </div>
+      {end}
     </div>
   )
 }
@@ -55,10 +78,10 @@ export function WriteBox({ testId, send, label, placeholder, action, value, onCh
     onChange: (event: { value?: string | null }) => onChange(event.value ?? ''),
     onSubmit: onSend,
     theme: { caret: colors.accentText, textMuted: colors.inkSubtle, textFaint: colors.inkSubtle, textDim: colors.inkSubtle },
-    style: { color: colors.ink, fontFamily: font, fontSize: 14 * scale, lineHeight: 22 * scale, width: '100%' },
+    style: { color: colors.ink, fontFamily: font, fontSize: 14.5 * scale, lineHeight: 22 * scale, width: '100%' },
   } as const
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'end', flexShrink: 0, gap: 8, paddingLeft: 14, paddingRight: 8, paddingTop: 8, paddingBottom: 8, borderRadius: radius.composer, backgroundColor: look.dark ? colors.surface2 : paper(look), boxShadow: lifted(dark) }}>
+    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'end', flexShrink: 0, gap: 8, paddingLeft: 14, paddingRight: 8, paddingTop: 8, paddingBottom: 8, borderRadius: radius.composer, backgroundColor: look.dark ? colors.surface1 : paper(look), boxShadow: lifted(dark) }}>
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, paddingTop: 3, paddingBottom: 3 }}>
         {rows ? <textarea {...shared} minRows={rows} maxRows={10} /> : <input {...shared} />}
       </div>

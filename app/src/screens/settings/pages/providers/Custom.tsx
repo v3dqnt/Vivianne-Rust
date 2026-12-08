@@ -1,5 +1,6 @@
-// Your own endpoints: adding one, its models, and removing it.
-import { useState } from 'react'
+// Your own endpoints: adding one, its models, and removing it. The form to add one opens from a row: drawn always, it
+// cost the page a few milliseconds a frame for something used once.
+import { memo, useState } from 'react'
 import { ProviderTile } from '../../../../ui/brand'
 import { PressButton } from '../../../../ui/button'
 import { Choice, Keep, useConfirm } from '../../../../ui/controls'
@@ -11,17 +12,19 @@ import type { PageProps } from '../../backend'
 import { Labeled } from '../../Group'
 import { Item, Pad, Section, TINT } from '../../List'
 
-export function Custom({ api }: PageProps) {
+export const Custom = memo(function Custom({ api }: PageProps) {
   const of = useResource(() => api.providers.custom())
   const confirm = useConfirm()
   const [formats] = useState(() => api.providers.formats())
   const [name, setName] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
   const [format, setFormat] = useState(formats[0]?.id ?? '')
+  const [adding, setAdding] = useState(false)
   const add = async () => {
     if (await of.run('Adding', () => void api.providers.saveCustom({ name: name.trim(), baseUrl: baseUrl.trim(), format }))) {
       setName('')
       setBaseUrl('')
+      setAdding(false)
     }
   }
   return (
@@ -46,11 +49,13 @@ export function Custom({ api }: PageProps) {
                 </div>
               </div>
             ))}
-            {list.length === 0 && <Item icon="network" color={TINT.grey} title="None yet" detail="Add one below: any OpenAI-style address works" />}
+            {!adding && <Item icon="network" color={TINT.grey} title={list.length ? 'Add another' : 'None yet'} detail="Any OpenAI-style address works" end={
+              <PressButton testId="custom-open" onPress={() => setAdding(true)}>Add an endpoint</PressButton>
+            } />}
           </Section>
         )}
       </Read>
-      <Section title="Add an endpoint" note="Save its key afterwards">
+      {adding && <Section title="Add an endpoint" note="Save its key afterwards">
         <Pad>
           <div style={{ display: 'flex', flexDirection: 'row', gap: 12, flexShrink: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, flexBasis: 0, minWidth: 0 }}>
@@ -68,11 +73,12 @@ export function Custom({ api }: PageProps) {
             <Text size="xs" tone="muted">Speaks</Text>
             <Choice testId="format" options={formats} value={format} onPick={setFormat} />
             <div style={{ display: 'flex', flexGrow: 1 }} />
+            <PressButton testId="custom-cancel" kind="quiet" onPress={() => setAdding(false)}>Cancel</PressButton>
             <PressButton testId="custom-add" kind="primary" onPress={() => void add()}>Add endpoint</PressButton>
           </div>
         </Pad>
-      </Section>
+      </Section>}
       {confirm.box}
     </>
   )
-}
+})

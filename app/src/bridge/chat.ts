@@ -2,7 +2,7 @@
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { BackgroundWork } from './types/panels'
-import type { AgentModels, Asked, AttachedFile, Taken, ChatUpdate, Choices, Controls, Item, Mode, ModelChoice, ReplyPart, Sent, Shown, Step, Suggestion, Thinking } from './types/chat'
+import type { AgentModels, AskAnswer, Asked, AttachedFile, Taken, ChatUpdate, Choices, Controls, Item, Mode, ModelChoice, ReplyPart, Sent, Shown, Step, Suggestion, Thinking, UndoKind, UndoPlan } from './types/chat'
 import { native, type NativeChat } from './native'
 
 export const start = native.start
@@ -27,11 +27,13 @@ function chatCalls(chat: NativeChat) {
     sendRaw: (json: string) => chat.send(json),
     cancel: () => chat.cancel(),
     answer: (id: string, allow: boolean) => chat.answer(id, allow),
+    answerQuestions: (id: string, answer: AskAnswer): string | null => chat.answerQuestions(id, JSON.stringify(answer)),
     items: (): Item[] => JSON.parse(chat.items()),
     open: (thread: string) => chat.open(thread),
     controls: (): Controls => JSON.parse(chat.controls()),
     choices: composerChoices,
     attached: attachedFiles,
+    forgetMemory: async (id: string): Promise<string> => JSON.parse(await chat.forgetMemory(id)),
     agentModels: async (): Promise<AgentModels | null> => JSON.parse(await chat.agentModels()),
     setAgentModel: (id: string) => chat.setAgentModel(id),
     setMode: (mode: Mode) => chat.setMode(mode),
@@ -43,7 +45,7 @@ function chatCalls(chat: NativeChat) {
     approvePlan: (thinking: Thinking) => chat.approvePlan(thinking),
     lookUpModels: () => chat.lookUpModels(),
     models: (): ModelChoice[] => JSON.parse(chat.models()),
-    selectModel: (provider: string, id: string) => chat.selectModel(provider, id),
+    selectModel: (provider: string, id: string, agentModel?: string) => chat.selectModel(provider, id, agentModel),
     suggest: async (text: string, cursor: number): Promise<Suggestion[]> =>
       JSON.parse(await chat.suggest(text, cursor)),
     command: (name: string): Asked | null => JSON.parse(chat.command(name)),
@@ -61,6 +63,13 @@ function chatCalls(chat: NativeChat) {
     stopJob: (id: string) => chat.stopJob(id),
     stopSubagent: (id: string) => chat.stopSubagent(id),
     rewind: (index: number) => chat.rewind(index),
+    // The box between launches: what is typed and the thinking level are kept; the mode and model are kept by Rust.
+    rememberComposer: (draft: string, thinking: Thinking, chose: boolean) => chat.rememberComposer(draft, thinking, chose),
+    restoreComposer: (): { draft: string; thinking: Thinking | null } => JSON.parse(chat.restoreComposer()),
+    // What undoing the newest run, or going back to a message, would do. Nothing is written until `undoApply`.
+    undoPreview: async (kind: UndoKind, index = 0): Promise<UndoPlan> => JSON.parse(await chat.undoPreview(kind, index)),
+    undoDiff: (kind: UndoKind, index: number, path: string): Promise<string> => chat.undoDiff(kind, index, path),
+    undoApply: (kind: UndoKind, index: number, paths: string[], cut: boolean) => chat.undoApply(kind, index, paths, cut),
     messageText: (index: number) => chat.messageText(index),
     refreshFigures: () => chat.refreshFigures(),
     setFocused: (focused: boolean) => chat.setFocused(focused),
@@ -73,6 +82,8 @@ export function openApp(workspace: string, onUpdates: (batch: AppUpdate[]) => vo
     start: () => app.start(),
     workspace: () => app.workspace(),
     newThread: () => app.newThread(),
+    // At launch: the unsent thread whose draft was left, or a new one.
+    firstThread: () => app.firstThread(),
     openSaved: (id: string) => app.openSaved(id),
     thread: (id: string) => {
       const chat = app.thread(id)

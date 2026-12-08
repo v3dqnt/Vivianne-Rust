@@ -15,7 +15,7 @@ export function Standing({ state, store, folder }: { state: ThreadState; store: 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {state.signIn && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: radius.composer, backgroundColor: colors.surface1 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
           <Text>{`${state.signIn.name} is not signed in. Run this in a terminal:`}</Text>
           <text style={{ color: colors.ink, fontFamily: 'Consolas', fontSize: 13 }}>{state.signIn.command}</text>
           <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>

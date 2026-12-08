@@ -20,7 +20,7 @@ use crate::compact;
 use crate::context::{self, Breakdown};
 use crate::history;
 use crate::repeats::Repeats;
-use crate::resilience::{Chain, Failure, RetryPolicy, Stopped, retry};
+use crate::resilience::{Chain, Failure, RetryPolicy, Rules, Stopped, Then, retry, retry_by};
 use crate::sections::{Sections, order};
 use crate::workspace_context::{WorkspaceContext, touched_paths};
 
@@ -117,11 +117,20 @@ pub struct Agent {
     tools: Toolbox,
     max_steps: usize,
     retry: RetryPolicy,
+    /// What to do about each kind of failure. Without it, the policy above and the fallbacks in order.
+    rules: Option<Rules>,
     /// What the agent is for right now. Set through [`Agent::set_mode`]; read at every step, so a change takes
     /// effect on the next model call.
     mode: Mutex<Mode>,
     /// Tool calls waiting for the user's yes or no, by call id.
     asking: Mutex<HashMap<String, oneshot::Sender<bool>>>,
+    /// Where the `ask` tool's questions wait for the person; `None` when nobody can be asked.
+    questions: Option<vivianne_interaction::Broker>,
+    /// The advisor, when one is on for this thread.
+    advisory: Option<Arc<crate::advisor::Advisory>>,
+    /// The LLM council, when one is on for this thread: a different module from the advisor above (see
+    /// `crate::council`), shown finished work rather than consulted mid-task.
+    council: Option<Arc<crate::council::Council>>,
     /// How many tokens the chosen model can hold, 0 when its provider does not say.
     window: AtomicU32,
     /// How long the conversation was when condensing it last failed; 0 when it has not. Asking again at once would
@@ -248,9 +257,13 @@ impl Agent {
             tools,
             max_steps: DEFAULT_MAX_STEPS,
             retry: RetryPolicy::default(),
+            rules: None,
             // A library caller has nobody to ask; an app that has sets `Mode::Ask`.
             mode: Mutex::new(Mode::Auto),
             asking: Mutex::default(),
+            questions: None,
+            advisory: None,
+            council: None,
             window: AtomicU32::new(0),
             summary_failed_at: AtomicUsize::new(0),
             workspace: None,
@@ -579,6 +592,59 @@ impl Agent {
         }
     }
 
+    /// Lets the agent ask the person questions with the `ask` tool. Without this the tool is not offered, so a run
+    /// nobody watches (an automation, a subagent) never waits on a person.
+    #[must_use]
+    pub fn with_questions(mut self) -> Self {
+        let broker = vivianne_interaction::Broker::new();
+        self.tools
+            .add(vivianne_interaction::AskTool(broker.clone()));
+        self.questions = Some(broker);
+        self
+    }
+
+    /// Turns the advisor on: `consult_advisor` and `present_plan` are offered, and the advisor sees what this agent
+    /// sees. `advisor` is only ever a model from `vivianne_core::advisors`; the caller checks that.
+    #[must_use]
+    pub fn with_advisor(mut self, advisor: Target) -> Self {
+        let advisory = crate::advisor::Advisory::new(Arc::new(ProviderCounsel(advisor)));
+        self.tools
+            .add(crate::advisor::ConsultAdvisor(advisory.clone()));
+        self.tools
+            .add(crate::advisor::PresentPlan(advisory.clone()));
+        self.advisory = Some(advisory);
+        self
+    }
+
+    /// Turns on an LLM council in place of the lone advisor: `members`, each already named and built (an API model
+    /// over `ProviderCounsel`, a coding agent over `crate::council::AcpCounsel`), review the same finished work at
+    /// once through the one `council_review` tool. The caller resolves `vivianne_core::council::Member`s into these
+    /// before calling this; the agent only runs what it is given.
+    #[must_use]
+    pub fn with_council(
+        mut self,
+        members: Vec<(String, Arc<dyn crate::advisor::Counsel>)>,
+    ) -> Self {
+        let council = crate::council::Council::new(members);
+        self.tools
+            .add(crate::council::CouncilReview(council.clone()));
+        self.council = Some(council);
+        self
+    }
+
+    /// The person's answer to an [`AgentEvent::Question`]. `Err` says why it was refused: it did not fit the
+    /// questions (the question stays open, so the surface can try again), or it is no longer open.
+    pub fn answer_questions(
+        &self,
+        id: &str,
+        answer: vivianne_interaction::Answer,
+    ) -> Result<(), String> {
+        self.questions
+            .as_ref()
+            .ok_or_else(|| "this agent asks no questions".to_owned())?
+            .answer(id, answer)
+    }
+
     /// Limits how long a tool call may run when the tool names no limit of its own.
     #[must_use]
     pub fn with_tool_timeout(mut self, limit: std::time::Duration) -> Self {
@@ -703,6 +769,14 @@ impl Agent {
         self
     }
 
+    /// What to do about each kind of failure: how often to try again, and where to go after. It replaces the retry
+    /// policy and the plain walk through the fallbacks.
+    #[must_use]
+    pub fn with_rules(mut self, rules: Rules) -> Self {
+        self.rules = Some(rules);
+        self
+    }
+
     /// Run until the model stops asking for tools. New messages are appended to
     /// `history`. Dropping the returned future cancels the run.
     pub async fn run(
@@ -724,6 +798,21 @@ impl Agent {
         thinking: Thinking,
         cancel: &CancellationToken,
     ) -> Result<(), AgentError> {
+        if let Some(broker) = &self.questions {
+            // Weak, so the agent's broker does not keep the run's channel open after the run has ended.
+            let events = events.downgrade();
+            broker.attach(Some(std::sync::Arc::new(move |pending| {
+                if let Some(events) = events.upgrade() {
+                    send(
+                        &events,
+                        AgentEvent::Question {
+                            id: pending.id,
+                            questions: pending.questions,
+                        },
+                    );
+                }
+            })));
+        }
         // A run the person started gives the jobs their wakes back.
         let asked = history.iter().rev().find(|m| m.role == Role::User);
         let woke = self
@@ -784,9 +873,12 @@ impl Agent {
         }
         let mut attempts = Attempts::default();
         let mut repeats = Repeats::default();
+        let mut writes = crate::write_cap::Writes::default();
         let mut condensed_for_overflow = false;
         // Whether files changed since anything checked them, and whether the model was already reminded once.
         let (mut unchecked, mut reminded) = (false, false);
+        // Whether the plan went through `present_plan`, and whether the model was already told it must.
+        let (mut presented, mut told_to_present) = (false, false);
         // Where the conversation had moved its working directory, read back from what it did (also after a resume).
         self.tools
             .working_directory()
@@ -883,9 +975,27 @@ impl Agent {
                     );
                     continue;
                 }
+                // With an advisor on, a plan is shown only through present_plan: once per run, it is told so.
+                if self.advisory.is_some()
+                    && self.mode() == Mode::Plan
+                    && !presented
+                    && !told_to_present
+                    && history.last().is_some_and(|m| !m.text.trim().is_empty())
+                {
+                    told_to_present = true;
+                    history.push(
+                        Message::context(
+                            "[You are in Plan mode with an advisor on. Present the plan by calling present_plan with it, so it is reviewed and shown to the person as a plan. Do not only write it in a reply.]",
+                            vivianne_core::context::ContextSource::Reminder,
+                        )
+                        .at(crate::workspace_context::now_ms()),
+                    );
+                    continue;
+                }
                 send(events, AgentEvent::Done);
                 return Ok(());
             }
+            presented |= calls.iter().any(|c| c.name == "present_plan");
             // What the model asked for is durable before any of it happens.
             self.save_now(history)?;
             touched.extend(calls.iter().flat_map(|c| touched_paths(&c.args)));
@@ -902,7 +1012,7 @@ impl Agent {
                     history,
                     events,
                     cancel,
-                    (&mut attempts, &mut repeats, turn),
+                    (&mut attempts, &mut repeats, &mut writes, turn),
                 )
                 .await;
             if stopped {
@@ -929,7 +1039,12 @@ impl Agent {
         history: &mut Vec<Message>,
         events: &UnboundedSender<AgentEvent>,
         cancel: &CancellationToken,
-        (attempts, repeats, turn): (&mut Attempts, &mut Repeats, Option<&crate::edits::Turn>),
+        (attempts, repeats, writes, turn): (
+            &mut Attempts,
+            &mut Repeats,
+            &mut crate::write_cap::Writes,
+            Option<&crate::edits::Turn>,
+        ),
     ) -> bool {
         let mut stopped = false;
         let mut next = 0;
@@ -946,15 +1061,23 @@ impl Agent {
                 next + 1
             };
             let group = &calls[next..end];
+            // Past the turn's limit on memory writes, the call is answered and not run.
+            let refused: Vec<Option<String>> =
+                group.iter().map(|call| writes.refuse(call)).collect();
             let answers = if stopped {
                 vec![None; group.len()]
             } else {
-                futures::future::join_all(group.iter().map(|call| async {
-                    tokio::select! {
-                        () = cancel.cancelled() => None,
-                        answer = self.run_tool(call, events, turn) => Some(answer),
-                    }
-                }))
+                futures::future::join_all(group.iter().zip(&refused).map(
+                    |(call, refused)| async move {
+                        if let Some(why) = refused {
+                            return Some(Self::refuse_call(call, why, events));
+                        }
+                        tokio::select! {
+                            () = cancel.cancelled() => None,
+                            answer = self.run_tool(call, events, turn) => Some(answer),
+                        }
+                    },
+                ))
                 .await
             };
             for (call, answer) in group.iter().zip(answers) {
@@ -992,34 +1115,56 @@ impl Agent {
         thinking: Thinking,
         cancel: &CancellationToken,
     ) -> Result<Step, AgentError> {
+        if let Some(advisory) = &self.advisory {
+            advisory.see(self.system_prompt(self.mode()), history);
+        }
+        if let Some(council) = &self.council {
+            council.see(self.system_prompt(self.mode()), history);
+        }
         let mut last_error: Option<ProviderError> = None;
-        let order = self.chain.order();
-        for (turn, &index) in order.iter().enumerate() {
-            let target = &self.targets[index];
-            if let Some(previous) = &last_error {
-                let from = self.targets[order[turn - 1]].name();
+        // The places to try, in order: the fallbacks to start with, and what a failure's rule says after that.
+        let mut queue: std::collections::VecDeque<(Option<usize>, Target)> = self
+            .chain
+            .order()
+            .into_iter()
+            .map(|index| (Some(index), self.targets[index].clone()))
+            .collect();
+        let mut tried: Vec<String> = Vec::new();
+        while let Some((index, target)) = queue.pop_front() {
+            if let (Some(previous), Some(from)) = (&last_error, tried.last()) {
                 send(
                     events,
                     AgentEvent::Fallback {
-                        from,
+                        from: from.clone(),
                         to: target.name(),
                         reason: Failure::from(previous).short(),
                     },
                 );
             }
             match self
-                .open_with_retry(target, history, thinking, events, cancel)
+                .open_with_retry(&target, history, thinking, events, cancel)
                 .await
             {
                 Ok(opened) => {
-                    self.chain.answered(index);
+                    if let Some(index) = index {
+                        self.chain.answered(index);
+                    }
                     return Ok(collect(opened, events).await?);
                 }
                 Err(error) => {
                     let failure = Failure::from(&error);
+                    tried.push(target.name());
                     last_error = Some(error);
-                    if !failure.is_worth_another_target() {
-                        break;
+                    match self.where_next(&failure) {
+                        Then::Stop => break,
+                        Then::Fallbacks => {}
+                        Then::Models(models) => {
+                            queue = models
+                                .into_iter()
+                                .filter(|model| !tried.contains(&model.name()))
+                                .map(|model| (None, model))
+                                .collect();
+                        }
                     }
                 }
             }
@@ -1029,6 +1174,16 @@ impl Agent {
                 ProviderError::Unavailable("No model is set up to answer.".to_owned())
             })
             .into())
+    }
+
+    /// Where a failure that retrying did not get past sends the call. Without rules: the next fallback, unless every
+    /// model would fail the same way.
+    fn where_next(&self, failure: &Failure) -> Then {
+        match &self.rules {
+            Some(rules) => rules.rule(failure.scenario()).then.clone(),
+            None if failure.is_worth_another_target() => Then::Fallbacks,
+            None => Then::Stop,
+        }
     }
 
     /// Opens a stream on `target`, retrying passing failures. A failure is only seen as such before
@@ -1063,12 +1218,18 @@ impl Agent {
                 },
             );
         };
-        let outcome = retry(&self.retry, cancel, on_retry, |_| async {
+        let attempt = |_| async {
             open(target, &request, events)
                 .await
                 .map_err(|error| Failure::from(&error))
-        })
-        .await;
+        };
+        let outcome = match &self.rules {
+            Some(rules) => {
+                let plan = |failure: &Failure| rules.plan(failure.scenario());
+                retry_by(crate::resilience::BUDGET, plan, cancel, on_retry, attempt).await
+            }
+            None => retry(&self.retry, cancel, on_retry, attempt).await,
+        };
         match outcome {
             Ok(opened) => Ok(opened),
             Err(Stopped::Failed(failure)) => Err(ProviderError::Failed(failure.message)),
@@ -1355,6 +1516,30 @@ impl Agent {
         Message::tool_result(&call.id, output).failing(result.is_error)
     }
 
+    /// Answers a call without running it, as a tool row that failed with `why`.
+    fn refuse_call(call: &ToolCall, why: &str, events: &UnboundedSender<AgentEvent>) -> Message {
+        send(
+            events,
+            AgentEvent::ToolStart {
+                id: call.id.clone(),
+                name: call.name.clone(),
+                args: call.args.clone(),
+            },
+        );
+        send(
+            events,
+            AgentEvent::ToolEnd {
+                id: call.id.clone(),
+                name: call.name.clone(),
+                output: why.to_owned(),
+                is_error: true,
+                details: None,
+                args: None,
+            },
+        );
+        Message::tool_result(&call.id, why.to_owned()).failing(true)
+    }
+
     fn request(
         &self,
         target: &Target,
@@ -1419,6 +1604,33 @@ async fn open(
         asked,
         answered: std::time::Instant::now(),
     })
+}
+
+/// The advisor's (and the council's) way to a model: one request, no tools, the whole reply as text.
+pub(crate) struct ProviderCounsel(pub(crate) Target);
+
+#[async_trait::async_trait]
+impl crate::advisor::Counsel for ProviderCounsel {
+    async fn answer(
+        &self,
+        system: Option<String>,
+        messages: Vec<Message>,
+    ) -> Result<String, String> {
+        let request = ChatRequest {
+            model: self.0.model.clone(),
+            system,
+            messages,
+            tools: Vec::new(),
+            thinking: Thinking::Off,
+            images: Vec::new(),
+        };
+        let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
+        let opened = open(&self.0, &request, &sink)
+            .await
+            .map_err(|e| e.to_string())?;
+        let (text, ..) = collect(opened, &sink).await.map_err(|e| e.to_string())?;
+        Ok(text)
+    }
 }
 
 /// What one model call came to: its text, the tool calls it asked for, what it used, and how long it took.
@@ -1514,6 +1726,7 @@ mod tests {
     use vivianne_tools::Tool;
 
     use super::*;
+    use crate::resilience::Rule;
 
     const RATE_LIMIT: &str = "429 Too Many Requests: rate limit exceeded";
     const ONE_SECOND: Duration = Duration::from_secs(1);
@@ -3285,6 +3498,82 @@ three
         assert_eq!(second.calls(), 0);
     }
 
+    fn rules_for(overloaded: Rule, timeout: Rule) -> Rules {
+        let stop = || Rule {
+            retries: 0,
+            wait: Duration::from_secs(1),
+            then: Then::Stop,
+        };
+        Rules::new([overloaded, stop(), timeout, stop(), stop(), stop()])
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_timeout_goes_to_the_model_its_rule_names_not_to_the_fallbacks() {
+        let broken = Scripted::named("a", vec![Reply::Refuse("request timed out")]);
+        let fallback = Scripted::named("b", vec![]);
+        let chosen = Scripted::named(
+            "c",
+            vec![Reply::Events(vec![
+                ChatEvent::Text("from c".into()),
+                ChatEvent::Done,
+            ])],
+        );
+        let rules = rules_for(
+            Rule {
+                retries: 0,
+                wait: Duration::from_secs(1),
+                then: Then::Fallbacks,
+            },
+            Rule {
+                retries: 0,
+                wait: Duration::from_secs(1),
+                then: Then::Models(vec![Target::new(chosen.clone(), "m3")]),
+            },
+        );
+        let agent = Agent::new(broken.clone(), "m1", None, toolbox())
+            .with_fallbacks(vec![Target::new(fallback.clone(), "m2")])
+            .with_rules(rules);
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("x");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        assert_eq!(history[1].text, "from c");
+        assert_eq!(broken.calls(), 1, "its rule asks for no retry");
+        assert_eq!(fallback.calls(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_rule_that_says_stop_ends_the_run_and_its_retries_are_the_number_asked_for() {
+        let broken = Scripted::named("a", (0..8).map(|_| Reply::Refuse(RATE_LIMIT)).collect());
+        let fallback = Scripted::named("b", vec![]);
+        let rules = rules_for(
+            Rule {
+                retries: 2,
+                wait: Duration::from_secs(1),
+                then: Then::Stop,
+            },
+            Rule {
+                retries: 0,
+                wait: Duration::from_secs(1),
+                then: Then::Stop,
+            },
+        );
+        let agent = Agent::new(broken.clone(), "m1", None, toolbox())
+            .with_fallbacks(vec![Target::new(fallback.clone(), "m2")])
+            .with_rules(rules);
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("x");
+        let error = agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("rate limit"));
+        assert_eq!(broken.calls(), 3, "the call and two retries");
+        assert_eq!(fallback.calls(), 0);
+    }
+
     #[tokio::test]
     async fn stopping_mid_tool_still_answers_every_tool_call() {
         let provider = Scripted::new(vec![vec![
@@ -3314,5 +3603,235 @@ three
         assert_eq!(answered, ["c1", "c2"]);
         assert!(history[2].text.contains("cancelled"));
         assert_eq!(drain(rx).await.last(), Some(&AgentEvent::Stopped));
+    }
+
+    #[tokio::test]
+    async fn a_question_to_the_person_waits_for_the_answer_and_gives_it_to_the_model() {
+        use vivianne_interaction::{Answer, AnswerItem};
+        let ask = ChatEvent::ToolCall(ToolCall {
+            id: "q1".into(),
+            name: "ask".into(),
+            args: json!({ "questions": [{
+                "id": "db",
+                "question": "Which database?",
+                "options": [{ "label": "Postgres" }, { "label": "SQLite" }]
+            }]}),
+        });
+        let provider = Scripted::new(vec![vec![ask, ChatEvent::Done], vec![ChatEvent::Done]]);
+        // Plan mode, which refuses everything that is not look-only: asking is one of those.
+        let agent = Arc::new(Agent::new(provider, "m", None, toolbox()).with_questions());
+        agent.set_mode(Mode::Plan);
+        let (tx, mut rx) = unbounded_channel();
+        let task = tokio::spawn({
+            let agent = agent.clone();
+            async move {
+                let mut history = user("x");
+                agent
+                    .run(&mut history, &tx, Thinking::default())
+                    .await
+                    .unwrap();
+                history
+            }
+        });
+        let id = loop {
+            if let Some(AgentEvent::Question { id, .. }) = rx.recv().await {
+                break id;
+            }
+        };
+        // An answer that does not fit is refused and the question stays open.
+        let wrong = Answer {
+            answers: vec![AnswerItem {
+                id: "db".into(),
+                selected: vec!["Mongo".into()],
+                custom: None,
+            }],
+        };
+        assert!(agent.answer_questions(&id, wrong).is_err());
+        let right = Answer {
+            answers: vec![AnswerItem {
+                id: "db".into(),
+                selected: vec!["SQLite".into()],
+                custom: None,
+            }],
+        };
+        assert_eq!(agent.answer_questions(&id, right), Ok(()));
+        let history = task.await.unwrap();
+        assert_eq!(history[2].text, "Which database? (db): SQLite");
+    }
+
+    #[tokio::test]
+    async fn the_advisor_sees_what_the_agent_sent_and_its_verdict_reaches_the_model_in_plan_mode() {
+        let consult = ChatEvent::ToolCall(ToolCall {
+            id: "a1".into(),
+            name: "consult_advisor".into(),
+            args: json!({ "question": "sqlite or postgres?", "facts": ["one user (README)"] }),
+        });
+        let main = Scripted::new(vec![vec![consult, ChatEvent::Done], said("ok"), said("ok")]);
+        let advisor = Scripted::new(vec![said(
+            r#"{"verdict":"revise","points":["start with sqlite"]}"#,
+        )]);
+        let agent = Agent::new(main.clone(), "m", Some("SYS".into()), toolbox())
+            .with_advisor(Target::new(advisor.clone(), "adv"));
+        agent.set_mode(Mode::Plan);
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("pick a database");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        // The model got the verdict back as the tool's result.
+        assert!(history.iter().any(|m| m.text.contains("start with sqlite")));
+        // The advisor was sent the same system text and first message, no tools, and its own turn last.
+        let seen = advisor.seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert!(seen[0].tools.is_empty() && seen[0].model == "adv");
+        assert_eq!(seen[0].messages[0].text, "pick a database");
+        assert!(
+            seen[0]
+                .messages
+                .last()
+                .unwrap()
+                .text
+                .contains("sqlite or postgres?")
+        );
+        assert_eq!(seen[0].system, main.seen.lock().unwrap()[0].system);
+    }
+
+    #[tokio::test]
+    async fn a_plan_written_as_a_reply_is_sent_back_once_to_go_through_present_plan() {
+        let main = Scripted::new(vec![said("1. do it"), said("1. do it")]);
+        let advisor = Scripted::new(Vec::new());
+        let agent = Agent::new(main.clone(), "m", None, toolbox())
+            .with_advisor(Target::new(advisor, "adv"));
+        agent.set_mode(Mode::Plan);
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("plan it");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        // Told once, then let through: the advisor never blocks.
+        assert_eq!(main.seen.lock().unwrap().len(), 2);
+        assert!(
+            history
+                .iter()
+                .any(|m| m.text.contains("calling present_plan"))
+        );
+    }
+
+    #[tokio::test]
+    async fn without_an_advisor_a_plan_reply_ends_the_run() {
+        let main = Scripted::new(vec![said("1. do it")]);
+        let agent = Agent::new(main.clone(), "m", None, toolbox());
+        agent.set_mode(Mode::Plan);
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("plan it");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        assert_eq!(main.seen.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_agent_with_no_advisor_is_not_offered_its_tools() {
+        let agent = Agent::new(Scripted::new(Vec::new()), "m", None, toolbox());
+        let names: Vec<String> = agent
+            .tools
+            .definitions()
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert!(
+            !names
+                .iter()
+                .any(|n| n == "consult_advisor" || n == "present_plan")
+        );
+    }
+
+    #[tokio::test]
+    async fn an_agent_that_cannot_ask_is_not_offered_the_tool() {
+        let agent = Agent::new(Scripted::new(Vec::new()), "m", None, toolbox());
+        assert!(agent.tools.definitions().iter().all(|d| d.name != "ask"));
+        assert!(
+            agent
+                .answer_questions(
+                    "ask-1",
+                    vivianne_interaction::Answer {
+                        answers: Vec::new()
+                    }
+                )
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_run_of_an_agent_that_can_ask_still_closes_its_event_channel_when_it_ends() {
+        let agent =
+            Agent::new(Scripted::new(vec![said("done")]), "m", None, toolbox()).with_questions();
+        let (tx, mut rx) = unbounded_channel();
+        let mut history = user("x");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        drop(tx);
+        // Whoever reads the events stops only when every sender is gone; the agent must not hold one.
+        let closed = tokio::time::timeout(Duration::from_secs(5), async {
+            while rx.recv().await.is_some() {}
+        })
+        .await;
+        assert!(closed.is_ok());
+    }
+
+    /// Stands in for the memory tool.
+    struct Remember;
+
+    #[async_trait]
+    impl Tool for Remember {
+        fn name(&self) -> &'static str {
+            "remember"
+        }
+        async fn execute(&self, _args: &Value, _cwd: &str) -> ToolResult {
+            ToolResult {
+                content: "Remembered".to_owned(),
+                is_error: false,
+                details: None,
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_turn_may_save_only_so_many_memories() {
+        let mut tools = Toolbox::new(std::path::Path::new("."));
+        tools.add(Remember);
+        let mut reply: Vec<ChatEvent> =
+            (0..7).map(|n| call(&format!("m{n}"), "remember")).collect();
+        reply.push(ChatEvent::Done);
+        let agent = Agent::new(
+            Scripted::new(vec![reply, vec![ChatEvent::Done]]),
+            "m",
+            None,
+            tools,
+        );
+        let (tx, _rx) = unbounded_channel();
+        let mut history = user("x");
+        agent
+            .run(&mut history, &tx, Thinking::default())
+            .await
+            .unwrap();
+        let answers: Vec<&str> = history
+            .iter()
+            .filter(|m| m.role == Role::Tool)
+            .map(|m| m.text.as_str())
+            .collect();
+        assert_eq!(
+            answers
+                .iter()
+                .filter(|a| a.starts_with("Remembered"))
+                .count(),
+            5
+        );
+        assert_eq!(answers.iter().filter(|a| a.contains("the most")).count(), 2);
     }
 }

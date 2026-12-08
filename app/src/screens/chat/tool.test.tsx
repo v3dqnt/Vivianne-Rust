@@ -74,3 +74,35 @@ test('each tool has a view of its own', async () => {
     screen.unmount()
   }
 }, 120_000)
+
+test('a memory the agent wrote shows what it said and can be taken back from its row', async () => {
+  const forgotten: string[] = []
+  const store = createThreadStore({ ...standIn().chat, forgetMemory: async id => (forgotten.push(id), 'ok') }, async () => {})
+  const screen = await mount(
+    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1 }}>
+      <Chat store={store} />
+    </div>,
+    1100,
+    900,
+  )
+  const header: ToolHeader = { symbol: 'search', verb: 'Remembered', target: 'for later', chip: null }
+  store.apply([{ kind: 'reset', value: [call('m1', header, { kind: 'remembered', value: { id: 'abcdef1234', text: 'use sqlite' } })] }])
+  await screen.press('tool-m1')
+  await screen.shows('use sqlite')
+  await screen.press('forget-abcdef1234')
+  await screen.shows('Forgotten.')
+  expect(forgotten).toEqual(['abcdef1234'])
+  screen.unmount()
+}, 120_000)
+
+test('the council and the advisor read as a verdict, the question, and points under who made them', async () => {
+  const body: ToolBody = {
+    kind: 'review',
+    value: { council: true, verdict: 'revise', question: 'Is the ranking sound?', facts: 3, points: [['claude-acp', 'Verify each item first.'], ['codex-acp', 'The schema has no index.'], ['claude-acp', 'Count #11 once.']], needs: [] },
+  }
+  const screen = await open([call('rev', head('Council reviewed', ['Changes suggested', 'bad']), body, 'raw words', false)])
+  await screen.press('tool-rev')
+  for (const words of ['Changes suggested', '3 facts considered', 'Is the ranking sound?', 'claude-acp', 'codex-acp', '• Verify each item first.', '• The schema has no index.']) await screen.shows(words)
+  expect(screen.said()).not.toContain('Council verdict')
+  screen.unmount()
+}, 60_000)

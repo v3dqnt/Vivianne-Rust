@@ -27,14 +27,18 @@ fn text_result(content: String) -> ToolResult {
 fn schema_remember() -> Value {
     json!({
         "name": "remember",
-        "description": "Save a lasting fact, preference or correction about the user or the project, so it is known in later sessions. Use it for what the user asks you to remember, or states as a standing rule. Do not use it for what only matters in this conversation.",
+        "description": "Save one lasting fact about the user or the project, so it is known in later sessions: what they ask you to remember, a standing rule, a decision with its reason, a correction. One fact per call. Not for what only matters in this conversation.",
         "parameters": {
             "type": "object",
             "properties": {
-                "text": { "type": "string", "description": "The fact, written so it makes sense on its own." },
-                "key": { "type": "string", "description": "An optional short name for it. Saving again under the same name replaces the older one." }
+                "kind": { "type": "string", "enum": ["preference", "decision", "convention", "fact", "correction"], "description": "What sort of thing it is." },
+                "scope": { "type": "string", "enum": ["user", "project"], "description": "user: travels with the person into every project. project: stays with this repository." },
+                "text": { "type": "string", "description": "The one fact, on its own, at most 300 characters." },
+                "why": { "type": "string", "description": "Optional, at most 200 characters: the reason, so a later reader can tell when it stops being true." },
+                "key": { "type": "string", "description": "Optional short name. Saving again under the same name replaces the older one." },
+                "evidence": { "type": "string", "description": "Optional: the file path or thread message it came from. A web address can only back a fact." }
             },
-            "required": ["text"]
+            "required": ["kind", "scope", "text"]
         }
     })
 }
@@ -129,17 +133,29 @@ impl Tool for Remember {
     }
 
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
-        let text = args["text"].as_str().unwrap_or_default();
-        let key = args["key"].as_str().map(String::from);
         if let Some(off) = self.0.off().await {
             return off;
         }
-        text_result(
-            match crate::remember(&self.0.root, text, key, self.0.auth()).await {
-                Ok(entry) => format!("Remembered: {}", entry.text),
-                Err(e) => format!("Error: {e}"),
+        let write = match crate::shape::parse(args) {
+            Ok(write) => write,
+            Err(refusal) => {
+                crate::trace::event("remember refused", &refusal);
+                return text_result(format!("Error: {refusal}"));
+            }
+        };
+        match crate::remember_write(&self.0.root, &write, self.0.auth()).await {
+            // The id rides along in full, so the person can take the memory back from the row it was written in.
+            Ok(entry) => ToolResult {
+                content: format!(
+                    "Remembered: {} (id {}; forget it with that id)",
+                    entry.text,
+                    entry.id.get(..8).unwrap_or(&entry.id)
+                ),
+                is_error: false,
+                details: Some(json!({ "memory": { "id": entry.id, "text": entry.text } })),
             },
-        )
+            Err(e) => text_result(format!("Error: {e}")),
+        }
     }
 }
 
@@ -198,6 +214,7 @@ impl Tool for Recall {
             crate::Effort {
                 depth,
                 patience: None,
+                source: "tool",
             },
         )
         .await;
@@ -254,12 +271,21 @@ impl Tool for Reflect {
                 "Error: there is no model to reflect with yet; use recall".to_owned(),
             );
         };
-        text_result(
-            match crate::reflect::answer(&self.0.events, &self.0.root, &model, question).await {
-                Ok(answer) => answer,
-                Err(e) => format!("Error: {e}"),
-            },
-        )
+        let started = std::time::Instant::now();
+        let done = crate::reflect::answer(&self.0.events, &self.0.root, &model, question).await;
+        crate::trace::note(match &done {
+            Ok(answer) => format!(
+                "reflect \"{}\" {}ms: answered in {} characters",
+                crate::redact_secrets(&question.chars().take(70).collect::<String>()),
+                started.elapsed().as_millis(),
+                answer.chars().count()
+            ),
+            Err(e) => format!("reflect failed {}ms: {e}", started.elapsed().as_millis()),
+        });
+        text_result(match done {
+            Ok(answer) => answer,
+            Err(e) => format!("Error: {e}"),
+        })
     }
 }
 
@@ -278,7 +304,12 @@ impl Tool for Forget {
             return off;
         }
         let id = args["id"].as_str().unwrap_or_default();
-        text_result(match crate::forget_id(&self.0.root, id).await {
+        let done = crate::forget_id(&self.0.root, id).await;
+        match &done {
+            Ok(text) => crate::trace::event("forget", text),
+            Err(e) => crate::trace::event("forget refused", e),
+        }
+        text_result(match done {
             Ok(text) => format!("Forgot: {text}"),
             Err(e) => format!("Error: {e}"),
         })

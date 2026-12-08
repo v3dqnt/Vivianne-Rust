@@ -67,10 +67,40 @@ pub struct Retrying<'a> {
     pub reason: &'a Failure,
 }
 
+/// How a failed call is to be repeated: how many more times, and how long to wait.
+#[derive(Debug, Clone, Copy)]
+pub struct Plan {
+    pub retries: u32,
+    pub backoff: Backoff,
+}
+
 /// Calls `op(attempt)` until it works, fails for a reason that won't pass, or the policy runs out.
 /// Stopping through `cancel` takes effect at once, in the middle of a call or of a wait.
 pub async fn retry<T, Fut>(
     policy: &RetryPolicy,
+    cancel: &CancellationToken,
+    on_retry: impl FnMut(&Retrying<'_>),
+    op: impl FnMut(u32) -> Fut,
+) -> Result<T, Stopped>
+where
+    Fut: Future<Output = Result<T, Failure>>,
+{
+    let plan = |failure: &Failure| Plan {
+        retries: if failure.is_transient() {
+            policy.max_attempts.saturating_sub(1)
+        } else {
+            0
+        },
+        backoff: policy.backoff,
+    };
+    retry_by(policy.budget, plan, cancel, on_retry, op).await
+}
+
+/// Like [`retry`], but `plan` says, for each failure, how many retries it gets and how long they wait: the kind of
+/// failure decides. `budget` is the longest it may all take, waits included.
+pub async fn retry_by<T, Fut>(
+    budget: Duration,
+    plan: impl Fn(&Failure) -> Plan,
     cancel: &CancellationToken,
     mut on_retry: impl FnMut(&Retrying<'_>),
     mut op: impl FnMut(u32) -> Fut,
@@ -89,14 +119,15 @@ where
             Ok(value) => return Ok(value),
             Err(failure) => failure,
         };
-        let delay = policy.backoff.delay(attempt, random_spread());
-        let out_of_time = started.elapsed() + delay > policy.budget;
-        if !failure.is_transient() || attempt >= policy.max_attempts || out_of_time {
+        let plan = plan(&failure);
+        let delay = plan.backoff.delay(attempt, random_spread());
+        let out_of_time = started.elapsed() + delay > budget;
+        if attempt > plan.retries || out_of_time {
             return Err(Stopped::Failed(failure));
         }
         on_retry(&Retrying {
             attempt,
-            max_attempts: policy.max_attempts,
+            max_attempts: plan.retries + 1,
             delay,
             reason: &failure,
         });

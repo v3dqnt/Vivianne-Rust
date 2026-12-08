@@ -16,6 +16,7 @@ export interface Recorded {
 export interface Profile {
   name: string
   initials: string
+  bio: string
   avatar: string | null
   banner: string | null
 }

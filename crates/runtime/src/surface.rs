@@ -239,7 +239,7 @@ mod tests {
             "nothing is confined unless asked"
         );
         let has_board = |t: &Toolbox| t.get("team_task_update").is_some();
-        assert!(!has_board(&toolbox), "off unless asked for");
+        assert!(has_board(&toolbox), "on unless turned off");
         settings.team.value = true;
         let mut team = Toolbox::coding(&dir);
         let _ = prepare(&mut team, &dir, &settings);

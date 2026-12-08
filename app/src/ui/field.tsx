@@ -26,10 +26,10 @@ export function Field({ label, value, onChange, onSubmit, placeholder, rows, tes
     onFocus: () => setFocused(true),
     onBlur: () => setFocused(false),
     theme: { caret: colors.accentText },
-    style: { color: colors.ink, fontFamily: font, fontSize: 13 * scale, lineHeight: 20 * scale },
+    style: { color: colors.ink, fontFamily: font, fontSize: 13.5 * scale, lineHeight: 20 * scale },
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6, borderRadius: radius.control, backgroundColor: colors.recess, boxShadow: sunk(dark), outlineWidth: focused ? 2 : 0, outlineColor: colors.accentText }}>
+    <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6, borderRadius: radius.control, backgroundColor: colors.recess, boxShadow: sunk(dark), outlineWidth: focused ? 1 : 0, outlineColor: `${colors.ink}4d` }}>
       {rows ? <textarea {...shared} minRows={rows} maxRows={12} /> : <input {...shared} />}
     </div>
   )

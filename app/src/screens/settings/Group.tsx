@@ -25,15 +25,16 @@ export function Group({ title, hint, wide, children }: { title?: string; hint?: 
   const tile = useContext(Bento) ? { width: wide ? '100%' : TILE, minWidth: 0 } : {}
   const head = (title || hint) && (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      {title && <Text size="base" weight={600}>{title}</Text>}
+      {title && <Text size="xs" tone="subtle" weight={500}>{title}</Text>}
       {hint && <Text size="xs" tone="subtle">{hint}</Text>}
     </div>
   )
   // `{a && <X />}` with an empty `a` leaves nothing to draw, and a card with nothing in it is not drawn.
   if (lines.length === 0) return head ? <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, paddingLeft: 20 * scale }}>{head}</div> : null
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, ...tile, gap: 16 * scale, padding: 20 * scale, borderRadius: radius.composer, backgroundColor: colors.surface1 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, ...tile, gap: 8 * scale }}>
       {head}
+      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 12 * scale, padding: 14 * scale, borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
       {lines.map((line, at) => (
         <div
           // A fragment's rows are keyed `.0`, `.1` by React just like the card's own, so the place is added to keep each apart.
@@ -43,6 +44,7 @@ export function Group({ title, hint, wide, children }: { title?: string; hint?: 
           {line}
         </div>
       ))}
+      </div>
     </div>
   )
 }

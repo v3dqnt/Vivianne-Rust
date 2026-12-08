@@ -1,5 +1,5 @@
 // The coding agents: checking, setting up, signing in and testing each, and what they logged.
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import type { AgentAuth, CodingAgent } from '../../../../bridge'
 import { BrandTile } from '../../../../ui/brand'
 import { PressButton } from '../../../../ui/button'
@@ -12,10 +12,15 @@ import { Item, Pad, Section } from '../../List'
 
 function Agent({ api, agent, folder, changed }: { api: PageProps['api']; agent: CodingAgent; folder: string; changed: () => void }) {
   const [terminalFor, setTerminalFor] = useState<string | null>(null)
-  const of = useResource(() => api.codingAgents.progress(agent.id), agent.id, 1500)
+  // Looked at again only while something is being done: a read every 1.5s per agent, forever, stalled the page.
+  const [live, setLive] = useState(false)
+  const of = useResource(() => api.codingAgents.progress(agent.id), agent.id, live ? 1500 : undefined)
   const [auth, setAuth] = useState<AgentAuth | null>(null)
   const [steps, setSteps] = useState<string[]>([])
-  const act = (label: string, work: () => Promise<unknown>) => void of.run(label, work).then(changed)
+  const act = (label: string, work: () => Promise<unknown>) => {
+    setLive(true)
+    void of.run(label, work).then(changed).finally(() => setLive(false))
+  }
   const extra = of.data || of.busy || of.problem || auth || steps.length > 0
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
@@ -60,14 +65,28 @@ function Agent({ api, agent, folder, changed }: { api: PageProps['api']; agent: 
   )
 }
 
-export function Agents({ api, folder }: PageProps) {
+export const Agents = memo(function Agents({ api, folder }: PageProps) {
   const of = useResource(() => api.codingAgents.list())
   const [log, setLog] = useState<string[] | null>(null)
+  const [all, setAll] = useState(false)
   return (
     <Read of={of}>
-      {agents => (
-        <Section title="Coding agents" note={`${agents.filter(agent => agent.ready).length} of ${agents.length} ready`}>
-          {agents.map(agent => <Agent key={agent.id} api={api} agent={agent} folder={folder} changed={() => void of.reload()} />)}
+      {agents => {
+        // The ones set up lead; the rest (two dozen known agents, mostly not installed) wait behind one row, since
+        // drawing every one with its buttons cost more than a frame.
+        const ready = agents.filter(agent => agent.ready)
+        const rest = agents.filter(agent => !agent.ready)
+        const lead = ready.length > 0 ? ready : rest.slice(0, 3)
+        const hidden = agents.length - lead.length
+        const shown = all ? [...ready, ...rest] : lead
+        return (
+        <Section title="Coding agents" note={`${ready.length} of ${agents.length} ready`}>
+          {shown.map(agent => <Agent key={agent.id} api={api} agent={agent} folder={folder} changed={() => void of.reload()} />)}
+          {hidden > 0 && (
+            <Pad>
+              <PressButton testId="agents-more" kind="quiet" onPress={() => setAll(on => !on)}>{all ? 'Show fewer' : `Show ${hidden} more`}</PressButton>
+            </Pad>
+          )}
           <Pad>
             <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'end', gap: 6 }}>
               <PressButton testId="agent-log" kind="quiet" onPress={() => setLog(api.codingAgents.log())}>Show the log</PressButton>
@@ -76,7 +95,8 @@ export function Agents({ api, folder }: PageProps) {
             {log && <Text size="xs" tone="muted">{log.slice(-40).join('\n') || 'The log is empty.'}</Text>}
           </Pad>
         </Section>
-      )}
+        )
+      }}
     </Read>
   )
-}
+})

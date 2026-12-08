@@ -1,33 +1,33 @@
 ---
 version: alpha
 name: Vivianne
-description: "The look of the Vivianne desktop app: a dense, dark, developer tool. Three inputs (background, accent, contrast) from which every colour is derived. A dark grey window, never black, with a darker sidebar, with even surface steps and soft shadows, one accent, lavender by default, for selection, focus and links, a primary button in the text colour, tight corners, SemiBold headings in Allo and monospace capitals for section labels."
+description: "The look of the Vivianne desktop app: a dense, dark, developer tool. Three inputs (background, accent, contrast) from which every colour is derived. A dark grey window, never black, with a sidebar the same tone as the window, flat surfaces one step apart, hairlines instead of shadows, one accent, lavender by default, for selection, focus and links, a primary button in the text colour, corners of 8px on controls, 12px on cards and 20px on the composer and menus, SemiBold headings in Allo and small sentence-case section labels."
 
 colors:
-  canvas: "#141415"
-  sidebar: "#0c0c0d"
-  surface-1: "#212122"
-  surface-2: "#282829"
-  surface-3: "#313132"
-  recess: "#1d1d1e"
-  hairline: "#353536"
-  hairline-strong: "#444445"
-  ink: "#f8f8f8"
-  ink-muted: "#dcdcdc"
-  ink-subtle: "#989898"
-  ink-disabled: "#727273"
-  accent: "#5e6ad2"
-  accent-text: "#8b94df"
-  on-accent: "#ffffff"
-  primary: "#f8f8f8"
-  primary-hover: "#e6e6e6"
-  primary-pressed: "#d4d4d4"
-  on-primary: "#141415"
-  success: "#30d158"
-  warning: "#ff9f0a"
-  danger: "#ff665d"
-  diff-added: "#203a27"
-  diff-removed: "#462a29"
+  canvas: "#151515"
+  sidebar: "#151515"
+  surface-1: "#232323"
+  surface-2: "#2b2b2b"
+  surface-3: "#323232"
+  recess: "#1d1d1d"
+  hairline: "#2b2b2b"
+  hairline-strong: "#3b3b3b"
+  ink: "#f5f5f5"
+  ink-muted: "#c0c0c0"
+  ink-subtle: "#aaaaaa"
+  ink-disabled: "#737373"
+  accent: "#4c9dff"
+  accent-text: "#4c9dff"
+  on-accent: "#000000"
+  primary: "#f5f5f5"
+  primary-hover: "#e3e3e3"
+  primary-pressed: "#d1d1d1"
+  on-primary: "#151515"
+  success: "#6fbf8e"
+  warning: "#f2c94c"
+  danger: "#e87787"
+  diff-added: "#2a372f"
+  diff-removed: "#422d30"
   scrim: "#000000"
 
 typography:
@@ -62,9 +62,9 @@ typography:
     fontWeight: 500
     lineHeight: 1.2
   label:
-    fontFamily: Consolas
-    fontSize: 11px
-    fontWeight: 400
+    fontFamily: Allo
+    fontSize: 12px
+    fontWeight: 500
     lineHeight: 1.4
   code:
     fontFamily: Consolas
@@ -74,10 +74,10 @@ typography:
 
 rounded:
   xs: 4px
-  sm: 6px
+  sm: 5px
   md: 8px
   lg: 12px
-  xl: 16px
+  xl: 20px
   full: 9999px
 
 spacing:
@@ -250,10 +250,10 @@ Every other colour is derived from these. No screen picks its own.
 
 - **Direction.** Text goes white or black, whichever reads better on the background. A light background derives a light palette (see "Not covered yet").
 - **Readability guard.** A mid-tone background that cannot reach 12 : 1 with that text is pushed darker or lighter until it can.
-- **Surfaces and lines** are the background mixed toward the text pole. With `k = 0.5 + contrast`: recess 4% × k, surface-1 5.5%, surface-2 8.7%, surface-3 12.5%, hairline 14%, hairline-strong 20.5%.
-- **Text** is mixed the same way: ink 97%, muted 77% + 16% × contrast, subtle 46% + 20% × contrast, disabled 40%.
+- **Surfaces and lines** are the background mixed toward the text pole. With `k = 0.5 + contrast`: recess 4% × k, surface-1 5.5%, surface-2 8.7%, surface-3 12.5%, hairline 17%, hairline-strong 32% (about 2.8 : 1 on the page at the default setting, 3 : 1 at the strongest).
+- **Text** is mixed the same way: ink 97%, muted 80% + 15% × contrast, subtle 54% + 20% × contrast, disabled 40%.
 - **Sidebar** is the background mixed 40% toward black, or 4% in a light palette: always darker than the canvas.
-- **Floors.** Ink (7 : 1), muted, subtle, accent-text and the status colours (4.5 : 1) are moved further toward the pole until they meet the floor on every surface. At the extreme end ink can land slightly under 7, never under 6.5.
+- **Floors.** Ink and muted (7 : 1), subtle (5.5 : 1), accent-text and the status colours (4.5 : 1) are moved further toward the pole until they meet the floor on every surface. At the extreme end ink and muted can land slightly under 7, never under 6.5.
 - **Buttons.** Primary is ink with the background as its text; hover and pressed mix 8% and 16% back toward the background.
 - **Status** starts from `#30d158`, `#ff9f0a`, `#ff453a`. Diff fills are recess mixed 16% toward success and 18% toward danger.
 
@@ -279,8 +279,8 @@ A card inside a container of its own colour is separated by its shadow; an input
 | Token | Use | On `canvas` |
 |---|---|---|
 | `ink` | Body, headings | 17.3 : 1 |
-| `ink-muted` | Secondary text | 13.4 : 1 |
-| `ink-subtle` | Labels, hints, placeholders, hashes | 6.4 : 1 |
+| `ink-muted` | Secondary text | 14.2 : 1 |
+| `ink-subtle` | Labels, hints, placeholders, hashes | 7.9 : 1 |
 | `ink-disabled` | Disabled controls only, never information | under 4.5 : 1 |
 
 The first three clear 4.5 : 1 on every surface.
@@ -316,7 +316,7 @@ Allo, bundled, in weights 400, 500 and 600. Consolas on Windows and Menlo on mac
 | `body-sm` | 13 / 400 | Rail, lists, settings, cards |
 | `caption` | 12 / 400 | Meta and badges |
 | `button` | 13 / 500 | Buttons, tabs, segments |
-| `label` | 11 / 400 mono, capitals | Section labels in the rail, settings and cards |
+| `label` | 12 / 500, sentence case | Section labels in the rail, settings and cards |
 | `code` | 12 / 400 mono | Code, paths, commands, ids |
 
 - Capitals for `label` are made in code (`to_uppercase`). Labels are one to three words, never a sentence.
@@ -349,6 +349,8 @@ Depth comes from surface steps and shadows (`app/src/ui/raised.ts`): `soft` for 
 | `full` | Badges, switches, avatars. Never buttons |
 
 ## Components
+
+**Tool calls.** A row is a 24px tile, its words 10px on, and nothing else: the tile holds the icon of the call's kind (`screens/chat/kinds.ts`) on a sixth-strength wash of the kind's hue: looking is muted, changing is the accent, running is amber, reaching out (web, memory, agents) is green. Then the verb in 600, the target (a path is its folder in subtle, shrinking first, and its file in full), the state in a word of colour, and a chevron. Anything under the row (the *why*, the output) starts at the same 40px, so the eye keeps one edge. What a call returned sits in a `Well` (`ui/well.tsx`): the recess, a 30px header (what it is, what it is about, a copy button), 14px insets, and the host's notes under it. A well never scrolls inside the page: past 12 rows it shows the first and a button, "Show all N". The one kind table and the one frame are the system: a new view picks a label and fills the well, and a new tool is placed by name in `kinds.ts`.
 
 **No header bar.** The sidebar runs the full height of the window, with its collapse button at its top. The column beside it begins with a strip on `canvas`, with no line under it: the page's name on the left, wordless icon buttons and the window controls on the right. The window is dragged by that strip or by the top of the sidebar.
 

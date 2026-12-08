@@ -3,7 +3,8 @@ import type { Item, ToolSymbol } from '../../bridge'
 
 export type Block = { kind: 'one'; index: number } | { kind: 'cluster'; indices: number[] }
 
-const worked = (item: Item) => item.kind === 'tool' || item.kind === 'thought'
+/** A plan presented stands alone: it is what the person is to read, not work to fold away. */
+const worked = (item: Item) => (item.kind === 'tool' && item.value.name !== 'present_plan') || item.kind === 'thought'
 
 /** Two or more tool calls and thoughts in a row make a cluster; anything else stands alone. */
 export function blocks(items: Item[]): Block[] {

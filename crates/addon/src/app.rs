@@ -61,6 +61,12 @@ impl AppHandle {
         id_of(self.app.new_thread())
     }
 
+    /// The thread the app starts with: the one with an unsent draft the last close left, or a new one. Its id.
+    #[napi(catch_unwind)]
+    pub fn first_thread(&self) -> Result<String> {
+        id_of(self.app.first_thread())
+    }
+
     /// Opens a saved thread, or finds the open one. Its id.
     #[napi(catch_unwind)]
     pub fn open_saved(&self, id: String) -> Result<String> {

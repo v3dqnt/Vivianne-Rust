@@ -10,7 +10,7 @@ use super::chart::{self, Chart};
 /// What the model is told about the cards. It is on every request, so it is kept short.
 pub const GUIDE: &str = "
 
-The chat draws two fenced blocks as cards; use one only when it helps. ```context {\"chunks\":[{\"title\",\"body\",\"source\"}]} for the passages you drew on. ```recommendation {\"question\",\"options\":[{\"short\",\"body\",\"confidence\":0-3}]} for a choice only the user can make, best option first. Valid JSON only.";
+The chat draws fenced blocks as cards; valid JSON only. ```recommendation {\"question\",\"options\":[{\"short\",\"body\",\"confidence\":0-3}]}: put a choice only the user can make here, best option first, instead of asking in prose. ```context {\"chunks\":[{\"title\",\"body\",\"source\"}]}: the passages you relied on, when you answer from files or memory.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Chunk {

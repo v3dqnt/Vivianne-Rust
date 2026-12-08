@@ -30,6 +30,36 @@ export interface ToolItem {
 
 type Noted<T> = T & { notes: string[] }
 
+/** What the advisor or the council said: the call, what was asked, and each point with who made it. */
+export interface ReviewBody {
+  council: boolean
+  verdict: string
+  question: string
+  facts: number
+  points: [string | null, string][]
+  needs: string[]
+}
+
+export type UndoKind = 'run' | 'rewind'
+
+/** What an undo would do to one file. A blocked file is shown, with why, and cannot be ticked. */
+export interface UndoFile {
+  path: string
+  action: 'restore' | 'remove' | 'recreate'
+  changes: number
+  lines_now: number
+  lines_back: number
+  blocked: string | null
+}
+
+export interface UndoPlan {
+  kind: UndoKind
+  files: UndoFile[]
+  /** The messages a rewind cuts, in order. */
+  cut: { who: 'you' | 'agent'; text: string }[]
+  problem: string | null
+}
+
 export type ToolBody =
   | { kind: 'plain' | 'failed' }
   | { kind: 'read'; value: Noted<{ rows: [number, string][] }> }
@@ -38,15 +68,52 @@ export type ToolBody =
   | { kind: 'glob'; value: { paths: string[]; note: string | null } }
   | { kind: 'search'; value: Noted<{ header: string; hits: { location: string; score: string | null; preview: string[] }[] }> }
   | { kind: 'facts'; value: { facts: [string, string][]; structure: string[] } }
+  | { kind: 'remembered'; value: { id: string; text: string } }
+  | { kind: 'review'; value: ReviewBody }
   | { kind: 'clean' | 'unchecked'; value: string }
   | { kind: 'problems'; value: { text: string; error: boolean }[] }
   | { kind: 'diff'; value: { removed: string[]; added: string[] } }
+
+/** A small picture of boxes and arrows that goes with a question or an option. */
+export interface AskDiagram {
+  nodes: { id: string; label: string; kind?: 'box' | 'service' | 'store' | 'person' | 'note' }[]
+  edges?: { from: string; to: string; label?: string; style?: 'solid' | 'dashed' }[]
+  layout?: 'left_to_right' | 'top_to_bottom'
+}
+
+export interface AskOption {
+  label: string
+  description?: string
+  diagram?: AskDiagram
+}
+
+export interface AskQuestion {
+  id: string
+  question: string
+  detail?: string
+  header?: string
+  options?: AskOption[]
+  multiSelect?: boolean
+  diagram?: AskDiagram
+}
+
+/** The answer to one question: the labels chosen, or the person's own words, or neither when they skipped it. */
+export interface AskAnswerItem {
+  id: string
+  selected: string[]
+  custom?: string
+}
+
+export interface AskAnswer {
+  answers: AskAnswerItem[]
+}
 
 export type Item =
   | { kind: 'user' | 'assistant' | 'thought' | 'notice'; value: string }
   | { kind: 'tool'; value: ToolItem }
   | { kind: 'alert'; value: [NoticeKind, string] }
   | { kind: 'approval'; value: { id: string; title: string; answer: boolean | null } }
+  | { kind: 'question'; value: { id: string; questions: AskQuestion[]; answer: AskAnswer | null } }
 
 export interface Choice {
   value: string
@@ -97,6 +164,8 @@ export interface ModelChoice {
   name: string
   contextWindow: number | null
   tools: boolean | null
+  /** For a coding agent: the models it offers, once it has run. */
+  agentModels?: { id: string; name: string }[]
 }
 
 export interface Note {

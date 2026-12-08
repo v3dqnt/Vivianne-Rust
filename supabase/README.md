@@ -35,3 +35,7 @@ database already has.
   protects the data.
 - **Never in the repository, the app, or a chat:** the secret (`service_role`) key, the database password and any
   signing secret. They bypass row level security. They go in the server's environment only.
+
+## Checking the setup
+
+`verify.sql` only reads. Paste it into the SQL editor to see which migrations, tables, columns and the `profiles` picture bucket are in place; each row says what to run when something is missing.

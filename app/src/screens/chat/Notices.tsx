@@ -3,7 +3,9 @@ import type { NoticeKind } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { Text } from '../../ui/text'
-import { radius, SECONDARY, useLook } from '../../ui/theme'
+import { radius, useLook } from '../../ui/theme'
+import { Panel } from './Panel'
+import { LEADING, TYPE } from '../../ui/typeset'
 import type { ThreadStore } from './store'
 
 /** A calm note no longer than this, on one line, is a marker rather than a box. */
@@ -17,7 +19,7 @@ export function Notice({ kind, words, index }: { kind: NoticeKind; words: string
   const { colors, scale } = useLook()
   const hue = kind === 'error' ? colors.danger : kind === 'warning' ? colors.warning : colors.inkMuted
   const said = LEAD[kind] + words
-  const type = { color: hue, fontSize: 13 * scale }
+  const type = { color: hue, fontSize: TYPE.small * scale, lineHeight: Math.round(TYPE.small * LEADING.small * scale) }
   if (kind === 'info' && [...said].length <= SHORT && !said.includes('\n')) {
     return (
       <div testId={`marker-${index}`} style={{ display: 'flex', flexDirection: 'row', justifyContent: 'center', width: '100%' }}>
@@ -40,14 +42,10 @@ export function Notice({ kind, words, index }: { kind: NoticeKind; words: string
 }
 
 export function Approval({ id, title, answer, store }: { id: string; title: string; answer: boolean | null; store: ThreadStore }) {
-  const { colors, scale } = useLook()
+  const { colors } = useLook()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16, borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Icon name={answer === null ? 'warning' : answer ? 'ok' : 'failed'} color={answer === null ? colors.warning : colors.inkSubtle} size={14} />
-        <text style={{ color: answer === null ? colors.warning : colors.inkMuted, fontFamily: SECONDARY, fontSize: 12 * scale, fontWeight: 600 }}>Needs your approval</text>
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, paddingLeft: 10, paddingRight: 10, paddingTop: 8, paddingBottom: 8, borderRadius: radius.control, backgroundColor: colors.recess }}>
+    <Panel icon={answer === null ? 'warning' : answer ? 'ok' : 'failed'} tone={answer === null ? 'warn' : answer ? 'good' : 'plain'} label={answer === null ? 'Needs your approval' : answer ? 'Approved' : 'Denied'} arriving={answer === null}>
+      <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, paddingLeft: 12, paddingRight: 12, paddingTop: 9, paddingBottom: 9, borderRadius: radius.control, backgroundColor: colors.recess }}>
         <Text mono>{title}</Text>
       </div>
       {answer === null ? (
@@ -58,6 +56,6 @@ export function Approval({ id, title, answer, store }: { id: string; title: stri
       ) : (
         <Text tone="muted">{answer ? 'Allowed.' : 'Denied.'}</Text>
       )}
-    </div>
+    </Panel>
   )
 }

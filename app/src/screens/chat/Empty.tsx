@@ -9,7 +9,7 @@ const STARTS = ['Summarise this project', 'Find and fix a bug', 'Write tests for
 export function Greeting({ project }: { project: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 6, paddingLeft: 4, paddingRight: 4 }}>
-      <Text size="title" weight={600}>What are we working on?</Text>
+      <Text size="title">What are we working on?</Text>
       <Text size="base" tone="muted" second>{`Ask about ${project}, or have the agent change something in it.`}</Text>
     </div>
   )

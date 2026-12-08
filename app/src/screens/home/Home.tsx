@@ -13,12 +13,6 @@ export type HomeTab = 'discover' | 'library' | 'machines'
 
 const TABS = [{ id: 'discover', label: 'Discover' }, { id: 'library', label: 'Your work' }, { id: 'machines', label: 'Machines' }] as const
 
-const ABOUT: Record<HomeTab, string> = {
-  discover: 'Projects others have shared. Open one to see what it is, then join or copy it.',
-  library: 'The projects on this computer, and the threads of the one that is open.',
-  machines: 'Other computers you reach over SSH, and what is running on them.',
-}
-
 export function Home({ sidebar, onNewThread, onOpenThread, onProject, calls = machines, shared, browse, at, tab: first = 'discover' }: {
   sidebar: Sidebar
   onNewThread: () => void
@@ -41,8 +35,8 @@ export function Home({ sidebar, onNewThread, onOpenThread, onProject, calls = ma
       {tab === 'library' ? (
         <Library sidebar={sidebar} onNewThread={onNewThread} onOpenThread={onOpenThread} onProject={onProject} />
       ) : (
-        <Scroll id={tab} width={1080} padding={28} gap={22}>
-          <Text tone="muted">{ABOUT[tab]}</Text>
+        <Scroll id={tab} width={1080} padding={28} gap={16}>
+          {tab === 'machines' && <Text tone="muted">Other computers you reach over SSH, and what is running on them.</Text>}
           {tab === 'discover' && <Explore embedded calls={shared} browse={browse} at={at} />}
           {tab === 'machines' && <Machines calls={calls} />}
         </Scroll>

@@ -17,6 +17,16 @@ pub struct ModelChoice {
     pub context_window: Option<u32>,
     /// Whether it can call tools, when its provider's listing says.
     pub tools: Option<bool>,
+    /// For a coding agent: the models it offers, from the last time it ran. Empty until it has run once.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub agent_models: Vec<AgentSub>,
+}
+
+/// One model a coding agent offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AgentSub {
+    pub id: String,
+    pub name: String,
 }
 
 impl ModelChoice {
@@ -28,7 +38,15 @@ impl ModelChoice {
             name: name.to_owned(),
             context_window: None,
             tools: None,
+            agent_models: Vec::new(),
         }
+    }
+
+    /// This coding agent with the models it offers.
+    #[must_use]
+    pub fn with_agent_models(mut self, models: Vec<AgentSub>) -> Self {
+        self.agent_models = models;
+        self
     }
 
     /// A coding agent, shown in the same list as the models.
@@ -93,6 +111,21 @@ pub async fn discover() -> Vec<ModelChoice> {
         .map(|a| (a.id, a.name))
         .collect();
     choices(&discovered, &agents)
+        .into_iter()
+        .map(|choice| {
+            if !choice.is_agent() {
+                return choice;
+            }
+            let offered = vivianne_providers::acp::known_models(&choice.id)
+                .into_iter()
+                .map(|model| AgentSub {
+                    id: model.id,
+                    name: model.name,
+                })
+                .collect();
+            choice.with_agent_models(offered)
+        })
+        .collect()
 }
 
 #[cfg(test)]

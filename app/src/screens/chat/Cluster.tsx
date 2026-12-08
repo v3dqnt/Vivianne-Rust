@@ -41,17 +41,13 @@ export function Cluster({ indices, items, newest, live, flipped, store }: {
         {failed > 0 && <Text tone="danger" size="xs">{`${failed} failed`}</Text>}
       </Button>
       {open && (
-        <div style={{ display: 'flex', flexDirection: 'row', minWidth: 0, paddingLeft: 12 }}>
-          {/* The rail: a step of the page's own tone, not a border. */}
-          <div style={{ display: 'flex', width: 1, flexShrink: 0, backgroundColor: colors.surface3 }} />
-          <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, gap: 1, paddingLeft: 8, minWidth: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 6, paddingTop: 4, paddingBottom: 4, paddingLeft: 2 }}>
           {items.map((item, at) => {
             const index = indices[at]!
             if (item.kind === 'thought') return <Thought key={index} text={item.value} index={index} live={live && at === items.length - 1} open={flipped.includes(`thought-${index}`)} store={store} />
             if (item.kind === 'tool') return <Tool key={index} bare tool={item.value} flipped={flipped.includes(`tool-${item.value.id}`)} store={store} />
             return null
           })}
-          </div>
         </div>
       )}
     </div>

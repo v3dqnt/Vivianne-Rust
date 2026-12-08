@@ -51,6 +51,16 @@ impl Chat {
 
     /// Switches the thread to a listed model; the conversation so far stays. A pick that does not switch says why.
     pub fn select_model(self: &Arc<Self>, provider: &str, id: &str) {
+        self.select_model_with(provider, id, None);
+    }
+
+    /// Like [`Chat::select_model`]; for a coding agent, `agent_model` is the one of its own models to work with.
+    pub fn select_model_with(
+        self: &Arc<Self>,
+        provider: &str,
+        id: &str,
+        agent_model: Option<&str>,
+    ) {
         let (choice, team, access) = {
             let mut state = self.lock();
             let Some(choice) = state
@@ -73,7 +83,7 @@ impl Chat {
             (choice, state.session.team_wanted(), state.session.access())
         };
         if choice.is_agent() {
-            self.use_coding_agent(choice);
+            self.use_coding_agent(choice, agent_model.map(str::to_owned));
             return;
         }
         match setup::agent_for(
@@ -106,12 +116,14 @@ impl Chat {
             "model.switch",
             serde_json::json!({ "provider": choice.provider, "model": choice.id }),
         );
+        state.box_.touched = true;
         Self::fit_context(state);
         self.tell(ChatUpdate::Model {
             provider: choice.provider.clone(),
             model: choice.id.clone(),
         });
         self.tell_controls(state);
+        self.persist_box(state);
     }
 
     fn use_agent(&self, agent: Agent, choice: &ModelChoice) {
@@ -136,7 +148,7 @@ impl Chat {
     }
 
     /// Hands the thread to a coding agent, once it is known to be installed and set up. Nothing is asked of it.
-    fn use_coding_agent(self: &Arc<Self>, choice: ModelChoice) {
+    fn use_coding_agent(self: &Arc<Self>, choice: ModelChoice, model: Option<String>) {
         let Some(services) = crate::services::get() else {
             let mut state = self.lock();
             self.push(&mut state, Item::Notice(NO_SERVICES.to_owned()));
@@ -167,6 +179,12 @@ impl Chat {
                 chat.push(&mut state, Item::Notice(format!("{} will work in this project's folder with its own tools, and asks before it acts.{unheld}", choice.name)));
                 state.session.thread_id().to_owned()
             };
+            // The model asked for is remembered, and applied as its session opens.
+            if let Some(model) = model {
+                if let Err(why) = acp.set_model(&thread, &choice.id, &model).await {
+                    vivianne_core::debuglog::log("app", why);
+                }
+            }
             // Its process starts now, so the first message doesn't wait for it.
             let folder = chat.workspace.display().to_string();
             acp.prepare(&thread, &choice.id, &folder).await;

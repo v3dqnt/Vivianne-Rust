@@ -87,6 +87,12 @@ pub enum Item {
         title: String,
         answer: Option<bool>,
     },
+    /// The agent asks the person questions. `answer` is `None` until they answer.
+    Question {
+        id: String,
+        questions: Vec<vivianne_interaction::Question>,
+        answer: Option<vivianne_interaction::Answer>,
+    },
 }
 
 /// The transcript of a saved conversation: what was said, and each tool call with what it answered. The
@@ -95,8 +101,21 @@ pub enum Item {
 pub fn from_history(history: &[vivianne_core::Message]) -> Vec<Item> {
     use vivianne_core::Role;
     let mut items = Vec::new();
-    for message in history {
+    for (at, message) in history.iter().enumerate() {
         match message.role {
+            // What memory had on a request is shown as the row it was fetched in.
+            Role::User
+                if message.context == Some(vivianne_core::context::ContextSource::Memory) =>
+            {
+                items.push(Item::Tool(ToolItem {
+                    id: format!("{MEMORY}{at}"),
+                    name: MEMORY_ROW.to_owned(),
+                    args: serde_json::json!({}),
+                    output: Some(message.text.clone()),
+                    is_error: false,
+                    details: None,
+                }));
+            }
             // Instruction files, the clock and the like are for the model, not the transcript.
             Role::User if message.context.is_some() => {}
             Role::User if message.text.trim_start().starts_with("<compacted_history>") => {}
@@ -106,15 +125,26 @@ pub fn from_history(history: &[vivianne_core::Message]) -> Vec<Item> {
                     items.push(Item::Assistant(message.text.clone()));
                 }
                 for call in &message.tool_calls {
+                    // A question the app closed on, still open: it is asked again, under an id of its own.
+                    if let Some(questions) = open_question(history, message, call) {
+                        items.push(Item::Question {
+                            id: format!("{LATE}{}", call.id),
+                            questions,
+                            answer: None,
+                        });
+                        continue;
+                    }
                     let answer = history.iter().find(|m| {
                         m.role == Role::Tool && m.tool_call_id.as_deref() == Some(&call.id)
                     });
+                    // A call nobody answered was cut off (the run was stopped, or the app closed): nothing is running
+                    // for it now, so the row says so instead of working for ever.
                     items.push(Item::Tool(ToolItem {
                         id: call.id.clone(),
                         name: call.name.clone(),
                         args: call.args.clone(),
-                        is_error: answer.is_some_and(vivianne_core::Message::failed),
-                        output: answer.map(|a| a.text.clone()),
+                        is_error: answer.is_none_or(vivianne_core::Message::failed),
+                        output: Some(answer.map_or_else(|| CUT_OFF.to_owned(), |a| a.text.clone())),
                         details: None,
                     }));
                 }
@@ -123,6 +153,64 @@ pub fn from_history(history: &[vivianne_core::Message]) -> Vec<Item> {
         }
     }
     items
+}
+
+/// What a tool row says when its run ended before it did.
+pub const CUT_OFF: &str = "Stopped before it finished.";
+
+/// Ends every tool row still waiting for its result, for when the run is over: nothing can answer them now.
+/// The indexes of the rows that changed.
+pub fn settle(items: &mut [Item]) -> Vec<usize> {
+    let mut changed = Vec::new();
+    for (index, item) in items.iter_mut().enumerate() {
+        if let Item::Tool(tool) = item
+            && tool.output.is_none()
+        {
+            tool.output = Some(CUT_OFF.to_owned());
+            tool.is_error = true;
+            changed.push(index);
+        }
+    }
+    changed
+}
+
+/// The tool row for what memory had on a request, and the start of its id.
+pub const MEMORY_ROW: &str = "memory_recall";
+pub const MEMORY: &str = "memory-";
+
+/// The id prefix of a question that was open when the app closed. Its run is gone, so the answer is sent as a message.
+pub const LATE: &str = "late-";
+
+/// The questions of an unanswered `ask` call in the last message that made calls, if `call` is one.
+fn open_question(
+    history: &[vivianne_core::Message],
+    message: &vivianne_core::Message,
+    call: &vivianne_core::ToolCall,
+) -> Option<Vec<vivianne_interaction::Question>> {
+    use vivianne_core::Role;
+    if call.name != "ask" {
+        return None;
+    }
+    let last = history
+        .iter()
+        .rposition(|m| m.role == Role::Assistant && !m.tool_calls.is_empty())?;
+    // Nothing has been said since: a person who wrote on instead has moved past it.
+    if !std::ptr::eq(&history[last], message)
+        || history[last + 1..].iter().any(|m| m.role != Role::Tool)
+    {
+        return None;
+    }
+    let answered = history
+        .iter()
+        .any(|m| m.role == Role::Tool && m.tool_call_id.as_deref() == Some(&call.id));
+    if answered {
+        return None;
+    }
+    let questions: Vec<vivianne_interaction::Question> =
+        serde_json::from_value(call.args["questions"].clone()).ok()?;
+    vivianne_interaction::validate::check_questions(&questions)
+        .ok()
+        .map(|()| questions)
 }
 
 /// What one event did to the transcript.
@@ -149,6 +237,27 @@ pub fn answer_approval(items: &mut [Item], id: &str, allow: bool) -> Option<usiz
             _ => None,
         })?;
     *found.1 = Some(allow);
+    Some(found.0)
+}
+
+/// Records the person's answer to a question; the index of the item, if it was waiting.
+pub fn answer_question(
+    items: &mut [Item],
+    id: &str,
+    given: &vivianne_interaction::Answer,
+) -> Option<usize> {
+    let found = items
+        .iter_mut()
+        .enumerate()
+        .find_map(|(index, item)| match item {
+            Item::Question {
+                id: waiting,
+                answer,
+                ..
+            } if waiting == id && answer.is_none() => Some((index, answer)),
+            _ => None,
+        })?;
+    *found.1 = Some(given.clone());
     Some(found.0)
 }
 
@@ -218,6 +327,14 @@ pub fn apply(items: &mut Vec<Item>, event: &AgentEvent) -> Change {
             items.push(Item::Approval {
                 id: id.clone(),
                 title: title.clone(),
+                answer: None,
+            });
+            Change::Appended
+        }
+        AgentEvent::Question { id, questions } => {
+            items.push(Item::Question {
+                id: id.clone(),
+                questions: questions.clone(),
                 answer: None,
             });
             Change::Appended
@@ -307,6 +424,82 @@ mod tests {
                 Item::Assistant("Done.".into())
             ]
         );
+        #[test]
+        fn what_memory_had_on_a_request_comes_back_as_its_own_row_not_as_something_the_person_said()
+        {
+            use vivianne_core::context::ContextSource;
+            use vivianne_core::{Message, Role};
+            let history = vec![
+                Message::new(Role::User, "fix the parser"),
+                Message::context("Earlier: the parser is in src/p.rs", ContextSource::Memory),
+                Message::assistant("on it", vec![]),
+            ];
+            let items = from_history(&history);
+            assert!(matches!(&items[0], Item::User(_)));
+            assert!(
+                matches!(&items[1], Item::Tool(t) if t.name == MEMORY_ROW && t.output.as_deref() == Some("Earlier: the parser is in src/p.rs"))
+            );
+            assert!(matches!(&items[2], Item::Assistant(_)));
+        }
+
+        #[test]
+        fn a_question_open_when_the_app_closed_comes_back_open_and_an_answered_one_does_not() {
+            use vivianne_core::{Message, Role, ToolCall};
+            let ask = |id: &str| ToolCall {
+                id: id.into(),
+                name: "ask".into(),
+                args: json!({"questions": [{"id": "db", "question": "Which database?", "options": [{"label": "sqlite"}, {"label": "postgres"}]}]}),
+            };
+            let open = vec![
+                Message::new(Role::User, "build it"),
+                Message::assistant("", vec![ask("c1")]),
+            ];
+            let items = from_history(&open);
+            assert!(
+                matches!(&items[1], Item::Question { id, answer: None, .. } if id == "late-c1")
+            );
+            assert_eq!(items.len(), 2, "no row for the call that is asked again");
+
+            let answered = vec![
+                Message::new(Role::User, "build it"),
+                Message::assistant("", vec![ask("c1")]),
+                Message::tool_result("c1", "Which database? (db): sqlite"),
+                Message::assistant("sqlite then", vec![]),
+            ];
+            assert!(
+                from_history(&answered)
+                    .iter()
+                    .all(|i| !matches!(i, Item::Question { .. }))
+            );
+
+            // An earlier question, a later turn already moved on: not asked again.
+            let moved_on = vec![
+                Message::assistant("", vec![ask("c0")]),
+                Message::new(Role::User, "never mind"),
+                Message::assistant(
+                    "",
+                    vec![ToolCall {
+                        id: "c2".into(),
+                        name: "read".into(),
+                        args: json!({}),
+                    }],
+                ),
+            ];
+            let wrote_on = vec![
+                Message::assistant("", vec![ask("c3")]),
+                Message::new(Role::User, "skip that"),
+            ];
+            assert!(
+                from_history(&wrote_on)
+                    .iter()
+                    .all(|i| !matches!(i, Item::Question { .. }))
+            );
+            assert!(
+                from_history(&moved_on)
+                    .iter()
+                    .all(|i| !matches!(i, Item::Question { .. }))
+            );
+        }
     }
 
     #[test]
@@ -331,6 +524,34 @@ mod tests {
             matches!(&items[2], Item::Tool(t) if t.is_error && t.output.as_deref() == Some("error: no such file"))
         );
         assert!(matches!(&items[3], Item::Assistant(t) if t == "it is missing"));
+    }
+
+    #[test]
+    fn a_call_nobody_answered_is_not_shown_as_running_and_a_run_that_ends_settles_its_rows() {
+        use vivianne_core::{Message, Role, ToolCall};
+        let call = ToolCall {
+            id: "c".into(),
+            name: "consult_advisor".into(),
+            args: json!({}),
+        };
+        let history = vec![
+            Message::new(Role::User, "go"),
+            Message::assistant("", vec![call]),
+        ];
+        let items = from_history(&history);
+        assert!(
+            matches!(&items[1], Item::Tool(t) if t.output.as_deref() == Some(CUT_OFF) && t.is_error)
+        );
+
+        let mut live = Vec::new();
+        apply(&mut live, &tool_start("1"));
+        apply(&mut live, &tool_start("2"));
+        apply(&mut live, &tool_end("1", "ok", false));
+        assert_eq!(settle(&mut live), vec![1]);
+        assert!(settle(&mut live).is_empty());
+        assert!(
+            matches!(&live[0], Item::Tool(t) if t.output.as_deref() == Some("ok") && !t.is_error)
+        );
     }
 
     #[test]
