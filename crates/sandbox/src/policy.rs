@@ -57,7 +57,9 @@ pub enum PolicyError {
     Workspace(String),
     #[error("invalid additional writable directory {path}: {why}")]
     Root { path: String, why: String },
-    #[error("sandbox_permissions requires a justification")]
+    #[error(
+        "sandbox_permissions requires a justification: add a `justification` field with one sentence saying why, or drop sandbox_permissions if the sandbox did not deny this command"
+    )]
     MissingJustification,
     #[error("justification is only valid together with sandbox_permissions")]
     StrayJustification,

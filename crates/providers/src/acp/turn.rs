@@ -703,6 +703,12 @@ fn text_chunk(update: &Value) -> Option<String> {
 
 /// A v2 turn is over when the agent has taken the prompt (or the user has stopped it), nothing is waiting on
 /// the user, and the session says it is idle.
+/// A subagent's own session reports its work state too; only this turn's session says when the turn ends.
+fn another_sessions_state(params: &Value, session: &str) -> bool {
+    params["update"]["sessionUpdate"] == "state_update"
+        && params["sessionId"].as_str().is_some_and(|id| id != session)
+}
+
 fn turn_settled(work: Option<&str>, begun: bool, waiting: usize) -> bool {
     begun && waiting == 0 && work == Some("idle")
 }
@@ -1062,6 +1068,7 @@ pub(super) async fn run(
                     });
                 }
                 Incoming::Update(params) => {
+                    if another_sessions_state(&params, session) { continue }
                     let Some(update) = params.get("update") else { continue };
                     for event in updates.apply(conn, update) {
                         reply.hear(&event);
@@ -1080,6 +1087,9 @@ pub(super) async fn run(
         let Incoming::Update(params) = message else {
             continue;
         };
+        if another_sessions_state(&params, session) {
+            continue;
+        }
         let Some(update) = params.get("update") else {
             continue;
         };
@@ -1379,6 +1389,47 @@ mod tests {
         let (end, events) = collect(started).await;
         assert_eq!(end.outcome, Outcome::Finished);
         assert!(matches!(&events[..], [AcpEvent::Text(t)] if t == "working"));
+    }
+
+    #[tokio::test]
+    async fn a_subagent_session_going_idle_does_not_end_its_parents_turn() {
+        let (conn, mut agent) = ready(2, json!({})).await;
+        let started = start(&conn, "go", false, false);
+        let prompt = agent.prompt().await;
+        agent.answer(&prompt["id"], json!({})).await;
+        agent
+            .update(
+                SESSION,
+                json!({"sessionUpdate": "state_update", "state": "running"}),
+            )
+            .await;
+        agent.update("child-1", json!({"sessionUpdate": "state_update", "state": "running", "parentSessionId": SESSION})).await;
+        agent.update("child-1", json!({"sessionUpdate": "state_update", "state": "idle", "parentSessionId": SESSION})).await;
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert!(
+            !started.turn.is_finished(),
+            "a subagent finishing is not the end of the parent's turn"
+        );
+        agent
+            .update(
+                SESSION,
+                json!({"sessionUpdate": "agent_message_chunk", "content": {"text": "step 8"}}),
+            )
+            .await;
+        agent
+            .update(
+                SESSION,
+                json!({"sessionUpdate": "state_update", "state": "idle"}),
+            )
+            .await;
+        let (end, events) = collect(started).await;
+        assert_eq!(end.outcome, Outcome::Finished);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, AcpEvent::Text(t) if t == "step 8")),
+            "{events:?}"
+        );
     }
 
     #[tokio::test]

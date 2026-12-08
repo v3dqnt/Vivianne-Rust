@@ -323,7 +323,7 @@ pub(crate) fn symbol_column(line: &str, symbol: &str) -> Option<u32> {
 
 /// `(line, column)` from `line` and either `column` or `symbol` (read from the file's own line).
 fn position_in(args: &Value, full_path: &str) -> Result<(u32, u32), String> {
-    let line = args["line"].as_u64().filter(|l| *l >= 1).ok_or("'line' is required and starts at 1")? as u32;
+    let line = args["line"].as_u64().filter(|l| *l >= 1).ok_or("'line' is required: the 1-based line the symbol is on (read or grep the file to find it)")? as u32;
     if let Some(c) = args["column"].as_u64().filter(|c| *c >= 1) {
         return Ok((line, c as u32));
     }

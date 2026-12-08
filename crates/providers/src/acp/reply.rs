@@ -2,8 +2,9 @@
 
 use super::turn::AcpEvent;
 
-#[derive(Default)]
-pub(super) struct Reply {
+/// The text a turn's reply is saved as: words split by a tool call become separate paragraphs.
+#[derive(Debug, Default)]
+pub struct Reply {
     pub text: String,
     /// A tool ran since the last words: what comes next is a new paragraph, not the rest of the sentence.
     gap: bool,
@@ -25,5 +26,25 @@ impl Reply {
             AcpEvent::ToolStart { .. } => self.gap = true,
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn words_on_either_side_of_a_tool_are_separate_paragraphs() {
+        let mut reply = Reply::default();
+        reply.hear(&AcpEvent::Text("Step 1 is done.".into()));
+        reply.hear(&AcpEvent::ToolStart {
+            id: "t".into(),
+            name: "bash".into(),
+            args: json!({}),
+        });
+        reply.hear(&AcpEvent::Text("Step 2".into()));
+        reply.hear(&AcpEvent::Text(" is next.".into()));
+        assert_eq!(reply.text, "Step 1 is done.\n\nStep 2 is next.");
     }
 }
