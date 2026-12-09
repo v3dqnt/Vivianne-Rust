@@ -20,6 +20,8 @@ pub struct Said {
     pub limits: BTreeMap<String, Vec<Limit>>,
     /// Agents last found signed in, whether or not they have told of an account.
     pub found: BTreeSet<String>,
+    /// Agents that have run on this machine, so each has a card even before it is used in the range.
+    pub ready: BTreeSet<String>,
 }
 
 /// Which of the agents that can have a card were last found signed in. Reads files, so not for the render path.
@@ -37,8 +39,10 @@ impl Said {
     #[must_use]
     pub fn read(report: &Report, found: BTreeSet<String>) -> Self {
         let accounts = acp::accounts();
+        let ready: BTreeSet<String> = acp::ready_agents().into_iter().collect();
         let limits = ids(report, &accounts)
             .into_iter()
+            .chain(ready.iter().cloned())
             .map(|id| {
                 let limits = acp::reported_limits(&id);
                 (id, limits)
@@ -48,6 +52,7 @@ impl Said {
             accounts,
             limits,
             found,
+            ready,
         }
     }
 }
@@ -77,10 +82,13 @@ fn has_reset(limit: &Limit, now: u64) -> bool {
     limit.resets_at.is_some_and(|at| at <= now)
 }
 
-/// How much of the limit to draw as used; nothing once what was reported no longer holds.
+/// How much of the limit to draw as used. Once it has started again since the report, none of it is: an empty bar.
 #[must_use]
 pub fn share(limit: &Limit, now: u64) -> Option<f64> {
-    limit.used.filter(|_| !has_reset(limit, now))
+    if has_reset(limit, now) {
+        return Some(0.0);
+    }
+    limit.used
 }
 
 /// What is said of a limit beside its name.
@@ -151,9 +159,59 @@ pub struct Card {
     pub reported: Option<String>,
     pub spent: String,
     pub limits: Vec<LimitRow>,
+    /// Whether it did anything in the range.
+    pub used: bool,
+    /// Why its limits couldn't be read live just now, when they couldn't.
+    pub live_problem: Option<String>,
+    /// Its figures in the range, as the page's totals show them.
+    pub figures: Vec<super::view::Figure>,
+    /// The models it ran, most processed tokens first.
+    pub models: Vec<AgentModel>,
 }
 
-fn card(id: String, said: &Said, used: &Sum, now: u64) -> Card {
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AgentModel {
+    pub name: String,
+    pub processed: String,
+    pub cost: String,
+    /// Its part of the agent's processed tokens, 0 to 1.
+    pub share: f64,
+}
+
+/// An agent's figures in the range.
+fn figures(used: &Sum) -> Vec<super::view::Figure> {
+    use super::view::Figure;
+    [
+        ("Requests", format::thousands(u64::from(used.requests))),
+        ("Processed", format::compact(used.processed())),
+        ("Input", format::compact(used.input)),
+        ("Output", format::compact(used.output)),
+        ("Cache read", format::compact(used.cache_read)),
+        ("Cache write", format::compact(used.cache_write)),
+        ("Cost", format::cost(used)),
+        ("Saved by caching", format::money(used.saved)),
+    ]
+    .into_iter()
+    .map(|(label, value)| Figure { label, value })
+    .collect()
+}
+
+fn models(report: &Report, id: &str, used: &Sum) -> Vec<AgentModel> {
+    let all = used.processed().max(1) as f64;
+    report
+        .models
+        .iter()
+        .filter(|m| m.agent.as_deref() == Some(id))
+        .map(|m| AgentModel {
+            name: m.model.clone(),
+            processed: format::compact(m.sum.processed()),
+            cost: format::cost(&m.sum),
+            share: m.sum.processed() as f64 / all,
+        })
+        .collect()
+}
+
+fn card(id: String, said: &Said, report: &Report, used: &Sum, now: u64) -> Card {
     let account: Option<&Account> = said.accounts.get(&id);
     let limits = said.limits.get(&id).map(Vec::as_slice).unwrap_or_default();
     Card {
@@ -177,6 +235,10 @@ fn card(id: String, said: &Said, used: &Sum, now: u64) -> Card {
                 state: state(l, now),
             })
             .collect(),
+        used: used.requests > 0,
+        live_problem: super::live::problem(&id),
+        figures: figures(used),
+        models: models(report, &id, used),
         id,
     }
 }
@@ -184,7 +246,10 @@ fn card(id: String, said: &Said, used: &Sum, now: u64) -> Card {
 /// A card for each agent the report names, has told of itself, or is always shown.
 #[must_use]
 pub fn cards(report: &Report, said: &Said, now: u64) -> Vec<Card> {
-    ids(report, &said.accounts)
+    let mut cards: Vec<Card> = ids(report, &said.accounts)
+        .into_iter()
+        .chain(said.ready.iter().cloned())
+        .collect::<BTreeSet<_>>()
         .into_iter()
         .map(|id| {
             let used = report
@@ -193,9 +258,23 @@ pub fn cards(report: &Report, said: &Said, now: u64) -> Vec<Card> {
                 .find(|a| a.id == id)
                 .map(|a| a.sum.clone())
                 .unwrap_or_default();
-            card(id, said, &used, now)
+            card(id, said, report, &used, now)
         })
-        .collect()
+        .collect();
+    // The busiest first; the ones unused in the range after, by name.
+    let processed = |c: &Card| {
+        report
+            .agents
+            .iter()
+            .find(|a| a.id == c.id)
+            .map_or(0, |a| a.sum.processed())
+    };
+    cards.sort_by(|a, b| {
+        processed(b)
+            .cmp(&processed(a))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    cards
 }
 
 #[cfg(test)]
@@ -217,7 +296,7 @@ mod tests {
         );
         assert_eq!(
             share(&old, 1000),
-            None,
+            Some(0.0),
             "what was used before the reset is not drawn"
         );
         let current = Limit {

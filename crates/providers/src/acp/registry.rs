@@ -162,6 +162,12 @@ fn ready_ids() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The agents that have started and answered here at least once: the ones connected to this machine.
+#[must_use]
+pub fn ready_agents() -> Vec<String> {
+    ready_ids()
+}
+
 /// Remembers that this agent started and answered `initialize` here.
 pub(super) fn mark_ready(id: &str) {
     // Two agents starting at once would otherwise each write a list missing the other.

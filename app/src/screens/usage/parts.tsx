@@ -58,7 +58,7 @@ export function Stats({ figures }: { figures: { label: string; value: string }[]
       {figures.map(figure => (
         <Card key={figure.label} wide={150} gap={6}>
           <Note>{figure.label}</Note>
-          <Text size="title" weight={600} mono oneLine>{figure.value}</Text>
+          <Text size="title" weight={600} second oneLine>{figure.value}</Text>
         </Card>
       ))}
     </Side>
@@ -73,7 +73,7 @@ export function Figures({ figures }: { figures: { label: string; value: string }
       {figures.map(figure => (
         <div key={figure.label} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Note>{figure.label}</Note>
-          <Text size="lg" weight={600} mono>{figure.value}</Text>
+          <Text size="lg" weight={600} second>{figure.value}</Text>
         </div>
       ))}
     </div>

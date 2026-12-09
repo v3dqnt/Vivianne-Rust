@@ -24,3 +24,13 @@ pub fn usage_page(ask: String) -> AsyncTask<Job> {
 pub fn usage_version() -> i64 {
     i64::try_from(usage::version()).unwrap_or(i64::MAX)
 }
+
+/// Reads the coding agents' limits again now, from each agent's own source.
+#[napi(ts_return_type = "Promise<string>")]
+#[must_use]
+pub fn usage_refresh_limits() -> AsyncTask<Job> {
+    read(move || async move {
+        usage::live::refresh(true).await;
+        Ok(String::new())
+    })
+}
