@@ -4,7 +4,7 @@ import type { Pairing } from '../../bridge'
 import { mount } from '../../ui/harness'
 import { Pair, type PairCalls } from './Pair'
 
-const unpaired: Pairing = { paired: false, myCode: 'AB-12', status: 'Not connected', tone: 'idle', connected: false, notes: [], chat: [], activity: [], lastSync: null, usage: "Partner's usage: not reported yet", problem: null, invites: [], link: null, project: 'app' }
+const unpaired: Pairing = { members: [{ name: 'You', you: true, presence: 'online', detail: 'Online' }], paired: false, myCode: 'AB-12', status: 'Not connected', tone: 'idle', connected: false, notes: [], chat: [], activity: [], lastSync: null, usage: "Partner's usage: not reported yet", problem: null, invites: [], link: null, project: 'app' }
 
 /** The calls the page makes, written down as they come. */
 function standIn(page: Pairing) {
@@ -71,7 +71,15 @@ test('without a connection to the network there is nothing to invite with yet', 
   screen.unmount()
 }, 120_000)
 
-const paired: Pairing = { ...unpaired, paired: true, myCode: null, status: 'Connected to Alex', tone: 'good', connected: true }
+const paired: Pairing = { ...unpaired, members: [{ name: 'You', you: true, presence: 'online', detail: 'Online' }, { name: 'Alex', you: false, presence: 'offline', detail: 'Offline · last synced 10:02' }], paired: true, myCode: null, status: 'Connected to Alex', tone: 'good', connected: true }
+
+test('once paired, the members say who is here now', async () => {
+  const { calls } = standIn(paired)
+  const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async () => {}} onBack={() => {}} />)
+  await screen.shows('Members · 1 of 2 online')
+  for (const words of ['You', 'Alex', 'Offline · last synced 10:02']) expect(screen.said()).toContain(words)
+  screen.unmount()
+}, 120_000)
 
 test('once paired: the talk and what the agents did side by side, Enter says a line, notes can be dismissed', async () => {
   const { calls, asked } = standIn({

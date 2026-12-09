@@ -9,3 +9,4 @@ Working with a partner on one folder.
 | `Paired.tsx` | the connection, the notes, the talk, what the agents did |
 
 Not tried with a real partner.
+- `Members.tsx`: who is on the project and who is online now.

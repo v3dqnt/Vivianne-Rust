@@ -1,5 +1,7 @@
 /** Working with a partner. What the partner wrote is plain text. */
 export interface Pairing {
+  /** You first, then the partner once paired. */
+  members: { name: string; you: boolean; presence: 'online' | 'connecting' | 'offline'; detail: string }[]
   paired: boolean
   myCode: string | null
   status: string

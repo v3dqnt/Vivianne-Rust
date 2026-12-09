@@ -7,6 +7,7 @@ import { Field } from '../../ui/field'
 import { Icon } from '../../ui/icon'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
+import { Members } from './Members'
 
 const WHAT = 'Work on one project from two machines, each with your own agent. Each agent hears what the other did, the code is kept in step, and you can talk here. The machines connect directly; nothing goes through a server.'
 
@@ -57,6 +58,7 @@ export function Unpaired({ page, copy, invite, revoke, preview, join, pair }: {
         <Text tone="muted">{WHAT}</Text>
       </div>
       <Field testId="pair-name" label="Your name" value={name} placeholder="Your name, as the other person sees it (optional)" onChange={setName} />
+      <Members members={page.members} />
       {!ready && <Text tone="muted">Starting multiplayer… it needs a network connection.</Text>}
 
       <Card icon="share" title="Invite someone" hint="Make a link and send it to them. It works once, for 24 hours.">

@@ -24,9 +24,23 @@ pub struct Said {
     pub text: String,
 }
 
+/// One person on the project, and whether they are here now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    pub name: String,
+    pub you: bool,
+    /// `online`, `connecting` or `offline`.
+    pub presence: &'static str,
+    /// A word on it: "Online", "Connecting…", "Offline · last synced …".
+    pub detail: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pairing {
+    /// You first, then the partner, when the project is paired.
+    pub members: Vec<Member>,
     pub paired: bool,
     /// The code to give your partner; `None` while the connection is starting.
     pub my_code: Option<String>,
@@ -105,7 +119,50 @@ fn of(
         .and_then(|p| p.peer_display_name)
         .unwrap_or_else(|| "your partner".to_owned());
     let (line, tone) = status_line(status);
+    let mut members = vec![Member {
+        name: "You".to_owned(),
+        you: true,
+        presence: if my_code.is_some() {
+            "online"
+        } else {
+            "offline"
+        },
+        detail: if my_code.is_some() {
+            "Online".to_owned()
+        } else {
+            "Offline: no network".to_owned()
+        },
+    }];
+    if let Some(pairing) = project.and_then(Project::pairing) {
+        let (presence, detail) = match status {
+            Status::Connected { peer_id, .. } if *peer_id == pairing.peer_id => {
+                ("online", "Online".to_owned())
+            }
+            Status::Connecting => ("connecting", "Connecting…".to_owned()),
+            _ => (
+                "offline",
+                store.last_sync.as_ref().map_or_else(
+                    || "Offline".to_owned(),
+                    |at| format!("Offline · last synced {at}"),
+                ),
+            ),
+        };
+        let name = match status {
+            Status::Connected {
+                peer_display_name: Some(n),
+                ..
+            } => n.clone(),
+            _ => partner.clone(),
+        };
+        members.push(Member {
+            name,
+            you: false,
+            presence,
+            detail,
+        });
+    }
     Pairing {
+        members,
         paired: project.is_some(),
         my_code,
         status: line,
