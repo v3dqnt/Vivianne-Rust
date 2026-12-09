@@ -1,7 +1,6 @@
 // Over the message box while a run works: what it is doing, from what it has shown so far, and for how long.
-import { useEffect, useState } from 'react'
 import type { Item } from '../../bridge'
-import { Spinner } from '../../ui/spinner'
+import { Breathing, elapsed, PixelGrid, useSince } from '../../ui/loader'
 import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import type { ThreadState } from './store'
@@ -21,22 +20,16 @@ function doing(items: Item[], retry: ThreadState['retry']): string {
   return last === 'thought' ? 'Thinking' : last === 'assistant' ? 'Writing' : 'Waiting for the model'
 }
 
-const took = (seconds: number) => (seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`)
-
 export function Working({ state, since }: { state: ThreadState; since: number }) {
   const { colors } = useLook()
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(timer)
-  }, [])
+  const ms = useSince(since)
   return (
-    <div testId="working" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 8, paddingLeft: 4, paddingRight: 4 }}>
-      <Spinner color={colors.inkMuted} />
-      <div style={{ display: 'flex', minWidth: 0 }}>
-        <Text testId="working-doing" tone="muted" oneLine>{doing(state.items, state.retry)}</Text>
-      </div>
-      <Text testId="working-took" tone="subtle">{took(Math.max(0, Math.floor((now - since) / 1000)))}</Text>
+    <div testId="working" role="status" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 10, paddingLeft: 4, paddingRight: 4 }}>
+      <PixelGrid testId="working-grid" color={colors.ink} />
+      <Breathing>
+        <Text testId="working-doing" weight={500} oneLine>{doing(state.items, state.retry)}</Text>
+      </Breathing>
+      <Text testId="working-took" size="xs" tone="subtle" mono>{elapsed(ms)}</Text>
     </div>
   )
 }

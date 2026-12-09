@@ -30,3 +30,4 @@ Controls and the look, shared by every screen. Colours come from Rust (`DESIGN.m
 | `layout.ts` | sizes for panes that take the room left over, without the cost of working it out at every level |
 | `spinner.tsx` | the busy mark |
 | `motion.tsx` | what moves as it appears, how far and for how long |
+| `loader.tsx` | the loading marks: the pixel-grid wave, a breathing label, running and spent times |
