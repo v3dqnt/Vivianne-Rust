@@ -173,7 +173,7 @@ export const Routing = memo(function Routing({ api }: PageProps) {
               )}
             </Section>
 
-            <Section title="Models by difficulty">
+            <Section title="More">
               <Item icon="asterisk" color={TINT.teal} title="Match the model to how hard it is" detail="Off, only your conditions move a message" end={
                 <Switch testId="routing-auto" label="Automatic" on={routing.auto} onChange={on => void of.run('Saving', () => api.providers.setRoutingSwitch('auto', on))} />
               } />
@@ -185,17 +185,6 @@ export const Routing = memo(function Routing({ api }: PageProps) {
                   </>
                 } />
               )}
-              {TIERS.map(id => {
-                const value = routing.slots.find(s => s.id === id)?.value ?? null
-                return (
-                  <Item key={id} icon="bot" color={value ? TINT.blue : TINT.grey} title={TIER_NAMES[id]} detail={modelName(value) ?? 'Not set'} end={
-                    <>
-                      {value && <PressButton testId={`unset-${id}`} kind="quiet" onPress={() => void of.run('Saving', () => api.providers.setRoutingModel(id))}>Clear</PressButton>}
-                      <PressButton testId={`slot-${id}`} onPress={() => setChoosing({ slot: id, label: TIER_NAMES[id] })}>Choose</PressButton>
-                    </>
-                  } />
-                )
-              })}
             </Section>
 
             {choosing && (
