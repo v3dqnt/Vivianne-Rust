@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use vivianne_ai::host::ModelRef;
 use vivianne_ai::inference::difficulty::{self, Difficulty, Verdict};
-use vivianne_ai::inference::routing;
+use vivianne_ai::inference::routing::{self, Effort};
+use vivianne_core::Thinking;
 use vivianne_providers::env::Selection;
 
 use super::super::items::{Item, NoticeKind};
@@ -25,7 +26,7 @@ pub(super) fn wanted(state: &State) -> Option<routing::Config> {
     }
     let config = routing::parse_config(vivianne_ai::host::settings_blocking().get("routing"));
     (config.enabled
-        && (config.auto && config.tiers.iter().any(Option::is_some) || !config.custom.is_empty()))
+        && (config.auto && config.tiers.iter().any(Option::is_some) || !config.custom.is_empty() || config.auto_thinking))
     .then_some(config)
 }
 
@@ -55,6 +56,8 @@ struct Decision {
     /// "Hard", or the person's condition that was met.
     why: String,
     by: &'static str,
+    /// The thinking this message gets, when routing sets it.
+    thinking: Option<Effort>,
 }
 
 /// The model for this message, or `None` to stay on the person's pick. The person's own conditions come first, then
@@ -97,10 +100,14 @@ async fn decide(config: &routing::Config, text: &str, pick: &Selection, held: u3
     if let Some((at, by)) = met {
         let custom = usable_custom[at];
         let target = to(&custom.model);
+        let thinking = custom
+            .thinking
+            .or_else(|| config.auto_thinking.then(|| difficulty::effort(text, difficulty::rules(text))));
         return Decision {
             target: (target != *pick).then_some(target),
             why: format!("“{}”", custom.when),
             by,
+            thinking,
         };
     }
 
@@ -115,12 +122,19 @@ async fn decide(config: &routing::Config, text: &str, pick: &Selection, held: u3
         provider: pick.provider.clone(),
         ..ModelRef::default()
     };
-    let chosen = routing::choose_tier(config, verdict.level, &default, usable);
+    let thinking = config.auto_thinking.then(|| difficulty::effort(text, verdict.level));
+    // With difficulty off, only the thinking may change: the model stays the person's.
+    let chosen = if config.auto {
+        routing::choose_tier(config, verdict.level, &default, usable)
+    } else {
+        default
+    };
     let target = to(&chosen);
     Decision {
         target: (target != *pick).then_some(target),
         why: level_name(verdict.level).to_owned(),
         by: verdict.by,
+        thinking,
     }
 }
 
@@ -169,12 +183,22 @@ impl Chat {
         drop(state);
         let chat = self.clone();
         self.runtime.spawn(async move {
-            let Decision { target, why, by } = decide(&config, &message.text, &pick, held).await;
+            let Decision { target, why, by, thinking } = decide(&config, &message.text, &pick, held).await;
+            let mut message = message;
+            if let Some(effort) = thinking {
+                message.thinking = match effort {
+                    Effort::Off => Thinking::Off,
+                    Effort::Low => Thinking::Low,
+                    Effort::Medium => Thinking::Medium,
+                    Effort::High => Thinking::High,
+                };
+            }
             let mut state = chat.lock();
             state.running = false;
             let now_on = state.routed.clone().unwrap_or_else(|| pick.clone());
             let want = target.clone().unwrap_or_else(|| pick.clone());
-            let said = format!("{why} → {} · decided by {by}", want.model);
+            let thought = thinking.map_or(String::new(), |t| format!(" · thinking {}", format!("{t:?}").to_lowercase()));
+            let said = format!("{why} → {}{thought} · decided by {by}", want.model);
             if want != now_on {
                 match chat.load_model(&mut state, &want) {
                     Ok(()) => state.routed = target,

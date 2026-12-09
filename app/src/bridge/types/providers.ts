@@ -32,6 +32,7 @@ export interface ProviderForm {
 }
 
 export type Sorter = 'rules' | 'laya' | 'jev'
+export type Effort = 'off' | 'low' | 'medium' | 'high'
 
 export interface Routing {
   enabled: boolean
@@ -39,7 +40,9 @@ export interface Routing {
   slots: { id: string; label: string; value: string | null }[]
   sorter: Sorter
   /** The person's own conditions, tried in order before the tiers. */
-  conditions: { when: string; model: string }[]
+  conditions: { when: string; model: string; thinking: Effort | null }[]
+  /** Each message's thinking set by how critical it is. */
+  autoThinking: boolean
 }
 
 export interface Sorters {

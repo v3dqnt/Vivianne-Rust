@@ -132,10 +132,15 @@ pub fn set_routing_sorter(sorter: String) -> AsyncTask<Job> {
 
 /// Adds a condition (`at` empty) or changes the one at `at`.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
-pub fn set_routing_condition(at: Option<u32>, when: String, model: String) -> AsyncTask<Job> {
-    change(
-        move || async move { routing::set_condition(at.map(|i| i as usize), &when, &model).await },
-    )
+pub fn set_routing_condition(
+    at: Option<u32>,
+    when: String,
+    model: String,
+    thinking: Option<String>,
+) -> AsyncTask<Job> {
+    change(move || async move {
+        routing::set_condition(at.map(|i| i as usize), &when, &model, thinking.as_deref()).await
+    })
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]

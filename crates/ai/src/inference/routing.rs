@@ -51,12 +51,37 @@ impl Sorter {
     }
 }
 
+/// How much a model thinks before answering, as the router sets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+impl Effort {
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "off" => Some(Self::Off),
+            "low" => Some(Self::Low),
+            "medium" => Some(Self::Medium),
+            "high" => Some(Self::High),
+            _ => None,
+        }
+    }
+}
+
 /// A condition the person wrote, and the model a request meeting it goes to. Nothing here is preset.
 #[derive(Debug, Clone)]
 pub struct Custom {
     /// In their words: phrases separated by commas, "or", or new lines ("debugging, a stack trace, fix a crash").
     pub when: String,
     pub model: ModelRef,
+    /// The thinking a request meeting it gets; `None` leaves it to automatic reasoning or the person's own.
+    pub thinking: Option<Effort>,
 }
 
 /// At most this many conditions, each at most this long.
@@ -75,6 +100,8 @@ pub struct Config {
     pub sorter: Sorter,
     /// The person's own conditions, tried in order before the tiers.
     pub custom: Vec<Custom>,
+    /// Sets each message's thinking: more for critical work, less for trying things out.
+    pub auto_thinking: bool,
 }
 
 fn model_from_value(v: &serde_json::Value) -> Option<ModelRef> {
@@ -102,6 +129,7 @@ pub fn parse_config(v: Option<&serde_json::Value>) -> Config {
             tiers: [None, None, None],
             sorter: Sorter::Rules,
             custom: Vec::new(),
+            auto_thinking: false,
         };
     };
     let tier = |k: &str| v.pointer(&format!("/tiers/{k}")).and_then(model_from_value);
@@ -132,11 +160,13 @@ pub fn parse_config(v: Option<&serde_json::Value>) -> Config {
                         (!when.is_empty()).then_some(Custom {
                             when,
                             model: c.get("model").and_then(model_from_value)?,
+                            thinking: c.get("thinking").and_then(|t| t.as_str()).and_then(Effort::parse),
                         })
                     })
                     .collect()
             })
             .unwrap_or_default(),
+        auto_thinking: v.get("autoThinking").and_then(serde_json::Value::as_bool).unwrap_or(false),
     }
 }
 
@@ -156,7 +186,8 @@ fn config_value(cfg: &Config) -> serde_json::Value {
         "quick": tier(&cfg.quick),
         "tiers": { "easy": tier(&cfg.tiers[0]), "medium": tier(&cfg.tiers[1]), "hard": tier(&cfg.tiers[2]) },
         "sorter": cfg.sorter,
-        "custom": cfg.custom.iter().map(|c| serde_json::json!({"when": c.when, "model": model_to_value(&c.model)})).collect::<Vec<_>>(),
+        "custom": cfg.custom.iter().map(|c| serde_json::json!({"when": c.when, "model": model_to_value(&c.model), "thinking": c.thinking})).collect::<Vec<_>>(),
+        "autoThinking": cfg.auto_thinking,
     })
 }
 
@@ -454,6 +485,7 @@ mod tests {
             tiers: [None, None, None],
             sorter: Sorter::Rules,
             custom: Vec::new(),
+            auto_thinking: false,
         }
     }
 
@@ -477,6 +509,7 @@ mod tests {
         let c = Config {
             sorter: Sorter::Rules,
             custom: Vec::new(),
+            auto_thinking: false,
             enabled: true,
             quick: Some(model("nano-quick", "nebius")),
             auto: true,
@@ -505,6 +538,7 @@ mod tests {
         let c = Config {
             sorter: Sorter::Rules,
             custom: Vec::new(),
+            auto_thinking: false,
             enabled: true,
             quick: None,
             auto: true,
@@ -526,6 +560,7 @@ mod tests {
             tiers: [Some(model("nano", "nebius")), None, None],
             sorter: Sorter::Rules,
             custom: Vec::new(),
+            auto_thinking: false,
         };
         assert_eq!(
             choose_tier(&c, Difficulty::Hard, &default, |_| true).id,
@@ -539,6 +574,7 @@ mod tests {
             tiers: [None, None, None],
             sorter: Sorter::Rules,
             custom: Vec::new(),
+            auto_thinking: false,
         };
         assert_eq!(
             choose_tier(&c, Difficulty::Easy, &default, |_| true).id,
@@ -556,6 +592,7 @@ mod tests {
             tiers: [Some(model("nano", "nebius")), None, None],
             sorter: Sorter::Rules,
             custom: Vec::new(),
+            auto_thinking: false,
         };
         assert_eq!(
             choose_tier(&c, Difficulty::Easy, &default, |_| true).id,
@@ -625,6 +662,7 @@ mod tests {
         let cfg = Config {
             sorter: Sorter::Rules,
             custom: Vec::new(),
+            auto_thinking: false,
             enabled: true,
             auto: true,
             quick: Some(model("q", "nebius")),

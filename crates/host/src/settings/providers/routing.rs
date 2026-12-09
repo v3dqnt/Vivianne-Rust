@@ -6,7 +6,7 @@ use serde::Serialize;
 use vivianne_ai::ai::model_discovery::DiscoveredModel;
 use vivianne_ai::host::ModelRef;
 use vivianne_ai::inference::difficulty;
-use vivianne_ai::inference::routing::{self, Config, Custom, Sorter};
+use vivianne_ai::inference::routing::{self, Config, Custom, Effort, Sorter};
 use vivianne_ai::providers::Hub;
 
 /// The places a model can be chosen for, as (id, label).
@@ -31,6 +31,8 @@ pub struct Condition {
     pub when: String,
     /// `provider/model-id`.
     pub model: String,
+    /// "off", "low", "medium" or "high"; none leaves it to automatic reasoning.
+    pub thinking: Option<Effort>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,6 +44,9 @@ pub struct Routing {
     /// "rules", "laya" or "jev".
     pub sorter: Sorter,
     pub conditions: Vec<Condition>,
+    /// Each message's thinking set by how critical it is.
+    #[serde(rename = "autoThinking")]
+    pub auto_thinking: bool,
 }
 
 /// The two sorters that need something set up, as the page shows them. The key itself never comes back.
@@ -105,8 +110,10 @@ pub fn view(config: &Config) -> Routing {
             .map(|c| Condition {
                 when: c.when.clone(),
                 model: token(&c.model.provider, &c.model.id),
+                thinking: c.thinking,
             })
             .collect(),
+        auto_thinking: config.auto_thinking,
     }
 }
 
@@ -144,6 +151,7 @@ pub fn switch(config: &mut Config, which: &str, on: bool) -> Result<(), String> 
     match which {
         "enabled" => config.enabled = on,
         "auto" => config.auto = on,
+        "thinking" => config.auto_thinking = on,
         _ => return Err(format!("There is no routing switch called {which}.")),
     }
     Ok(())
@@ -255,8 +263,13 @@ pub fn put_condition(
     at: Option<usize>,
     when: &str,
     value: &str,
+    thinking: Option<&str>,
     listed: &[DiscoveredModel],
 ) -> Result<(), String> {
+    let thinking = match thinking.filter(|t| !t.is_empty() && *t != "auto") {
+        None => None,
+        Some(t) => Some(Effort::parse(t).ok_or_else(|| format!("There is no thinking level called {t}."))?),
+    };
     let when = when.trim();
     if when.is_empty() {
         return Err("Write the condition first.".to_owned());
@@ -275,6 +288,7 @@ pub fn put_condition(
     let custom = Custom {
         when: when.to_owned(),
         model,
+        thinking,
     };
     match at {
         None if config.custom.len() >= routing::MOST_CUSTOM => Err(format!(
@@ -297,10 +311,10 @@ pub fn put_condition(
 
 /// # Errors
 /// See [`put_condition`].
-pub async fn set_condition(at: Option<usize>, when: &str, value: &str) -> Result<(), String> {
+pub async fn set_condition(at: Option<usize>, when: &str, value: &str, thinking: Option<&str>) -> Result<(), String> {
     let known = known_models(Some(value)).await;
-    let (when, value) = (when.to_owned(), value.to_owned());
-    routing::update_config(move |config| put_condition(config, at, &when, &value, &known)).await
+    let (when, value, thinking) = (when.to_owned(), value.to_owned(), thinking.map(str::to_owned));
+    routing::update_config(move |config| put_condition(config, at, &when, &value, thinking.as_deref(), &known)).await
 }
 
 /// # Errors
@@ -450,18 +464,21 @@ mod tests {
             None,
             "  debugging, a stack trace ",
             "openai/small",
+            None,
             &models,
         )
         .expect("added");
         assert_eq!(config.custom[0].when, "debugging, a stack trace");
-        put_condition(&mut config, Some(0), "qa", "openai/big", &models).expect("changed");
+        put_condition(&mut config, Some(0), "qa", "openai/big", Some("high"), &models).expect("changed");
+        assert_eq!(config.custom[0].thinking, Some(Effort::High));
+        assert!(put_condition(&mut config, Some(0), "qa", "openai/big", Some("huge"), &models).is_err());
         assert_eq!(view(&config).conditions[0].model, "openai/big");
-        assert!(put_condition(&mut config, None, "   ", "openai/big", &models).is_err());
-        assert!(put_condition(&mut config, None, "x", "openai/none", &models).is_err());
-        assert!(put_condition(&mut config, Some(5), "x", "openai/big", &models).is_err());
+        assert!(put_condition(&mut config, None, "   ", "openai/big", None, &models).is_err());
+        assert!(put_condition(&mut config, None, "x", "openai/none", None, &models).is_err());
+        assert!(put_condition(&mut config, Some(5), "x", "openai/big", None, &models).is_err());
         for _ in 1..routing::MOST_CUSTOM {
-            put_condition(&mut config, None, "x", "openai/big", &models).expect("room");
+            put_condition(&mut config, None, "x", "openai/big", None, &models).expect("room");
         }
-        assert!(put_condition(&mut config, None, "one more", "openai/big", &models).is_err());
+        assert!(put_condition(&mut config, None, "one more", "openai/big", None, &models).is_err());
     }
 }

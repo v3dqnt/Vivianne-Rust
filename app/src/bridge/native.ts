@@ -292,7 +292,7 @@ export const native = require('../../native/vivianne.node') as {
   setRoutingSwitch(which: string, on: boolean): Promise<string>
   setRoutingModel(slot: string, model?: string): Promise<string>
   setRoutingSorter(sorter: string): Promise<string>
-  setRoutingCondition(at: number | undefined, when: string, model: string): Promise<string>
+  setRoutingCondition(at: number | undefined, when: string, model: string, thinking?: string): Promise<string>
   removeRoutingCondition(at: number): Promise<string>
   routingSorters(): Promise<string>
   setJevKey(key: string): Promise<string>

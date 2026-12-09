@@ -19,7 +19,7 @@ function standIn() {
       saveKey: async (provider, key) => note('saveKey', provider, key.length),
       custom: async () => [],
       formats: () => [{ id: 'openai', label: 'OpenAI' }],
-      routing: async () => ({ enabled: false, auto: false, slots: [], sorter: 'rules', conditions: [] }),
+      routing: async () => ({ enabled: false, auto: false, slots: [], sorter: 'rules', conditions: [], autoThinking: false }),
       routingSorters: async () => ({ jevSaved: false, jevElsewhere: false, laya: { installed: false, enabled: false, running: false, installing: false, progress: null, failed: null } }),
     },
     codingAgents: { ...backend.codingAgents, list: async () => [{ id: 'sample', name: 'Sample agent', description: '', launcher: 'sample', available: true, ready: true, signedIn: true, status: 'Ready' }], progress: () => null },

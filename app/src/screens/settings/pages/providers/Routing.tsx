@@ -2,14 +2,14 @@
 // (Laya to download, a Jev key), the person's own conditions, and the quick model for background work.
 import { memo, useState } from 'react'
 import { PressButton } from '../../../../ui/button'
-import { Switch } from '../../../../ui/controls'
+import { Choice, Switch } from '../../../../ui/controls'
 import { Field } from '../../../../ui/field'
 import { Read } from '../../../../ui/page'
 import { useResource } from '../../../../ui/resource'
 import { Secret } from '../../../../ui/secret'
 import { Text } from '../../../../ui/text'
 import { radius, useLook } from '../../../../ui/theme'
-import type { Routing as RoutingPage, Sorter, Sorters, TriedRequest } from '../../../../bridge/types/providers'
+import type { Effort, Routing as RoutingPage, Sorter, Sorters, TriedRequest } from '../../../../bridge/types/providers'
 import { Picker } from '../../Picker'
 import type { PageProps } from '../../backend'
 import { Item, Section, TINT } from '../../List'
@@ -50,7 +50,7 @@ export const Routing = memo(function Routing({ api }: PageProps) {
   const [installing, setInstalling] = useState(false)
   const sorters = useResource(() => api.providers.routingSorters(), '', installing ? 1500 : undefined)
   const [choosing, setChoosing] = useState<Choosing | null>(null)
-  const [draft, setDraft] = useState<{ at: number | null; when: string; model: string | null } | null>(null)
+  const [draft, setDraft] = useState<{ at: number | null; when: string; model: string | null; thinking: Effort | null } | null>(null)
   const [trial, setTrial] = useState('')
   const [tried, setTried] = useState<{ result: TriedRequest; run: number } | null>(null)
   const { colors } = useLook()
@@ -97,7 +97,7 @@ export const Routing = memo(function Routing({ api }: PageProps) {
                   if (target.custom) {
                     const at = targets.indexOf(target)
                     const c = routing.conditions[at]!
-                    setDraft({ at, when: c.when, model: c.model })
+                    setDraft({ at, when: c.when, model: c.model, thinking: c.thinking })
                   } else setChoosing({ slot: target.key, label: target.title })
                 }}
               />
@@ -119,6 +119,13 @@ export const Routing = memo(function Routing({ api }: PageProps) {
                   <Text size="xs" tone="subtle">{routing.auto ? 'A message that meets none of your conditions goes to Easy, Medium or Hard' : 'Off: only your conditions move a message; the rest stay on your pick'}</Text>
                 </div>
                 <Switch testId="routing-auto" label="By difficulty" on={routing.auto} onChange={on => void of.run('Saving', () => api.providers.setRoutingSwitch('auto', on))} />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 2 }}>
+                  <Text size="sm" weight={500}>Automatic reasoning</Text>
+                  <Text size="xs" tone="subtle">{routing.autoThinking ? 'Critical work (production, security, payments) thinks hard; prototyping and quick tries think little' : 'Off: each message keeps the thinking you set in the composer'}</Text>
+                </div>
+                <Switch testId="routing-thinking" label="Automatic reasoning" on={routing.autoThinking} onChange={on => void of.run('Saving', () => api.providers.setRoutingSwitch('thinking', on))} />
               </div>
               {quick && (
                 <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -161,9 +168,9 @@ export const Routing = memo(function Routing({ api }: PageProps) {
 
             <Section title="Your conditions" note="Tried first, in order">
               {routing.conditions.map((c, i) => (
-                <Item key={i} icon="pencil" color={TINT.pink} title={c.when} detail={modelName(c.model) ?? ''} end={
+                <Item key={i} icon="pencil" color={TINT.pink} title={c.when} detail={`${modelName(c.model) ?? ''}${c.thinking ? ` · thinking ${c.thinking}` : ''}`} end={
                   <>
-                    <PressButton testId={`condition-edit-${i}`} kind="quiet" onPress={() => setDraft({ at: i, when: c.when, model: c.model })}>Edit</PressButton>
+                    <PressButton testId={`condition-edit-${i}`} kind="quiet" onPress={() => setDraft({ at: i, when: c.when, model: c.model, thinking: c.thinking })}>Edit</PressButton>
                     <PressButton testId={`condition-remove-${i}`} kind="quiet" onPress={() => void of.run('Removing', () => api.providers.removeRoutingCondition(i))}>Remove</PressButton>
                   </>
                 } />
@@ -179,15 +186,21 @@ export const Routing = memo(function Routing({ api }: PageProps) {
                     <PressButton testId="condition-cancel" kind="quiet" onPress={() => setDraft(null)}>Cancel</PressButton>
                     <PressButton testId="condition-save" kind="primary" onPress={() => {
                       if (!draft.model || !draft.when.trim()) return
-                      const { at, when, model } = draft
-                      void of.run('Saving', () => api.providers.setRoutingCondition(at, when, model)).then(saved => { if (saved) setDraft(null) })
+                      const { at, when, model, thinking } = draft
+                      void of.run('Saving', () => api.providers.setRoutingCondition(at, when, model, thinking)).then(saved => { if (saved) setDraft(null) })
                     }}>Save</PressButton>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
+                      <Text size="xs" tone="subtle">Thinking</Text>
+                    </div>
+                    <Choice testId="condition-thinking" value={draft.thinking ?? 'auto'} onPick={t => setDraft({ ...draft, thinking: t === 'auto' ? null : t })} options={[{ id: 'auto', label: 'Auto' }, { id: 'off', label: 'Off' }, { id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }] as const} />
                   </div>
                   <Text size="xs" tone="subtle">Separate phrases with commas or “or”. A request naming any of them, as whole words, goes to this model; with Laya or Jev as the sorter, they are asked too.</Text>
                 </div>
               ) : (
                 <Item icon="plus" color={TINT.grey} title="Add a condition" detail="Your own: name the kind of request and the model for it" end={
-                  <PressButton testId="condition-add" onPress={() => setDraft({ at: null, when: '', model: null })}>Add</PressButton>
+                  <PressButton testId="condition-add" onPress={() => setDraft({ at: null, when: '', model: null, thinking: null })}>Add</PressButton>
                 } />
               )}
             </Section>
