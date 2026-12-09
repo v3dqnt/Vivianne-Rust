@@ -48,60 +48,78 @@ pub struct Verdict {
     pub by: &'static str,
 }
 
+// The word lists are matched as whole words or whole phrases, never inside another word ("ci" is not in "decide",
+// "app" is not in "happy"). An entry ending in `*` matches any word starting with it ("optimi*": optimise, optimize).
+
 /// Words that mean the work needs thinking, not typing.
 const HARD_WORDS: &[&str] = &[
     "architecture",
-    "refactor",
-    "redesign",
-    "design",
+    "architect*",
+    "refactor*",
+    "redesign*",
     "root cause",
     "race condition",
-    "deadlock",
+    "deadlock*",
     "performance",
-    "optimi",
-    "migrate",
+    "optimi*",
+    "migrat*",
     "security",
+    "vulnerab*",
     "prove",
     "derive",
-    "algorithm",
+    "algorithm*",
     "across the codebase",
     "end to end",
     "end-to-end",
     "investigate",
     "why does",
     "why is",
-    "debug",
+    "why do",
+    "debug*",
     "concurrency",
-    "trade-off",
-    "tradeoff",
+    "concurrent",
+    "trade-off*",
+    "tradeoff*",
     "plan the",
     "strategy",
     "multi-step",
-    "reverse engineer",
+    "reverse engineer*",
+    "memory leak",
+    "flaky",
+    "intermittent*",
+    "scalab*",
+    "distributed",
+    "thread-safe",
+    "deterministic",
 ];
 
 /// Words that mean it is a small, bounded job.
 const EASY_WORDS: &[&str] = &[
     "rename",
-    "typo",
-    "list ",
+    "typo*",
+    "list",
     "show me",
-    "what is",
-    "what's",
     "summarise",
     "summarize",
+    "summary",
     "translate",
+    "reformat",
     "format",
-    "sort ",
-    "count ",
+    "sort",
+    "count",
     "find the file",
     "where is",
-    "open ",
-    "read ",
+    "open",
+    "read",
     "tl;dr",
     "one line",
+    "one-liner",
     "quick",
     "simple",
+    "bump",
+    "spell*",
+    "comment out",
+    "explain this line",
 ];
 
 /// Verbs that ask for something to be made.
@@ -112,13 +130,16 @@ const MAKE_VERBS: &[&str] = &[
     "implement",
     "develop",
     "write",
-    "design",
     "set up",
     "setup",
     "generate",
     "scaffold",
     "code",
+    "add",
 ];
+
+/// Verbs that ask for something broken to be mended.
+const FIX_VERBS: &[&str] = &["fix", "repair", "resolve", "patch", "debug"];
 
 /// Things that are made of many parts. "A website" is not a one-liner.
 const BIG_THINGS: &[&str] = &[
@@ -157,15 +178,18 @@ const BIG_THINGS: &[&str] = &[
     "simulator",
     "crm",
     "saas",
+    "sdk",
+    "microservice*",
 ];
 
 /// Pieces that make a build bigger.
 const SCOPE_WORDS: &[&str] = &[
     "auth",
+    "authentication",
     "login",
     "database",
     "tests",
-    "deploy",
+    "deploy*",
     "full-stack",
     "full stack",
     "responsive",
@@ -173,6 +197,23 @@ const SCOPE_WORDS: &[&str] = &[
     "admin",
     "docker",
     "ci",
+    "oauth",
+    "realtime",
+    "real-time",
+    "multi-tenant",
+];
+
+/// How a short question starts: one that only wants an answer is easy.
+const QUESTION_STARTS: &[&str] = &[
+    "what", "where", "which", "who", "when", "is", "are", "does", "do", "can", "how many",
+    "how much",
+];
+
+/// File endings that mark a word as a file.
+const FILE_ENDINGS: &[&str] = &[
+    "rs", "ts", "tsx", "js", "jsx", "py", "go", "java", "kt", "swift", "c", "h", "cpp", "hpp",
+    "cs", "rb", "php", "json", "toml", "yaml", "yml", "md", "html", "css", "scss", "sql", "sh",
+    "ps1", "lock", "xml", "vue", "svelte",
 ];
 
 /// Greetings, thanks and one-word acknowledgements: no task in them, so no
@@ -232,56 +273,171 @@ pub fn is_small_talk(text: &str) -> bool {
     words.len() <= 4 && words.iter().all(|w| TALK.contains(w))
 }
 
+/// The text split into lowercase words, with spaces round it, so a phrase is found only as whole words.
+fn words_of(text: &str) -> String {
+    let mut out = String::from(" ");
+    for word in text
+        .split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '\'' || c == ';'))
+        .filter(|w| !w.is_empty())
+    {
+        out.push_str(word);
+        out.push(' ');
+    }
+    out
+}
+
+/// Whether `entry` is in `words` (from [`words_of`]) as a whole word or phrase; `x*` matches any word starting `x`.
+fn has(words: &str, entry: &str) -> bool {
+    match entry.strip_suffix('*') {
+        Some(prefix) => words.contains(&format!(" {prefix}")),
+        None => words.contains(&format!(" {entry} ")),
+    }
+}
+
+fn hits(words: &str, list: &[&str]) -> usize {
+    list.iter().filter(|e| has(words, e)).count()
+}
+
+/// The parts of a request: its prose, and how much fenced code it carries.
+struct Parts {
+    prose: String,
+    code_blocks: usize,
+    code_lines: usize,
+}
+
+fn split_code(text: &str) -> Parts {
+    let (mut prose, mut code_blocks, mut code_lines, mut inside) = (String::new(), 0, 0, false);
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            inside = !inside;
+            if inside {
+                code_blocks += 1;
+            }
+            continue;
+        }
+        if inside {
+            code_lines += 1;
+        } else {
+            prose.push_str(line);
+            prose.push('\n');
+        }
+    }
+    Parts {
+        prose,
+        code_blocks,
+        code_lines,
+    }
+}
+
+/// Distinct files the request names: `src/main.rs`, `package.json`, `./app/x`.
+fn files_named(prose: &str) -> usize {
+    let mut seen = std::collections::BTreeSet::new();
+    for word in prose
+        .split(|c: char| c.is_whitespace() || matches!(c, '`' | '"' | '\'' | '(' | ')' | ',' | ':'))
+    {
+        let word = word.trim_end_matches(['.', '?', '!']);
+        let ext = word.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+        let pathy = word.contains('/') && word.len() > 2 && !word.starts_with("http");
+        if pathy
+            || ext.is_some_and(|e| FILE_ENDINGS.contains(&e.as_str())) && !word.starts_with('.')
+        {
+            seen.insert(word.to_owned());
+        }
+    }
+    seen.len()
+}
+
+/// Lines that look like an error or a stack trace pasted in.
+fn error_lines(text: &str) -> usize {
+    text.lines()
+        .filter(|l| {
+            let l = l.trim().to_ascii_lowercase();
+            l.starts_with("error")
+                || l.starts_with("at ")
+                || l.starts_with("traceback")
+                || l.contains("exception")
+                || l.contains("panicked at")
+                || l.starts_with("warning:")
+                || l.contains("stack trace")
+                || l.starts_with("file \"")
+        })
+        .count()
+}
+
+/// List items: `- x`, `* x`, `1. x`, `2) x`. A line that merely starts with a number ("2026 was…") is not one.
+fn list_items(prose: &str) -> usize {
+    prose
+        .lines()
+        .filter(|l| {
+            let l = l.trim_start();
+            if l.starts_with("- ") || l.starts_with("* ") {
+                return true;
+            }
+            let digits = l.chars().take_while(char::is_ascii_digit).count();
+            digits > 0
+                && digits < 3
+                && l[digits..].starts_with(['.', ')'])
+                && l[digits + 1..].starts_with(' ')
+        })
+        .count()
+}
+
 /// The rules, with no I/O.
 pub fn rules(text: &str) -> Difficulty {
-    let t = text.trim().to_lowercase();
-    if t.is_empty() || is_small_talk(&t) {
+    let lower = text.trim().to_lowercase();
+    if lower.is_empty() || is_small_talk(&lower) {
         return Difficulty::Easy;
     }
-    let words = t.split_whitespace().count();
-    // How many separate things are asked: sentences, list items, "and then".
-    let asks = t.matches('?').count()
-        + t.lines()
-            .filter(|l| {
-                l.trim_start()
-                    .starts_with(['-', '*', '1', '2', '3', '4', '5'])
-            })
-            .count()
-        + t.matches(" and then ").count()
-        + t.matches(" then ").count();
-    let hard_hits = HARD_WORDS.iter().filter(|w| t.contains(*w)).count();
-    let easy_hits = EASY_WORDS.iter().filter(|w| t.contains(*w)).count();
+    let parts = split_code(&lower);
+    let w = words_of(&parts.prose);
+    let word_count = w.split_whitespace().count();
+    // How many separate things are asked: questions, list items, "then" steps ("and then" is one of these, not two).
+    let asks =
+        parts.prose.matches('?').count() + list_items(&parts.prose) + w.matches(" then ").count();
+    let makes = hits(&w, MAKE_VERBS) > 0;
+    let fixes = hits(&w, FIX_VERBS) > 0;
+    let big = hits(&w, BIG_THINGS) > 0;
+    let files = files_named(&parts.prose);
+    let errors = error_lines(text);
 
     let mut score: i32 = 0;
-    // Asking for something to be built is at least a normal task, and
-    // a whole website, app or system is a big one.
-    let makes = MAKE_VERBS.iter().any(|v| {
-        t.split(|c: char| !c.is_alphanumeric() && c != '-')
-            .any(|w| w == *v)
-            || t.contains(&format!("{v} a "))
-            || t.contains(&format!("{v} an "))
-    });
-    let big = BIG_THINGS.iter().any(|b| {
-        t.split(|c: char| !c.is_alphanumeric() && c != '-')
-            .any(|w| w == *b)
-            || t.contains(&format!(" {b} "))
-    });
+    // Asking for something to be built is at least a normal task, and a whole website, app or system is a big one.
     if makes && big {
-        score += 2;
-        score += SCOPE_WORDS.iter().filter(|w| t.contains(*w)).count().min(2) as i32;
-    } else if makes {
+        score += 2 + hits(&w, SCOPE_WORDS).min(2) as i32;
+    } else if makes || fixes {
         score += 1;
     }
-    // A one-line ask is the baseline; most written-out tasks are a notch up.
-    score += match words {
+    score += match word_count {
         0..=10 => 0,
         11..=80 => 1,
         81..=200 => 2,
         _ => 3,
     };
     score += (asks.min(4) as i32) / 2;
-    score += hard_hits.min(3) as i32;
-    score -= easy_hits.min(2) as i32;
+    score += hits(&w, HARD_WORDS).min(3) as i32;
+    score -= hits(&w, EASY_WORDS).min(2) as i32;
+    // Work spread over several files, code to read, or an error to chase is more than a lookup.
+    score += match files {
+        0 | 1 => 0,
+        2 | 3 => 1,
+        _ => 2,
+    };
+    if parts.code_blocks > 0 {
+        score += 1 + i32::from(parts.code_lines > 40);
+    }
+    if errors > 0 && (fixes || errors >= 3) {
+        score += 1;
+    }
+    // A short question that wants only an answer.
+    let asks_only = word_count <= 14
+        && !makes
+        && !fixes
+        && QUESTION_STARTS
+            .iter()
+            .any(|q| w.starts_with(&format!(" {q} ")));
+    if asks_only {
+        score -= 1;
+    }
     match score {
         i32::MIN..=0 => Difficulty::Easy,
         1..=2 => Difficulty::Medium,
@@ -511,5 +667,39 @@ mod tests {
         let unsure = serde_json::json!({ "difficulty": { "choice": "medium", "probabilities": { "easy": 0.33, "medium": 0.34, "hard": 0.33 } } });
         assert_eq!(from_laya(&unsure), None);
         assert_eq!(from_laya(&serde_json::json!({})), None);
+    }
+
+    #[test]
+    fn words_are_matched_whole() {
+        // "decide" holds "ci", "happy" holds "app": neither is a scope word or a big thing.
+        assert_eq!(
+            rules("can you decide which colour is nicer"),
+            Difficulty::Easy
+        );
+        assert!(has(&words_of("optimise the loop"), "optimi*"));
+        assert!(!has(&words_of("I'm happy"), "app"));
+    }
+
+    #[test]
+    fn a_year_is_not_a_list_item() {
+        assert_eq!(
+            list_items("2026 was a good year\n1. first\n2) second\n- third"),
+            3
+        );
+    }
+
+    #[test]
+    fn files_code_and_errors_raise_the_level() {
+        assert_eq!(files_named("change src/main.rs, lib.rs and Cargo.toml"), 3);
+        let traced = "fix this crash\n```\nError: boom\n    at foo (a.js:1)\n```";
+        assert!(rules(traced) >= Difficulty::Medium);
+        let spread = "update the header in src/a.tsx, src/b.tsx, src/c.tsx and src/d.tsx to use the new logo";
+        assert!(rules(spread) >= Difficulty::Medium);
+    }
+
+    #[test]
+    fn a_short_question_is_easy() {
+        assert_eq!(rules("where is the config loaded?"), Difficulty::Easy);
+        assert_eq!(rules("which port does the server use?"), Difficulty::Easy);
     }
 }
