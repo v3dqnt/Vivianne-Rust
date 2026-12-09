@@ -4,7 +4,7 @@
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use vivianne_core::advisors::{self, ADVISORS};
+use vivianne_core::advisors::ADVISORS;
 use vivianne_core::council::{self, MAX_MEMBERS, MIN_MEMBERS, Member};
 use vivianne_providers::env;
 
@@ -147,7 +147,7 @@ fn split(value: &str) -> Option<(&str, &str)> {
     (!provider.is_empty() && !id.is_empty()).then_some((provider, id))
 }
 
-/// Picks the advisor, or clears it. Only an entry of the fixed table, with a key, can be picked.
+/// Picks the advisor, or clears it. Any model whose provider has a key can be picked.
 ///
 /// # Errors
 /// A model that is not on the list, one without a key, or a failed write.
@@ -156,14 +156,12 @@ pub async fn set_advisor(value: Option<&str>) -> Result<(), String> {
         None => None,
         Some(value) => {
             let (provider, id) = split(value).ok_or("Write the advisor as provider/model-id.")?;
-            let entry = advisors::find(provider, id)
-                .ok_or_else(|| format!("{value} is not a model that may advise."))?;
             if !env::is_usable(provider) {
                 return Err(format!(
                     "{provider} has no key. Add one in Providers first."
                 ));
             }
-            Some(entry)
+            Some((provider.to_owned(), id.to_owned()))
         }
     };
     save(move |settings| {
@@ -171,10 +169,10 @@ pub async fn set_advisor(value: Option<&str>) -> Result<(), String> {
             return;
         };
         match chosen {
-            Some(a) => {
+            Some((provider, id)) => {
                 map.insert(
                     "advisorModel".into(),
-                    json!({"provider": a.provider, "id": a.model}),
+                    json!({"provider": provider, "id": id}),
                 );
             }
             None => {

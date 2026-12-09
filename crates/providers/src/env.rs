@@ -312,8 +312,7 @@ pub fn key_for(provider: &str) -> Option<String> {
     })
 }
 
-/// The advisor the person picked (`advisorModel`), when it is exactly an entry of the fixed table and its provider
-/// has a key. Anything else is no advisor: a model not on the list is never used to review.
+/// The advisor the person picked (`advisorModel`), when its provider has a key. Any model may be picked.
 #[must_use]
 pub fn advisor() -> Option<Selection> {
     advisor_in(&settings_blocking()).filter(|s| is_usable(&s.provider))
@@ -323,8 +322,8 @@ pub fn advisor() -> Option<Selection> {
 #[must_use]
 pub fn advisor_in(settings: &Value) -> Option<Selection> {
     let entry = settings.get("advisorModel")?;
-    let found = pair(entry.get("provider"), entry.get("id"))?;
-    vivianne_core::advisors::find(&found.provider, &found.model).map(|_| found)
+    // Any model the person picked may advise: nothing judges a model's strength from its name.
+    pair(entry.get("provider"), entry.get("id"))
 }
 
 /// The LLM council the person set up (`councilMembers`), a different setting from `advisorModel`: several models and
@@ -376,14 +375,18 @@ mod tests {
     }
 
     #[test]
-    fn only_a_model_on_the_fixed_list_is_an_advisor() {
+    fn any_picked_model_is_an_advisor() {
         let on = json!({"advisorModel": {"provider": "anthropic", "id": "claude-opus-5-5"}});
         assert_eq!(
             advisor_in(&on).map(|s| s.model),
             Some("claude-opus-5-5".to_owned())
         );
-        let off = json!({"advisorModel": {"provider": "anthropic", "id": "some-cheap-model"}});
-        assert!(advisor_in(&off).is_none() && advisor_in(&json!({})).is_none());
+        let any = json!({"advisorModel": {"provider": "groq", "id": "some-other-model"}});
+        assert_eq!(
+            advisor_in(&any).map(|s| s.model),
+            Some("some-other-model".to_owned())
+        );
+        assert!(advisor_in(&json!({})).is_none());
     }
 
     use super::*;
