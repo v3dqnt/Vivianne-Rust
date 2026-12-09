@@ -343,4 +343,40 @@ mod tests {
             assert!(!sent.contains(private), "{sent}");
         }
     }
+
+    #[test]
+    fn an_agents_figures_count_only_the_days_in_the_range() {
+        use vivianne_ai::inference::usage_store::DayUsage;
+        let used = DayUsage {
+            input: 1_000,
+            output: 100,
+            cache_read: 0,
+            cache_write: 0,
+            cost: 0.1,
+            saved: 0.0,
+            requests: 3,
+            has_unknown_cost: false,
+        };
+        let mut history = super::super::report::History::new();
+        for date in ["2026-11-01", "2026-12-08"] {
+            history.entry(date.to_owned()).or_default().insert(
+                "harness/claude-acp/claude-haiku-5-5".to_owned(),
+                used.clone(),
+            );
+        }
+        let said = Said::default();
+        let card = |since: Option<&str>| {
+            let report = super::super::report::build(&history, since, |_, _, _| None);
+            cards(&report, &said, 10)
+                .into_iter()
+                .find(|c| c.id == "claude-acp")
+                .expect("always shown")
+        };
+        let week = card(Some("2026-12-03"));
+        let all = card(None);
+        assert_eq!(week.figures[0].value, "3");
+        assert_eq!(all.figures[0].value, "6");
+        assert_eq!(week.models.len(), 1);
+        assert!(!card(Some("2026-12-09")).used, "nothing in the range");
+    }
 }
