@@ -13,7 +13,7 @@ export const LISTED = [
   { name: 'issues', title: 'Issues' },
   { name: 'reviews', title: 'Reviews' },
   { name: 'changes', title: 'Changes' },
-  { name: 'pair', title: 'Pair' },
+  { name: 'pair', title: 'Multiplayer' },
 ] as const
 
 /** What the strip over the page calls it. Home, a thread, Git and Shared projects name themselves, and so do Pair and

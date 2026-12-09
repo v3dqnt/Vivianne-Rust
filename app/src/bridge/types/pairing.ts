@@ -11,4 +11,18 @@ export interface Pairing {
   lastSync: string | null
   usage: string
   problem: string | null
+  /** Invitations waiting to be used. Never their secrets. */
+  invites: { id: string; project: string; expires: number }[]
+  /** The link just made, shown until it is used, revoked or the page is left. */
+  link: string | null
+  /** What an invitation calls this project: the folder's name. */
+  project: string
+}
+
+/** What a pasted invitation link offers, to show before joining. */
+export interface InviteOffer {
+  code: string
+  name: string
+  project: string
+  remote: string | null
 }

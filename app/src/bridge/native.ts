@@ -247,6 +247,10 @@ export const native = require('../../native/vivianne.node') as {
     disconnect(): Promise<string>
     send(text: string): Promise<string>
     dismissNotes(): Promise<string>
+    invite(name: string): Promise<string>
+    revoke(id: string): Promise<string>
+    preview(link: string): string
+    join(name: string, link: string): Promise<string>
   }
   NativeExplore: new () => { page(): string; run(command: string): Promise<string>; question(action: string): string }
   usageVersion(): number

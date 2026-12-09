@@ -1,7 +1,7 @@
 // The pages of their own: characters, working with a partner, shared projects and usage.
 import type { UsageAsk, UsagePage } from './types/usage'
 import type { ExploreCommand, ExplorePage, ProjectAction, ProjectQuestion } from './types/explore'
-import type { Pairing } from './types/pairing'
+import type { InviteOffer, Pairing } from './types/pairing'
 import { native } from './native'
 
 // The mini characters. The frames are PNG files, each shown for `ms`.
@@ -22,6 +22,11 @@ export const pairing = (folder: string) => {
     disconnect: () => asked(held.disconnect()),
     send: (text: string) => asked(held.send(text)),
     dismissNotes: () => asked(held.dismissNotes()),
+    invite: (name: string) => asked(held.invite(name)),
+    revoke: (id: string) => asked(held.revoke(id)),
+    /** What a pasted link offers, or why it is not an invitation. */
+    preview: (link: string): { ok: InviteOffer } | { problem: string } => JSON.parse(held.preview(link)),
+    join: (name: string, link: string) => asked(held.join(name, link)),
   }
 }
 

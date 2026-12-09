@@ -36,6 +36,10 @@ pub enum WireMessage {
     Hello {
         protocol_version: u32,
         display_name: Option<String>,
+        /// The secret of an invitation, from a joiner who has not been paired yet. The old app sends none and ignores
+        /// it (R5.3).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        invite: Option<String>,
     },
     /// One message of the partner's agent. Not used by this app: read, then dropped.
     SessionMessage { message: serde_json::Value },
@@ -137,6 +141,7 @@ mod tests {
             &mut a,
             &WireMessage::Hello {
                 protocol_version: PROTOCOL_VERSION,
+                invite: None,
                 display_name: Some("A".into()),
             },
         )
@@ -173,7 +178,7 @@ mod tests {
         wire.extend_from_slice(old);
         let mut reader = wire.as_slice();
         assert!(
-            matches!(read_frame(&mut reader).await, Ok(Some(WireMessage::Hello { display_name: Some(n), .. })) if n == "Old")
+            matches!(read_frame(&mut reader).await, Ok(Some(WireMessage::Hello { invite: None, display_name: Some(n), .. })) if n == "Old")
         );
         let session = br#"{"type":"sessionMessage","message":{"role":"user"}}"#;
         let mut wire = u32::try_from(session.len())

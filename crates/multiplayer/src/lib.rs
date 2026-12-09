@@ -6,12 +6,14 @@
 //! The protocol is the old app's, so a pairing between this app and the old one works.
 //!
 //! - `identity`: this machine's key, whose public half is the code to share.
+//! - `invites`: invitation links, and the one-time invitations this machine gave out.
 //! - `protocol`: the frames on the wire.
 //! - `collab`: activity summaries, the note the agent reads, sanitising, and git sync. No network here.
 //! - `state`: the connection, the chat, and the hooks around an agent run.
 
 pub mod collab;
 pub mod identity;
+pub mod invites;
 pub mod protocol;
 mod state;
 

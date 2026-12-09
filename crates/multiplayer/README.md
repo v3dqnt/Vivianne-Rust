@@ -4,6 +4,7 @@ Two people on one project from two machines, each with their own agent. The mach
 
 - `identity.rs`: this machine's key and the code a partner enters.
 - `protocol.rs`: length-prefixed JSON frames and the messages. Unknown messages are ignored, not fatal (R5.3), and every decoder is tested with hostile input (R3.2).
+- `invites.rs`: invitation links (`vivianne://join?…`): one-time, 24-hour, revocable; only a hash of the secret is kept, in `~/.viv/client/invites.json`. A joiner shows the secret in its hello; an unknown machine is heard out only while an invitation waits (10 s, at most 4 at once). Remotes in a link are held to plain git addresses.
 - `state.rs`: the pairing state per project.
 - `collab.rs`: what each agent is told of the other's work (`before_run`, `after_run`), run summaries, shared usage, and keeping the code in step through a shared git remote or, without one, over the same connection as git bundles.
 

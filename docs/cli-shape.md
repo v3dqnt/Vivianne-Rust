@@ -180,3 +180,8 @@ Values are snake case: visibility `public`, `private`; join policy `open`, `appr
 - Every tool of the agent's own box (not an MCP server's) takes one more optional string argument, `why`: a few words on why the call is made. It is added to each tool's parameters where the box gives the model its definitions (`Toolbox::definitions`), is never required, and a tool that already declares an argument of that name keeps its own.
 - No tool reads it. The self-tuning layer does not see it either: `note_call`, `tuning_hint` and `tuned_arguments` take it out before they compare the arguments with the schema, so it is never recorded as an unknown argument.
 - It stays in the call's `args` in the saved thread and in the `tool` item an interface is sent. The app shows it under the call's row (`tool-why-<id>`); an interface that does not know it ignores it.
+
+
+## Multiplayer invitations
+
+The Multiplayer page (was Pair) makes invitation links `vivianne://join?v=1&kind=pair&code=…&token=…&name=…&project=…[&remote=…]`. A link works once, for 24 hours, and can be revoked; `~/.viv/client/invites.json` keeps only SHA-256 hashes. A link's `remote` must be a plain `https://`, `ssh://` or `user@host:path` address with no password. The hello frame gains an optional `invite` field, ignored by the old app. Pairing by code stays, under "Pair with a code instead". No OS link handler is registered: links are pasted.
