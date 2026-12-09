@@ -6,6 +6,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Button, motion } from '@gpuix/react'
 import { Choice } from '../../../../ui/controls'
+import { Icon } from '../../../../ui/icon'
 import { Text } from '../../../../ui/text'
 import { radius, useLook } from '../../../../ui/theme'
 import type { Sorter } from '../../../../bridge/types/providers'
@@ -45,7 +46,9 @@ function legs(to: number, mid: number, rowY: (i: number) => number, s: number): 
   const bend = fanX + (FAN * s) / 2
   const y = rowY(to)
   const at = (x: number, top: number) => ({ left: x - DOT / 2, top: top - DOT / 2 })
-  return [at((SOURCE / 2) * s, mid), at(fanX, mid), at(bend, mid), at(bend, y), at(fanX + FAN * s + 6, y)]
+  const all = [at((SOURCE / 2) * s, mid), at(fanX, mid), at(bend, mid), at(bend, y), at(fanX + FAN * s + 6, y)]
+  // A leg that goes nowhere (the middle row is level with the sorter) never finishes moving, so it is left out.
+  return all.filter((p, i) => i === 0 || Math.abs(p.left - all[i - 1]!.left) + Math.abs(p.top - all[i - 1]!.top) > 0.5)
 }
 
 /** The lines from the sorter to every place, as an SVG of one colour. `only` draws just that one. */
@@ -87,10 +90,21 @@ function Node({ title, detail, lit, onPress, testId, width, children }: {
       {children}
     </div>
   )
+  const edited = onPress ? (
+    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', width: '100%', height: '100%', borderRadius: radius.control, backgroundColor: over ? colors.surface3 : colors.surface2, outlineWidth: lit ? 1.5 : 0, outlineColor: colors.accentText }}>
+      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2, flexGrow: 1, minWidth: 0, paddingLeft: 12, paddingTop: 6, paddingBottom: 6 }}>
+        <Text size="sm" weight={500} oneLine>{title}</Text>
+        <Text size="xs" tone={lit ? 'accent' : 'subtle'} oneLine>{detail}</Text>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, flexShrink: 0 }}>
+        <Icon name="pencil" size={14} color={over ? colors.ink : colors.inkSubtle} />
+      </div>
+    </div>
+  ) : null
   if (!onPress) return body
   return (
     <Button testId={testId} aria-label={`${title}: ${detail}`} onClick={onPress} onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column', width: '100%', height: ROW * scale, cursor: 'pointer' }}>
-      {body}
+      {edited}
     </Button>
   )
 }
