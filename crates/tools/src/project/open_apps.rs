@@ -158,7 +158,7 @@ pub fn open_url(url: &str) -> Result<(), String> {
         .map_err(|e| format!("failed to open the browser: {e}"))
 }
 
-fn open_default(p: &Path) -> Result<(), String> {
+pub fn open_default(p: &Path) -> Result<(), String> {
     #[cfg(windows)]
     let spawned = crate::proc::quiet_std("cmd")
         .args(["/C", "start", ""])
@@ -173,7 +173,7 @@ fn open_default(p: &Path) -> Result<(), String> {
         .map_err(|e| format!("couldn't open {}: {e}", p.display()))
 }
 
-fn reveal(p: &Path) -> Result<(), String> {
+pub fn reveal(p: &Path) -> Result<(), String> {
     #[cfg(windows)]
     let spawned = std::process::Command::new("explorer")
         .arg(format!("/select,{}", p.display()))

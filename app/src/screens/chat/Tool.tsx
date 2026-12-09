@@ -11,6 +11,7 @@ import { TYPE } from '../../ui/typeset'
 import { markOf } from './kinds'
 import type { ThreadStore } from './store'
 import { ToolView } from './ToolView'
+import { MadeMedia } from './Media'
 
 /** The mark's tile, its gap to the words, and so where the words (and everything under them) start. */
 const TILE = 24
@@ -83,6 +84,11 @@ export const Tool = memo(function Tool({ tool, flipped, store, bare }: { tool: T
           </div>
         )}
       </Button>
+      {tool.name === 'generate_media' && tool.output && !tool.is_error && (
+        <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: INDENT }}>
+          <MadeMedia output={tool.output} />
+        </div>
+      )}
       {open && tool.body && (
         <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: INDENT, paddingBottom: 6 }}>
           <ToolView id={tool.id} name={tool.name} args={tool.args} body={tool.body} output={tool.output ?? ''} onForget={store.forgetMemory} />

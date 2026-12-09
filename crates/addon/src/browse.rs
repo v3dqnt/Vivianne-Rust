@@ -35,6 +35,12 @@ pub fn open_apps() -> AsyncTask<Job> {
     Job::task(|| json(&browse::apps()))
 }
 
+/// Opens a file the agent made in the system's player, or shows it in its folder.
+#[napi(catch_unwind)]
+pub fn open_media(path: String, show_in_folder: bool) -> Result<()> {
+    browse::open_media(std::path::Path::new(&path), show_in_folder).map_err(failed)
+}
+
 #[napi(catch_unwind)]
 pub fn open_address(address: String) -> Result<()> {
     browse::open_address(&address).map_err(failed)

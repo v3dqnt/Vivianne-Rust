@@ -189,6 +189,7 @@ export const native = require('../../native/vivianne.node') as {
   keepPicture(which: string, path: string, zoom: number, x: number, y: number): Promise<string>
   fileTree(root: string, expanded: string[]): Promise<string>
   openFile(path: string): Promise<string>
+  openMedia(path: string, showInFolder: boolean): void
   fileState(path: string): Promise<string>
   openApps(): Promise<string>
   openInApp(path: string, app: string): void
