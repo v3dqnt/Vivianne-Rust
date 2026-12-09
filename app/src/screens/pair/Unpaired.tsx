@@ -34,8 +34,10 @@ function Card({ icon, title, hint, children }: { icon: 'share' | 'link'; title: 
   )
 }
 
-export function Unpaired({ page, copy, invite, revoke, preview, join, pair }: {
+export function Unpaired({ page, opened, copy, invite, revoke, preview, join, pair }: {
   page: Pairing
+  /** An invitation link the app was opened with. */
+  opened?: string
   copy: (text: string) => void
   invite: (name: string) => void
   revoke: (id: string) => void
@@ -45,7 +47,7 @@ export function Unpaired({ page, copy, invite, revoke, preview, join, pair }: {
 }) {
   const { colors, scale } = useLook()
   const [name, setName] = useState('')
-  const [link, setLink] = useState('')
+  const [link, setLink] = useState(opened ?? '')
   const [byCode, setByCode] = useState(false)
   const [code, setCode] = useState('')
   const [remote, setRemote] = useState('')
@@ -89,7 +91,7 @@ export function Unpaired({ page, copy, invite, revoke, preview, join, pair }: {
       </Card>
 
       <Card icon="link" title="Join with an invitation" hint="Paste the link someone sent you.">
-        <Field testId="mp-link" label="Invitation link" value={link} placeholder="vivianne://join?…" onChange={setLink} />
+        <Field testId="mp-link" label="Invitation link" value={link} placeholder="https://invite.ninesi.xyz/#…" onChange={setLink} />
         {offer && 'problem' in offer && <Text tone="danger">{offer.problem}</Text>}
         {offer && 'ok' in offer && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: radius.control, backgroundColor: colors.surface1 }}>

@@ -251,7 +251,7 @@ impl Multiplayer {
                 this.tentative.fetch_sub(1, Ordering::SeqCst);
                 match heard {
                     Some((send, recv, name)) => {
-                        this.adopt_streams(conn, send, recv, Some(name)).await
+                        this.adopt_streams(conn, send, recv, Some(name)).await;
                     }
                     None => conn.close(1_u32.into(), b"not a partner of any paired project"),
                 }
@@ -352,6 +352,8 @@ impl Multiplayer {
 
     /// Both sides' hello, then the loops. `heard` is the partner's name when its hello was already read (a joiner
     /// let in by an invitation).
+    // `heard` is None when the hello is still to be read; inside, the name it carried, if any.
+    #[allow(clippy::option_option)]
     async fn adopt_streams(
         self: Arc<Self>,
         conn: Connection,

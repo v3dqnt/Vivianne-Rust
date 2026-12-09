@@ -35,9 +35,9 @@ function FolderGit({ folder }: { folder: string }) {
   return <Git repository={repo} suggest={(base, branch) => suggestMessage(folder, true, base, branch)} />
 }
 
-function FolderPair({ folder, onBack }: { folder: string; onBack: () => void }) {
+function FolderPair({ folder, link, onBack }: { folder: string; link?: string; onBack: () => void }) {
   const [calls] = useState(() => pairing(folder))
-  return <Pair calls={calls} watch={watchPairing} copy={copyText} onBack={onBack} />
+  return <Pair calls={calls} watch={watchPairing} copy={copyText} onBack={onBack} link={link} />
 }
 
 export function Body({ shell, shared, onSettings }: { shell: Shell; shared?: ExploreCalls; onSettings?: () => void }) {
@@ -74,5 +74,5 @@ export function Body({ shell, shared, onSettings }: { shell: Shell; shared?: Exp
   if (page.name === 'reviews') return <FolderReviews key={folder} folder={folder} at={page.pull} shell={shell} />
   if (page.name === 'issues') return <FolderIssues key={folder} folder={folder} />
   if (page.name === 'git') return <FolderGit key={folder} folder={folder} />
-  return <FolderPair key={folder} folder={folder} onBack={shell.back} />
+  return <FolderPair key={folder} folder={folder} link={page.name === 'pair' ? page.link : undefined} onBack={shell.back} />
 }

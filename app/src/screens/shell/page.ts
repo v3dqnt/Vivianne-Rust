@@ -1,8 +1,8 @@
 // The pages the window can show.
 
 export type Page =
-  /** `pull` is the pull request Reviews opens at, `project` the shared project Explore opens at, `tab` Home's tab. */
-  | { name: 'home' | 'inbox' | 'issues' | 'reviews' | 'changes' | 'git' | 'pair' | 'explore' | 'usage'; pull?: number; project?: string; tab?: 'discover' | 'library' | 'machines' }
+  /** `link` is an invitation the Multiplayer page opens with. `pull` is the pull request Reviews opens at, `project` the shared project Explore opens at, `tab` Home's tab. */
+  | { name: 'home' | 'inbox' | 'issues' | 'reviews' | 'changes' | 'git' | 'pair' | 'explore' | 'usage'; pull?: number; project?: string; link?: string; tab?: 'discover' | 'library' | 'machines' }
   /** A thread, or its trace. */
   | { name: 'thread' | 'trace'; id: string }
 

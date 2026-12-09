@@ -239,13 +239,13 @@ impl PairPage {
                 &self.label(),
                 chrono::Utc::now().timestamp(),
             )?;
-            Ok::<_, String>(invites::link(
+            Ok::<_, String>(invites::web_link(&invites::link(
                 &mp.my_id,
                 &token,
                 &who,
                 &self.label(),
                 remote.as_deref(),
-            ))
+            )))
         }
         .await;
         match result {

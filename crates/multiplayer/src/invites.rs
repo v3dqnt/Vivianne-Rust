@@ -8,12 +8,22 @@
 //! Everything in a link is untrusted: the remote reaches git, so it is held to plain `https://`, `ssh://` and
 //! `user@host:path` forms; the name and project are display text, clipped. The parsers are tested with hostile input.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 pub const LINK_PREFIX: &str = "vivianne://join?";
+/// The web form of a link: the website checks the person is signed in, then opens the app (or offers it). The part
+/// after `#` never reaches a server, so the secret stays out of its logs.
+pub const WEB_PREFIX: &str = "https://invite.ninesi.xyz/#";
+/// The same page on the main site, accepted too.
+const WEB_PREFIXES: [&str; 3] = [
+    WEB_PREFIX,
+    "https://invite.ninesi.xyz#",
+    "https://www.ninesi.xyz/vivianne/invite#",
+];
 /// How long an invitation is good for.
 pub const LIFETIME_SECS: i64 = 24 * 60 * 60;
 const MOST_PENDING: usize = 8;
@@ -57,8 +67,10 @@ pub struct Pending {
 fn hash(token: &str) -> String {
     Sha256::digest(token.as_bytes())
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+        .fold(String::with_capacity(64), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
 }
 
 /// Equal in time that does not depend on where they differ.
@@ -197,9 +209,17 @@ pub fn link(code: &str, token: &str, name: &str, project: &str, remote: Option<&
         encode(&label(project))
     );
     if let Some(r) = remote.filter(|r| valid_remote(r)) {
-        s.push_str(&format!("&remote={}", encode(r)));
+        let _ = write!(s, "&remote={}", encode(r));
     }
     s
+}
+
+/// The web link for the same invitation: what is shared.
+#[must_use]
+pub fn web_link(app_link: &str) -> String {
+    app_link
+        .strip_prefix(LINK_PREFIX)
+        .map_or_else(|| app_link.to_owned(), |q| format!("{WEB_PREFIX}{q}"))
 }
 
 /// Reads a pasted link.
@@ -212,8 +232,9 @@ pub fn parse(text: &str) -> Result<Offer, String> {
     if text.len() > LONGEST_LINK {
         return Err("That invitation is too long to be one.".to_owned());
     }
-    let query = text
-        .strip_prefix(LINK_PREFIX)
+    let query = std::iter::once(LINK_PREFIX)
+        .chain(WEB_PREFIXES)
+        .find_map(|p| text.strip_prefix(p))
         .ok_or("That is not a Vivianne invitation link.")?;
     let mut get = std::collections::HashMap::new();
     for pair in query.split('&') {
@@ -413,6 +434,18 @@ mod tests {
         );
         assert_eq!(o.remote.as_deref(), Some("https://github.com/a/b.git"));
         assert!(!serde_json::to_string(&o).unwrap().contains(&t));
+        let web = web_link(&l);
+        assert!(web.starts_with("https://invite.ninesi.xyz/#v=1&"));
+        assert_eq!(parse(&web).unwrap(), o);
+        assert_eq!(
+            parse(&web.replace(
+                "https://invite.ninesi.xyz/#",
+                "https://www.ninesi.xyz/vivianne/invite#"
+            ))
+            .unwrap(),
+            o
+        );
+        assert!(parse(&web.replace("invite.ninesi.xyz", "invite.evil.example")).is_err());
     }
 
     #[test]

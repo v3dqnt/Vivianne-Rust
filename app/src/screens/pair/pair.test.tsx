@@ -63,6 +63,13 @@ test('a waiting invitation shows its link to copy and can be revoked; a good pas
   screen.unmount()
 }, 120_000)
 
+test('opened by an invitation link, the page starts with it pasted and says who invites', async () => {
+  const { calls } = standIn(unpaired)
+  const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async () => {}} onBack={() => {}} link="vivianne://join?v=1" />)
+  await screen.shows('Ana invites you to site')
+  screen.unmount()
+}, 120_000)
+
 test('without a connection to the network there is nothing to invite with yet', async () => {
   const { calls } = standIn({ ...unpaired, myCode: null })
   const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async () => {}} onBack={() => {}} />)

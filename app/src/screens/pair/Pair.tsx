@@ -12,12 +12,14 @@ import { fill } from '../../ui/layout'
 
 export type PairCalls = ReturnType<typeof pairing>
 
-export function Pair({ calls, watch, copy, onBack }: {
+export function Pair({ calls, watch, copy, onBack, link }: {
   calls: PairCalls
   watch: typeof watchPairing
   /** Puts text on the clipboard. */
   copy: (text: string) => Promise<void>
   onBack: () => void
+  /** An invitation the page opens with, from a link the app was started by. */
+  link?: string
 }) {
   const { colors } = useLook()
   const of = useResource(() => calls.read())
@@ -42,6 +44,7 @@ export function Pair({ calls, watch, copy, onBack }: {
             ) : (
               <Unpaired
                 page={page}
+                opened={link}
                 copy={text => void of.run('Copying', () => copy(text))}
                 invite={name => void of.run('Making a link', () => calls.invite(name))}
                 revoke={id => void of.run('Revoking', () => calls.revoke(id))}
