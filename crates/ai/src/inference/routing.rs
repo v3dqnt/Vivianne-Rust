@@ -164,8 +164,10 @@ pub fn choose(cfg: &Config, default: &ModelRef, quick_has_key: bool) -> ModelRef
     }
 }
 
-async fn provider_has_key(provider: &str) -> bool {
+/// Whether a model of `provider` can be called: a saved key, a key in the environment, or a local model.
+pub async fn provider_has_key(provider: &str) -> bool {
     provider == "local"
+        || provider == "demo"
         || crate::host::stored_api_key(provider).is_some()
         || crate::ai::env_api_keys::get_env_api_key(provider, None).is_some()
 }

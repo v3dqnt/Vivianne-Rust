@@ -224,3 +224,36 @@ fn reopening_a_thread_in_plan_mode_keeps_its_unsent_draft_on_disk() {
     );
     assert_eq!(on_disk.mode, Some(Mode::Plan));
 }
+
+#[test]
+fn with_routing_on_a_message_goes_to_the_model_for_how_hard_it_is() {
+    if !in_own_home() {
+        return;
+    }
+    let home = std::path::PathBuf::from(std::env::var_os("VIV_HOME").unwrap());
+    let tier = |id: &str| serde_json::json!({"id": id, "api": "demo", "provider": "demo", "contextWindow": 200000});
+    std::fs::create_dir_all(home.join("agent")).unwrap();
+    std::fs::write(
+        home.join("agent").join("settings.json"),
+        serde_json::json!({"routing": {"enabled": true, "auto": true, "tiers": {"easy": tier("small"), "hard": tier("big")}}}).to_string(),
+    )
+    .unwrap();
+    let mut world = world(Arc::new(Demo));
+    world.chat.send(text("what is in package.json?"));
+    finished(&mut world.updates);
+    let said: Vec<String> = world
+        .chat
+        .items()
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Notice(words) => Some(words),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        said.iter().any(|s| s == "Easy → small · decided by rules"),
+        "{said:?}"
+    );
+    // Only the turn moved: the composer still shows the person's own pick.
+    assert_eq!(world.chat.model(), ("demo".to_owned(), "demo".to_owned()));
+}

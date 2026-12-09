@@ -129,6 +129,7 @@ impl Chat {
     fn use_agent(&self, agent: Agent, choice: &ModelChoice) {
         let mut state = self.lock();
         state.session.switch_agent(agent, choice.context_window);
+        state.routed = None;
         self.now_on(&mut state, choice);
         if choice.tools == Some(false) {
             let warning = format!(

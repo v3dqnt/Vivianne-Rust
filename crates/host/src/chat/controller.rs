@@ -35,6 +35,7 @@ mod controls;
 mod figures;
 mod models;
 mod others;
+mod routing;
 mod signin;
 mod steps;
 mod undo;
@@ -163,6 +164,8 @@ struct State {
     waiting: Vec<tokio::sync::oneshot::Sender<String>>,
     /// What the message box holds and was set to, kept between launches (`saved::composer`).
     box_: composer::Held,
+    /// The model this turn was routed to, when routing moved it off `selection`.
+    routed: Option<Selection>,
 }
 
 pub struct Chat {
@@ -210,6 +213,7 @@ impl Chat {
                 run: 0,
                 waiting: Vec::new(),
                 box_: composer::Held::default(),
+                routed: None,
             }),
             runtime,
             workspace,
@@ -262,6 +266,13 @@ impl Chat {
             self.push(&mut state, item);
             return taken;
         }
+        if !message.text.trim().is_empty() || !message.attachments.is_empty() {
+            if let Some(config) = routing::wanted(&state) {
+                self.send_routed(state, config, message);
+                return Taken::All;
+            }
+        }
+        self.unroute(&mut state);
         let Some(run) = self.prepare(&mut state, &message) else {
             return Taken::Nothing;
         };

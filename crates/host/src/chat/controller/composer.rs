@@ -128,6 +128,7 @@ impl Chat {
             Ok(agent) => {
                 let mut state = self.lock();
                 state.session.switch_agent(agent, None);
+                state.routed = None;
                 state.selection = vivianne_providers::env::Selection {
                     provider: provider.to_owned(),
                     model: id.to_owned(),
