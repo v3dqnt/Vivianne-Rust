@@ -257,3 +257,37 @@ fn with_routing_on_a_message_goes_to_the_model_for_how_hard_it_is() {
     // Only the turn moved: the composer still shows the person's own pick.
     assert_eq!(world.chat.model(), ("demo".to_owned(), "demo".to_owned()));
 }
+
+#[test]
+fn a_message_meeting_the_persons_own_condition_goes_to_its_model() {
+    if !in_own_home() {
+        return;
+    }
+    let home = std::path::PathBuf::from(std::env::var_os("VIV_HOME").unwrap());
+    let model = |id: &str| serde_json::json!({"id": id, "api": "demo", "provider": "demo", "contextWindow": 200000});
+    std::fs::create_dir_all(home.join("agent")).unwrap();
+    std::fs::write(
+        home.join("agent").join("settings.json"),
+        serde_json::json!({"routing": {"enabled": true, "auto": true, "tiers": {"easy": model("small")},
+            "custom": [{"when": "verification, qa", "model": model("checker")}]}})
+        .to_string(),
+    )
+    .unwrap();
+    let mut world = world(Arc::new(Demo));
+    world.chat.send(text("run the qa pass on the signup form"));
+    finished(&mut world.updates);
+    let said: Vec<String> = world
+        .chat
+        .items()
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Notice(words) => Some(words),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        said.iter()
+            .any(|s| s == "“verification, qa” → checker · decided by rules"),
+        "{said:?}"
+    );
+}

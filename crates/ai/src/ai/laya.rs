@@ -38,6 +38,13 @@ const PACKAGE: &str = "laya[serve]";
 static CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
 static KEY: Mutex<Option<String>> = Mutex::new(None);
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+/// The newest line an install said, and its last failure, for a page that asks rather than listens.
+static PROGRESS: Mutex<Option<String>> = Mutex::new(None);
+static FAILED: Mutex<Option<String>> = Mutex::new(None);
+
+fn say(line: &str) {
+    *PROGRESS.lock().unwrap_or_else(|e| e.into_inner()) = Some(line.chars().take(200).collect());
+}
 static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn home() -> Result<PathBuf, String> {
@@ -192,13 +199,17 @@ pub async fn ask(text: &str, questions: serde_json::Value, timeout: Duration) ->
     resp.json::<serde_json::Value>().await.ok()?.get("answers").cloned()
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LayaStatus {
     pub installed: bool,
     pub enabled: bool,
     pub running: bool,
     pub installing: bool,
+    /// The newest thing an install under way said.
+    pub progress: Option<String>,
+    /// Why the last install failed, until another starts.
+    pub failed: Option<String>,
 }
 
 pub async fn laya_status() -> Result<LayaStatus, String> {
@@ -207,15 +218,18 @@ pub async fn laya_status() -> Result<LayaStatus, String> {
         enabled: enabled().await,
         running: running() && healthy().await,
         installing: INSTALLING.load(Ordering::SeqCst),
+        progress: PROGRESS.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+        failed: FAILED.lock().unwrap_or_else(|e| e.into_inner()).clone(),
     })
 }
 
 pub async fn laya_set_enabled(enabled: bool) -> Result<(), String> {
-    let mut settings = crate::host::read_settings_json().await;
-    if let Some(obj) = settings.as_object_mut() {
-        obj.insert("layaEnabled".into(), serde_json::Value::Bool(enabled));
-    }
-    crate::host::save_settings_json(&settings).await?;
+    crate::host::update_settings(move |settings| {
+        if let Some(obj) = settings.as_object_mut() {
+            obj.insert("layaEnabled".into(), serde_json::Value::Bool(enabled));
+        }
+    })
+    .await?;
     if enabled {
         warm();
     } else {
@@ -321,8 +335,20 @@ pub async fn laya_install(app: Events) -> Result<(), String> {
     if INSTALLING.swap(true, Ordering::SeqCst) {
         return Err("Already installing".into());
     }
+    *FAILED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    say("Starting…");
+    let result = install_and_start(app).await;
+    if let Err(why) = &result {
+        *FAILED.lock().unwrap_or_else(|e| e.into_inner()) = Some(why.clone());
+    }
+    *PROGRESS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    result
+}
+
+async fn install_and_start(app: Events) -> Result<(), String> {
     let app_bg = app.clone();
     let progress: Progress = std::sync::Arc::new(move |line: &str| {
+        say(line);
         let _ = app_bg.emit("laya:install", line);
     });
     // PyTorch, which Laya needs, stopped publishing builds for Intel Macs at
@@ -334,6 +360,7 @@ pub async fn laya_install(app: Events) -> Result<(), String> {
     let result = tokio::task::spawn_blocking(move || install_blocking(progress)).await.map_err(|e| e.to_string()).and_then(|r| r);
     INSTALLING.store(false, Ordering::SeqCst);
     result?;
+    say("Loading the model…");
     let _ = app.emit("laya:install", "Loading the model…");
     if !ensure_running(Duration::from_secs(600)).await {
         return Err("Installed, but the engine didn't start. See ~/.viv/laya/serve.log.".into());

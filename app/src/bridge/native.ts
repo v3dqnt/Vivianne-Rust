@@ -291,6 +291,14 @@ export const native = require('../../native/vivianne.node') as {
   routingModels(): Promise<string>
   setRoutingSwitch(which: string, on: boolean): Promise<string>
   setRoutingModel(slot: string, model?: string): Promise<string>
+  setRoutingSorter(sorter: string): Promise<string>
+  setRoutingCondition(at: number | undefined, when: string, model: string): Promise<string>
+  removeRoutingCondition(at: number): Promise<string>
+  routingSorters(): Promise<string>
+  setJevKey(key: string): Promise<string>
+  installLaya(): void
+  setLayaEnabled(on: boolean): Promise<string>
+  tryRouting(text: string): Promise<string>
   advisorsPage(): Promise<string>
   setAdvisor(model?: string): Promise<string>
   addCouncilMember(kind: string, value: string): Promise<string>

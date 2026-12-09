@@ -509,8 +509,10 @@ struct JevAnswer {
     confidence: f32,
 }
 
-/// Decide how hard `text` is. Never fails: the rules always answer.
-pub async fn classify(text: &str) -> Verdict {
+/// Decide how hard `text` is, with the sorter the person chose. Never fails: the rules always answer. Only the
+/// chosen model is asked: a Jev key alone never sends a request to Jev.
+pub async fn classify(text: &str, sorter: super::routing::Sorter) -> Verdict {
+    use super::routing::Sorter;
     // No task in it: nothing for a model to weigh.
     if is_small_talk(text) {
         return Verdict {
@@ -521,7 +523,7 @@ pub async fn classify(text: &str) -> Verdict {
     // The rules are the floor: a model can say a task is harder than the words
     // suggest, but a request to build a website never reads as trivial.
     let floor = rules(text);
-    if crate::ai::laya::installed() && crate::ai::laya::enabled().await {
+    if sorter == Sorter::Laya && crate::ai::laya::installed() && crate::ai::laya::enabled().await {
         if let Some(answers) =
             crate::ai::laya::ask(text, questions(), Duration::from_millis(1500)).await
         {
@@ -533,7 +535,7 @@ pub async fn classify(text: &str) -> Verdict {
             }
         }
     }
-    if crate::ai::jev::available().await {
+    if sorter == Sorter::Jev && crate::ai::jev::available().await {
         let schema = serde_json::json!({
             "type": "object",
             "properties": {
@@ -559,9 +561,99 @@ pub async fn classify(text: &str) -> Verdict {
     }
 }
 
+/// The phrases of a condition the person wrote: split at commas, semicolons, new lines and the word "or".
+pub fn phrases(when: &str) -> Vec<String> {
+    let lower = when.to_lowercase().replace(" or ", ",");
+    lower
+        .split([',', ';', '\n'])
+        .map(|p| words_of(p).trim().to_owned())
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// Whether `text` names any phrase of the condition, as whole words.
+pub fn meets(text: &str, when: &str) -> bool {
+    let w = words_of(&text.to_lowercase());
+    phrases(when).iter().any(|p| w.contains(&format!(" {p} ")))
+}
+
+/// The first of the person's conditions `text` meets, and what decided. The words of a condition are tried first;
+/// with Laya or Jev chosen, it is then asked whether the request is about each condition.
+pub async fn first_met(
+    text: &str,
+    conditions: &[String],
+    sorter: super::routing::Sorter,
+) -> Option<(usize, &'static str)> {
+    use super::routing::Sorter;
+    if conditions.is_empty() {
+        return None;
+    }
+    if let Some(at) = conditions.iter().position(|c| meets(text, c)) {
+        return Some((at, "rules"));
+    }
+    let question = |c: &str| format!("Is this request about: {c}?");
+    match sorter {
+        Sorter::Rules => None,
+        Sorter::Laya => {
+            if !(crate::ai::laya::installed() && crate::ai::laya::enabled().await) {
+                return None;
+            }
+            let asks: serde_json::Map<String, serde_json::Value> = conditions
+                .iter()
+                .enumerate()
+                .map(|(i, c)| {
+                    (
+                        format!("c{i}"),
+                        serde_json::json!({"type": "noul", "instructions": question(c)}),
+                    )
+                })
+                .collect();
+            let answers = crate::ai::laya::ask(
+                text,
+                serde_json::Value::Object(asks),
+                Duration::from_millis(1500),
+            )
+            .await?;
+            (0..conditions.len())
+                .find(|i| p_of(&answers, &format!("c{i}")) >= 0.6)
+                .map(|i| (i, "laya"))
+        }
+        Sorter::Jev => {
+            if !crate::ai::jev::available().await {
+                return None;
+            }
+            let properties: serde_json::Map<String, serde_json::Value> = conditions
+                .iter()
+                .enumerate()
+                .map(|(i, c)| {
+                    (
+                        format!("c{i}"),
+                        serde_json::json!({"type": "boolean", "description": question(c)}),
+                    )
+                })
+                .collect();
+            let schema = serde_json::json!({"type": "object", "properties": properties});
+            let answers: serde_json::Value = crate::ai::jev::decide(schema, text).await?;
+            (0..conditions.len())
+                .find(|i| {
+                    answers
+                        .get(format!("c{i}"))
+                        .and_then(serde_json::Value::as_bool)
+                        == Some(true)
+                })
+                .map(|i| (i, "jev"))
+        }
+    }
+}
+
 /// Try the classifier on a task, from Settings.
 pub async fn cmd_routing_classify(text: String) -> Result<serde_json::Value, String> {
-    let v = classify(&text).await;
+    let settings = crate::host::read_settings_json().await;
+    let v = classify(
+        &text,
+        super::routing::parse_config(settings.get("routing")).sorter,
+    )
+    .await;
     Ok(serde_json::json!({
         "level": v.level,
         "by": v.by,
@@ -701,5 +793,15 @@ mod tests {
     fn a_short_question_is_easy() {
         assert_eq!(rules("where is the config loaded?"), Difficulty::Easy);
         assert_eq!(rules("which port does the server use?"), Difficulty::Easy);
+    }
+
+    #[test]
+    fn a_condition_is_met_by_any_of_its_phrases_as_whole_words() {
+        let when = "debugging, a stack trace or fix a crash";
+        assert_eq!(phrases(when), ["debugging", "a stack trace", "fix a crash"]);
+        assert!(meets("Can you help with debugging the login?", when));
+        assert!(meets("here's a stack trace from prod", when));
+        assert!(!meets("the debugger window is too small", when));
+        assert!(!meets("", when));
     }
 }

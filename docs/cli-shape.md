@@ -108,6 +108,9 @@ With the `team` setting on, `team_task_create`, `team_task_list`, `team_task_get
 ## Memory settings
 `memoryEmbedder` in `settings.json` (a user setting only; a repository's `.viv.json` cannot set it, R4.4): the cloud search engine the Memory page writes. An object `{"provider", "model", "prefer"}`: `provider` is one of `openai`, `nebius`, `nvidia-nim` or `nvidia`; `model` is the embedding model's id; `prefer` is `cloud` to search with it first, anything else keeps the local engine first. A missing or unsupported value means no cloud engine (the local one). Written by the Memory page, which checks that the provider is one of those four before saving.
 
+## Routing settings
+`routing` in `settings.json` (a user setting only; a repository's `.viv.json` cannot set it, R4.4), written by Settings, Providers, Routing: `enabled` and `auto` (booleans); `quick` and `tiers.easy` / `tiers.medium` / `tiers.hard` (a model `{"id", "api", "provider", "contextWindow", …}` or null); `sorter`: `rules` (the default, and the meaning of any other value), `laya` (the local model, when installed and on) or `jev` (the hosted model, when a key is saved; the request's text is sent to it); `custom`: at most 20 of `{"when", "model"}`, the person's own conditions, `when` being at most 300 characters of phrases separated by commas, semicolons, new lines or "or". With `enabled` on, a sent message meeting a condition goes to its model; otherwise, with `auto` on, to the tier for how hard it is. Only that turn changes model, and never on a coding agent. `layaEnabled` (boolean) turns Laya on. The Jev key is kept in the system keychain under `jev`; an older `jevApiKey` in `settings.json` and `TYPESAFE_API_KEY` are still read after it.
+
 ## viv-hub (the shared-projects service)
 
 Commands (a usage error exits 2, a failure 1):

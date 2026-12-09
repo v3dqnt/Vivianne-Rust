@@ -126,6 +126,54 @@ pub fn set_routing_model(slot: String, model: Option<String>) -> AsyncTask<Job> 
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_routing_sorter(sorter: String) -> AsyncTask<Job> {
+    change(move || async move { routing::set_sorter(&sorter).await })
+}
+
+/// Adds a condition (`at` empty) or changes the one at `at`.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_routing_condition(at: Option<u32>, when: String, model: String) -> AsyncTask<Job> {
+    change(
+        move || async move { routing::set_condition(at.map(|i| i as usize), &when, &model).await },
+    )
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn remove_routing_condition(at: u32) -> AsyncTask<Job> {
+    change(move || async move { routing::remove_condition(at as usize).await })
+}
+
+/// Whether a Jev key is saved, and how Laya stands. Never the key.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn routing_sorters() -> AsyncTask<Job> {
+    read(|| async { Ok(routing::sorters().await) })
+}
+
+/// Saves the Jev key, or removes it when empty.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_jev_key(key: String) -> AsyncTask<Job> {
+    change(move || async move { routing::set_jev_key(&open()?.hub, &key).await })
+}
+
+/// Starts installing Laya; `routingSorters` says how it goes.
+#[napi(catch_unwind)]
+pub fn install_laya() -> Result<()> {
+    routing::install_laya(&*crate::runtime()?);
+    Ok(())
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_laya_enabled(on: bool) -> AsyncTask<Job> {
+    change(move || async move { routing::set_laya(on).await })
+}
+
+/// Where a request would be routed, for the page's try box.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn try_routing(text: String) -> AsyncTask<Job> {
+    read(move || async move { Ok(routing::try_request(&text).await) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn advisors_page() -> AsyncTask<Job> {
     read(|| async { Ok(advisors::read().await) })
 }

@@ -26,8 +26,45 @@ pub enum Role {
     Explore,
 }
 
-/// The routing setting.
+/// What reads a request to say how hard it is, and whether it meets one of the person's conditions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Sorter {
+    /// The written rules: words, length, files, code. Nothing leaves the machine.
+    #[default]
+    Rules,
+    /// Laya, a small model on this machine, when installed; else the rules.
+    Laya,
+    /// Jev, a hosted model, when there is a key; else the rules. The request is sent to it.
+    Jev,
+}
+
+impl Sorter {
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "rules" => Some(Self::Rules),
+            "laya" => Some(Self::Laya),
+            "jev" => Some(Self::Jev),
+            _ => None,
+        }
+    }
+}
+
+/// A condition the person wrote, and the model a request meeting it goes to. Nothing here is preset.
 #[derive(Debug, Clone)]
+pub struct Custom {
+    /// In their words: phrases separated by commas, "or", or new lines ("debugging, a stack trace, fix a crash").
+    pub when: String,
+    pub model: ModelRef,
+}
+
+/// At most this many conditions, each at most this long.
+pub const MOST_CUSTOM: usize = 20;
+pub const LONGEST_CONDITION: usize = 300;
+
+/// The routing setting.
+#[derive(Debug, Clone, Default)]
 pub struct Config {
     pub enabled: bool,
     pub quick: Option<ModelRef>,
@@ -35,6 +72,9 @@ pub struct Config {
     pub auto: bool,
     /// Easy, medium and hard, each optional.
     pub tiers: [Option<ModelRef>; 3],
+    pub sorter: Sorter,
+    /// The person's own conditions, tried in order before the tiers.
+    pub custom: Vec<Custom>,
 }
 
 fn model_from_value(v: &serde_json::Value) -> Option<ModelRef> {
@@ -60,6 +100,8 @@ pub fn parse_config(v: Option<&serde_json::Value>) -> Config {
             quick: None,
             auto: false,
             tiers: [None, None, None],
+            sorter: Sorter::Rules,
+            custom: Vec::new(),
         };
     };
     let tier = |k: &str| v.pointer(&format!("/tiers/{k}")).and_then(model_from_value);
@@ -68,6 +110,33 @@ pub fn parse_config(v: Option<&serde_json::Value>) -> Config {
         quick: v.get("quick").and_then(model_from_value),
         auto: v.get("auto").and_then(|e| e.as_bool()).unwrap_or(false),
         tiers: [tier("easy"), tier("medium"), tier("hard")],
+        sorter: v
+            .get("sorter")
+            .and_then(|x| x.as_str())
+            .and_then(Sorter::parse)
+            .unwrap_or_default(),
+        custom: v
+            .get("custom")
+            .and_then(|x| x.as_array())
+            .map(|list| {
+                list.iter()
+                    .take(MOST_CUSTOM)
+                    .filter_map(|c| {
+                        let when: String = c
+                            .get("when")?
+                            .as_str()?
+                            .trim()
+                            .chars()
+                            .take(LONGEST_CONDITION)
+                            .collect();
+                        (!when.is_empty()).then_some(Custom {
+                            when,
+                            model: c.get("model").and_then(model_from_value)?,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
     }
 }
 
@@ -79,20 +148,47 @@ fn model_to_value(m: &ModelRef) -> serde_json::Value {
 }
 
 /// Write the routing setting, leaving the rest of settings as it is.
-pub async fn save_config(cfg: &Config) -> Result<(), String> {
+fn config_value(cfg: &Config) -> serde_json::Value {
     let tier = |m: &Option<ModelRef>| m.as_ref().map(model_to_value);
-    let value = serde_json::json!({
+    serde_json::json!({
         "enabled": cfg.enabled,
         "auto": cfg.auto,
         "quick": tier(&cfg.quick),
         "tiers": { "easy": tier(&cfg.tiers[0]), "medium": tier(&cfg.tiers[1]), "hard": tier(&cfg.tiers[2]) },
-    });
+        "sorter": cfg.sorter,
+        "custom": cfg.custom.iter().map(|c| serde_json::json!({"when": c.when, "model": model_to_value(&c.model)})).collect::<Vec<_>>(),
+    })
+}
+
+pub async fn save_config(cfg: &Config) -> Result<(), String> {
+    let value = config_value(cfg);
     crate::host::update_settings(move |settings| {
         if let Some(object) = settings.as_object_mut() {
             object.insert("routing".to_owned(), value);
         }
     })
     .await
+}
+
+/// Reads the routing setting, lets `change` edit it, and writes it back, all under the settings lock, so two quick
+/// changes never undo each other. `change`'s error leaves the file as it was.
+pub async fn update_config(
+    change: impl FnOnce(&mut Config) -> Result<(), String> + Send,
+) -> Result<(), String> {
+    let mut failed = None;
+    crate::host::update_settings(|settings| {
+        let mut cfg = parse_config(settings.get("routing"));
+        match change(&mut cfg) {
+            Ok(()) => {
+                if let Some(object) = settings.as_object_mut() {
+                    object.insert("routing".to_owned(), config_value(&cfg));
+                }
+            }
+            Err(why) => failed = Some(why),
+        }
+    })
+    .await?;
+    failed.map_or(Ok(()), Err)
 }
 
 /// The model for a task of this difficulty, with no I/O. A level without its
@@ -142,7 +238,7 @@ pub async fn route_task(text: &str, default: &ModelRef) -> (ModelRef, Option<Ver
     if !cfg.enabled || !cfg.auto || cfg.tiers.iter().all(|t| t.is_none()) {
         return (default.clone(), None);
     }
-    let verdict = super::difficulty::classify(text).await;
+    let verdict = super::difficulty::classify(text, cfg.sorter).await;
     let mut keyed = std::collections::HashMap::new();
     for m in cfg.tiers.iter().flatten().chain(cfg.quick.iter()) {
         if !keyed.contains_key(&m.provider) {
@@ -225,7 +321,7 @@ pub async fn resolve_router(text: &str) -> Result<(ModelRef, Option<Verdict>), S
     if text.trim().is_empty() {
         return Ok((default, None));
     }
-    let verdict = super::difficulty::classify(text).await;
+    let verdict = super::difficulty::classify(text, cfg.sorter).await;
     let mut keyed = std::collections::HashMap::new();
     for m in cfg.tiers.iter().flatten().chain(cfg.quick.iter()) {
         if !keyed.contains_key(&m.provider) {
@@ -356,6 +452,8 @@ mod tests {
             quick,
             auto: false,
             tiers: [None, None, None],
+            sorter: Sorter::Rules,
+            custom: Vec::new(),
         }
     }
 
@@ -377,6 +475,8 @@ mod tests {
     fn tiers_match_the_model_to_the_difficulty() {
         let default = model("ultra", "nebius");
         let c = Config {
+            sorter: Sorter::Rules,
+            custom: Vec::new(),
             enabled: true,
             quick: Some(model("nano-quick", "nebius")),
             auto: true,
@@ -403,6 +503,8 @@ mod tests {
         let default = model("ultra", "nebius");
         // No medium tier: a medium task takes the hard one, not the easy one.
         let c = Config {
+            sorter: Sorter::Rules,
+            custom: Vec::new(),
             enabled: true,
             quick: None,
             auto: true,
@@ -422,6 +524,8 @@ mod tests {
             quick: None,
             auto: true,
             tiers: [Some(model("nano", "nebius")), None, None],
+            sorter: Sorter::Rules,
+            custom: Vec::new(),
         };
         assert_eq!(
             choose_tier(&c, Difficulty::Hard, &default, |_| true).id,
@@ -433,6 +537,8 @@ mod tests {
             quick: Some(model("q", "nebius")),
             auto: true,
             tiers: [None, None, None],
+            sorter: Sorter::Rules,
+            custom: Vec::new(),
         };
         assert_eq!(
             choose_tier(&c, Difficulty::Easy, &default, |_| true).id,
@@ -448,6 +554,8 @@ mod tests {
             quick: None,
             auto: false,
             tiers: [Some(model("nano", "nebius")), None, None],
+            sorter: Sorter::Rules,
+            custom: Vec::new(),
         };
         assert_eq!(
             choose_tier(&c, Difficulty::Easy, &default, |_| true).id,
@@ -515,6 +623,8 @@ mod tests {
     #[test]
     fn a_saved_routing_setting_reads_back_the_same() {
         let cfg = Config {
+            sorter: Sorter::Rules,
+            custom: Vec::new(),
             enabled: true,
             auto: true,
             quick: Some(model("q", "nebius")),

@@ -24,7 +24,9 @@ pub(super) fn wanted(state: &State) -> Option<routing::Config> {
         return None;
     }
     let config = routing::parse_config(vivianne_ai::host::settings_blocking().get("routing"));
-    (config.enabled && config.auto && config.tiers.iter().any(Option::is_some)).then_some(config)
+    (config.enabled
+        && (config.auto && config.tiers.iter().any(Option::is_some) || !config.custom.is_empty()))
+    .then_some(config)
 }
 
 fn level_name(level: Difficulty) -> &'static str {
@@ -47,21 +49,25 @@ fn tokens_held(state: &State) -> u32 {
     u32::try_from(chars / 4).unwrap_or(u32::MAX)
 }
 
-/// The model for this message, or `None` to stay on the person's pick.
-async fn decide(
-    config: &routing::Config,
-    text: &str,
-    pick: &Selection,
-    held: u32,
-) -> (Option<Selection>, Verdict) {
-    let verdict = tokio::time::timeout(SORT_BUDGET, difficulty::classify(text))
-        .await
-        .unwrap_or(Verdict {
-            level: difficulty::rules(text),
-            by: "rules",
-        });
+/// What decided this turn's model, for the line in the chat.
+struct Decision {
+    target: Option<Selection>,
+    /// "Hard", or the person's condition that was met.
+    why: String,
+    by: &'static str,
+}
+
+/// The model for this message, or `None` to stay on the person's pick. The person's own conditions come first, then
+/// the tier for how hard it is; a model with no key, or too small for the conversation, is passed over.
+async fn decide(config: &routing::Config, text: &str, pick: &Selection, held: u32) -> Decision {
     let mut keyed = std::collections::HashMap::new();
-    for model in config.tiers.iter().flatten().chain(config.quick.iter()) {
+    for model in config
+        .tiers
+        .iter()
+        .flatten()
+        .chain(config.quick.iter())
+        .chain(config.custom.iter().map(|c| &c.model))
+    {
         if !keyed.contains_key(&model.provider) {
             keyed.insert(
                 model.provider.clone(),
@@ -69,21 +75,53 @@ async fn decide(
             );
         }
     }
+    // Room for the conversation and a reply.
+    let room = held.saturating_add(held / 5).saturating_add(4_000);
+    let usable =
+        |m: &ModelRef| keyed.get(&m.provider).copied().unwrap_or(false) && m.context_window >= room;
+    let to = |m: &ModelRef| Selection {
+        provider: m.provider.clone(),
+        model: m.id.clone(),
+    };
+
+    let usable_custom: Vec<&routing::Custom> =
+        config.custom.iter().filter(|c| usable(&c.model)).collect();
+    let conditions: Vec<String> = usable_custom.iter().map(|c| c.when.clone()).collect();
+    let met = tokio::time::timeout(
+        SORT_BUDGET,
+        difficulty::first_met(text, &conditions, config.sorter),
+    )
+    .await
+    .ok()
+    .flatten();
+    if let Some((at, by)) = met {
+        let custom = usable_custom[at];
+        let target = to(&custom.model);
+        return Decision {
+            target: (target != *pick).then_some(target),
+            why: format!("“{}”", custom.when),
+            by,
+        };
+    }
+
+    let verdict = tokio::time::timeout(SORT_BUDGET, difficulty::classify(text, config.sorter))
+        .await
+        .unwrap_or(Verdict {
+            level: difficulty::rules(text),
+            by: "rules",
+        });
     let default = ModelRef {
         id: pick.model.clone(),
         provider: pick.provider.clone(),
         ..ModelRef::default()
     };
-    // Room for the conversation and a reply, or the model is skipped like one without a key.
-    let room = held.saturating_add(held / 5).saturating_add(4_000);
-    let chosen = routing::choose_tier(config, verdict.level, &default, |m| {
-        keyed.get(&m.provider).copied().unwrap_or(false) && m.context_window >= room
-    });
-    let target = Selection {
-        provider: chosen.provider,
-        model: chosen.id,
-    };
-    ((target != *pick).then_some(target), verdict)
+    let chosen = routing::choose_tier(config, verdict.level, &default, usable);
+    let target = to(&chosen);
+    Decision {
+        target: (target != *pick).then_some(target),
+        why: level_name(verdict.level).to_owned(),
+        by: verdict.by,
+    }
 }
 
 impl Chat {
@@ -131,17 +169,12 @@ impl Chat {
         drop(state);
         let chat = self.clone();
         self.runtime.spawn(async move {
-            let (target, verdict) = decide(&config, &message.text, &pick, held).await;
+            let Decision { target, why, by } = decide(&config, &message.text, &pick, held).await;
             let mut state = chat.lock();
             state.running = false;
             let now_on = state.routed.clone().unwrap_or_else(|| pick.clone());
             let want = target.clone().unwrap_or_else(|| pick.clone());
-            let said = format!(
-                "{} → {} · decided by {}",
-                level_name(verdict.level),
-                want.model,
-                verdict.by
-            );
+            let said = format!("{why} → {} · decided by {by}", want.model);
             if want != now_on {
                 match chat.load_model(&mut state, &want) {
                     Ok(()) => state.routed = target,

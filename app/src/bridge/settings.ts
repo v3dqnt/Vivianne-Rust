@@ -7,7 +7,7 @@ import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
-import type { AdvisorsPage, AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
+import type { AdvisorsPage, AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing, Sorter, Sorters, TriedRequest } from './types/providers'
 import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
 import { native } from './native'
 
@@ -69,6 +69,15 @@ export const providers = {
   routingModels: async (): Promise<{ value: string; label: string }[]> => JSON.parse(await native.routingModels()),
   setRoutingSwitch: async (which: 'enabled' | 'auto', on: boolean) => void (await native.setRoutingSwitch(which, on)),
   setRoutingModel: async (slot: string, model?: string) => void (await native.setRoutingModel(slot, model)),
+  setRoutingSorter: async (sorter: Sorter) => void (await native.setRoutingSorter(sorter)),
+  setRoutingCondition: async (at: number | null, when: string, model: string) =>
+    void (await native.setRoutingCondition(at ?? undefined, when, model)),
+  removeRoutingCondition: async (at: number) => void (await native.removeRoutingCondition(at)),
+  routingSorters: async (): Promise<Sorters> => JSON.parse(await native.routingSorters()),
+  setJevKey: async (key: string) => void (await native.setJevKey(key)),
+  installLaya: () => native.installLaya(),
+  setLayaEnabled: async (on: boolean) => void (await native.setLayaEnabled(on)),
+  tryRouting: async (text: string): Promise<TriedRequest> => JSON.parse(await native.tryRouting(text)),
 }
 
 export const codingAgents = {
