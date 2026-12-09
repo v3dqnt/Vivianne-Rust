@@ -33,6 +33,7 @@ pub mod hivemind;
 pub mod lease;
 pub mod ledger;
 pub mod log;
+pub mod media_tool;
 pub mod mentions;
 pub mod orchestration;
 pub mod pack;

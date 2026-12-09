@@ -16,4 +16,5 @@ pub mod keychain_store;
 pub mod pricing;
 pub mod jev;
 pub mod laya;
+pub mod media;
 pub mod chatgpt;

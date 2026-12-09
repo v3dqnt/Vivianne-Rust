@@ -7,7 +7,7 @@ import type { SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
-import type { AdvisorsPage, AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Effort, Routing, Sorter, Sorters, TriedRequest } from './types/providers'
+import type { AdvisorsPage, AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, MediaPicks, MediaService, ProviderForm, Providers, Effort, Routing, Sorter, Sorters, TriedRequest } from './types/providers'
 import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
 import { native } from './native'
 
@@ -62,6 +62,9 @@ export const providers = {
   removeModel: async (provider: string, model: string) => void (await native.removeCustomModel(provider, model)),
   removeCustom: async (provider: string) => void (await native.removeCustomProvider(provider)),
   routing: async (): Promise<Routing> => JSON.parse(await native.routingPage()),
+  media: async (): Promise<MediaService[]> => JSON.parse(await native.mediaServices()),
+  saveMediaKey: async (service: string, key: string) => void (await native.saveMediaKey(service, key)),
+  deleteMediaKey: async (service: string) => void (await native.deleteMediaKey(service)),
   advisors: async (): Promise<AdvisorsPage> => JSON.parse(await native.advisorsPage()),
   setAdvisor: async (model: string | null) => void (await native.setAdvisor(model ?? undefined)),
   addCouncilMember: async (kind: 'api' | 'acp', value: string) => void (await native.addCouncilMember(kind, value)),

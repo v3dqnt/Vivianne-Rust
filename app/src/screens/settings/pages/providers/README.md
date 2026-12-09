@@ -9,3 +9,4 @@ The parts of the Providers page.
 | `Flow.tsx` | the routing drawn as an animated flow from a request through the sorter to each model |
 | `Agents.tsx` | the coding agents |
 | `KeyPool.tsx` | a provider's other keys |
+| `Media.tsx` | the media services (fal.ai, Higgsfield) and their keys |

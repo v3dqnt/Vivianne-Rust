@@ -16,6 +16,7 @@ import { Lists, Section } from '../List'
 import { Agents } from './providers/Agents'
 import { Custom } from './providers/Custom'
 import { KeyPoolBox } from './providers/KeyPool'
+import { Media } from './providers/Media'
 import { Routing } from './providers/Routing'
 
 type Cloud = { id: string; name: string; connected: boolean; saved: boolean; sourceLabel: string }
@@ -144,6 +145,7 @@ export function ProvidersPage(props: PageProps) {
         }}
       </Read>
       <Custom {...props} />
+      <Media {...props} />
       <Routing {...props} />
       <Agents {...props} />
       {keysOf && <KeyPoolBox api={api} provider={keysOf.id} name={keysOf.name} onClose={() => setKeysOf(null)} />}

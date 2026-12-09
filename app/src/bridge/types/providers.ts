@@ -94,3 +94,13 @@ export interface AgentReport {
   reply: string
   trace: string[]
 }
+
+/** A media service (fal.ai, Higgsfield): makes images, video and sound for the agent; not a chat provider. */
+export interface MediaService {
+  id: 'fal' | 'higgsfield'
+  name: string
+  makes: string
+  keyHint: string
+  saved: boolean
+  fromEnv: boolean
+}

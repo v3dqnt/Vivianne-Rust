@@ -6,7 +6,7 @@ use napi_derive::napi;
 use serde::Serialize;
 use vivianne_host::services::{self, Services};
 use vivianne_host::settings::advisors;
-use vivianne_host::settings::providers::{self, agents, custom, keys, routing};
+use vivianne_host::settings::providers::{self, agents, custom, keys, media, routing};
 
 use crate::chat::{failed, json};
 use crate::job::Job;
@@ -103,6 +103,22 @@ pub fn remove_custom_model(provider: String, model: String) -> AsyncTask<Job> {
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn remove_custom_provider(provider: String) -> AsyncTask<Job> {
     change(move || async move { custom::remove(&open()?.hub, &provider).await })
+}
+
+/// The media services (fal.ai, Higgsfield) and whether each has a key. Never the key.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn media_services() -> AsyncTask<Job> {
+    read(|| async { Ok(media::list()) })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn save_media_key(service: String, key: String) -> AsyncTask<Job> {
+    change(move || async move { media::save(&open()?.hub, &service, &key).await })
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn delete_media_key(service: String) -> AsyncTask<Job> {
+    change(move || async move { media::delete(&open()?.hub, &service).await })
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]

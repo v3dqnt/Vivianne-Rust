@@ -142,6 +142,7 @@ fn build_agent(
     tools.add(vivianne_runtime::automation::ListAutomations);
     tools.add(vivianne_runtime::automation::DeleteAutomation);
     tools.add(vivianne_runtime::automation::SetAutomationEnabled);
+    tools.add(vivianne_runtime::media_tool::GenerateMedia);
     let root = workspace.display().to_string();
     // The project's memory: tools the model can use, and the standing facts that are in every prompt.
     let thinking_with = ModelRef {
