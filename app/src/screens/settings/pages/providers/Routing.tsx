@@ -22,8 +22,9 @@ const TIER_NAMES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const
 const modelName = (value: string | null) => (value ? value.slice(value.indexOf('/') + 1) : null)
 
 function targetsOf(routing: RoutingPage): Target[] {
+  const off = !routing.auto
   const conditions = routing.conditions.map((c, i): Target => ({ key: `condition-${i}`, title: c.when, model: modelName(c.model), custom: true }))
-  const tiers = TIERS.map((id): Target => ({ key: id, title: TIER_NAMES[id], model: modelName(routing.slots.find(s => s.id === id)?.value ?? null), custom: false }))
+  const tiers = TIERS.map((id): Target => ({ key: id, title: TIER_NAMES[id], model: off ? 'Off: by difficulty is off' : modelName(routing.slots.find(s => s.id === id)?.value ?? null), custom: false }))
   return [...conditions, ...tiers]
 }
 
@@ -111,6 +112,24 @@ export const Routing = memo(function Routing({ api }: PageProps) {
                   {`${tried.result.slot === 'custom' ? `Meets “${routing.conditions[tried.result.condition ?? 0]?.when ?? ''}”` : TIER_NAMES[tried.result.slot]} → ${targets[triedPlace ?? 0]?.model ?? 'your own pick'} · decided by ${tried.result.by}`}
                 </Text>
               )}
+              <div style={{ height: 1, backgroundColor: colors.hairline }} />
+              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 2 }}>
+                  <Text size="sm" weight={500}>By difficulty</Text>
+                  <Text size="xs" tone="subtle">{routing.auto ? 'A message that meets none of your conditions goes to Easy, Medium or Hard' : 'Off: only your conditions move a message; the rest stay on your pick'}</Text>
+                </div>
+                <Switch testId="routing-auto" label="By difficulty" on={routing.auto} onChange={on => void of.run('Saving', () => api.providers.setRoutingSwitch('auto', on))} />
+              </div>
+              {quick && (
+                <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 2 }}>
+                    <Text size="sm" weight={500}>Quick model</Text>
+                    <Text size="xs" tone="subtle">{quick.value ? `${modelName(quick.value)}, for background work like titles and summaries` : 'For background work like titles and summaries; not set'}</Text>
+                  </div>
+                  {quick.value && <PressButton testId="unset-quick" kind="quiet" onPress={() => void of.run('Saving', () => api.providers.setRoutingModel('quick'))}>Clear</PressButton>}
+                  <PressButton testId="slot-quick" onPress={() => setChoosing({ slot: 'quick', label: 'Quick model' })}>Choose</PressButton>
+                </div>
+              )}
             </div>
 
             {routing.sorter === 'rules' && (
@@ -173,19 +192,6 @@ export const Routing = memo(function Routing({ api }: PageProps) {
               )}
             </Section>
 
-            <Section title="More">
-              <Item icon="asterisk" color={TINT.teal} title="Match the model to how hard it is" detail="Off, only your conditions move a message" end={
-                <Switch testId="routing-auto" label="Automatic" on={routing.auto} onChange={on => void of.run('Saving', () => api.providers.setRoutingSwitch('auto', on))} />
-              } />
-              {quick && (
-                <Item icon="bot" color={quick.value ? TINT.blue : TINT.grey} title="Quick model" detail={quick.value ? `${modelName(quick.value)}, for background work` : 'For background work; not set'} end={
-                  <>
-                    {quick.value && <PressButton testId="unset-quick" kind="quiet" onPress={() => void of.run('Saving', () => api.providers.setRoutingModel('quick'))}>Clear</PressButton>}
-                    <PressButton testId="slot-quick" onPress={() => setChoosing({ slot: 'quick', label: 'Quick model' })}>Choose</PressButton>
-                  </>
-                } />
-              )}
-            </Section>
 
             {choosing && (
               <Picker
