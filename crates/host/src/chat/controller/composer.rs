@@ -78,8 +78,16 @@ impl Chat {
         let Some(saved) = composer::load(&id) else {
             return none;
         };
-        if self.lock().running {
-            return none;
+        {
+            let mut state = self.lock();
+            if state.running {
+                return none;
+            }
+            // First, because setting the mode below saves the box: with an empty draft here, the saved one is lost.
+            state.box_.draft.clone_from(&saved.draft);
+            if let Some(thinking) = saved.thinking {
+                state.box_.thinking = thinking;
+            }
         }
         if let Some(mode) = saved.mode {
             if mode != self.lock().mode {
@@ -90,10 +98,6 @@ impl Chat {
             self.restore_model(provider, model);
         }
         let mut state = self.lock();
-        state.box_.draft.clone_from(&saved.draft);
-        if let Some(thinking) = saved.thinking {
-            state.box_.thinking = thinking;
-        }
         state.box_.touched = saved.mode.is_some() || saved.thinking.is_some();
         Restored {
             draft: saved.draft,

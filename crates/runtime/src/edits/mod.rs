@@ -16,7 +16,7 @@ mod undo;
 mod watch;
 
 pub use after::{AfterEdits, RanAfter, after_edits_in, after_edits_of, after_last_edit};
-pub use plan::{Planned, Step};
+pub use plan::{Planned, Step, of_turn_on};
 pub use read::{NoDiff, Timeline};
 pub use record::{Recording, attach};
 pub(crate) use record::{Turn, current};

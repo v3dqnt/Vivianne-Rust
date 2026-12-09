@@ -85,17 +85,27 @@ pub async fn read_settings_json() -> Value {
 }
 
 /// Record `provider`/`model` as the last model used, in the settings file the old app reads it from.
+/// Called from sync code, so it waits briefly for [`update_settings`]'s lock instead of awaiting it. A file that can't
+/// be read is an error and is left alone: writing only `lastModel` over it would lose every other setting.
 pub fn remember_last_model(provider: &str, model: &str) -> Result<(), String> {
-    let mut settings = settings_blocking();
-    let Some(object) = settings.as_object_mut() else {
-        return Err("settings.json is not an object".to_owned());
+    remember_last_model_at(&settings_path()?, provider, model)
+}
+
+fn remember_last_model_at(path: &Path, provider: &str, model: &str) -> Result<(), String> {
+    let mut tries = 0;
+    let _guard = loop {
+        match SETTINGS_WRITE.try_lock() {
+            Ok(guard) => break guard,
+            Err(_) if tries < 200 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(_) => return Err("settings are busy being saved".to_owned()),
+        }
     };
-    object.insert(
-        "lastModel".to_owned(),
-        json!({ "id": model, "provider": provider }),
-    );
-    let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    std::fs::write(settings_path()?, text).map_err(|e| e.to_string())
+    let mut settings = read_settings_file(path)?;
+    settings["lastModel"] = json!({ "id": model, "provider": provider });
+    crate::paths::write_json_atomic(path, &settings)
 }
 
 /// Replace `~/.viv/agent/settings.json`, through a temp file and a rename so a crash never leaves
@@ -506,6 +516,31 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert!(result.is_err());
         assert_eq!(kept, "{ \"sandbox\": ");
+    }
+
+    #[test]
+    fn remembering_a_model_never_wipes_an_unreadable_settings_file() {
+        let path = scratch_file("last-model-unreadable.json");
+        std::fs::write(&path, "{ \"councilMembers\": ").unwrap();
+        let result = remember_last_model_at(&path, "google", "gemini");
+        let kept = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(result.is_err());
+        assert_eq!(kept, "{ \"councilMembers\": ");
+    }
+
+    #[test]
+    fn remembering_a_model_keeps_every_other_setting() {
+        let path = scratch_file("last-model-kept.json");
+        std::fs::write(&path, r#"{"advisorModel": "x"}"#).unwrap();
+        remember_last_model_at(&path, "google", "gemini").unwrap();
+        let written: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(
+            written,
+            json!({"advisorModel": "x", "lastModel": {"id": "gemini", "provider": "google"}})
+        );
     }
 
     #[tokio::test]
