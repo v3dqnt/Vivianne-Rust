@@ -31,7 +31,7 @@ function KindRow({ kind, title, example, pick, onSave }: { kind: MediaKind; titl
       end={
         <>
           <Choice testId={`media-service-${kind}`} options={[{ id: 'fal', label: 'fal.ai' }, { id: 'higgsfield', label: 'Higgsfield' }] as const} value={service} onPick={setService} />
-          <div style={{ display: 'flex', width: 220 }}>
+          <div style={{ display: 'flex', width: 190, maxWidth: 190, minWidth: 0, flexShrink: 0, overflow: 'hidden' }}>
             <Field testId={`media-model-${kind}`} label={`${title} id`} value={model} onChange={setModel} placeholder={`e.g. ${example}`} onSubmit={() => changed && onSave(service, model)} />
           </div>
           {changed && <PressButton testId={`media-save-${kind}`} onPress={() => onSave(service, model)}>Save</PressButton>}
