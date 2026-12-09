@@ -227,15 +227,23 @@ fn store(settings: &mut Value, members: &[Member]) {
 /// A repeat, a full council, a model with no key, or a failed write.
 pub async fn add_member(kind: &str, value: &str) -> Result<(), String> {
     let member = member_from(kind, value)?;
-    let mut members = written(&stored());
+    let members = written(&stored());
     if members.contains(&member) {
         return Err(format!("{} is on the council already.", member.name()));
     }
     if members.len() >= MAX_MEMBERS {
         return Err(format!("A council has at most {MAX_MEMBERS} members."));
     }
-    members.push(member);
-    save(move |settings| store(settings, &members)).await
+    // The checks above are for the message; the change is made on the settings as they are under the save's lock,
+    // so a member added or removed in between is not lost.
+    save(move |settings| {
+        let mut members = written(settings);
+        if !members.contains(&member) && members.len() < MAX_MEMBERS {
+            members.push(member);
+            store(settings, &members);
+        }
+    })
+    .await
 }
 
 /// Takes one member off. Removing the last one removes the council.
@@ -257,7 +265,12 @@ pub async fn remove_member(kind: &str, value: &str) -> Result<(), String> {
     if members.len() == before {
         return Err("That is not a seat on the council.".to_owned());
     }
-    save(move |settings| store(settings, &members)).await
+    save(move |settings| {
+        let mut members = written(settings);
+        members.retain(|m| *m != member);
+        store(settings, &members);
+    })
+    .await
 }
 
 // The same rules the loop applies when it reads the setting.

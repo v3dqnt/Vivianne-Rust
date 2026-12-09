@@ -198,3 +198,29 @@ fn switching_to_plan_after_a_reply_does_not_make_that_reply_the_plan() {
     w.chat.set_mode(Mode::Plan);
     assert!(!w.chat.plan_ready(), "entering plan mode again starts over");
 }
+
+#[test]
+fn reopening_a_thread_in_plan_mode_keeps_its_unsent_draft_on_disk() {
+    use vivianne_host::saved::composer::{self, Composer};
+    if !in_own_home() {
+        return;
+    }
+    let world = world(Arc::new(Demo));
+    let id = world.chat.thread_id();
+    composer::save(
+        &id,
+        Composer {
+            draft: "half a thought".to_owned(),
+            mode: Some(Mode::Plan),
+            ..Composer::default()
+        },
+    );
+    let restored = world.chat.restore_composer();
+    assert_eq!(restored.draft, "half a thought");
+    let on_disk = composer::load(&id).expect("still saved");
+    assert_eq!(
+        on_disk.draft, "half a thought",
+        "setting the mode must not save an empty draft over it"
+    );
+    assert_eq!(on_disk.mode, Some(Mode::Plan));
+}

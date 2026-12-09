@@ -67,12 +67,7 @@ pub fn turn_to_cut(typed: usize, from_picked: usize) -> Option<usize> {
 
 /// The changes of `thread` from turn `turn` on, newest first: the order they must be undone in.
 fn since<'a>(moments: &'a [Moment], thread: &str, turn: u64) -> Vec<&'a Moment> {
-    let mut found: Vec<&Moment> = moments
-        .iter()
-        .filter(|m| {
-            m.origin.thread.as_deref() == Some(thread) && m.origin.turn.is_some_and(|t| t >= turn)
-        })
-        .collect();
+    let mut found = vivianne_runtime::edits::of_turn_on(moments, thread, turn);
     found.sort_by_key(|m| std::cmp::Reverse(m.at_ms));
     found
 }
