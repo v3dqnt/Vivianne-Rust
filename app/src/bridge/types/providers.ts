@@ -104,3 +104,8 @@ export interface MediaService {
   saved: boolean
   fromEnv: boolean
 }
+
+export type MediaKind = 'image' | 'video' | 'audio'
+/** The model picked for a media kind; null means that kind is off (there are no defaults). */
+export interface MediaPick { service: 'fal' | 'higgsfield'; model: string }
+export type MediaPicks = Record<MediaKind, MediaPick | null>

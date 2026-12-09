@@ -116,6 +116,18 @@ pub fn save_media_key(service: String, key: String) -> AsyncTask<Job> {
     change(move || async move { media::save(&open()?.hub, &service, &key).await })
 }
 
+/// The model picked for each media kind (none means that kind is off).
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn media_picks() -> AsyncTask<Job> {
+    read(|| async { Ok(media::picks()) })
+}
+
+/// An empty `model` turns `kind` off.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_media_pick(kind: String, service: String, model: String) -> AsyncTask<Job> {
+    change(move || async move { media::set_pick(&kind, &service, &model).await })
+}
+
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn delete_media_key(service: String) -> AsyncTask<Job> {
     change(move || async move { media::delete(&open()?.hub, &service).await })

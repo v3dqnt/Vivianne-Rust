@@ -291,6 +291,8 @@ export const native = require('../../native/vivianne.node') as {
   mediaServices(): Promise<string>
   saveMediaKey(service: string, key: string): Promise<string>
   deleteMediaKey(service: string): Promise<string>
+  mediaPicks(): Promise<string>
+  setMediaPick(kind: string, service: string, model: string): Promise<string>
   routingPage(): Promise<string>
   routingModels(): Promise<string>
   setRoutingSwitch(which: string, on: boolean): Promise<string>

@@ -55,18 +55,6 @@ impl Service {
             Self::Higgsfield => "api.higgsfield.ai",
         }
     }
-
-    /// The model used when none is named.
-    #[must_use]
-    pub fn default_model(self, kind: Kind) -> Option<&'static str> {
-        match (self, kind) {
-            (Self::Fal, Kind::Image) => Some("fal-ai/flux/schnell"),
-            (Self::Fal, Kind::Video) => Some("fal-ai/veo3.1/fast"),
-            (Self::Fal, Kind::Audio) => Some("xai/tts/v1"),
-            (Self::Higgsfield, Kind::Image) => Some("higgsfield-ai/soul/v2/standard"),
-            (Self::Higgsfield, _) => None,
-        }
-    }
 }
 
 /// What a file is.
@@ -249,8 +237,90 @@ pub struct Saved {
 
 /// The longest a file may be.
 const MOST_BYTES: usize = 300 * 1024 * 1024;
-/// How long a request may take, all told.
-const LONGEST: Duration = Duration::from_secs(15 * 60);
+/// How long one HTTP call may take before it counts as failed.
+const CALL: Duration = Duration::from_secs(60);
+/// How long a download may take.
+const DOWNLOAD: Duration = Duration::from_secs(5 * 60);
+/// Failed status checks in a row before giving up.
+const MOST_MISSES: u32 = 5;
+
+impl Kind {
+    /// How long a job of this kind may wait in the queue and run, all told.
+    #[must_use]
+    pub fn deadline(self) -> Duration {
+        match self {
+            Self::Image | Self::Audio => Duration::from_secs(4 * 60),
+            Self::Video => Duration::from_secs(12 * 60),
+        }
+    }
+}
+
+/// The model picked for one kind in Settings: `media.<kind>` = `{service, model}` in `settings.json`. Nothing picked
+/// means that kind is off; there are no defaults.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct Pick {
+    pub service: String,
+    pub model: String,
+}
+
+impl Pick {
+    fn service(&self) -> Option<Service> {
+        Service::parse(&self.service)
+    }
+}
+
+/// The pick for `kind` from these settings, if it names a known service and a valid model id.
+#[must_use]
+pub fn pick_in(settings: &Value, kind: Kind) -> Option<Pick> {
+    let pick: Pick = serde_json::from_value(settings.get("media")?.get(kind.name())?.clone()).ok()?;
+    (pick.service().is_some() && valid_model(&pick.model)).then_some(pick)
+}
+
+#[must_use]
+pub fn pick(kind: Kind) -> Option<Pick> {
+    pick_in(&crate::host::settings_blocking(), kind)
+}
+
+/// The kinds that have a model picked and a key for its service: what the tool may make now.
+#[must_use]
+pub fn ready_kinds() -> Vec<(Kind, Pick)> {
+    let settings = crate::host::settings_blocking();
+    [Kind::Image, Kind::Video, Kind::Audio]
+        .into_iter()
+        .filter_map(|k| pick_in(&settings, k).map(|p| (k, p)))
+        .filter(|(_, p)| p.service().and_then(key).is_some())
+        .collect()
+}
+
+/// Picks a model for `kind`, or turns it off with `None`.
+///
+/// # Errors
+/// A bad model id, or settings that could not be written.
+pub async fn set_pick(kind: Kind, pick: Option<Pick>) -> Result<(), String> {
+    if let Some(p) = &pick {
+        if p.service().is_none() {
+            return Err(format!("There is no media service called {}.", p.service));
+        }
+        if !valid_model(&p.model) {
+            return Err(format!("{} is not a model id.", p.model));
+        }
+    }
+    let value = pick.map(|p| serde_json::to_value(p).unwrap_or(Value::Null));
+    crate::host::update_settings(move |s| {
+        if !s.get("media").is_some_and(Value::is_object) {
+            s["media"] = serde_json::json!({});
+        }
+        match value {
+            Some(v) => s["media"][kind.name()] = v,
+            None => {
+                if let Some(m) = s["media"].as_object_mut() {
+                    m.remove(kind.name());
+                }
+            }
+        }
+    })
+    .await
+}
 
 fn on_host(service: Service, url: &str) -> bool {
     url.strip_prefix("https://")
@@ -263,50 +333,138 @@ fn authorised(request: reqwest::RequestBuilder, key: &str) -> reqwest::RequestBu
         .header("Authorization", format!("Key {key}"))
         .header("Accept", "application/json")
         .header("User-Agent", "vivianne")
+        .timeout(CALL)
 }
 
-async fn json_of(response: reqwest::Response) -> Result<Value, String> {
+/// Why a call failed, and whether trying again may help.
+#[derive(Debug)]
+struct Failed {
+    why: String,
+    again: bool,
+}
+
+impl Failed {
+    fn send(e: &reqwest::Error) -> Self {
+        let why = if e.is_timeout() { "The service did not answer in time".to_owned() } else { format!("Could not reach the service: {e}") };
+        Self { why, again: e.is_timeout() || e.is_connect() || e.is_request() }
+    }
+}
+
+async fn json_of(response: reqwest::Response) -> Result<Value, Failed> {
     let status = response.status();
     let body: Value = response.json().await.unwrap_or(Value::Null);
-    if status.as_u16() == 401 || status.as_u16() == 403 {
-        return Err("The key was refused. Check it in Settings, Providers, Media.".to_owned());
+    let code = status.as_u16();
+    if code == 401 || code == 403 {
+        return Err(Failed { why: "The key was refused. Check it in Settings, Providers, Media.".to_owned(), again: false });
+    }
+    if code == 402 {
+        return Err(Failed { why: problem(&body, "Out of credits with the service"), again: false });
     }
     if !status.is_success() {
-        return Err(problem(&body, &format!("The service answered {status}")));
+        return Err(Failed { why: problem(&body, &format!("The service answered {status}")), again: code == 429 || status.is_server_error() });
     }
     Ok(body)
 }
 
+/// Waits before try number `n` (from 1): 1 s, 2 s, 4 s, at most 8 s.
+fn backoff(n: u32) -> Duration {
+    Duration::from_secs(1u64 << n.saturating_sub(1).min(3))
+}
+
+async fn get_json(url: &str, key: &str) -> Result<Value, Failed> {
+    let response = authorised(super::http::client().get(url), key).send().await.map_err(|e| Failed::send(&e))?;
+    json_of(response).await
+}
+
+/// Asks the service to stop a job, best effort: it is not charged for, or charged for less, and a slot is freed.
+async fn cancel(service: Service, status_url: &str, key: &str) {
+    let Some(base) = status_url.strip_suffix("/status") else { return };
+    let url = format!("{base}/cancel");
+    let client = super::http::client();
+    let request = match service {
+        Service::Fal => client.put(&url),
+        Service::Higgsfield => client.post(&url),
+    };
+    let _ = authorised(request, key).send().await;
+}
+
 /// Makes something with `model` from `input`, and saves what comes back in `folder`, named `stem-1.png` and on.
 ///
+/// Safeguards: every call has a time limit; a submit is retried only when it surely did not arrive (a refused
+/// connection), with an idempotency key so a retry is never billed twice; status checks ride out a few failures in a
+/// row; the whole job has the kind's deadline, after which the service is asked to cancel it; downloads are size-capped,
+/// retried, and written to a temporary name first so a broken one never leaves half a file.
+///
 /// # Errors
-/// No key, a bad model id, a refusal, a failure, nothing made, or a download that failed.
-pub async fn generate(service: Service, model: &str, input: &Value, folder: &Path, stem: &str) -> Result<Vec<Saved>, String> {
+/// No key, a bad model id, a refusal, a failure, a deadline passed, nothing made, or a download that failed.
+pub async fn generate(service: Service, model: &str, kind: Kind, input: &Value, folder: &Path, stem: &str) -> Result<Vec<Saved>, String> {
     let key = key(service).ok_or_else(|| format!("No {} key. Add one in Settings, Providers, Media.", service.name()))?;
     if !valid_model(model) {
         return Err(format!("{model} is not a model id."));
     }
     let client = super::http::client();
     let submit = format!("https://{}/{model}", service.host());
-    let queued = parse_submit(&json_of(authorised(client.post(&submit), &key).json(input).send().await.map_err(|e| e.to_string())?).await?)?;
+    let idempotency = uuid::Uuid::new_v4().to_string();
+    let mut tries = 0;
+    let queued = loop {
+        tries += 1;
+        let sent = authorised(client.post(&submit), &key).header("Idempotency-Key", &idempotency).json(input).send().await;
+        let result = match sent {
+            Ok(response) => json_of(response).await,
+            // Only a connection that never opened is surely not a job yet.
+            Err(e) => Err(Failed { again: e.is_connect(), ..Failed::send(&e) }),
+        };
+        match result {
+            Ok(body) => break parse_submit(&body)?,
+            Err(f) if f.again && tries < 3 => tokio::time::sleep(backoff(tries)).await,
+            Err(f) => return Err(f.why),
+        }
+    };
     for url in std::iter::once(&queued.status_url).chain(queued.response_url.iter()) {
         if !on_host(service, url) {
             return Err(format!("{} pointed somewhere else ({url}); nothing was sent there.", service.name()));
         }
     }
     let started = std::time::Instant::now();
+    let deadline = kind.deadline();
+    let mut misses = 0;
+    let mut wait = Duration::from_millis(800);
     let finished = loop {
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        let status = json_of(authorised(client.get(&queued.status_url), &key).send().await.map_err(|e| e.to_string())?).await?;
-        match parse_status(service, &status) {
-            Status::Done => break status,
-            Status::Failed(why) => return Err(why),
-            Status::Waiting if started.elapsed() > LONGEST => return Err("It took too long; nothing was saved.".to_owned()),
-            Status::Waiting => {}
+        tokio::time::sleep(wait).await;
+        // Poll quickly at first, then less often: most images finish in seconds, video takes minutes.
+        wait = (wait * 3 / 2).min(Duration::from_secs(6));
+        if started.elapsed() > deadline {
+            cancel(service, &queued.status_url, &key).await;
+            return Err(format!("It took longer than {} minutes, so it was cancelled; nothing was saved.", deadline.as_secs() / 60));
+        }
+        match get_json(&queued.status_url, &key).await {
+            Ok(status) => {
+                misses = 0;
+                match parse_status(service, &status) {
+                    Status::Done => break status,
+                    Status::Failed(why) => return Err(why),
+                    Status::Waiting => {}
+                }
+            }
+            Err(f) if f.again && misses + 1 < MOST_MISSES => misses += 1,
+            Err(f) => {
+                cancel(service, &queued.status_url, &key).await;
+                return Err(format!("{} (lost track of the job; asked the service to cancel it).", f.why));
+            }
         }
     };
     let result = match &queued.response_url {
-        Some(url) => json_of(authorised(client.get(url), &key).send().await.map_err(|e| e.to_string())?).await?,
+        Some(url) => {
+            let mut tries = 0;
+            loop {
+                tries += 1;
+                match get_json(url, &key).await {
+                    Ok(body) => break body,
+                    Err(f) if f.again && tries < 3 => tokio::time::sleep(backoff(tries)).await,
+                    Err(f) => return Err(f.why),
+                }
+            }
+        }
         None => finished,
     };
     let outputs = parse_outputs(&result);
@@ -316,26 +474,58 @@ pub async fn generate(service: Service, model: &str, input: &Value, folder: &Pat
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let mut saved = Vec::new();
     for (n, output) in outputs.iter().enumerate().take(8) {
-        // The files are fetched without the key.
-        let response = client.get(&output.url).send().await.map_err(|e| e.to_string())?;
-        if !response.status().is_success() {
-            return Err(format!("Downloading the {} failed: {}", output.kind.name(), response.status()));
-        }
-        if response.content_length().is_some_and(|l| l as usize > MOST_BYTES) {
-            return Err(format!("The {} is too big to keep.", output.kind.name()));
-        }
-        let media_type = output.media_type.clone().or_else(|| {
-            response.headers().get("content-type").and_then(|v| v.to_str().ok()).map(|v| v.split(';').next().unwrap_or("").trim().to_owned())
-        });
-        let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-        if bytes.len() > MOST_BYTES {
-            return Err(format!("The {} is too big to keep.", output.kind.name()));
-        }
-        let path = folder.join(format!("{stem}-{}.{}", n + 1, ending(output.kind, media_type.as_deref(), &output.url)));
-        std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+        let mut tries = 0;
+        let path = loop {
+            tries += 1;
+            match download(output, folder, &format!("{stem}-{}", n + 1)).await {
+                Ok(path) => break path,
+                Err(f) if f.again && tries < 3 => tokio::time::sleep(backoff(tries)).await,
+                Err(f) => return Err(f.why),
+            }
+        };
         saved.push(Saved { path, kind: output.kind });
     }
     Ok(saved)
+}
+
+/// Fetches one file without the key, streaming it so a file over the cap is stopped early, into `<name>.part` and then
+/// renamed.
+async fn download(output: &Output, folder: &Path, name: &str) -> Result<PathBuf, Failed> {
+    use futures::StreamExt;
+    let what = output.kind.name();
+    let response = super::http::client().get(&output.url).timeout(DOWNLOAD).send().await.map_err(|e| Failed::send(&e))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Failed { why: format!("Downloading the {what} failed: {status}"), again: status.is_server_error() || status.as_u16() == 429 });
+    }
+    let too_big = || Failed { why: format!("The {what} is too big to keep (over 300 MiB)."), again: false };
+    if response.content_length().is_some_and(|l| l > MOST_BYTES as u64) {
+        return Err(too_big());
+    }
+    let media_type = output.media_type.clone().or_else(|| {
+        response.headers().get("content-type").and_then(|v| v.to_str().ok()).map(|v| v.split(';').next().unwrap_or("").trim().to_owned())
+    });
+    let path = folder.join(format!("{name}.{}", ending(output.kind, media_type.as_deref(), &output.url)));
+    let part = path.with_extension("part");
+    let mut bytes = Vec::new();
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| Failed::send(&e))?;
+        if bytes.len() + chunk.len() > MOST_BYTES {
+            return Err(too_big());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.is_empty() {
+        return Err(Failed { why: format!("The {what} came back empty."), again: true });
+    }
+    let fail = |e: std::io::Error| Failed { why: e.to_string(), again: false };
+    std::fs::write(&part, &bytes).map_err(fail)?;
+    std::fs::rename(&part, &path).map_err(|e| {
+        let _ = std::fs::remove_file(&part);
+        fail(e)
+    })?;
+    Ok(path)
 }
 
 /// The input a model is given for a plain prompt: `text` for speech, `prompt` for everything else.
@@ -393,6 +583,16 @@ mod tests {
         assert_eq!(ending(Kind::Image, Some("image/jpeg"), "https://x/a"), "jpg");
         assert_eq!(ending(Kind::Video, None, "https://x/clip.webm?sig=1"), "webm");
         assert_eq!(ending(Kind::Audio, None, "https://x/noext"), "mp3");
+    }
+
+    #[test]
+    fn a_kind_is_off_until_a_model_is_picked() {
+        let settings = json!({"media": {"image": {"service": "fal", "model": "fal-ai/flux/schnell"}, "video": {"service": "nope", "model": "x"}, "audio": {"service": "fal", "model": "../x"}}});
+        assert_eq!(pick_in(&settings, Kind::Image).unwrap().model, "fal-ai/flux/schnell");
+        assert!(pick_in(&settings, Kind::Video).is_none() && pick_in(&settings, Kind::Audio).is_none());
+        assert!(pick_in(&json!({}), Kind::Image).is_none());
+        assert!(Kind::Video.deadline() > Kind::Image.deadline());
+        assert_eq!((backoff(1), backoff(3), backoff(9)), (Duration::from_secs(1), Duration::from_secs(4), Duration::from_secs(8)));
     }
 
     #[test]
