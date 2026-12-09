@@ -226,11 +226,21 @@ fn build_agent(
     let agent = match council_members(workspace) {
         Some(members) => agent.with_council(members),
         None => {
-            let advisor = env::advisor()
-                .and_then(|a| Some(Target::new(env::provider_for(&a.provider).ok()?, &a.model)));
-            match advisor {
-                Some(advisor) => agent.with_advisor(advisor),
-                None => agent,
+            // A coding agent may advise too, run read-only in this project's folder like a council seat.
+            let picked = env::advisor_in(&vivianne_ai::host::settings_blocking());
+            match picked {
+                Some(a) if a.provider == vivianne_providers::acp::PROVIDER => agent
+                    .with_advisor_counsel(Arc::new(AcpCounsel {
+                        agent: a.model,
+                        folder: workspace.to_path_buf(),
+                        agents: Arc::new(Installed),
+                    })),
+                _ => match env::advisor()
+                    .and_then(|a| Some(Target::new(env::provider_for(&a.provider).ok()?, &a.model)))
+                {
+                    Some(advisor) => agent.with_advisor(advisor),
+                    None => agent,
+                },
             }
         }
     };

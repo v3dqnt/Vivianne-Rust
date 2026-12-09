@@ -26,11 +26,11 @@ export function AdvisorsPage({ api }: PageProps) {
         return (
           <>
             <Group title="Advisor" hint="A model the agent may ask while it works, for a second view on a plan. It sees the same conversation.">
-              <Line label={page.advisor ?? 'None'} hint={page.advisor ? 'The advisor' : 'No advisor'}>
+              <Line label={page.advisor?.replace(/^harness\//, '') ?? 'None'} hint={page.advisor ? (page.advisor.startsWith('harness/') ? 'Coding agent, read-only' : 'Model') : 'No advisor'}>
                 {page.advisor && <PressButton testId="advisor-clear" kind="quiet" onPress={() => void of.run('Saving', () => api.providers.setAdvisor(null))}>Clear</PressButton>}
                 <PressButton testId="advisor-choose" onPress={() => setPicking('advisor')}>Choose</PressButton>
               </Line>
-              {suggested.length > 0 && <Text size="xs" tone="subtle">{`Suggested: ${suggested.join(', ')}. Any model you have a key for works.`}</Text>}
+              {suggested.length > 0 && <Text size="xs" tone="subtle">{`Suggested: ${suggested.join(', ')}. Any model you have a key for works, or a coding agent.`}</Text>}
             </Group>
             <Group title="Council" hint={`${page.min} to ${page.max} different agents each review the same finished work on their own. A council replaces the advisor.`}>
               {page.members.length === 0 && <Text tone="muted">No council. Add at least three members.</Text>}
@@ -63,7 +63,8 @@ export function AdvisorsPage({ api }: PageProps) {
                   const which = picking
                   setPicking(null)
                   const value = provider + '/' + id
-                  void of.run('Saving', () => (which === 'advisor' ? api.providers.setAdvisor(value) : api.providers.addCouncilMember('api', value)))
+                  // A coding agent sits on the council as itself; as the advisor it is saved under its provider.
+                  void of.run('Saving', () => (which === 'advisor' ? api.providers.setAdvisor(value) : provider === 'harness' ? api.providers.addCouncilMember('acp', id) : api.providers.addCouncilMember('api', value)))
                 }}
               />
             )}

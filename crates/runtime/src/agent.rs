@@ -629,8 +629,14 @@ impl Agent {
     /// Turns the advisor on: `consult_advisor` and `present_plan` are offered, and the advisor sees what this agent
     /// sees. `advisor` is only ever a model from `vivianne_core::advisors`; the caller checks that.
     #[must_use]
-    pub fn with_advisor(mut self, advisor: Target) -> Self {
-        let advisory = crate::advisor::Advisory::new(Arc::new(ProviderCounsel(advisor)));
+    pub fn with_advisor(self, advisor: Target) -> Self {
+        self.with_advisor_counsel(Arc::new(ProviderCounsel(advisor)))
+    }
+
+    /// [`Self::with_advisor`] with any counsel, such as a coding agent over `crate::council::AcpCounsel`.
+    #[must_use]
+    pub fn with_advisor_counsel(mut self, counsel: Arc<dyn crate::advisor::Counsel>) -> Self {
+        let advisory = crate::advisor::Advisory::new(counsel);
         self.tools
             .add(crate::advisor::ConsultAdvisor(advisory.clone()));
         self.tools

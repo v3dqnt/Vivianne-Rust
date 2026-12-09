@@ -156,7 +156,7 @@ pub async fn set_advisor(value: Option<&str>) -> Result<(), String> {
         None => None,
         Some(value) => {
             let (provider, id) = split(value).ok_or("Write the advisor as provider/model-id.")?;
-            if !env::is_usable(provider) {
+            if provider != vivianne_providers::acp::PROVIDER && !env::is_usable(provider) {
                 return Err(format!(
                     "{provider} has no key. Add one in Providers first."
                 ));

@@ -1,8 +1,9 @@
 // Which model answers: the button names it; open, it is the app's one model picker (`ui/modelPanel`): a rail of
 // providers and coding agents, their models, and the effort bar, with the way to Settings under the list.
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@gpuix/react'
-import type { ModelChoice, Thinking } from '../../bridge'
+import { providers, type ModelChoice, type Thinking } from '../../bridge'
+import { Switch } from '../../ui/controls'
 import { Floating, useOpener } from '../../ui/floating'
 import { Icon } from '../../ui/icon'
 import { MenuButton } from '../../ui/menuButton'
@@ -73,6 +74,7 @@ function Panel({ state, choices, store, onSettings }: { state: ThreadState; choi
         footer={
           <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
             <div style={{ height: 1, flexShrink: 0, backgroundColor: colors.hairline }} />
+            <RoutingSwitch />
             <div style={{ display: 'flex', flexDirection: 'column', padding: 4 }}>
               <Button
                 testId="manage-models"
@@ -89,6 +91,38 @@ function Panel({ state, choices, store, onSettings }: { state: ThreadState; choi
             </div>
           </div>
         }
+      />
+    </div>
+  )
+}
+
+/** Routing on or off, here where the model is picked; how it routes is set in Settings, Providers. */
+function RoutingSwitch() {
+  const { colors, scale } = useLook()
+  const [on, setOn] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    void providers.routing().then(r => live && setOn(r.enabled), () => live && setOn(null))
+    return () => {
+      live = false
+    }
+  }, [])
+  if (on === null) return null
+  return (
+    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 * scale, paddingLeft: 15, paddingRight: 12, paddingTop: 8, paddingBottom: 4 }}>
+      <Icon name="network" color={colors.inkMuted} size={14 * scale} />
+      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+        <text style={{ color: colors.ink, fontSize: 13 * scale }}>Routing</text>
+        <text style={{ color: colors.inkSubtle, fontSize: 12 * scale }}>{on ? 'Each message goes to the model for it' : 'Every message uses the model picked here'}</text>
+      </div>
+      <Switch
+        testId="composer-routing"
+        label="Routing"
+        on={on}
+        onChange={next => {
+          setOn(next)
+          void providers.setRoutingSwitch('enabled', next).catch(() => setOn(!next))
+        }}
       />
     </div>
   )

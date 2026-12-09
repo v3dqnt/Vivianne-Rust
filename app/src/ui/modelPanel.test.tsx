@@ -64,7 +64,7 @@ test('a coding agent in the list shows its own models beside it, and one is pick
   await screen.press('model-harness-claude-acp')
   await screen.until(() => screen.there('sub-harness-claude-acp-opus-5-5'))
   expect(picked).toHaveLength(1)
-  await screen.shows('harness › Claude Code')
+  await screen.shows('Coding agents › Claude Code')
   await screen.press('sub-harness-claude-acp-sonnet-5-5')
   expect(picked.at(-1)).toEqual(['harness', 'claude-acp', 'sonnet-5-5'])
   await screen.press('model-harness-claude-acp')

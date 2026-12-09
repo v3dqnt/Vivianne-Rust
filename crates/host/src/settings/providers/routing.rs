@@ -217,7 +217,26 @@ async fn discover() -> Vec<DiscoveredModel> {
 
 /// Asks the providers with keys which models can be picked.
 pub async fn models() -> Vec<Pickable> {
-    pickable(&discover().await)
+    let mut all = discover().await;
+    all.extend(coding_agents().await);
+    pickable(&all)
+}
+
+/// The coding agents that are set up, as models a job can be routed to (provider `harness`, id the agent's).
+async fn coding_agents() -> Vec<DiscoveredModel> {
+    super::agents::list()
+        .await
+        .into_iter()
+        .filter(|a| a.ready)
+        .map(|a| DiscoveredModel {
+            id: a.id,
+            name: a.name,
+            provider: vivianne_providers::acp::PROVIDER.to_owned(),
+            api: "acp".to_owned(),
+            context_window: Some(1_000_000),
+            ..DiscoveredModel::default()
+        })
+        .collect()
 }
 
 /// # Errors
@@ -232,6 +251,7 @@ async fn known_models(value: Option<&str>) -> Vec<DiscoveredModel> {
     if known.is_empty() && value.is_some_and(|v| !v.is_empty()) {
         known = discover().await;
     }
+    known.extend(coding_agents().await);
     known
 }
 
@@ -268,7 +288,9 @@ pub fn put_condition(
 ) -> Result<(), String> {
     let thinking = match thinking.filter(|t| !t.is_empty() && *t != "auto") {
         None => None,
-        Some(t) => Some(Effort::parse(t).ok_or_else(|| format!("There is no thinking level called {t}."))?),
+        Some(t) => Some(
+            Effort::parse(t).ok_or_else(|| format!("There is no thinking level called {t}."))?,
+        ),
     };
     let when = when.trim();
     if when.is_empty() {
@@ -311,10 +333,22 @@ pub fn put_condition(
 
 /// # Errors
 /// See [`put_condition`].
-pub async fn set_condition(at: Option<usize>, when: &str, value: &str, thinking: Option<&str>) -> Result<(), String> {
+pub async fn set_condition(
+    at: Option<usize>,
+    when: &str,
+    value: &str,
+    thinking: Option<&str>,
+) -> Result<(), String> {
     let known = known_models(Some(value)).await;
-    let (when, value, thinking) = (when.to_owned(), value.to_owned(), thinking.map(str::to_owned));
-    routing::update_config(move |config| put_condition(config, at, &when, &value, thinking.as_deref(), &known)).await
+    let (when, value, thinking) = (
+        when.to_owned(),
+        value.to_owned(),
+        thinking.map(str::to_owned),
+    );
+    routing::update_config(move |config| {
+        put_condition(config, at, &when, &value, thinking.as_deref(), &known)
+    })
+    .await
 }
 
 /// # Errors
@@ -469,9 +503,27 @@ mod tests {
         )
         .expect("added");
         assert_eq!(config.custom[0].when, "debugging, a stack trace");
-        put_condition(&mut config, Some(0), "qa", "openai/big", Some("high"), &models).expect("changed");
+        put_condition(
+            &mut config,
+            Some(0),
+            "qa",
+            "openai/big",
+            Some("high"),
+            &models,
+        )
+        .expect("changed");
         assert_eq!(config.custom[0].thinking, Some(Effort::High));
-        assert!(put_condition(&mut config, Some(0), "qa", "openai/big", Some("huge"), &models).is_err());
+        assert!(
+            put_condition(
+                &mut config,
+                Some(0),
+                "qa",
+                "openai/big",
+                Some("huge"),
+                &models
+            )
+            .is_err()
+        );
         assert_eq!(view(&config).conditions[0].model, "openai/big");
         assert!(put_condition(&mut config, None, "   ", "openai/big", None, &models).is_err());
         assert!(put_condition(&mut config, None, "x", "openai/none", None, &models).is_err());

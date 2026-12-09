@@ -268,7 +268,8 @@ export function ModelPanel({ seats, chosen, onPick, effort, onEscape, footer, em
 export function seatsFrom(models: { provider: string; id: string; name: string; agentModels?: { id: string; name: string }[] }[]): Seat[] {
   const seats = new Map<string, Seat>()
   for (const model of models) {
-    const seat = seats.get(model.provider) ?? { id: model.provider, name: model.provider, kind: 'api' as const, models: [] }
+    // Coding agents arrive under the provider `harness`; their seat says what they are.
+    const seat = seats.get(model.provider) ?? { id: model.provider, name: model.provider === 'harness' ? 'Coding agents' : model.provider, kind: 'api' as const, models: [] }
     seat.models.push({ id: model.id, name: model.name, ...(model.agentModels?.length ? { children: model.agentModels } : {}) })
     seats.set(model.provider, seat)
   }

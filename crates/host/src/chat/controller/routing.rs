@@ -1,6 +1,7 @@
 //! Routing a sent message: with routing on and its tiers set, each message is read (by the sorter the person chose)
 //! and answered by the model for how hard it is. Only that turn changes model: the composer keeps showing the person's
-//! pick, nothing is saved as their choice, and a thread on a coding agent is never routed.
+//! pick, nothing is saved as their choice, and a thread the person put on a coding agent is never routed. A target may
+//! itself be a coding agent (provider `harness`): that turn is handed to it, and the next one comes back.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,13 +22,18 @@ const SORT_BUDGET: Duration = Duration::from_secs(2);
 
 /// The routing setting, when it routes messages: on, automatic, and at least one tier set.
 pub(super) fn wanted(state: &State) -> Option<routing::Config> {
-    if state.selection.provider == AGENT_PROVIDER || state.session.agent().is_none() {
+    // A turn routed to a coding agent leaves no own agent; the thread is still routed, not on a coding agent.
+    if state.selection.provider == AGENT_PROVIDER
+        || (state.session.agent().is_none() && state.routed.is_none())
+    {
         return None;
     }
     let config = routing::parse_config(vivianne_ai::host::settings_blocking().get("routing"));
     (config.enabled
-        && (config.auto && config.tiers.iter().any(Option::is_some) || !config.custom.is_empty() || config.auto_thinking))
-    .then_some(config)
+        && (config.auto && config.tiers.iter().any(Option::is_some)
+            || !config.custom.is_empty()
+            || config.auto_thinking))
+        .then_some(config)
 }
 
 fn level_name(level: Difficulty) -> &'static str {
@@ -74,14 +80,18 @@ async fn decide(config: &routing::Config, text: &str, pick: &Selection, held: u3
         if !keyed.contains_key(&model.provider) {
             keyed.insert(
                 model.provider.clone(),
-                routing::provider_has_key(&model.provider).await,
+                model.provider == AGENT_PROVIDER
+                    || routing::provider_has_key(&model.provider).await,
             );
         }
     }
     // Room for the conversation and a reply.
     let room = held.saturating_add(held / 5).saturating_add(4_000);
-    let usable =
-        |m: &ModelRef| keyed.get(&m.provider).copied().unwrap_or(false) && m.context_window >= room;
+    // A coding agent keeps its own context, so it is not measured against this conversation.
+    let usable = |m: &ModelRef| {
+        keyed.get(&m.provider).copied().unwrap_or(false)
+            && (m.provider == AGENT_PROVIDER || m.context_window >= room)
+    };
     let to = |m: &ModelRef| Selection {
         provider: m.provider.clone(),
         model: m.id.clone(),
@@ -100,9 +110,11 @@ async fn decide(config: &routing::Config, text: &str, pick: &Selection, held: u3
     if let Some((at, by)) = met {
         let custom = usable_custom[at];
         let target = to(&custom.model);
-        let thinking = custom
-            .thinking
-            .or_else(|| config.auto_thinking.then(|| difficulty::effort(text, difficulty::rules(text))));
+        let thinking = custom.thinking.or_else(|| {
+            config
+                .auto_thinking
+                .then(|| difficulty::effort(text, difficulty::rules(text)))
+        });
         return Decision {
             target: (target != *pick).then_some(target),
             why: format!("“{}”", custom.when),
@@ -122,7 +134,9 @@ async fn decide(config: &routing::Config, text: &str, pick: &Selection, held: u3
         provider: pick.provider.clone(),
         ..ModelRef::default()
     };
-    let thinking = config.auto_thinking.then(|| difficulty::effort(text, verdict.level));
+    let thinking = config
+        .auto_thinking
+        .then(|| difficulty::effort(text, verdict.level));
     // With difficulty off, only the thinking may change: the model stays the person's.
     let chosen = if config.auto {
         routing::choose_tier(config, verdict.level, &default, usable)
@@ -151,6 +165,13 @@ impl Chat {
     }
 
     fn load_model(self: &Arc<Self>, state: &mut State, to: &Selection) -> Result<(), String> {
+        if to.provider == AGENT_PROVIDER {
+            let services = crate::services::get().ok_or("The coding agents are not ready yet.")?;
+            state
+                .session
+                .use_harness(&to.model, services.acp.clone(), self.workspace.clone());
+            return Ok(());
+        }
         let agent = setup::agent_for(
             &to.provider,
             &to.model,
@@ -183,7 +204,12 @@ impl Chat {
         drop(state);
         let chat = self.clone();
         self.runtime.spawn(async move {
-            let Decision { target, why, by, thinking } = decide(&config, &message.text, &pick, held).await;
+            let Decision {
+                target,
+                why,
+                by,
+                thinking,
+            } = decide(&config, &message.text, &pick, held).await;
             let mut message = message;
             if let Some(effort) = thinking {
                 message.thinking = match effort {
@@ -197,7 +223,9 @@ impl Chat {
             state.running = false;
             let now_on = state.routed.clone().unwrap_or_else(|| pick.clone());
             let want = target.clone().unwrap_or_else(|| pick.clone());
-            let thought = thinking.map_or(String::new(), |t| format!(" · thinking {}", format!("{t:?}").to_lowercase()));
+            let thought = thinking.map_or(String::new(), |t| {
+                format!(" · thinking {}", format!("{t:?}").to_lowercase())
+            });
             let said = format!("{why} → {}{thought} · decided by {by}", want.model);
             if want != now_on {
                 match chat.load_model(&mut state, &want) {
