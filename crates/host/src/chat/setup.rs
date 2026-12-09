@@ -80,13 +80,31 @@ pub fn agent_for(
     } else {
         env::provider_for(provider)?
     };
-    Ok(build_agent(
+    let agent = build_agent(
         provider,
         model,
         workspace,
         fallback_targets(&chosen),
         team,
         access,
+    );
+    agent.set_helper(quick_target(&chosen));
+    Ok(agent)
+}
+
+/// The quick model from Routing, for titles and summaries: when routing is on, one is chosen, it has a key, and it is
+/// not the model already chosen.
+fn quick_target(chosen: &Selection) -> Option<Target> {
+    let config = vivianne_ai::inference::routing::parse_config(
+        vivianne_ai::host::settings_blocking().get("routing"),
+    );
+    let quick = config.quick.filter(|_| config.enabled)?;
+    if quick.provider == chosen.provider && quick.id == chosen.model {
+        return None;
+    }
+    Some(Target::new(
+        env::provider_for(&quick.provider).ok()?,
+        &quick.id,
     ))
 }
 

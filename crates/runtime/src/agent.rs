@@ -112,6 +112,9 @@ impl std::fmt::Debug for Target {
 pub struct Agent {
     /// The chosen model first, then fallbacks (other models, or the same model on another key).
     targets: Vec<Target>,
+    /// A cheaper model for the work nobody reads as it comes (a title, a summary of old history), tried before the
+    /// chosen one.
+    helper: std::sync::Mutex<Option<Target>>,
     chain: Chain,
     system: Option<String>,
     tools: Toolbox,
@@ -252,6 +255,7 @@ impl Agent {
         };
         Self {
             targets: vec![Target::new(provider, model)],
+            helper: std::sync::Mutex::new(None),
             chain: Chain::new(1),
             system,
             tools,
@@ -329,6 +333,25 @@ impl Agent {
 
     /// Tells the agent how large the model's context window is, so it can condense the conversation before the
     /// window fills. `None` when unknown: it then only condenses after a provider says a request was too large.
+    /// Sets the model titles and summaries try first, or none.
+    pub fn set_helper(&self, helper: Option<Target>) {
+        *self.helper.lock().unwrap_or_else(PoisonError::into_inner) = helper;
+    }
+
+    /// The models background work asks, in order: the helper, then the chosen model.
+    fn background_targets(&self) -> Vec<Target> {
+        let first = &self.targets[self.chain.order()[0]];
+        let helper = self
+            .helper
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        helper
+            .into_iter()
+            .chain(std::iter::once(first.clone()))
+            .collect()
+    }
+
     pub fn set_context_window(&self, tokens: Option<u32>) {
         self.window.store(tokens.unwrap_or(0), Ordering::Relaxed);
     }
@@ -1302,29 +1325,31 @@ impl Agent {
         part: &[Message],
         events: &UnboundedSender<AgentEvent>,
     ) -> Option<String> {
-        let target = &self.targets[self.chain.order()[0]];
-        for preview in compact::PREVIEW_CHARS {
-            let request = ChatRequest {
-                model: target.model.clone(),
-                system: Some(compact::INSTRUCTION.to_owned()),
-                messages: vec![Message::new(
-                    Role::User,
-                    compact::render_transcript(part, preview),
-                )],
-                tools: Vec::new(),
-                thinking: Thinking::Off,
-                images: Vec::new(),
-            };
-            // What the summariser says is not part of the conversation, so its text goes nowhere.
-            let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
-            let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
-            if let Ok(Ok((text, _, spent, _))) = tokio::time::timeout(SUMMARY_TIMEOUT, asked).await
-            {
-                if let Some(spent) = spent {
-                    send(events, usage_event(spent));
-                }
-                if !text.trim().is_empty() {
-                    return Some(text);
+        for target in &self.background_targets() {
+            for preview in compact::PREVIEW_CHARS {
+                let request = ChatRequest {
+                    model: target.model.clone(),
+                    system: Some(compact::INSTRUCTION.to_owned()),
+                    messages: vec![Message::new(
+                        Role::User,
+                        compact::render_transcript(part, preview),
+                    )],
+                    tools: Vec::new(),
+                    thinking: Thinking::Off,
+                    images: Vec::new(),
+                };
+                // What the summariser says is not part of the conversation, so its text goes nowhere.
+                let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
+                let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
+                if let Ok(Ok((text, _, spent, _))) =
+                    tokio::time::timeout(SUMMARY_TIMEOUT, asked).await
+                {
+                    if let Some(spent) = spent {
+                        send(events, usage_event(spent));
+                    }
+                    if !text.trim().is_empty() {
+                        return Some(text);
+                    }
                 }
             }
         }
@@ -1334,23 +1359,25 @@ impl Agent {
     /// A short title for a conversation that opens with `first_ask`, from the first model. `None` if it does not
     /// answer in time or does not answer with a title; the caller keeps its own cleaned-up sentence then.
     pub async fn title(&self, first_ask: &str) -> Option<String> {
-        let target = &self.targets[self.chain.order()[0]];
         let (system, user) = crate::title::title_prompt(first_ask);
-        let request = ChatRequest {
-            model: target.model.clone(),
-            system: Some(system),
-            messages: vec![Message::new(Role::User, user)],
-            tools: Vec::new(),
-            thinking: Thinking::Off,
-            images: Vec::new(),
-        };
-        let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
-        let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
-        let (text, ..) = tokio::time::timeout(TITLE_TIMEOUT, asked)
-            .await
-            .ok()?
-            .ok()?;
-        crate::title::parse_title(&text)
+        for target in &self.background_targets() {
+            let request = ChatRequest {
+                model: target.model.clone(),
+                system: Some(system.clone()),
+                messages: vec![Message::new(Role::User, user.clone())],
+                tools: Vec::new(),
+                thinking: Thinking::Off,
+                images: Vec::new(),
+            };
+            let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
+            let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
+            if let Ok(Ok((text, ..))) = tokio::time::timeout(TITLE_TIMEOUT, asked).await {
+                if let Some(title) = crate::title::parse_title(&text) {
+                    return Some(title);
+                }
+            }
+        }
+        None
     }
 
     async fn run_tool(
