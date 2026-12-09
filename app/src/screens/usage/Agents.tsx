@@ -1,67 +1,155 @@
-// A card for each coding agent: what is left of its limits, and what it used in the range. Everything here is what
-// the agent itself last said; opening the page starts none of them. Its account, email and plan are not shown.
+// The coding agents, as one panel: a list of every agent connected here on the left, each with its tightest limit as a
+// small bar, and the picked one's whole account of the range on the right (limits, figures, models). More agents only
+// make the list longer. Everything is what the agent itself last said; opening the page starts none of them. Its
+// account, email and plan are not shown.
+import { useState } from 'react'
+import { Button } from '@gpuix/react'
 import type { AgentUsage } from '../../bridge'
 import { BrandTile } from '../../ui/brand'
+import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
-import { useLook } from '../../ui/theme'
-import { Card, Note, Side } from './parts'
+import { SECONDARY, radius, useLook } from '../../ui/theme'
+import { TYPE } from '../../ui/typeset'
+import { Card, Note } from './parts'
 
-function Line({ label, value }: { label: string; value: string }) {
-  const { scale } = useLook()
-  return (
-    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'baseline', gap: 12 * scale }}>
-      <div style={{ display: 'flex', flexShrink: 0, width: 100 * scale }}>
-        <Note>{label}</Note>
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
-        <Text oneLine>{value}</Text>
-      </div>
-    </div>
-  )
-}
+type Limit = AgentUsage['limits'][number]
 
-function Limit({ testId, limit }: { testId: string; limit: AgentUsage['limits'][number] }) {
+/** `warn`: a limit, red once nearly used up. A model's part of the tokens is never a warning. */
+function Bar({ share, height = 6, warn = true }: { share: number; height?: number; warn?: boolean }) {
   const { colors } = useLook()
-  const share = limit.share === null ? null : Math.min(1, Math.max(0, limit.share))
+  const used = Math.min(1, Math.max(0, share))
   return (
-    <div testId={testId} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <Text>{limit.name}</Text>
-      {share !== null && (
-        <div role="img" aria-label={`${Math.round(share * 100)}% used`} style={{ display: 'flex', height: 6, borderRadius: 3, backgroundColor: colors.recess }}>
-          <div style={{ height: 6, width: `${share * 100}%`, borderRadius: 3, backgroundColor: share > 0.85 ? colors.danger : colors.accentText }} />
-        </div>
-      )}
-      <Note>{limit.state}</Note>
+    <div role="img" aria-label={`${Math.round(used * 100)}% used`} style={{ display: 'flex', height, borderRadius: height / 2, backgroundColor: colors.recess }}>
+      <div style={{ height, width: `${used * 100}%`, borderRadius: height / 2, backgroundColor: warn && used > 0.85 ? colors.danger : colors.accentText }} />
     </div>
   )
 }
 
-function Agent({ agent }: { agent: AgentUsage }) {
-  const { scale } = useLook()
+/** The limit nearest its end, for the list. */
+function tightest(limits: Limit[]): Limit | null {
+  return limits.reduce<Limit | null>((most, l) => ((l.share ?? -1) > (most?.share ?? -1) ? l : most), null)
+}
+
+function Row({ agent, on, onPick }: { agent: AgentUsage; on: boolean; onPick: () => void }) {
+  const { colors, scale } = useLook()
+  const limit = tightest(agent.limits)
   return (
-    <Card testId={`agent-${agent.id}`} wide={340}>
+    <Button
+      testId={`agent-${agent.id}`}
+      aria-label={agent.name}
+      aria-selected={on}
+      onClick={onPick}
+      style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10 * scale, borderRadius: radius.control, backgroundColor: on ? colors.surface2 : 'transparent', cursor: 'pointer', opacity: agent.used || on ? 1 : 0.7 }}
+    >
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 * scale }}>
         <BrandTile id={agent.id} name={agent.name} />
-        <Text size="base" weight={600}>{agent.name}</Text>
+        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+          <Text weight={600} oneLine>{agent.name}</Text>
+          <Note>{agent.used ? agent.spent : 'Not used in this range'}</Note>
+        </div>
       </div>
-      {agent.unreported !== null && <Note>{agent.unreported}</Note>}
-      {agent.signIn === 'none' && <Note>Not signed in, as last reported.</Note>}
-      {agent.signIn !== 'none' && agent.reported !== null && <Line label="Reported" value={agent.reported} />}
-      <Line label="In this range" value={agent.spent} />
-      {agent.limits.length === 0 ? (
-        <Note>Session limits: none reported by this agent.</Note>
-      ) : (
-        agent.limits.map((limit, at) => <Limit key={at} testId={`limit-${agent.id}-${at}`} limit={limit} />)
-      )}
-      <Note>Limit resets left: this agent does not report them to Vivianne.</Note>
-    </Card>
+      {limit?.share != null && <Bar share={limit.share} height={4} />}
+    </Button>
   )
 }
 
-export function Agents({ agents }: { agents: AgentUsage[] }) {
+function Limits({ agent }: { agent: AgentUsage }) {
+  if (agent.limits.length === 0) return <Note>Session limits: none reported by this agent.</Note>
   return (
-    <Side>
-      {agents.map(agent => <Agent key={agent.id} agent={agent} />)}
-    </Side>
+    <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+      {agent.limits.map((limit, at) => (
+        <div key={at} testId={`limit-${agent.id}-${at}`} style={{ display: 'flex', flexDirection: 'column', gap: 6, flexGrow: 1, flexBasis: 220, minWidth: 0 }}>
+          <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+            <Text weight={600}>{limit.name}</Text>
+            {limit.share !== null && <Text second weight={600}>{`${Math.round(limit.share * 100)}%`}</Text>}
+          </div>
+          <Bar share={limit.share ?? 0} />
+          <Note>{limit.state}</Note>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Figures({ agent }: { agent: AgentUsage }) {
+  const { colors, scale } = useLook()
+  return (
+    <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {agent.figures.map(figure => (
+        <div key={figure.label} style={{ display: 'flex', flexDirection: 'column', gap: 2, flexGrow: 1, flexBasis: 110 * scale, padding: 10 * scale, borderRadius: radius.control, backgroundColor: colors.surface2 }}>
+          <Note>{figure.label}</Note>
+          <Text size="lg" weight={600} second oneLine>{figure.value}</Text>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Models({ agent }: { agent: AgentUsage }) {
+  const { colors, scale } = useLook()
+  if (agent.models.length === 0) return null
+  const figure = { color: colors.ink, fontFamily: SECONDARY, fontWeight: 500, fontSize: TYPE.label * scale, whiteSpace: 'nowrap' } as const
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <Text weight={600}>Models</Text>
+      {agent.models.map(model => (
+        <div key={model.name} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}><Text size="xs" oneLine>{model.name}</Text></div>
+            <text style={figure}>{`${model.processed} · ${model.cost}`}</text>
+          </div>
+          <Bar share={model.share} height={3} warn={false} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Detail({ agent, onRefresh }: { agent: AgentUsage; onRefresh: () => Promise<void> }) {
+  const { scale } = useLook()
+  const [reading, setReading] = useState(false)
+  const refresh = () => {
+    setReading(true)
+    void onRefresh().finally(() => setReading(false))
+  }
+  return (
+    <div testId={`agent-detail-${agent.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 18, flexGrow: 1, flexBasis: 360, minWidth: 0 }}>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 10 * scale }}>
+        <BrandTile id={agent.id} name={agent.name} />
+        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+          <Text size="base" weight={600}>{agent.name}</Text>
+          <Note>
+            {agent.signIn === 'none'
+              ? 'Not signed in, as last reported.'
+              : agent.liveProblem === null && agent.limits.length > 0
+                ? 'Limits read live from its account'
+                : agent.reported !== null ? `Last reported ${agent.reported}` : agent.unreported ?? ''}
+          </Note>
+        </div>
+        <PressButton testId={`refresh-${agent.id}`} kind="quiet" onPress={refresh}>{reading ? 'Reading…' : 'Refresh'}</PressButton>
+      </div>
+      {agent.liveProblem !== null && <Text size="xs" tone="danger">{`Couldn't read live: ${agent.liveProblem} Showing what was last known.`}</Text>}
+      <Limits agent={agent} />
+      <Figures agent={agent} />
+      <Models agent={agent} />
+    </div>
+  )
+}
+
+export function Agents({ agents, onRefresh }: { agents: AgentUsage[]; onRefresh: () => Promise<void> }) {
+  const { colors } = useLook()
+  const [picked, pick] = useState(agents[0]?.id ?? '')
+  const agent = agents.find(a => a.id === picked) ?? agents[0]
+  if (!agent) return null
+  return (
+    <Card>
+      <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, width: 240, flexShrink: 0 }}>
+          {agents.map(a => <Row key={a.id} agent={a} on={a.id === agent.id} onPick={() => pick(a.id)} />)}
+        </div>
+        <div style={{ width: 1, flexShrink: 0, backgroundColor: colors.hairline }} />
+        <Detail agent={agent} onRefresh={onRefresh} />
+      </div>
+    </Card>
   )
 }

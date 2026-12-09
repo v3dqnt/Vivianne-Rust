@@ -23,6 +23,14 @@ export interface AgentUsage {
   reported: string | null
   spent: string
   limits: { name: string; share: number | null; state: string }[]
+  /** Whether it did anything in the range. */
+  used: boolean
+  /** Why its limits couldn't be read live just now, when they couldn't. */
+  liveProblem: string | null
+  /** Its figures in the range: requests, tokens, cost. */
+  figures: UsageFigure[]
+  /** The models it ran, most processed first; `share` is 0 to 1 of its processed tokens. */
+  models: { name: string; processed: string; cost: string; share: number }[]
 }
 
 export interface AxisMark {

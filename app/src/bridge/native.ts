@@ -236,6 +236,7 @@ export const native = require('../../native/vivianne.node') as {
   linearConnected(): Promise<string>
   linearAssigned(): Promise<string>
   usagePage(ask: string): Promise<string>
+  usageRefreshLimits(): Promise<string>
   charactersOffered(): string
   characterFrames(name: string, animation: string): Promise<string>
   watchPairing(onChanges: (json: string) => void): void

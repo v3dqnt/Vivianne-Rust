@@ -45,8 +45,8 @@ export const busy = (): UsagePage => {
   return page({
     totals: [['Processed tokens', 'Input (uncached)', 'Cache read', 'Cache write'].map(figure), ['Output tokens', 'Estimated cost', 'Saved by caching', 'Requests'].map(figure)],
     agents: [
-      { id: 'claude-acp', name: 'Claude Code', signIn: 'account', unreported: null, reported: '4d ago', spent: '2 requests', limits: [{ name: '5-hour limit', share: null, state: 'Reset' }, { name: 'Weekly limit', share: 0.06, state: '6% used' }] },
-      { id: 'codex-acp', name: 'Codex', signIn: null, unreported: 'Signed in, as last found.', reported: null, spent: '2 requests', limits: [] },
+      { id: 'claude-acp', name: 'Claude Code', signIn: 'account', unreported: null, reported: '4d ago', spent: '2 requests', limits: [{ name: '5-hour limit', share: 0, state: 'Reset' }, { name: 'Weekly limit', share: 0.06, state: '6% used' }], used: true, liveProblem: null, figures: [], models: [] },
+      { id: 'codex-acp', name: 'Codex', signIn: null, unreported: 'Signed in, as last found.', reported: null, spent: '2 requests', limits: [], used: true, liveProblem: null, figures: [], models: [] },
     ],
     quiet: false,
     points,
