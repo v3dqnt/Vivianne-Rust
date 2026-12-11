@@ -1,6 +1,7 @@
 //! Everything an interface may ask of the page, as one value it can send.
 
 use serde::Deserialize;
+use vivianne_projects::page::{MediaKind, WriteChange};
 
 use super::{Action, Draft, Explore, Front, Section};
 
@@ -47,6 +48,33 @@ pub enum Command {
     Submit {
         draft: Draft,
     },
+    /// A picture file the person picked, as the project's icon or a screenshot.
+    UploadMedia {
+        kind: MediaKind,
+        path: String,
+        #[serde(default)]
+        caption: String,
+    },
+    AddVideo {
+        url: String,
+        #[serde(default)]
+        caption: String,
+    },
+    RemoveMedia {
+        id: String,
+    },
+    /// A new changelog entry, or a rewrite of `id`.
+    WriteChange {
+        #[serde(default)]
+        id: Option<String>,
+        version: String,
+        #[serde(rename = "releasedOn")]
+        released_on: String,
+        notes: String,
+    },
+    RemoveChange {
+        id: String,
+    },
 }
 
 // By hand: `Connect` carries a token.
@@ -83,6 +111,32 @@ impl Explore {
             Command::EditProject => self.edit_project(),
             Command::CancelForm => self.cancel_form(),
             Command::Submit { draft } => self.submit(draft).await,
+            Command::UploadMedia {
+                kind,
+                path,
+                caption,
+            } => {
+                if kind == MediaKind::Video {
+                    return Err("a video is added as a link".to_owned());
+                }
+                self.upload_media(kind, path, caption).await;
+            }
+            Command::AddVideo { url, caption } => self.add_video(url, caption).await,
+            Command::RemoveMedia { id } => self.remove_media(id).await,
+            Command::WriteChange {
+                id,
+                version,
+                released_on,
+                notes,
+            } => {
+                let entry = WriteChange {
+                    version,
+                    released_on,
+                    notes,
+                };
+                self.write_change(id, entry).await;
+            }
+            Command::RemoveChange { id } => self.remove_change(id).await,
         }
         Ok(())
     }

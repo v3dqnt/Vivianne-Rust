@@ -6,6 +6,7 @@ import { Choice, Keep } from '../../ui/controls'
 import { Line, Section } from '../../ui/page'
 import { Text } from '../../ui/text'
 import type { Shared } from './Explore'
+import { Changelog, Gallery, ProjectIcon } from './Showcase'
 
 export function ProjectView({ project, shared }: { project: ProjectPage; shared: Shared }) {
   const { run, act } = shared
@@ -16,6 +17,7 @@ export function ProjectView({ project, shared }: { project: ProjectPage; shared:
     <>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
         <PressButton testId="project-back" kind="quiet" onPress={() => run({ call: 'back' })}>Back</PressButton>
+        <ProjectIcon showcase={project.showcase} />
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
           <Text testId="project-name" size="base" weight={500}>{project.name}</Text>
           <Text size="xs" tone="subtle">{project.chips.map(chip => chip.text).join(' · ')}</Text>
@@ -43,8 +45,10 @@ export function ProjectView({ project, shared }: { project: ProjectPage; shared:
               <Text>{text.text}</Text>
             </Section>
           ))}
+          {project.showcase && <Gallery showcase={project.showcase} shared={shared} />}
         </>
       )}
+      {project.section === 'changelog' && (project.showcase ? <Changelog showcase={project.showcase} shared={shared} /> : <Text tone="subtle">Reading…</Text>)}
       {project.section === 'requests' && (
         <Section title="Requests">
           {!project.requests?.length && <Text tone="subtle">Nobody is waiting.</Text>}

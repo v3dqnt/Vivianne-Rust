@@ -2,8 +2,8 @@
 //! `vivianne_hub_client`'s; the service decides who may do what.
 //!
 //! "Project" here is a shared project on the service, not the folder the app works in. Its text is written by
-//! strangers: an interface draws it as plain text, with no links or pictures, and it is never put in front of a
-//! model.
+//! strangers: an interface draws it as plain text, and it is never put in front of a model. The one place with
+//! pictures and links is a project's showcase (`showcase.rs`), where each is checked before it is shown.
 
 mod actions;
 mod command;
@@ -11,6 +11,7 @@ mod connect;
 mod page;
 mod profile_sync;
 mod project;
+mod showcase;
 mod words;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -28,6 +29,7 @@ pub use page::{
     Account, Asked, Button, Card, Chip, FormStart, Front as FrontPage, Page, Policy, Yours,
 };
 pub use project::{Activity, Member, Membership, People, ProjectPage, Setting, Tab, Text, Waiting};
+pub use showcase::{Contributor, Entry, Picture, Showcase, Video};
 pub use words::{allowed, host_of, joining, person, role_choices, slug_of, tags_of};
 
 /// What the service returns in one page of the directory.
@@ -49,6 +51,7 @@ pub enum Front {
 #[serde(rename_all = "camelCase")]
 pub enum Section {
     Overview,
+    Changelog,
     Requests,
     People,
     Settings,
@@ -69,6 +72,8 @@ struct Open {
     requests: Option<Requests>,
     members: Option<Members>,
     audit: Option<Audit>,
+    /// Pictures, videos, changelog and contributors; read with the overview and the changelog.
+    page: Option<vivianne_projects::page::Page>,
 }
 
 impl Open {
@@ -82,6 +87,7 @@ impl Open {
             requests: None,
             members: None,
             audit: None,
+            page: None,
         }
     }
 }
@@ -475,7 +481,8 @@ impl Explore {
                     Err(error) => state.failed(&error),
                 }
             }
-            Section::Overview | Section::Settings => {}
+            Section::Overview | Section::Changelog => self.load_showcase().await,
+            Section::Settings => {}
         }
     }
 

@@ -98,6 +98,8 @@ pub struct ProjectPage {
     pub can_edit: bool,
     pub can_link: bool,
     pub settings: Vec<Setting>,
+    /// Icon, screenshots, videos, contributors and changelog; `None` while loading.
+    pub showcase: Option<super::Showcase>,
 }
 
 /// The record's repository, only when it is a name this app would have made: what a service sends is checked before
@@ -114,7 +116,10 @@ fn may(open: &Open, permission: Permission) -> bool {
 /// The tabs worth showing you.
 fn tabs(open: &Open) -> Vec<Tab> {
     let tab = |section, label| Tab { section, label };
-    let mut tabs = vec![tab(Section::Overview, "Overview")];
+    let mut tabs = vec![
+        tab(Section::Overview, "Overview"),
+        tab(Section::Changelog, "Changelog"),
+    ];
     if may(open, Permission::ReviewJoinRequests) {
         tabs.push(tab(Section::Requests, "Requests"));
     }
@@ -470,5 +475,6 @@ pub(super) fn project(state: &State, open: &Open) -> ProjectPage {
         can_edit: may(open, Permission::EditSettings),
         can_link: may(open, Permission::ConnectRepository),
         settings: settings(open),
+        showcase: super::showcase::of(open),
     }
 }

@@ -151,6 +151,12 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `PUT /v1/projects/{id}/visibility` | `visibility` |
 | `PUT /v1/projects/{id}/lifecycle` | `lifecycle` |
 | `PUT /v1/projects/{id}/repository` | `revision`, `repository?` (`owner/name` or a github.com address; absent or null clears it; the owner only) |
+| `GET /v1/projects/{id}/page` | Anyone who sees the project. Returns `media` (`id`, `kind` `icon`/`screenshot`/`video`, `position`, `file` or `url`, `caption`), `changes` (`id`, `version`, `released_on` `YYYY-MM-DD`, `notes`), `contributors` (`login`, `avatar`, `commits`, read from the linked GitHub repository at most every 6 hours), `releases` (`tag`, `name`, `published_on`, `notes`, `url`, read from GitHub on each call; up to 20), `can_edit`, and `storage` (where `file` paths are read from) |
+| `POST /v1/projects/{id}/page/upload` | `kind` (`icon` or `screenshot`), `ext`; returns `path` and `url` as `POST /v1/me/picture` does, in the `project-media` bucket. Owners and maintainers |
+| `POST /v1/projects/{id}/page/media` | `kind`, then `file` (an uploaded `path`) for a picture or `url` (https) for a video, `caption?` (one line, at most 200). At most 1 icon (a new one replaces it), 12 screenshots, 4 videos. Owners and maintainers |
+| `DELETE /v1/projects/{id}/page/media/{media}` | Owners and maintainers |
+| `POST /v1/projects/{id}/page/changes`, `PUT …/changes/{change}` | `version` (1 to 40 characters), `released_on` (`YYYY-MM-DD`), `notes` (at most 20000). At most 200 entries. Owners and maintainers |
+| `DELETE /v1/projects/{id}/page/changes/{change}` | Owners and maintainers |
 | `GET /v1/projects/{id}/members?after=USER` | |
 | `PUT /v1/projects/{id}/members/{user}/role` | `role` |
 | `PUT /v1/projects/{id}/members/{user}/status` | `status`, `block?` |

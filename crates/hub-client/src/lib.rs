@@ -52,6 +52,13 @@ impl Request {
         }
     }
 
+    fn delete(path: String) -> Self {
+        Self {
+            method: "DELETE",
+            ..Self::get(path)
+        }
+    }
+
     fn post(path: String, body: Value) -> Self {
         Self {
             method: "POST",
@@ -336,6 +343,67 @@ impl<T: Transport> Client<T> {
         let body = json!({ "lifecycle": to });
         self.call(Request::put(Self::at(id, "/lifecycle"), body), true)
             .await
+    }
+
+    /// The project's page: pictures, videos, changelog, contributors and releases.
+    pub async fn page(&self, id: &ProjectId) -> Result<vivianne_projects::page::Page, Error> {
+        self.call(Request::get(Self::at(id, "/page")), true).await
+    }
+
+    /// Where to send one picture for the page (`icon` or `screenshot`, of the file kind `ext`).
+    pub async fn page_ticket(
+        &self,
+        id: &ProjectId,
+        kind: &str,
+        ext: &str,
+    ) -> Result<PictureTicket, Error> {
+        let body = json!({ "kind": kind, "ext": ext });
+        self.call(Request::post(Self::at(id, "/page/upload"), body), true)
+            .await
+    }
+
+    /// Adds an uploaded picture (`file`) or a video link (`url`) to the page.
+    pub async fn add_media(
+        &self,
+        id: &ProjectId,
+        add: &vivianne_projects::page::AddMedia,
+    ) -> Result<vivianne_projects::page::Media, Error> {
+        let body = serde_json::to_value(add).map_err(|_| Error::BadReply)?;
+        self.call(Request::post(Self::at(id, "/page/media"), body), true)
+            .await
+    }
+
+    pub async fn remove_media(&self, id: &ProjectId, media: &str) -> Result<(), Error> {
+        let path = Self::at(id, &format!("/page/media/{}", segment(media)));
+        let _: Value = self.call(Request::delete(path), true).await?;
+        Ok(())
+    }
+
+    /// Writes a new changelog entry, or rewrites `change` when it is given.
+    pub async fn write_change(
+        &self,
+        id: &ProjectId,
+        change: Option<&str>,
+        entry: &vivianne_projects::page::WriteChange,
+    ) -> Result<(), Error> {
+        let body = serde_json::to_value(entry).map_err(|_| Error::BadReply)?;
+        let _: Value = match change {
+            Some(change) => {
+                let path = Self::at(id, &format!("/page/changes/{}", segment(change)));
+                self.call(Request::put(path, body), true).await?
+            }
+            None => {
+                self.call(Request::post(Self::at(id, "/page/changes"), body), true)
+                    .await?
+            }
+        };
+        Ok(())
+    }
+
+    pub async fn remove_change(&self, id: &ProjectId, change: &str) -> Result<(), Error> {
+        let path = Self::at(id, &format!("/page/changes/{}", segment(change)));
+        let _: Value = self.call(Request::delete(path), true).await?;
+        Ok(())
     }
 
     /// The first page of members, by user id.

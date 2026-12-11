@@ -18,6 +18,8 @@ export interface Shared {
   run: (command: ExploreCommand) => void
   /** Does something to the open project, after a question where one is due. */
   act: (action: ProjectAction) => void
+  /** Opens an address in the person's browser. */
+  browse: (address: string) => void
 }
 
 export function Explore({ calls, browse = openAddress, at, embedded }: {
@@ -78,7 +80,14 @@ export function Explore({ calls, browse = openAddress, at, embedded }: {
     confirm.ask({ ...question, go: () => void send({ call: 'act', action, confirmed: true }) })
   }
 
-  const shared: Shared = { page, run: command => void send(command), act }
+  const open = (address: string) => {
+    try {
+      browse(address)
+    } catch (error) {
+      setProblem(words(error))
+    }
+  }
+  const shared: Shared = { page, run: command => void send(command), act, browse: open }
   const account = <Account shared={shared} signIn={() => void signIn()} busy={busy} />
   // Signed in on the front, who you are sits in the page's header; otherwise the account comes first, on its own.
   const inHeader = !!page.account.user && page.connected && !page.form && !page.open

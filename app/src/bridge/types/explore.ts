@@ -4,7 +4,7 @@
  */
 
 export type ProjectRole = 'viewer' | 'contributor' | 'maintainer' | 'admin' | 'owner'
-export type ProjectSection = 'overview' | 'requests' | 'people' | 'settings' | 'activity'
+export type ProjectSection = 'overview' | 'changelog' | 'requests' | 'people' | 'settings' | 'activity'
 export type JoinPolicy = 'open' | 'approval' | 'invite_only' | 'closed'
 export type ProjectLifecycle = 'draft' | 'active' | 'archived' | 'suspended' | 'deletion_pending' | 'deleted'
 
@@ -42,6 +42,29 @@ export type ExploreCommand =
   | { call: 'connect'; address: string; token: string }
   | { call: 'act'; action: ProjectAction; confirmed: boolean }
   | { call: 'submit'; draft: ProjectDraft }
+  | { call: 'uploadMedia'; kind: 'icon' | 'screenshot'; path: string; caption?: string }
+  | { call: 'addVideo'; url: string; caption?: string }
+  | { call: 'removeMedia'; id: string }
+  | { call: 'writeChange'; id?: string; version: string; releasedOn: string; notes: string }
+  | { call: 'removeChange'; id: string }
+
+export interface ShowcasePicture {
+  id: string
+  url: string
+  caption: string
+}
+
+/** A project's icon, screenshots, videos, contributors and changelog, each checked before it is sent. */
+export interface Showcase {
+  icon: ShowcasePicture | null
+  screenshots: ShowcasePicture[]
+  videos: { id: string; url: string; caption: string; site: string }[]
+  contributors: { login: string; avatar: string | null; commits: number; profile: string }[]
+  changelog: { id: string | null; version: string; title: string; day: string; notes: string; link: string | null; fromGithub: boolean }[]
+  canEdit: boolean
+  roomForScreenshots: boolean
+  roomForVideos: boolean
+}
 
 export interface ProjectQuestion {
   title: string
@@ -94,6 +117,7 @@ export interface ProjectPage {
   canEdit: boolean
   canLink: boolean
   settings: ProjectSetting[]
+  showcase: Showcase | null
 }
 
 export interface ExplorePage {
