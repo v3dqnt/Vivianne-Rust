@@ -30,6 +30,9 @@ export interface ProjectDraft {
   tags: string
   category: string
   joinPolicy: JoinPolicy
+  /** Picture files picked here, sent to the project's page once it is saved. */
+  icon?: string | null
+  screenshots?: string[]
 }
 
 export type ExploreCommand =
@@ -118,6 +121,8 @@ export interface ProjectPage {
   canLink: boolean
   settings: ProjectSetting[]
   showcase: Showcase | null
+  /** The service keeps no pictures, videos or changelog yet. */
+  pagesOff: boolean
 }
 
 export interface ExplorePage {

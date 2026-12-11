@@ -74,6 +74,8 @@ struct Open {
     audit: Option<Audit>,
     /// Pictures, videos, changelog and contributors; read with the overview and the changelog.
     page: Option<vivianne_projects::page::Page>,
+    /// The service answered that it keeps no project pages.
+    pages_off: bool,
 }
 
 impl Open {
@@ -88,6 +90,7 @@ impl Open {
             members: None,
             audit: None,
             page: None,
+            pages_off: false,
         }
     }
 }

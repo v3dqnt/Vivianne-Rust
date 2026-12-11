@@ -3,6 +3,7 @@
 
 use std::future::Future;
 
+use vivianne_projects::page::MediaKind;
 use serde::{Deserialize, Serialize};
 use vivianne_hub_client::Error;
 use vivianne_projects::About;
@@ -92,6 +93,11 @@ pub struct Draft {
     pub tags: String,
     pub category: String,
     pub join_policy: JoinPolicy,
+    /// Picture files the person picked, sent to the project's page once it is saved.
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub screenshots: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -532,7 +538,16 @@ impl Explore {
         match result {
             Ok((project, said)) => {
                 self.show_listing(Listing::from(&project)).await;
-                self.state().notice = Some(said.to_owned());
+                if let Some(path) = draft.icon {
+                    self.upload_media(MediaKind::Icon, path, String::new()).await;
+                }
+                for path in draft.screenshots {
+                    self.upload_media(MediaKind::Screenshot, path, String::new()).await;
+                }
+                let failed = self.state().problem.is_some();
+                if !failed {
+                    self.state().notice = Some(said.to_owned());
+                }
                 self.load_mine().await;
             }
             Err(error) => self.state().failed(&error),

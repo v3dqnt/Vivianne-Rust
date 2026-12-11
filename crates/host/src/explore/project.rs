@@ -100,6 +100,8 @@ pub struct ProjectPage {
     pub settings: Vec<Setting>,
     /// Icon, screenshots, videos, contributors and changelog; `None` while loading.
     pub showcase: Option<super::Showcase>,
+    /// The service is too old for pictures, videos and the changelog.
+    pub pages_off: bool,
 }
 
 /// The record's repository, only when it is a name this app would have made: what a service sends is checked before
@@ -476,5 +478,6 @@ pub(super) fn project(state: &State, open: &Open) -> ProjectPage {
         can_link: may(open, Permission::ConnectRepository),
         settings: settings(open),
         showcase: super::showcase::of(open),
+        pages_off: open.pages_off,
     }
 }

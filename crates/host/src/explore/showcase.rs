@@ -186,10 +186,15 @@ impl Explore {
             Ok(page) => {
                 if let Some(open) = state.open_at(generation, &id) {
                     open.page = Some(page);
+                    open.pages_off = false;
                 }
             }
-            // An older service has no pages: the page shows what it can without them.
-            Err(Error::NotFound) => {}
+            // An older service has no pages: the page says so and shows what it can without them.
+            Err(Error::NotFound) => {
+                if let Some(open) = state.open_at(generation, &id) {
+                    open.pages_off = true;
+                }
+            }
             Err(error) => state.failed(&error),
         }
     }

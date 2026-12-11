@@ -18,7 +18,7 @@ const FACE = 28
 /** A picture file the person picks, or `null` when they cancel. */
 export type PickMedia = (prompt: string) => Promise<string | null>
 
-function usePick(pick?: PickMedia): PickMedia {
+export function usePick(pick?: PickMedia): PickMedia {
   const { renderer } = useGpuix()
   return pick ?? (async prompt => (await renderer?.promptForPaths?.({ files: true, prompt }))?.[0] ?? null)
 }

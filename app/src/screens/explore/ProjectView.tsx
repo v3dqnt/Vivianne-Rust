@@ -46,9 +46,10 @@ export function ProjectView({ project, shared }: { project: ProjectPage; shared:
             </Section>
           ))}
           {project.showcase && <Gallery showcase={project.showcase} shared={shared} />}
+          {project.pagesOff && <Text testId="pages-off" size="xs" tone="subtle">This service doesn't keep screenshots, videos or a changelog yet.</Text>}
         </>
       )}
-      {project.section === 'changelog' && (project.showcase ? <Changelog showcase={project.showcase} shared={shared} /> : <Text tone="subtle">Reading…</Text>)}
+      {project.section === 'changelog' && (project.showcase ? <Changelog showcase={project.showcase} shared={shared} /> : <Text tone="subtle">{project.pagesOff ? "This service doesn't keep a changelog yet." : 'Reading…'}</Text>)}
       {project.section === 'requests' && (
         <Section title="Requests">
           {!project.requests?.length && <Text tone="subtle">Nobody is waiting.</Text>}
