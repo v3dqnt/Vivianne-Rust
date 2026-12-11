@@ -49,7 +49,7 @@ pub(crate) fn failure(status: u16, message: &str) -> Response {
 const IDS_PER_CALL: usize = 1;
 const NOT_FOUND: &str = "there is no such project";
 
-fn refused(error: &Error) -> Response {
+pub(crate) fn refused(error: &Error) -> Response {
     let status = match error {
         Error::NotFound | Error::Join(JoinError::NotFound) => 404,
         Error::Rule(RuleError::Transition { .. } | RuleError::FinalOwner) => 409,
@@ -71,7 +71,7 @@ fn answer<T>(result: Result<T, Error>, body: impl FnOnce(T) -> Value) -> Respons
     }
 }
 
-fn record(value: &impl serde::Serialize) -> Value {
+pub(crate) fn record(value: &impl serde::Serialize) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
@@ -99,7 +99,7 @@ fn decoded(value: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn body<T: DeserializeOwned>(request: &Request<'_>) -> Result<T, Response> {
+pub(crate) fn body<T: DeserializeOwned>(request: &Request<'_>) -> Result<T, Response> {
     serde_json::from_slice(request.body)
         .map_err(|_| failure(400, "the request body is not what this call takes"))
 }
@@ -401,6 +401,7 @@ fn project_route<B: Backend>(
             answer(projects.accept_ownership(call, id), |()| json!({}))
         }
         ("GET", ["audit"]) => answer(projects.audit_log(call, id), |e| json!({ "events": e })),
+        (_, ["page", more @ ..]) => crate::page_api::route(projects, call, id, more, request)?,
         _ => failure(404, NOT_FOUND),
     })
 }

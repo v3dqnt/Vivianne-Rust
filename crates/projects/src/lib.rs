@@ -8,6 +8,7 @@ pub mod join;
 pub mod membership;
 pub mod memory;
 pub mod model;
+pub mod page;
 pub mod permission;
 pub mod repository;
 #[cfg(any(test, feature = "scenarios"))]

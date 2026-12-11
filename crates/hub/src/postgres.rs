@@ -584,6 +584,8 @@ impl Store for Postgres {
     }
 }
 
+#[path = "postgres_pages.rs"]
+mod pages_on_postgres;
 #[path = "postgres_people.rs"]
 mod people_on_postgres;
 #[cfg(test)]

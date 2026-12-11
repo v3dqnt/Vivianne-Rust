@@ -64,10 +64,12 @@ pub enum Permission {
     RetractMemory,
     /// Write the brief a joining agent is given.
     EditBrief,
+    /// The project page's icon, screenshots, video links and changelog.
+    EditPage,
 }
 
 impl Permission {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::ViewContent,
         Self::EditSettings,
         Self::ChangeLifecycle,
@@ -87,6 +89,7 @@ impl Permission {
         Self::JoinTeam,
         Self::RetractMemory,
         Self::EditBrief,
+        Self::EditPage,
     ];
 }
 
@@ -102,7 +105,7 @@ pub fn grants(role: Role, permission: Permission, policy: &Policy) -> bool {
         P::RunAgents => {
             maintainer_up || (role == Role::Contributor && policy.contributors_run_agents)
         }
-        P::ApproveChanges | P::RetractMemory | P::EditBrief => maintainer_up,
+        P::ApproveChanges | P::RetractMemory | P::EditBrief | P::EditPage => maintainer_up,
         P::ReviewJoinRequests => {
             admin_up || (role == Role::Maintainer && policy.maintainers_review_requests)
         }
@@ -276,7 +279,7 @@ mod tests {
                 held(Role::Admin),
                 held(Role::Owner)
             ],
-            [1, 5, 8, 16, 19]
+            [1, 5, 9, 17, 20]
         );
         assert!(!grants(Role::Viewer, Permission::JoinTeam, &p));
         assert!(grants(Role::Contributor, Permission::JoinTeam, &p));
@@ -286,6 +289,8 @@ mod tests {
         assert!(!grants(Role::Viewer, Permission::RunAgents, &p));
         assert!(!grants(Role::Contributor, Permission::ApproveChanges, &p));
         assert!(!grants(Role::Admin, Permission::TransferOwnership, &p));
+        assert!(grants(Role::Maintainer, Permission::EditPage, &p));
+        assert!(!grants(Role::Contributor, Permission::EditPage, &p));
     }
 
     #[test]

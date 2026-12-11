@@ -101,6 +101,7 @@ fn makes_something(method: &str, path: &str) -> bool {
             ["v1", "projects"]
                 | ["v1", "projects", _, "invitations" | "join-requests"]
                 | ["v1", "projects", _, "owner", "offer"]
+                | ["v1", "projects", _, "page", "upload" | "media" | "changes"]
         )
 }
 
@@ -267,6 +268,10 @@ async fn dispatch<B: Backend + 'static>(
         return sign_ins
             .picture_ticket(now, &request.method, who, &request.body)
             .await;
+    }
+    // A project page reads GitHub, and its upload address asks the file storage: both wait on the network.
+    if let Some(done) = crate::page_answer::answer(&db, sign_ins, now, &request).await {
+        return done;
     }
     // Storage is synchronous, so it works on a thread that may block.
     let handled = tokio::task::spawn_blocking(move || {

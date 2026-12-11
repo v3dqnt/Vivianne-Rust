@@ -539,8 +539,11 @@ mod tests {
     fn a_database_at_two_gains_names_without_being_searched_again() {
         let mut two = Connection::open_in_memory().expect("opens");
         upgrade(&mut two, 0).expect("made");
-        two.execute_batch("DROP TABLE people;")
-            .expect("as it was at two");
+        two.execute_batch(
+            "DROP TABLE people; DROP TABLE page_media; DROP TABLE page_changes;
+             DROP TABLE page_contributors; DROP TABLE page_contributor_reads;",
+        )
+        .expect("as it was at two");
         two.pragma_update(None, "user_version", 2)
             .expect("version 2");
         let db = Database::prepare(two).expect("upgraded");

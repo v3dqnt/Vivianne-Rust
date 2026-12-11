@@ -13,6 +13,7 @@ use crate::sessions::random_hex;
 
 const MIGRATION: &str = include_str!("../../../supabase/migrations/0002_hub.sql");
 const PROFILE: &str = include_str!("../../../supabase/migrations/0005_profile.sql");
+const PAGES: &str = include_str!("../../../supabase/migrations/0007_project_pages.sql");
 
 /// The part of a migration between its `-- <name>:begin` line and its `-- <name>:end` marker, which it shares with
 /// these tests.
@@ -20,7 +21,7 @@ fn between(sql: &'static str, name: &str) -> &'static str {
     let (_, after) = sql
         .split_once(&format!("-- {name}:begin"))
         .expect("start marker");
-    let (_, from_next_line) = after.split_once("\n").expect("a line");
+    let (_, from_next_line) = after.split_once('\n').expect("a line");
     let (part, _) = from_next_line
         .split_once(&format!("-- {name}:end"))
         .expect("end marker");
@@ -55,6 +56,7 @@ impl Schemas {
         self.0.borrow_mut().push(schema);
         batch(&db, tables()).expect("tables");
         batch(&db, between(PROFILE, "columns")).expect("profile columns");
+        batch(&db, between(PAGES, "tables")).expect("page tables");
         db
     }
 }

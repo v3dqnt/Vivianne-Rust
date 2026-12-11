@@ -153,6 +153,22 @@ pub enum Invalid {
     Tags,
     #[error("a repository is owner/name on github.com, or its address")]
     Repository,
+    #[error("that is not a picture uploaded for this project")]
+    MediaFile,
+    #[error("a video is an https address of at most 500 characters")]
+    VideoLink,
+    #[error("a caption is at most 200 characters on one line")]
+    Caption,
+    #[error("a project shows one icon, up to 12 screenshots and up to 4 videos")]
+    MediaFull,
+    #[error("a version is 1 to 40 characters on one line")]
+    Version,
+    #[error("a release date is a day written as YYYY-MM-DD")]
+    ReleaseDate,
+    #[error("release notes are at most 20000 characters, with no control characters but new lines")]
+    Notes,
+    #[error("a project keeps at most 200 changelog entries")]
+    ChangelogFull,
 }
 
 /// Checks the text a person typed before it becomes a public listing.

@@ -1,9 +1,13 @@
-﻿//! The hosted service: `projects`' rules over a database and HTTP.
+//! The hosted service: `projects`' rules over a database and HTTP.
 
 pub mod answer;
 pub mod api;
 pub mod backend;
+pub mod github;
 pub mod limits;
+mod page_answer;
+pub mod page_api;
+pub mod pages;
 pub mod people;
 pub mod pictures;
 #[cfg(feature = "postgres")]

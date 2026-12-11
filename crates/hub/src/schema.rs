@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use vivianne_projects::about::searchable;
 use vivianne_projects::model::Project;
 
-pub(crate) const SCHEMA_VERSION: i64 = 4;
+pub(crate) const SCHEMA_VERSION: i64 = 5;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE projects (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, listed INTEGER NOT NULL,
@@ -65,6 +65,21 @@ fn to_four(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     )
 }
 
+/// 4 to 5: a project page's pictures, videos, changelog and contributors.
+fn to_five(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE page_media (project TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL,
+             position INTEGER NOT NULL, file TEXT, url TEXT, caption TEXT NOT NULL, added_by TEXT NOT NULL,
+             added_at INTEGER NOT NULL, PRIMARY KEY (project, id));
+         CREATE TABLE page_changes (project TEXT NOT NULL, id TEXT NOT NULL, version TEXT NOT NULL,
+             released_on TEXT NOT NULL, notes TEXT NOT NULL, written_by TEXT NOT NULL, written_at INTEGER NOT NULL,
+             edited_at INTEGER NOT NULL, PRIMARY KEY (project, id));
+         CREATE TABLE page_contributors (project TEXT NOT NULL, login TEXT NOT NULL, avatar TEXT,
+             commits INTEGER NOT NULL, read_at INTEGER NOT NULL, PRIMARY KEY (project, login));
+         CREATE TABLE page_contributor_reads (project TEXT PRIMARY KEY, read_at INTEGER NOT NULL);",
+    )
+}
+
 /// Makes the tables of a new file (`version` 0), or brings an older one up, in one transaction.
 pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Result<()> {
     if version >= SCHEMA_VERSION {
@@ -81,7 +96,10 @@ pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Re
     if version < 3 {
         to_three(&tx)?;
     }
-    to_four(&tx)?;
+    if version < 4 {
+        to_four(&tx)?;
+    }
+    to_five(&tx)?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()
 }
