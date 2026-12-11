@@ -45,4 +45,6 @@ export const explore = () => {
 export const usage = {
   page: async (ask: UsageAsk): Promise<UsagePage> => JSON.parse(await native.usagePage(JSON.stringify(ask))),
   version: (): number => native.usageVersion(),
+  /** Reads the coding agents' limits again now, from each agent's own source. */
+  refreshLimits: async (): Promise<void> => { await native.usageRefreshLimits() },
 }

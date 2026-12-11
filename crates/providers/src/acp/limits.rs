@@ -116,6 +116,24 @@ pub(super) fn note(harness: &str, update: &Value) {
     });
 }
 
+/// Replaces what is kept of `harness`'s limits with `limits`, read from the provider itself rather than said by the
+/// agent in a turn. Each keeps its own `seen_at`.
+pub fn record_limits(harness: &str, limits: Vec<Limit>) {
+    if limits.is_empty() {
+        return;
+    }
+    with(|all| {
+        let of: BTreeMap<String, Limit> = limits.into_iter().map(|l| (l.kind.clone(), l)).collect();
+        if all.get(harness) == Some(&of) {
+            return;
+        }
+        all.insert(harness.to_owned(), of);
+        if let Err(why) = write_json_atomic(&path(), all) {
+            super::conn::trace("harness", format!("couldn't save the plan limits: {why}"));
+        }
+    });
+}
+
 pub(super) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
