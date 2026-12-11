@@ -8,10 +8,13 @@
 mod actions;
 mod command;
 mod connect;
+mod marketplace;
 mod page;
 mod profile_sync;
 mod project;
+mod scan;
 mod showcase;
+mod unpublished;
 mod words;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -25,10 +28,12 @@ use vivianne_projects::wire::{
 
 pub use actions::{Action, Draft, Question};
 pub use command::Command;
+pub use marketplace::{Checked, Queued};
 pub use page::{
     Account, Asked, Button, Card, Chip, FormStart, Front as FrontPage, Page, Policy, Yours,
 };
 pub use project::{Activity, Member, Membership, People, ProjectPage, Setting, Tab, Text, Waiting};
+pub use scan::Scanned;
 pub use showcase::{Contributor, Entry, Picture, Showcase, Video};
 pub use words::{allowed, host_of, joining, person, role_choices, slug_of, tags_of};
 
@@ -44,6 +49,8 @@ pub enum Front {
     #[default]
     Discover,
     Yours,
+    /// The projects waiting for a reviewer; only a reviewer has it.
+    Review,
 }
 
 /// The parts of one project's page.
@@ -76,6 +83,12 @@ struct Open {
     page: Option<vivianne_projects::page::Page>,
     /// The service answered that it keeps no project pages.
     pages_off: bool,
+    /// Changes kept on this computer, not yet published.
+    unpublished: Option<unpublished::Unpublished>,
+    /// The page shows what can be changed; changes go into the draft.
+    editing: bool,
+    /// The latest check before listing, for those who may publish.
+    review: Option<vivianne_projects::review::Review>,
 }
 
 impl Open {
@@ -91,6 +104,9 @@ impl Open {
             audit: None,
             page: None,
             pages_off: false,
+            unpublished: None,
+            editing: false,
+            review: None,
         }
     }
 }
@@ -119,6 +135,10 @@ struct State {
     profile_synced: bool,
     /// The panel for using another service is showing.
     connecting: bool,
+    /// The projects waiting for a reviewer; `None` for anyone who is not one.
+    queue: Option<Vec<vivianne_hub_client::HeldProject>>,
+    /// Where drafts are kept; `~/.viv/hub/unpublished` unless a test says otherwise.
+    drafts: Option<std::path::PathBuf>,
     /// The search last answered; behind `asked` while one is running.
     answered: u64,
     asked: u64,
@@ -150,6 +170,15 @@ impl State {
     fn clear_messages(&mut self) {
         self.problem = None;
         self.notice = None;
+    }
+
+    /// Where drafts are kept, and which service they belong to.
+    fn drafts_dir(&self) -> (std::path::PathBuf, String) {
+        let dir = self
+            .drafts
+            .clone()
+            .unwrap_or_else(|| vivianne_ai::paths::viv_home_path(&["hub", "unpublished"]));
+        (dir, self.address.clone().unwrap_or_default())
     }
 
     /// The open project, if it is still the one asked about on the same service.
@@ -186,6 +215,13 @@ impl Explore {
         let explore = Self::new();
         explore.state().service = Some(service);
         explore
+    }
+
+    /// Keeps drafts in `dir` instead of `~/.viv`.
+    #[must_use]
+    pub fn with_drafts_in(self, dir: std::path::PathBuf) -> Self {
+        self.state().drafts = Some(dir);
+        self
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -227,6 +263,7 @@ impl Explore {
             self.load_page(None),
             self.load_mine(),
             self.load_sign_in(),
+            self.load_queue(),
             async {
                 if let Some(id) = open {
                     self.load_project(id).await;
@@ -302,7 +339,10 @@ impl Explore {
             let mut state = self.state();
             state.clear_messages();
             state.form = None;
-            state.open = Some(Open::new(listing));
+            let mut open = Open::new(listing);
+            let (dir, address) = state.drafts_dir();
+            open.unpublished = unpublished::load(&dir, &address, &open.listing.id);
+            state.open = Some(open);
         }
         self.load_project(id).await;
     }
@@ -419,6 +459,7 @@ impl Explore {
                 }
             }
         };
+        self.load_review(&id).await;
         self.load_section(section).await;
     }
 

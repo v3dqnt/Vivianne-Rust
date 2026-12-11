@@ -1,55 +1,137 @@
-// One project: what it is, who asked to join, who is in it, its settings and what happened.
+// One project's page: a cover in its colour with its icon and name, then what it is and its pictures on the left and
+// how to take part, its facts and its contributors on the right. Requests, people, settings and activity are tabs.
+import { ReviewPanel } from './Checks'
 import { useState } from 'react'
 import type { ProjectButton, ProjectPage } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { Choice, Keep } from '../../ui/controls'
 import { Line, Section } from '../../ui/page'
 import { Text } from '../../ui/text'
+import { radius, useLook } from '../../ui/theme'
 import type { Shared } from './Explore'
-import { Changelog, Gallery, ProjectIcon } from './Showcase'
+import { Columns, Faces, Fact, Hero, Icon, Panel, Title } from './Layout'
+import { Changelog, Media } from './Showcase'
+
+/** What a draft holds and what can be done with it: change the text, look at it as it will be, throw it away, publish. */
+function DraftBar({ draft, run }: { draft: NonNullable<ProjectPage['draft']>; run: Shared['run'] }) {
+  const { colors } = useLook()
+  const [sure, setSure] = useState(false)
+  const said = draft.changes === 0 ? 'Editing. Changes are kept as a draft until you publish them.' : `${draft.changes} unpublished ${draft.changes === 1 ? 'change' : 'changes'}, only you can see ${draft.changes === 1 ? 'it' : 'them'}.`
+  return (
+    <div testId="draft-bar" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0, paddingLeft: 16, paddingRight: 10, paddingTop: 8, paddingBottom: 8, borderRadius: radius.surface, backgroundColor: colors.surface2 }}>
+      <div style={{ width: 8, height: 8, borderRadius: 4, flexShrink: 0, backgroundColor: colors.warning }} />
+      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+        <Text size="sm" weight={500}>{draft.editing ? 'Draft' : 'Previewing your draft'}</Text>
+        <Text size="xs" tone="subtle">{draft.stale ? `${said} The live page changed since you started; publishing writes over its text.` : said}</Text>
+      </div>
+      {sure ? (
+        <>
+          <Text size="sm" tone="danger">{`Discard ${draft.changes === 1 ? 'this change' : `all ${draft.changes} changes`}?`}</Text>
+          <PressButton testId="draft-discard-yes" kind="danger" onPress={() => {
+            setSure(false)
+            run({ call: 'discardDraft' })
+          }}>Discard</PressButton>
+          <PressButton testId="draft-discard-no" kind="quiet" onPress={() => setSure(false)}>Keep</PressButton>
+        </>
+      ) : (
+        <>
+          {draft.editing && <PressButton testId="project-edit" onPress={() => run({ call: 'editProject' })}>Edit text</PressButton>}
+          <PressButton testId="draft-preview" kind="quiet" onPress={() => run({ call: draft.editing ? 'stopEditing' : 'startEditing' })}>{draft.editing ? 'Preview' : 'Keep editing'}</PressButton>
+          {draft.changes > 0 && <PressButton testId="draft-discard" kind="quiet" onPress={() => setSure(true)}>Discard</PressButton>}
+          {draft.changes > 0 && <PressButton testId="draft-publish" kind="primary" onPress={() => run({ call: 'publishDraft' })}>Publish changes</PressButton>}
+          {draft.changes === 0 && <PressButton testId="draft-done" kind="primary" onPress={() => run({ call: 'stopEditing' })}>Done</PressButton>}
+        </>
+      )}
+    </div>
+  )
+}
+
+const textOf = (project: ProjectPage, title: string) => project.texts.find(text => text.title === title)?.text ?? ''
 
 export function ProjectView({ project, shared }: { project: ProjectPage; shared: Shared }) {
-  const { run, act } = shared
+  const { run, act, browse } = shared
   const [note, setNote] = useState('')
-  const press = (button: ProjectButton, testId: string) => <PressButton testId={testId} kind={button.danger ? 'danger' : 'secondary'} onPress={() => act(button.action)}>{button.label}</PressButton>
-  const { membership, people } = project
+  const press = (button: ProjectButton, testId: string, kind: 'primary' | 'secondary' = 'secondary') => <PressButton testId={testId} kind={button.danger ? 'danger' : kind} onPress={() => act(button.action)}>{button.label}</PressButton>
+  const { membership, people, showcase } = project
+  const summary = textOf(project, 'Summary')
+  const about = textOf(project, 'About')
+  const guidance = textOf(project, 'How to contribute')
+  const latest = showcase?.changelog[0]
   return (
     <>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-        <PressButton testId="project-back" kind="quiet" onPress={() => run({ call: 'back' })}>Back</PressButton>
-        <ProjectIcon showcase={project.showcase} />
-        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
-          <Text testId="project-name" size="base" weight={500}>{project.name}</Text>
-          <Text size="xs" tone="subtle">{project.chips.map(chip => chip.text).join(' · ')}</Text>
-        </div>
-        {project.canEdit && <PressButton testId="project-edit" onPress={() => run({ call: 'editProject' })}>Edit</PressButton>}
-      </div>
+      <Hero
+        seed={project.id}
+        back={<PressButton testId="project-back" kind="quiet" onPress={() => run({ call: 'back' })}>Back</PressButton>}
+        icon={<Icon url={showcase?.icon?.url} name={project.name} seed={project.id} />}
+        title={<Title>{project.name}</Title>}
+        summary={summary ? <Text size="base" tone="muted">{summary}</Text> : null}
+        chips={project.chips}
+        actions={
+          <>
+            {project.canEdit && !project.draft && <PressButton testId="project-edit" onPress={() => run({ call: 'startEditing' })}>Edit page</PressButton>}
+            {project.publish && press(project.publish.button, 'publish', 'primary')}
+            {!project.publish && membership.button && press(membership.button, 'membership', 'primary')}
+          </>
+        }
+      />
+      {project.draft && <DraftBar draft={project.draft} run={run} />}
       <div style={{ display: 'flex', flexDirection: 'row', gap: 4, flexShrink: 0 }}>
         <Choice testId="section" value={project.section} onPick={section => run({ call: 'section', section })} options={project.tabs.map(tab => ({ id: tab.section, label: tab.label }))} />
       </div>
       {project.section === 'overview' && (
-        <>
-          <Section>
-            <Line label={membership.loading ? 'Reading…' : membership.said}>{membership.button && press(membership.button, 'membership')}</Line>
-            {membership.join !== null && <Keep testId="join" width={360} label="A note to go with it" placeholder="A note (optional)" initial={note} action={membership.join} onKeep={text => {
-              setNote(text)
-              act({ do: 'join', note: text.trim() })
-            }} />}
-            {project.publish && <Line label={project.publish.what}>{press(project.publish.button, 'publish')}</Line>}
-            {project.ownership && <Line label={project.ownership.what}>{press(project.ownership.button, 'ownership')}</Line>}
-            {project.repository && <Line label="Repository" hint={project.repository} />}
-            {project.linkHint && <Text size="xs" tone="subtle">A repository can be linked in Settings.</Text>}
-          </Section>
-          {project.texts.map(text => (
-            <Section key={text.title} title={text.title}>
-              <Text>{text.text}</Text>
-            </Section>
-          ))}
-          {project.showcase && <Gallery showcase={project.showcase} shared={shared} />}
-          {project.pagesOff && <Text testId="pages-off" size="xs" tone="subtle">This service doesn't keep screenshots, videos or a changelog yet.</Text>}
-        </>
+        <Columns
+          main={
+            <>
+              {showcase && (showcase.screenshots.length > 0 || showcase.canEdit) && (
+                <Panel label="Screenshots">
+                  <Media showcase={showcase} shared={shared} />
+                </Panel>
+              )}
+              {!showcase && !project.pagesOff && <Panel><Text tone="subtle">Reading…</Text></Panel>}
+              {about && <Panel label="About"><Text>{about}</Text></Panel>}
+              {guidance && <Panel label="How to contribute"><Text>{guidance}</Text></Panel>}
+              {latest && (
+                <Panel label="Latest release" action={<PressButton testId="all-changes" kind="quiet" onPress={() => run({ call: 'section', section: 'changelog' })}>All releases</PressButton>}>
+                  <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                    <Text weight={500}>{latest.version}</Text>
+                    <Text size="label" tone="subtle">{latest.day}</Text>
+                  </div>
+                  {latest.notes && <Text size="sm" tone="muted">{latest.notes}</Text>}
+                </Panel>
+              )}
+              {project.pagesOff && <Text testId="pages-off" size="xs" tone="subtle">This service doesn't keep screenshots, videos or a changelog yet.</Text>}
+            </>
+          }
+          side={
+            <>
+              {project.review && <ReviewPanel review={project.review} />}
+              <Panel label="Take part">
+                <Text size="sm">{membership.loading ? 'Reading…' : membership.said}</Text>
+                {project.publish && <Text size="sm" tone="muted">{project.publish.what}</Text>}
+                {project.publish && membership.button && press(membership.button, 'membership')}
+                {membership.join !== null && <Keep testId="join" width={150} label="A note to go with it" placeholder="A note (optional)" initial={note} action={membership.join} onKeep={text => {
+                  setNote(text)
+                  act({ do: 'join', note: text.trim() })
+                }} />}
+                {project.ownership && <Line label={project.ownership.what}>{press(project.ownership.button, 'ownership')}</Line>}
+              </Panel>
+              {(project.repository || project.linkHint || (showcase?.videos.length ?? 0) > 0) && (
+                <Panel label="Links">
+                  {project.repository && <Fact testId="repository" label="Repository" value={project.repository} onPress={() => browse(`https://github.com/${project.repository}`)} />}
+                  {showcase?.videos.map(video => <Fact key={video.id} testId={`watch-${video.id}`} label="Video" value={video.caption || video.site} onPress={() => browse(video.url)} />)}
+                  {project.linkHint && <Text size="xs" tone="subtle">A repository can be linked in Settings.</Text>}
+                </Panel>
+              )}
+              {showcase && showcase.contributors.length > 0 && (
+                <Panel label="Contributors">
+                  <Faces people={showcase.contributors} open={browse} />
+                </Panel>
+              )}
+            </>
+          }
+        />
       )}
-      {project.section === 'changelog' && (project.showcase ? <Changelog showcase={project.showcase} shared={shared} /> : <Text tone="subtle">{project.pagesOff ? "This service doesn't keep a changelog yet." : 'Reading…'}</Text>)}
+      {project.section === 'changelog' && (showcase ? <Changelog showcase={showcase} shared={shared} /> : <Text tone="subtle">{project.pagesOff ? "This service doesn't keep a changelog yet." : 'Reading…'}</Text>)}
       {project.section === 'requests' && (
         <Section title="Requests">
           {!project.requests?.length && <Text tone="subtle">Nobody is waiting.</Text>}

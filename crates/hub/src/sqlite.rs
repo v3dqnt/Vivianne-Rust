@@ -30,7 +30,7 @@ fn containing(text: &str) -> String {
 }
 
 #[derive(Debug)]
-pub struct Database(Mutex<Connection>);
+pub struct Database(Mutex<Connection>, Mutex<Vec<UserId>>);
 
 #[derive(Debug)]
 pub enum OpenError {
@@ -269,7 +269,22 @@ impl Database {
         // `journal_mode` answers with a row, so it is queried and not executed.
         connection.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
         upgrade(&mut connection, version)?;
-        Ok(Self(Mutex::new(connection)))
+        Ok(Self(
+            Mutex::new(connection),
+            Mutex::new(crate::reviews::reviewers_from_env()),
+        ))
+    }
+
+    /// Names who may decide held projects, in place of `HUB_REVIEWERS`.
+    pub fn set_reviewers(&self, reviewers: Vec<UserId>) {
+        *self.1.lock().unwrap_or_else(PoisonError::into_inner) = reviewers;
+    }
+
+    pub(crate) fn reviewer_ids(&self) -> Vec<UserId> {
+        self.1
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(crate) fn connection(&self) -> MutexGuard<'_, Connection> {
@@ -541,7 +556,7 @@ mod tests {
         upgrade(&mut two, 0).expect("made");
         two.execute_batch(
             "DROP TABLE people; DROP TABLE page_media; DROP TABLE page_changes;
-             DROP TABLE page_contributors; DROP TABLE page_contributor_reads;",
+             DROP TABLE page_contributors; DROP TABLE page_contributor_reads; DROP TABLE reviews;",
         )
         .expect("as it was at two");
         two.pragma_update(None, "user_version", 2)

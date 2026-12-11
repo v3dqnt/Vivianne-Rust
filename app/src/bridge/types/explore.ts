@@ -39,7 +39,7 @@ export type ExploreCommand =
   | { call: 'open' | 'connectIfSignedIn' | 'refresh' | 'more' | 'toggleConnecting' | 'back' | 'useDefault' }
   | { call: 'beginSignIn' | 'finishSignIn' | 'cancelSignIn' | 'signOut' | 'pushProfile' | 'newProject' | 'editProject' | 'cancelForm' }
   | { call: 'search'; text: string; category: string }
-  | { call: 'front'; front: 'discover' | 'yours' }
+  | { call: 'front'; front: 'discover' | 'yours' | 'review' }
   | { call: 'show'; id: string }
   | { call: 'section'; section: ProjectSection }
   | { call: 'connect'; address: string; token: string }
@@ -50,6 +50,33 @@ export type ExploreCommand =
   | { call: 'removeMedia'; id: string }
   | { call: 'writeChange'; id?: string; version: string; releasedOn: string; notes: string }
   | { call: 'removeChange'; id: string }
+  | { call: 'startEditing' }
+  | { call: 'stopEditing' }
+  | { call: 'discardDraft' }
+  | { call: 'publishDraft' }
+  | { call: 'prepareFolder'; path: string }
+  | { call: 'decide'; id: string; approve: boolean; note?: string }
+
+/** Something a check found: `block` is never listed, `review` waits for a reviewer. */
+export interface Finding {
+  severity: 'block' | 'review'
+  path: string
+  what: string
+}
+
+/** A folder on this computer, read before it is published. */
+export interface ScannedFolder {
+  folder: string
+  name: string
+  summary: string
+  description: string
+  repository: string | null
+  sha: string | null
+  pushed: boolean
+  marker: string | null
+  findings: Finding[]
+  problems: string[]
+}
 
 export interface ShowcasePicture {
   id: string
@@ -123,6 +150,10 @@ export interface ProjectPage {
   showcase: Showcase | null
   /** The service keeps no pictures, videos or changelog yet. */
   pagesOff: boolean
+  /** Changes kept on this computer, not yet published: only the person who made them sees them. */
+  draft: { changes: number; editing: boolean; stale: boolean } | null
+  /** The latest check before listing; only those who may publish see it. */
+  review: { state: 'checked' | 'held' | 'approved' | 'refused'; said: string; findings: Finding[]; note: string } | null
 }
 
 export interface ExplorePage {
@@ -132,7 +163,7 @@ export interface ExplorePage {
   connecting: boolean
   account: { user: string | null; shown: string | null; signInHost: string | null; waiting: string | null }
   front: {
-    tab: 'discover' | 'yours'
+    tab: 'discover' | 'yours' | 'review'
     search: string
     category: string
     categories: string[]
@@ -154,7 +185,10 @@ export interface ExplorePage {
     categories: string[]
     joinPolicies: { policy: JoinPolicy; label: string; said: string }[]
     joinPolicy: JoinPolicy
+    local: ScannedFolder | null
   } | null
   problem: string | null
   notice: string | null
+  /** The projects waiting for a reviewer; only a reviewer has it. */
+  queue: { id: string; name: string; summary: string; repository: string | null; sha: string; findings: Finding[] }[] | null
 }

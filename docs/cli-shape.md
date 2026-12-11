@@ -137,7 +137,7 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `GET /v1/directory?q=TEXT&category=NAME&after=SLUG` | |
 | `GET /v1/mine` | (your projects, invitations and waiting requests) |
 | `GET /v1/projects/{id}/me` | (your role, status, waiting request and `offered_ownership`) |
-| `PUT /v1/projects/{id}/listing` | `revision`, `name`, `summary?`, `about?` |
+| `PUT /v1/projects/{id}/listing` | `revision`, `name`, `summary?`, `about?`. On a listed project, words the check would hold are refused (422) |
 | `GET /v1/sign-in` | (no token: the provider's sign-in page, client id and scope; 404 when not set up) |
 | `POST /v1/sign-in` | `code`, `code_verifier`, `redirect_uri` (a loopback callback); returns a 30-day `token`, `user`, `name?` (the handle stands in when the account has no display name), `username?` and `avatar?` (an `https` picture address; no email is asked for) |
 | `POST /v1/sign-in/session` | the bearer is the website's Clerk session token (RS256, checked against the issuer's published keys; `iss`, `exp`, and `azp` one of `HUB_SESSION_ORIGINS`) and there is no body; returns `{token, user}` with a hub token good one hour; 401 for a token that is wrong in any way, 404 when the service has no `HUB_SESSION_ORIGINS` |
@@ -148,8 +148,12 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `POST /v1/me/picture` | `kind` (`avatar` or `banner`), `ext` (`png`, `jpg`, `webp`, `gif`); returns `path` and `url`: `PUT` the file's bytes to `url` (a one-use address in the `profiles` file bucket, which the hub asks for with the storage's service key; the file is checked by its bytes and at most 2 MB), then name `path` in `PUT /v1/me`. 401 without a session, 404 when the service has no `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` |
 | `POST /v1/projects` | `slug`, `name`, `summary?`, `visibility?`, `join_policy?`, `about?` |
 | `GET /v1/projects/{id}` | |
-| `PUT /v1/projects/{id}/visibility` | `visibility` |
-| `PUT /v1/projects/{id}/lifecycle` | `lifecycle` |
+| `PUT /v1/projects/{id}/visibility` | `visibility`. A project becomes listed (active and public) only through a passed check: otherwise 409 |
+| `PUT /v1/projects/{id}/lifecycle` | `lifecycle`, with the same rule as `visibility` |
+| `POST /v1/projects/{id}/publish` | `sha?` (a full commit id on the linked repository; empty reads its default branch), `findings?` (what the app found there: `severity` `block`/`review`, `path`, `what`; at most 50; they can only add to the service's own). The service checks the listing's words and, with a linked repository, its files, install scripts and the `.vivianne` file naming the project at that commit. Returns `review` (`state` `checked`, `held`, `approved` or `refused`, `sha`, `findings`, `note`) and `project`; `checked`, or `approved` for the same commit, listing and repository, lists it. Owners only |
+| `GET /v1/projects/{id}/review` | the latest `review`, or null. Owners only |
+| `GET /v1/reviews` | `held`: projects waiting for a reviewer, with `project`, `repository` and `review`. Only the ids in `HUB_REVIEWERS`; 403 for anyone else |
+| `POST /v1/reviews/{id}` | `approve`, `note?` (at most 500). Decides a held project; 409 when it is not held. Reviewers only |
 | `PUT /v1/projects/{id}/repository` | `revision`, `repository?` (`owner/name` or a github.com address; absent or null clears it; the owner only) |
 | `GET /v1/projects/{id}/page` | Anyone who sees the project. Returns `media` (`id`, `kind` `icon`/`screenshot`/`video`, `position`, `file` or `url`, `caption`), `changes` (`id`, `version`, `released_on` `YYYY-MM-DD`, `notes`), `contributors` (`login`, `avatar`, `commits`, read from the linked GitHub repository at most every 6 hours), `releases` (`tag`, `name`, `published_on`, `notes`, `url`, read from GitHub on each call; up to 20), `can_edit`, and `storage` (where `file` paths are read from) |
 | `POST /v1/projects/{id}/page/upload` | `kind` (`icon` or `screenshot`), `ext`; returns `path` and `url` as `POST /v1/me/picture` does, in the `project-media` bucket. Owners and maintainers |

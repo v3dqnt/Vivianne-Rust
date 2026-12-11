@@ -169,6 +169,8 @@ pub enum Invalid {
     Notes,
     #[error("a project keeps at most 200 changelog entries")]
     ChangelogFull,
+    #[error("a check sends at most 50 findings")]
+    Findings,
 }
 
 /// Checks the text a person typed before it becomes a public listing.

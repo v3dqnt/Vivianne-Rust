@@ -1,4 +1,4 @@
-// A project's showcase: its screenshots, videos and contributors on the overview, and its changelog on its own tab.
+// A project's pictures and videos on the overview, and its changelog on its own tab.
 // Pictures come checked from the host (the service's storage, GitHub's avatars); links open in the person's browser.
 import { useGpuix } from '@gpuix/react'
 import { useState } from 'react'
@@ -6,14 +6,9 @@ import type { Showcase as Shown } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { Keep } from '../../ui/controls'
 import { Field } from '../../ui/field'
-import { Line, Section } from '../../ui/page'
 import { Text } from '../../ui/text'
-import { radius, useLook } from '../../ui/theme'
 import type { Shared } from './Explore'
-
-const SHOT_WIDTH = 288
-const SHOT_HEIGHT = 180
-const FACE = 28
+import { Gallery, Panel, Slot } from './Layout'
 
 /** A picture file the person picks, or `null` when they cancel. */
 export type PickMedia = (prompt: string) => Promise<string | null>
@@ -23,69 +18,28 @@ export function usePick(pick?: PickMedia): PickMedia {
   return pick ?? (async prompt => (await renderer?.promptForPaths?.({ files: true, prompt }))?.[0] ?? null)
 }
 
-/** The icon beside the project's name. */
-export function ProjectIcon({ showcase, size = 40 }: { showcase: Shown | null; size?: number }) {
-  if (!showcase?.icon) return null
-  return <img testId="project-icon" src={showcase.icon.url} objectFit="cover" style={{ width: size, height: size, flexShrink: 0, borderRadius: radius.control }} />
-}
-
-export function Gallery({ showcase, shared, pick }: { showcase: Shown; shared: Shared; pick?: PickMedia }) {
-  const { run, browse } = shared
-  const { colors } = useLook()
+/** The screenshots, large with a strip to pick from, and for editors the slots to add more, the icon and a video. */
+export function Media({ showcase, shared, pick }: { showcase: Shown; shared: Shared; pick?: PickMedia }) {
+  const { run } = shared
   const choose = usePick(pick)
   const upload = async (kind: 'icon' | 'screenshot') => {
     const path = await choose(kind === 'icon' ? 'Use as the project icon' : 'Add a screenshot')
     if (path) run({ call: 'uploadMedia', kind, path })
   }
-  const { screenshots, videos, contributors, canEdit } = showcase
-  const empty = !screenshots.length && !videos.length
+  const { screenshots, canEdit } = showcase
+  const add = canEdit && showcase.roomForScreenshots ? <Slot testId="add-screenshot" label="Add screenshot" hint={screenshots.length ? undefined : 'png, jpg, webp or gif, up to 2 MB'} height={screenshots.length ? 60 : 200} width={screenshots.length ? 96 : undefined} onPress={() => void upload('screenshot')} /> : undefined
   return (
     <>
-      {(!empty || canEdit) && (
-        <Section title="Screenshots and videos" hint={canEdit ? 'Pictures are png, jpg, webp or gif, up to 2 MB.' : undefined}>
-          {empty && <Text tone="subtle">Nothing here yet.</Text>}
-          {screenshots.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-              {screenshots.map(shot => (
-                <div key={shot.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, width: SHOT_WIDTH }}>
-                  <img testId={`shot-${shot.id}`} src={shot.url} objectFit="cover" style={{ width: SHOT_WIDTH, height: SHOT_HEIGHT, borderRadius: radius.control, backgroundColor: colors.recess }} />
-                  <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <div style={{ flexGrow: 1, minWidth: 0 }}>{shot.caption && <Text size="xs" tone="subtle">{shot.caption}</Text>}</div>
-                    {canEdit && <PressButton testId={`remove-${shot.id}`} kind="quiet" onPress={() => run({ call: 'removeMedia', id: shot.id })}>Remove</PressButton>}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          {videos.map(video => (
-            <Line key={video.id} label={video.caption || `Video on ${video.site}`} hint={video.site}>
-              <PressButton testId={`watch-${video.id}`} onPress={() => browse(video.url)}>Watch</PressButton>
-              {canEdit && <PressButton testId={`remove-${video.id}`} kind="quiet" onPress={() => run({ call: 'removeMedia', id: video.id })}>Remove</PressButton>}
-            </Line>
-          ))}
-          {canEdit && (
-            <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              <PressButton testId="change-icon" onPress={() => void upload('icon')}>{showcase.icon ? 'Change icon' : 'Add icon'}</PressButton>
-              {showcase.roomForScreenshots && <PressButton testId="add-screenshot" onPress={() => void upload('screenshot')}>Add screenshot</PressButton>}
-              {showcase.icon && <PressButton testId="remove-icon" kind="quiet" onPress={() => run({ call: 'removeMedia', id: showcase.icon!.id })}>Remove icon</PressButton>}
-            </div>
-          )}
-          {canEdit && showcase.roomForVideos && <Keep testId="add-video" width={420} label="A video's address" placeholder="https://youtube.com/watch?v=…" action="Add video" onKeep={url => (url.trim() ? run({ call: 'addVideo', url: url.trim() }) : undefined)} />}
-        </Section>
+      {screenshots.length === 0 && add}
+      {screenshots.length > 0 && <Gallery shots={screenshots} remove={canEdit ? id => run({ call: 'removeMedia', id }) : undefined} add={add} />}
+      {canEdit && (
+        <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+          <PressButton testId="change-icon" kind="quiet" onPress={() => void upload('icon')}>{showcase.icon ? 'Change icon' : 'Add icon'}</PressButton>
+          {showcase.icon && <PressButton testId="remove-icon" kind="quiet" onPress={() => run({ call: 'removeMedia', id: showcase.icon!.id })}>Remove icon</PressButton>}
+          {showcase.videos.map(video => <PressButton key={video.id} testId={`remove-${video.id}`} kind="quiet" onPress={() => run({ call: 'removeMedia', id: video.id })}>{`Remove video: ${video.caption || video.site}`}</PressButton>)}
+        </div>
       )}
-      {contributors.length > 0 && (
-        <Section title="Contributors" hint="From the linked repository on GitHub">
-          <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {contributors.map(person => (
-              <div key={person.login} testId={`contributor-${person.login}`} onClick={() => browse(person.profile)} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 4, paddingBottom: 4, paddingLeft: 4, paddingRight: 10, borderRadius: FACE, backgroundColor: colors.surface2, cursor: 'pointer' }}>
-                {person.avatar ? <img src={person.avatar} objectFit="cover" style={{ width: FACE, height: FACE, borderRadius: FACE / 2 }} /> : <div style={{ width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: colors.recess }} />}
-                <Text size="sm">{person.login}</Text>
-                <Text size="xs" tone="subtle">{`${person.commits} ${person.commits === 1 ? 'commit' : 'commits'}`}</Text>
-              </div>
-            ))}
-          </div>
-        </Section>
-      )}
+      {canEdit && showcase.roomForVideos && <Keep testId="add-video" label="A video's address" placeholder="https://youtube.com/watch?v=…" action="Add video" onKeep={url => (url.trim() ? run({ call: 'addVideo', url: url.trim() }) : undefined)} />}
     </>
   )
 }
@@ -112,7 +66,7 @@ export function Changelog({ showcase, shared }: { showcase: Shown; shared: Share
   return (
     <>
       {showcase.canEdit && (
-        <Section title={editing ? 'Edit entry' : 'New entry'}>
+        <Panel label={editing ? 'Edit entry' : 'New entry'}>
           <div style={{ display: 'flex', flexDirection: 'row', gap: 8 }}>
             <div style={{ width: 180 }}><Field testId="change-version" label="Version" placeholder="v1.2.0" value={version} onChange={setVersion} /></div>
             <div style={{ width: 160 }}><Field testId="change-day" label="Release date" placeholder="YYYY-MM-DD" value={day} onChange={setDay} /></div>
@@ -122,31 +76,39 @@ export function Changelog({ showcase, shared }: { showcase: Shown; shared: Share
             <PressButton testId="change-save" kind="primary" onPress={save}>{editing ? 'Save entry' : 'Add entry'}</PressButton>
             {editing && <PressButton testId="change-cancel" kind="quiet" onPress={reset}>Cancel</PressButton>}
           </div>
-        </Section>
+        </Panel>
       )}
       {!showcase.changelog.length && (
-        <Section>
+        <Panel>
           <Text tone="subtle">{showcase.canEdit ? 'No entries yet. Write one above, or link a GitHub repository to show its releases.' : 'No changelog yet.'}</Text>
-        </Section>
+        </Panel>
       )}
       {showcase.changelog.map(entry => (
-        <Section key={entry.id ?? `gh-${entry.version}`} title={entry.title && entry.title !== entry.version ? `${entry.version} · ${entry.title}` : entry.version} hint={entry.fromGithub ? `${entry.day} · Release on GitHub` : entry.day}>
-          {entry.notes && <Text>{entry.notes}</Text>}
-          <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>
-            {entry.link && <PressButton testId={`release-${entry.version}`} kind="quiet" onPress={() => browse(entry.link!)}>Open on GitHub</PressButton>}
-            {showcase.canEdit && entry.id && (
-              <>
-                <PressButton testId={`edit-${entry.id}`} kind="quiet" onPress={() => {
-                  setEditing(entry.id)
-                  setVersion(entry.version)
-                  setDay(entry.day)
-                  setNotes(entry.notes)
-                }}>Edit</PressButton>
-                <PressButton testId={`delete-${entry.id}`} kind="quiet" onPress={() => run({ call: 'removeChange', id: entry.id! })}>Remove</PressButton>
-              </>
-            )}
+        <Panel key={entry.id ?? `gh-${entry.version}`}>
+          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
+            <Text size="lg" weight={600}>{entry.version}</Text>
+            {entry.title && entry.title !== entry.version && <Text tone="muted">{entry.title}</Text>}
+            <div style={{ flexGrow: 1 }} />
+            <Text size="label" tone="subtle">{entry.fromGithub ? `${entry.day} · from GitHub` : entry.day}</Text>
           </div>
-        </Section>
+          {entry.notes && <Text>{entry.notes}</Text>}
+          {(entry.link || (showcase.canEdit && entry.id)) && (
+            <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>
+              {entry.link && <PressButton testId={`release-${entry.version}`} kind="quiet" onPress={() => browse(entry.link!)}>Open on GitHub</PressButton>}
+              {showcase.canEdit && entry.id && (
+                <>
+                  <PressButton testId={`edit-${entry.id}`} kind="quiet" onPress={() => {
+                    setEditing(entry.id)
+                    setVersion(entry.version)
+                    setDay(entry.day)
+                    setNotes(entry.notes)
+                  }}>Edit</PressButton>
+                  <PressButton testId={`delete-${entry.id}`} kind="quiet" onPress={() => run({ call: 'removeChange', id: entry.id! })}>Remove</PressButton>
+                </>
+              )}
+            </div>
+          )}
+        </Panel>
       ))}
     </>
   )

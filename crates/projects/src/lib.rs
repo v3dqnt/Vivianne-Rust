@@ -11,6 +11,7 @@ pub mod model;
 pub mod page;
 pub mod permission;
 pub mod repository;
+pub mod review;
 #[cfg(any(test, feature = "scenarios"))]
 pub mod scenarios;
 pub mod service;

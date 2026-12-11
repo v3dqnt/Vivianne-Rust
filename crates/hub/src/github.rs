@@ -11,8 +11,14 @@ use vivianne_projects::page::{
     plain_github_avatar, plain_login, plain_release_link, plain_text,
 };
 use vivianne_projects::repository;
+use vivianne_projects::review::{MARKER, RepoFacts, plain_sha};
 
 const API: &str = "https://api.github.com";
+const RAW: &str = "https://raw.githubusercontent.com";
+/// A repository's whole file list can be long.
+const MAX_TREE: usize = 8 * 1024 * 1024;
+/// The marker and `package.json` are small; a larger one is not read.
+const MAX_FILE: usize = 256 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(8);
 const MAX_REPLY: usize = 1024 * 1024;
 
@@ -49,37 +55,108 @@ impl Github {
         })
     }
 
-    async fn get(&self, repo: &str, what: &str) -> Result<Value, String> {
-        // Only a name `repository::parse` gives back unchanged goes into the address.
-        if repository::parse(repo).as_deref() != Some(repo) {
-            return Err("not a repository name".to_owned());
-        }
-        let mut request = self
-            .client
-            .get(format!("{API}/repos/{repo}/{what}"))
-            .header("accept", "application/vnd.github+json");
-        if let Some(token) = &self.token {
-            request = request.header("authorization", format!("Bearer {token}"));
+    /// The status and body of `url`, at most `most` bytes of it.
+    async fn fetch(&self, url: &str, api: bool, most: usize) -> Result<(u16, Vec<u8>), String> {
+        let mut request = self.client.get(url);
+        if api {
+            request = request.header("accept", "application/vnd.github+json");
+            if let Some(token) = &self.token {
+                request = request.header("authorization", format!("Bearer {token}"));
+            }
         }
         let mut reply = request
             .send()
             .await
             .map_err(|e| e.without_url().to_string())?;
-        if !reply.status().is_success() {
-            return Err(format!("GitHub answered {}", reply.status()));
-        }
+        let status = reply.status().as_u16();
         let mut bytes = Vec::new();
         while let Some(chunk) = reply
             .chunk()
             .await
             .map_err(|e| e.without_url().to_string())?
         {
-            if bytes.len() + chunk.len() > MAX_REPLY {
+            if bytes.len() + chunk.len() > most {
                 return Err("GitHub's answer was too large".to_owned());
             }
             bytes.extend_from_slice(&chunk);
         }
+        Ok((status, bytes))
+    }
+
+    async fn get(&self, repo: &str, what: &str) -> Result<Value, String> {
+        // Only a name `repository::parse` gives back unchanged goes into the address.
+        if repository::parse(repo).as_deref() != Some(repo) {
+            return Err("not a repository name".to_owned());
+        }
+        let (status, bytes) = self
+            .fetch(&format!("{API}/repos/{repo}/{what}"), true, MAX_REPLY)
+            .await?;
+        if !(200..300).contains(&status) {
+            return Err(format!("GitHub answered {status}"));
+        }
         serde_json::from_slice(&bytes).map_err(|_| "GitHub's answer is not understood".to_owned())
+    }
+
+    /// What the check before listing needs of `repo` at commit `sha`: whether the commit is there, every file, the
+    /// `.vivianne` marker, and the install scripts of a `package.json` at the root.
+    ///
+    /// # Errors
+    /// GitHub did not answer, refused for another reason than a missing commit, or said something not understood.
+    pub async fn facts(&self, repo: &str, sha: &str) -> Result<RepoFacts, String> {
+        // Empty: the default branch, as it is now.
+        let sha = if sha.is_empty() {
+            let head = self.get(repo, "commits/HEAD").await?;
+            head["sha"].as_str().unwrap_or_default().to_owned()
+        } else {
+            sha.to_owned()
+        };
+        let sha = sha.as_str();
+        if repository::parse(repo).as_deref() != Some(repo) || !plain_sha(sha) {
+            return Err("not a repository and commit".to_owned());
+        }
+        let (status, bytes) = self
+            .fetch(
+                &format!("{API}/repos/{repo}/git/trees/{sha}?recursive=1"),
+                true,
+                MAX_TREE,
+            )
+            .await?;
+        if matches!(status, 404 | 409 | 422) {
+            return Ok(RepoFacts {
+                sha: sha.to_owned(),
+                ..RepoFacts::default()
+            });
+        }
+        if !(200..300).contains(&status) {
+            return Err(format!("GitHub answered {status}"));
+        }
+        let tree: Value = serde_json::from_slice(&bytes)
+            .map_err(|_| "GitHub's answer is not understood".to_owned())?;
+        let mut facts = files_of(&tree);
+        facts.commit = true;
+        sha.clone_into(&mut facts.sha);
+        let has = |name: &str| facts.files.iter().any(|(path, _)| path == name);
+        if has(MARKER) {
+            facts.marker = self.raw(repo, sha, MARKER).await?;
+        }
+        if has("package.json")
+            && let Some(text) = self.raw(repo, sha, "package.json").await?
+        {
+            facts.install_scripts = install_scripts(&text);
+        }
+        Ok(facts)
+    }
+
+    /// A file's text at `sha`, or `None` when there is none or it is too large.
+    async fn raw(&self, repo: &str, sha: &str, path: &str) -> Result<Option<String>, String> {
+        match self
+            .fetch(&format!("{RAW}/{repo}/{sha}/{path}"), false, MAX_FILE)
+            .await
+        {
+            Ok((200, bytes)) => Ok(String::from_utf8(bytes).ok()),
+            Ok((404, _)) | Err(_) => Ok(None),
+            Ok((status, _)) => Err(format!("GitHub answered {status} for a file")),
+        }
     }
 
     /// The busiest committers of `repo` (`owner/name`), bots left out.
@@ -103,6 +180,49 @@ impl Github {
             .await?;
         Ok(releases_of(repo, &said))
     }
+}
+
+/// The files in a tree GitHub listed, and whether it left some out.
+fn files_of(tree: &Value) -> RepoFacts {
+    let files = tree["tree"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["type"] == "blob")
+        .filter_map(|entry| {
+            Some((
+                entry["path"].as_str()?.to_owned(),
+                entry["size"].as_u64().unwrap_or(0),
+            ))
+        })
+        .collect();
+    RepoFacts {
+        files,
+        truncated: tree["truncated"].as_bool().unwrap_or(false),
+        ..RepoFacts::default()
+    }
+}
+
+/// The scripts npm runs on install, from a `package.json`'s text.
+fn install_scripts(text: &str) -> Vec<(String, String)> {
+    let Ok(package) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    [
+        "preinstall",
+        "install",
+        "postinstall",
+        "prepare",
+        "prepublish",
+    ]
+    .into_iter()
+    .filter_map(|name| {
+        Some((
+            name.to_owned(),
+            package["scripts"][name].as_str()?.to_owned(),
+        ))
+    })
+    .collect()
 }
 
 fn contributors_of(said: &Value) -> Vec<Contributor> {
@@ -182,5 +302,27 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].published_on, "2026-12-01");
         assert_eq!(found[0].notes, "Fixed\nit");
+    }
+
+    #[test]
+    fn a_tree_gives_its_files_and_a_package_its_install_scripts() {
+        let tree = serde_json::json!({ "truncated": true, "tree": [
+            { "path": "src", "type": "tree" },
+            { "path": "src/a.rs", "type": "blob", "size": 12 },
+            { "path": ".vivianne", "type": "blob", "size": 3 },
+        ] });
+        let facts = files_of(&tree);
+        assert_eq!(
+            facts.files,
+            [("src/a.rs".to_owned(), 12), (".vivianne".to_owned(), 3)]
+        );
+        assert!(facts.truncated);
+        let scripts =
+            install_scripts(r#"{ "scripts": { "test": "jest", "postinstall": "node x.js" } }"#);
+        assert_eq!(
+            scripts,
+            [("postinstall".to_owned(), "node x.js".to_owned())]
+        );
+        assert!(install_scripts("not json").is_empty());
     }
 }

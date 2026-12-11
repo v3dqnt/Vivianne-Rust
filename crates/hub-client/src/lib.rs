@@ -15,6 +15,7 @@ use vivianne_projects::join::JoinRequest;
 use vivianne_projects::membership::{Membership, Status};
 use vivianne_projects::model::{Lifecycle, Project, ProjectId, Visibility};
 use vivianne_projects::permission::Role;
+use vivianne_projects::review::{Decision, PublishRequest, Review};
 use vivianne_projects::wire::{
     Audit, Create, Directory, EditListing, Me, Members, Mine, OwnRequest, PictureRequest,
     PictureTicket, RealtimeToken, Requests, Seen, SetProfile, SignIn, SignInSettings, SignedIn,
@@ -406,6 +407,46 @@ impl<T: Transport> Client<T> {
         Ok(())
     }
 
+    /// Asks for the project to be checked and, if nothing needs a reviewer, listed. `asked.sha` is the pushed commit
+    /// the app scanned (empty: the service reads the default branch), `asked.findings` what it found there.
+    pub async fn publish(
+        &self,
+        id: &ProjectId,
+        asked: &PublishRequest,
+    ) -> Result<Published, Error> {
+        let body = serde_json::to_value(asked).map_err(|_| Error::BadReply)?;
+        self.call(Request::post(Self::at(id, "/publish"), body), true)
+            .await
+    }
+
+    /// The project's latest check, for those who may publish it.
+    pub async fn review(&self, id: &ProjectId) -> Result<Option<Review>, Error> {
+        let said: LatestReview = self
+            .call(Request::get(Self::at(id, "/review")), true)
+            .await?;
+        Ok(said.review)
+    }
+
+    /// The projects waiting for a reviewer. Refused (`Denied`) for anyone who is not one.
+    pub async fn held(&self) -> Result<Vec<HeldProject>, Error> {
+        let said: Held = self
+            .call(Request::get("/v1/reviews".to_owned()), true)
+            .await?;
+        Ok(said.held)
+    }
+
+    /// A reviewer's answer for a held project.
+    pub async fn decide_review(
+        &self,
+        id: &ProjectId,
+        decision: &Decision,
+    ) -> Result<Review, Error> {
+        let body = serde_json::to_value(decision).map_err(|_| Error::BadReply)?;
+        let path = format!("/v1/reviews/{}", segment(&id.0));
+        let said: LatestReview = self.call(Request::post(path, body), true).await?;
+        said.review.ok_or(Error::BadReply)
+    }
+
     /// The first page of members, by user id.
     pub async fn members(&self, id: &ProjectId) -> Result<Members, Error> {
         self.call(Request::get(Self::at(id, "/members")), true)
@@ -496,3 +537,29 @@ impl<T: Transport> Client<T> {
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+/// What publishing answered: the check, and the project as it now is.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Published {
+    pub review: Review,
+    pub project: Project,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+struct LatestReview {
+    review: Option<Review>,
+}
+
+/// A project waiting for a reviewer, with its repository (which a listing leaves out).
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct HeldProject {
+    pub project: vivianne_projects::wire::Listing,
+    #[serde(default)]
+    pub repository: Option<String>,
+    pub review: Review,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+struct Held {
+    held: Vec<HeldProject>,
+}

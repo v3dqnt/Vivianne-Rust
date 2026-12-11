@@ -11,6 +11,7 @@ use vivianne_projects::page::{
     plain_video_link,
 };
 
+use super::unpublished::{Change, DRAFT_ID, Unpublished, save};
 use super::{Explore, Open, words::host_of};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -165,10 +166,14 @@ pub fn showcase(project: &ProjectId, page: &Page) -> Showcase {
     }
 }
 
+/// The open page as its viewer sees it: with their draft applied, and the controls for changing it only while editing.
 pub(super) fn of(open: &Open) -> Option<Showcase> {
-    open.page
-        .as_ref()
-        .map(|page| showcase(&open.listing.id, page))
+    let mut shown = showcase(&open.listing.id, open.page.as_ref()?);
+    if let Some(draft) = &open.unpublished {
+        preview(&mut shown, draft);
+    }
+    shown.can_edit = shown.can_edit && open.editing;
+    Some(shown)
 }
 
 impl Explore {
@@ -199,21 +204,38 @@ impl Explore {
         }
     }
 
-    /// Runs one change to the open page, then reads it again and says `done` or what went wrong.
-    async fn change_page<F, Fut>(&self, done: &str, change: F)
-    where
-        F: FnOnce(super::Service, ProjectId) -> Fut,
-        Fut: std::future::Future<Output = Result<(), Error>>,
-    {
+    /// One change to the open page: into the draft when one is open, else straight to the service, after which the
+    /// page is read again. Says `done` or what went wrong.
+    async fn change_page(&self, done: &str, change: Change) {
         let Some((service, _)) = self.service() else {
             return;
         };
-        let Some(id) = self.state().open.as_ref().map(|o| o.listing.id.clone()) else {
-            return;
+        let id = {
+            let mut state = self.state();
+            state.clear_messages();
+            let (dir, address) = state.drafts_dir();
+            let Some(open) = state.open.as_mut() else {
+                return;
+            };
+            if open.editing {
+                let id = open.listing.id.clone();
+                let revision = open.record.as_ref().map_or(0, |r| r.revision);
+                let draft = open
+                    .unpublished
+                    .get_or_insert_with(|| Unpublished::new(revision));
+                draft.record(change);
+                let kept = save(&dir, &address, &id, draft);
+                match kept {
+                    Ok(()) => state.notice = Some("Kept in your draft.".to_owned()),
+                    Err(error) => {
+                        state.problem = Some(format!("The draft could not be kept: {error}"))
+                    }
+                }
+                return;
+            }
+            open.listing.id.clone()
         };
-        self.state().clear_messages();
-        let result = change(service, id).await;
-        match result {
+        match apply(&service, &id, change).await {
             Ok(()) => {
                 self.load_showcase().await;
                 self.state().notice = Some(done.to_owned());
@@ -229,7 +251,141 @@ impl Explore {
         } else {
             "Screenshot added."
         };
-        self.change_page(done, |service, id| async move {
+        self.change_page(
+            done,
+            Change::Upload {
+                kind,
+                path,
+                caption,
+            },
+        )
+        .await;
+    }
+
+    pub async fn add_video(&self, url: String, caption: String) {
+        self.change_page("Video added.", Change::AddVideo { url, caption })
+            .await;
+    }
+
+    pub async fn remove_media(&self, media: String) {
+        self.change_page("Removed.", Change::RemoveMedia { id: media })
+            .await;
+    }
+
+    /// Writes a new entry, or rewrites `change`.
+    pub async fn write_change(&self, change: Option<String>, entry: WriteChange) {
+        let done = if change.is_some() {
+            "Entry saved."
+        } else {
+            "Entry added."
+        };
+        self.change_page(done, Change::WriteChange { id: change, entry })
+            .await;
+    }
+
+    pub async fn remove_change(&self, change: String) {
+        self.change_page("Entry removed.", Change::RemoveChange { id: change })
+            .await;
+    }
+
+    /// Opens the page for changing: what is changed is kept as a draft until it is published.
+    pub fn start_editing(&self) {
+        let mut state = self.state();
+        state.clear_messages();
+        if let Some(open) = state.open.as_mut() {
+            open.editing = true;
+        }
+    }
+
+    /// Shows the page as it will look, the draft applied, without the controls for changing it.
+    pub fn stop_editing(&self) {
+        let mut state = self.state();
+        if let Some(open) = state.open.as_mut() {
+            open.editing = false;
+        }
+    }
+
+    /// Forgets the draft.
+    pub fn discard_draft(&self) {
+        let mut state = self.state();
+        state.clear_messages();
+        let (dir, address) = state.drafts_dir();
+        let Some(open) = state.open.as_mut() else {
+            return;
+        };
+        open.unpublished = None;
+        open.editing = false;
+        let id = open.listing.id.clone();
+        match save(&dir, &address, &id, &Unpublished::default()) {
+            Ok(()) => state.notice = Some("Draft discarded.".to_owned()),
+            Err(error) => state.problem = Some(format!("The draft could not be removed: {error}")),
+        }
+    }
+
+    /// Sends the draft, oldest change first. Each change is dropped from the draft once the service has it, so after
+    /// a refusal the draft holds only what is left.
+    pub async fn publish_draft(&self) {
+        let Some((service, _)) = self.service() else {
+            return;
+        };
+        let (id, draft, revision) = {
+            let mut state = self.state();
+            state.clear_messages();
+            let Some(open) = state.open.as_ref() else {
+                return;
+            };
+            let Some(draft) = open.unpublished.clone() else {
+                return;
+            };
+            let revision = open.record.as_ref().map_or(draft.revision, |r| r.revision);
+            (open.listing.id.clone(), draft, revision)
+        };
+        let mut left = draft;
+        let mut failure = None;
+        if let Some(listing) = left.listing.clone() {
+            match self.send_listing(&service, &id, revision, listing).await {
+                Ok(()) => left.listing = None,
+                Err(error) => failure = Some(error),
+            }
+        }
+        while failure.is_none() && !left.steps.is_empty() {
+            let step = left.steps[0].clone();
+            match apply(&service, &id, step.change).await {
+                Ok(()) => {
+                    left.steps.remove(0);
+                }
+                Err(error) => failure = Some(error),
+            }
+        }
+        {
+            let mut state = self.state();
+            let (dir, address) = state.drafts_dir();
+            let kept = save(&dir, &address, &id, &left);
+            if let Some(open) = state.open.as_mut().filter(|o| o.listing.id == id) {
+                open.unpublished = (!left.is_empty()).then_some(left);
+                open.editing = open.editing && open.unpublished.is_some();
+            }
+            if let Err(error) = kept {
+                state.problem = Some(format!("The draft could not be kept: {error}"));
+            }
+        }
+        self.load_showcase().await;
+        let mut state = self.state();
+        match failure {
+            Some(error) => state.failed(&error),
+            None => state.notice = Some("Published.".to_owned()),
+        }
+    }
+}
+
+/// Sends one change to the service.
+async fn apply(service: &super::Service, id: &ProjectId, change: Change) -> Result<(), Error> {
+    match change {
+        Change::Upload {
+            kind,
+            path,
+            caption,
+        } => {
             let bytes = tokio::task::spawn_blocking(move || std::fs::read(path))
                 .await
                 .map_err(|e| Error::Refused(e.to_string()))?
@@ -240,7 +396,7 @@ impl Explore {
             let ext = avatar::sniff(&bytes).ok_or_else(|| {
                 Error::Refused("that is not a png, jpg, webp or gif picture".to_owned())
             })?;
-            let ticket = service.page_ticket(&id, kind.as_str(), ext).await?;
+            let ticket = service.page_ticket(id, kind.as_str(), ext).await?;
             picture::upload(&ticket.url, bytes)
                 .await
                 .map_err(Error::Refused)?;
@@ -250,50 +406,97 @@ impl Explore {
                 url: None,
                 caption,
             };
-            service.add_media(&id, &add).await.map(|_| ())
-        })
-        .await;
-    }
-
-    pub async fn add_video(&self, url: String, caption: String) {
-        self.change_page("Video added.", |service, id| async move {
+            service.add_media(id, &add).await.map(|_| ())
+        }
+        Change::AddVideo { url, caption } => {
             let add = AddMedia {
                 kind: "video".to_owned(),
                 file: None,
                 url: Some(url),
                 caption,
             };
-            service.add_media(&id, &add).await.map(|_| ())
-        })
-        .await;
+            service.add_media(id, &add).await.map(|_| ())
+        }
+        Change::RemoveMedia { id: media } => service.remove_media(id, &media).await,
+        Change::WriteChange { id: change, entry } => {
+            service.write_change(id, change.as_deref(), &entry).await
+        }
+        Change::RemoveChange { id: change } => service.remove_change(id, &change).await,
     }
+}
 
-    pub async fn remove_media(&self, media: String) {
-        self.change_page("Removed.", |service, id| async move {
-            service.remove_media(&id, &media).await
-        })
-        .await;
+/// The page as it will be once `draft` is published: what it adds shown with `draft-` ids (pictures from the files
+/// picked here), what it removes left out.
+pub fn preview(shown: &mut Showcase, draft: &Unpublished) {
+    for step in &draft.steps {
+        let id = format!("{DRAFT_ID}{}", step.key);
+        match &step.change {
+            Change::Upload {
+                kind,
+                path,
+                caption,
+            } => {
+                let picture = Picture {
+                    id,
+                    url: path.clone(),
+                    caption: caption.clone(),
+                };
+                if *kind == MediaKind::Icon {
+                    shown.icon = Some(picture);
+                } else {
+                    shown.screenshots.push(picture);
+                }
+            }
+            Change::AddVideo { url, caption } => {
+                if let Some(url) = plain_video_link(url) {
+                    shown.videos.push(Video {
+                        id,
+                        site: host_of(&url).to_owned(),
+                        url,
+                        caption: caption.clone(),
+                    });
+                }
+            }
+            Change::RemoveMedia { id: gone } => {
+                if shown.icon.as_ref().is_some_and(|i| i.id == *gone) {
+                    shown.icon = None;
+                }
+                shown.screenshots.retain(|p| p.id != *gone);
+                shown.videos.retain(|v| v.id != *gone);
+            }
+            Change::WriteChange { id: None, entry } => shown.changelog.push(Entry {
+                id: Some(id),
+                version: entry.version.clone(),
+                title: String::new(),
+                day: entry.released_on.clone(),
+                notes: entry.notes.clone(),
+                link: None,
+                from_github: false,
+            }),
+            Change::WriteChange {
+                id: Some(which),
+                entry,
+            } => {
+                if let Some(kept) = shown
+                    .changelog
+                    .iter_mut()
+                    .find(|e| e.id.as_deref() == Some(which.as_str()))
+                {
+                    kept.version.clone_from(&entry.version);
+                    kept.day.clone_from(&entry.released_on);
+                    kept.notes.clone_from(&entry.notes);
+                }
+            }
+            Change::RemoveChange { id: gone } => {
+                shown
+                    .changelog
+                    .retain(|e| e.id.as_deref() != Some(gone.as_str()));
+            }
+        }
     }
-
-    /// Writes a new entry, or rewrites `change`.
-    pub async fn write_change(&self, change: Option<String>, entry: WriteChange) {
-        let done = if change.is_some() {
-            "Entry saved."
-        } else {
-            "Entry added."
-        };
-        self.change_page(done, |service, id| async move {
-            service.write_change(&id, change.as_deref(), &entry).await
-        })
-        .await;
-    }
-
-    pub async fn remove_change(&self, change: String) {
-        self.change_page("Entry removed.", |service, id| async move {
-            service.remove_change(&id, &change).await
-        })
-        .await;
-    }
+    shown.changelog.sort_by(|a, b| b.day.cmp(&a.day));
+    shown.room_for_screenshots = shown.screenshots.len() < MediaKind::Screenshot.most();
+    shown.room_for_videos = shown.videos.len() < MediaKind::Video.most();
 }
 
 #[cfg(test)]

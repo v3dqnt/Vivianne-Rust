@@ -22,11 +22,13 @@ export interface Shared {
   browse: (address: string) => void
 }
 
-export function Explore({ calls, browse = openAddress, at, embedded }: {
+export function Explore({ calls, browse = openAddress, at, prepare, embedded }: {
   calls?: ExploreCalls
   browse?: (address: string) => void
   /** The project to open at. */
   at?: string
+  /** A folder on this computer to start a listing from. */
+  prepare?: string
   /** Drawn inside another page, which gives the title and the scrolling. */
   embedded?: boolean
 }) {
@@ -56,7 +58,11 @@ export function Explore({ calls, browse = openAddress, at, embedded }: {
 
   useEffect(() => {
     alive.current = true
-    void send({ call: 'open' }).then(() => (at && alive.current ? send({ call: 'show', id: at }) : null))
+    void send({ call: 'open' }).then(() => {
+      if (!alive.current) return null
+      if (prepare) return send({ call: 'prepareFolder', path: prepare })
+      return at ? send({ call: 'show', id: at }) : null
+    })
     return () => {
       alive.current = false
     }

@@ -102,6 +102,20 @@ pub struct ProjectPage {
     pub showcase: Option<super::Showcase>,
     /// The service is too old for pictures, videos and the changelog.
     pub pages_off: bool,
+    /// Changes kept on this computer and not yet published; only the person who made them sees them.
+    pub draft: Option<DraftBar>,
+    /// The latest check before listing; only those who may publish see it.
+    pub review: Option<super::marketplace::Checked>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftBar {
+    pub changes: usize,
+    /// The page shows its controls for changing it.
+    pub editing: bool,
+    /// The live page changed after the draft was started; publishing writes over that.
+    pub stale: bool,
 }
 
 /// The record's repository, only when it is a name this app would have made: what a service sends is checked before
@@ -440,11 +454,29 @@ pub(super) fn project(state: &State, open: &Open) -> ProjectPage {
         .collect();
     chips.extend(card(listing).chips);
     let draft = listing.lifecycle == Lifecycle::Draft && may(open, Permission::EditSettings);
+    // The draft's text stands in for the live text, for the one who wrote it.
+    let kept = open.unpublished.as_ref().and_then(|u| u.listing.as_ref());
+    let name = kept.map_or(&listing.name, |k| &k.name);
+    let summary = kept.map_or(&listing.summary, |k| &k.summary);
+    let description = kept.map_or(&listing.about.description, |k| &k.description);
+    let guidance = kept.map_or(&listing.about.guidance, |k| &k.guidance);
+    let bar = (open.editing || open.unpublished.is_some()).then(|| DraftBar {
+        changes: open
+            .unpublished
+            .as_ref()
+            .map_or(0, super::unpublished::Unpublished::count),
+        editing: open.editing,
+        stale: open
+            .unpublished
+            .as_ref()
+            .zip(open.record.as_ref())
+            .is_some_and(|(u, r)| u.revision != r.revision),
+    });
     let offered = open.standing.as_ref().is_some_and(|s| s.offered_ownership);
     let repository = repository_of(open).map(str::to_owned);
     ProjectPage {
         id: listing.id.0.clone(),
-        name: listing.name.clone(),
+        name: name.clone(),
         chips,
         tabs: tabs(open),
         section: open.section,
@@ -460,9 +492,9 @@ pub(super) fn project(state: &State, open: &Open) -> ProjectPage {
         link_hint: repository.is_none() && may(open, Permission::ConnectRepository),
         repository,
         texts: [
-            ("Summary", &listing.summary),
-            ("About", &listing.about.description),
-            ("How to contribute", &listing.about.guidance),
+            ("Summary", summary),
+            ("About", description),
+            ("How to contribute", guidance),
         ]
         .into_iter()
         .filter(|(_, text)| !text.trim().is_empty())
@@ -478,6 +510,8 @@ pub(super) fn project(state: &State, open: &Open) -> ProjectPage {
         can_link: may(open, Permission::ConnectRepository),
         settings: settings(open),
         showcase: super::showcase::of(open),
+        draft: bar,
+        review: super::marketplace::checked(open),
         pages_off: open.pages_off,
     }
 }

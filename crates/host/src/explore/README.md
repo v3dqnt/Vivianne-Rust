@@ -14,5 +14,9 @@ An interface is never given the token or an email address (R4.8).
 | `page.rs` | the page as an interface draws it: the lists and the form |
 | `project.rs` | one project's page |
 | `words.rs` | what is said, and which controls are worth showing |
+| `showcase.rs` | a project's pictures, videos and changelog, and the draft they go into while editing |
+| `unpublished.rs` | the draft: changes kept on this computer (`~/.viv/hub/unpublished`) until published, one file per project |
+| `marketplace.rs` | publishing through the service's check, a project's latest check, and the reviewers' queue |
+| `scan.rs` | reading a project folder before it is published: committed files only, through git |
 
 Tests are in `tests/explore.rs`, against the real API with a database in memory and against a stand-in.

@@ -78,7 +78,7 @@ function Threads({ title, threads, onOpenThread }: { title: string; threads: Thr
 }
 
 /** The open project's header: its colour (or chosen picture) across the top with its tile, then who it is and what to do. */
-function Header({ sidebar, count, onNewThread, onSearch }: { sidebar: Sidebar; count: number; onNewThread: () => void; onSearch: (text: string) => void }) {
+function Header({ sidebar, count, onNewThread, onSearch, onPublish }: { sidebar: Sidebar; count: number; onNewThread: () => void; onSearch: (text: string) => void; onPublish?: () => void }) {
   const { scale } = useLook()
   const hue = Math.round(sidebar.hue * 360)
   const top = { borderTopLeftRadius: radius.composer, borderTopRightRadius: radius.composer } as const
@@ -103,6 +103,7 @@ function Header({ sidebar, count, onNewThread, onSearch }: { sidebar: Sidebar; c
               <Text size="xs" tone="subtle">{count === 1 ? '1 thread' : `${count} threads`}</Text>
             </div>
           </div>
+          {onPublish && <PressButton testId="home-publish" onPress={onPublish}>Publish to marketplace</PressButton>}
           <PressButton testId="home-new" kind="primary" onPress={onNewThread}>New thread</PressButton>
         </div>
         <SearchBar testId="home-search" label="Search threads" placeholder={`Search threads in ${sidebar.name}`} onChange={onSearch} />
@@ -111,7 +112,14 @@ function Header({ sidebar, count, onNewThread, onSearch }: { sidebar: Sidebar; c
   )
 }
 
-export function Library({ sidebar, onNewThread, onOpenThread, onProject }: { sidebar: Sidebar; onNewThread: () => void; onOpenThread: (id: string, open: boolean) => void; onProject: (folder: string) => void }) {
+export function Library({ sidebar, onNewThread, onOpenThread, onProject, onPublish }: {
+  sidebar: Sidebar
+  onNewThread: () => void
+  onOpenThread: (id: string, open: boolean) => void
+  onProject: (folder: string) => void
+  /** Starts a marketplace listing from this folder. */
+  onPublish?: (folder: string) => void
+}) {
   const { colors, scale } = useLook()
   const [wanted, setWanted] = useState('')
   const matches = (thread: ThreadRow) => thread.title.toLowerCase().includes(wanted.trim().toLowerCase())
@@ -138,7 +146,7 @@ export function Library({ sidebar, onNewThread, onOpenThread, onProject }: { sid
         </Card>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', ...fill, gap: 16 }}>
-        <Header sidebar={sidebar} count={sidebar.open.length + sidebar.saved.length} onNewThread={onNewThread} onSearch={setWanted} />
+        <Header sidebar={sidebar} count={sidebar.open.length + sidebar.saved.length} onNewThread={onNewThread} onSearch={setWanted} onPublish={onPublish && (() => onPublish(sidebar.workspace))} />
         <Card grow testId="library-threads">
           {open.length + saved.length === 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGrow: 1, gap: 10, padding: 24 }}>

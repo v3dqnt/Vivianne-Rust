@@ -27,17 +27,23 @@ export function Home({ sidebar, onNewThread, onOpenThread, onProject, calls = ma
   tab?: HomeTab
 }) {
   const [tab, setTab] = useState<HomeTab>(at ? 'discover' : first)
+  // A folder to start a marketplace listing from, picked in Your work.
+  const [publishing, setPublishing] = useState<string | undefined>()
+  const publish = (folder: string) => {
+    setPublishing(folder)
+    setTab('discover')
+  }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
       <div style={{ display: 'flex', flexDirection: 'row', flexShrink: 0, paddingLeft: 28, paddingTop: 8, paddingBottom: 12 }}>
         <Choice testId="home" options={TABS} value={tab} onPick={setTab} />
       </div>
       {tab === 'library' ? (
-        <Library sidebar={sidebar} onNewThread={onNewThread} onOpenThread={onOpenThread} onProject={onProject} />
+        <Library sidebar={sidebar} onNewThread={onNewThread} onOpenThread={onOpenThread} onProject={onProject} onPublish={publish} />
       ) : (
         <Scroll id={tab} width={1080} padding={28} gap={16}>
           {tab === 'machines' && <Text tone="muted">Other computers you reach over SSH, and what is running on them.</Text>}
-          {tab === 'discover' && <Explore embedded calls={shared} browse={browse} at={at} />}
+          {tab === 'discover' && <Explore key={publishing ?? ''} embedded calls={shared} browse={browse} at={at} prepare={publishing} />}
           {tab === 'machines' && <Machines calls={calls} />}
         </Scroll>
       )}

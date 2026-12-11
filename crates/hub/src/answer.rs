@@ -99,7 +99,12 @@ fn makes_something(method: &str, path: &str) -> bool {
         && matches!(
             segments.as_slice(),
             ["v1", "projects"]
-                | ["v1", "projects", _, "invitations" | "join-requests"]
+                | [
+                    "v1",
+                    "projects",
+                    _,
+                    "invitations" | "join-requests" | "publish"
+                ]
                 | ["v1", "projects", _, "owner", "offer"]
                 | ["v1", "projects", _, "page", "upload" | "media" | "changes"]
         )
@@ -271,6 +276,10 @@ async fn dispatch<B: Backend + 'static>(
     }
     // A project page reads GitHub, and its upload address asks the file storage: both wait on the network.
     if let Some(done) = crate::page_answer::answer(&db, sign_ins, now, &request).await {
+        return done;
+    }
+    // Publishing reads the repository from GitHub before the check decides.
+    if let Some(done) = crate::review_answer::answer(&db, sign_ins, now, &request).await {
         return done;
     }
     // Storage is synchronous, so it works on a thread that may block.

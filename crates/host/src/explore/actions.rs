@@ -3,16 +3,17 @@
 
 use std::future::Future;
 
-use vivianne_projects::page::MediaKind;
 use serde::{Deserialize, Serialize};
 use vivianne_hub_client::Error;
 use vivianne_projects::About;
 use vivianne_projects::membership::Status;
 use vivianne_projects::model::{Invalid, JoinPolicy, Lifecycle, ProjectId, Visibility};
+use vivianne_projects::page::MediaKind;
 use vivianne_projects::permission::{Permission, Role};
 use vivianne_projects::repository;
 use vivianne_projects::wire::{Create, EditListing, Listing};
 
+use super::unpublished::{Change, Unpublished, save};
 use super::words::{allowed, person, slug_of, tags_of};
 use super::{Explore, Open, Service, State};
 
@@ -82,7 +83,7 @@ pub struct Question {
 }
 
 /// What the new-project and edit forms send.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Draft {
     pub name: String,
@@ -106,6 +107,18 @@ pub(super) struct Form {
     pub editing: Option<(ProjectId, u64)>,
     /// One key per form, so pressing Create twice makes one project.
     key: String,
+    /// The folder on this computer it is made from, as read.
+    pub local: Option<super::scan::Scanned>,
+}
+
+impl Form {
+    pub(super) fn from_folder(local: super::scan::Scanned) -> Self {
+        Self {
+            editing: None,
+            key: uuid::Uuid::new_v4().to_string(),
+            local: Some(local),
+        }
+    }
 }
 
 fn ask(title: impl Into<String>, detail: &'static str, yes: &'static str) -> Option<Question> {
@@ -314,12 +327,9 @@ impl Explore {
                 .await;
             }
             // Makes a draft findable: public, then active.
-            Action::Publish => {
-                self.change("Published.", |s| async move {
-                    s.set_lifecycle(&id, Lifecycle::Active).await?;
-                    s.set_visibility(&id, Visibility::Public).await.map(drop)
-                })
-                .await;
+            // Listing goes through the service's check.
+            Action::Publish | Action::SetVisibility { public: true } => {
+                self.publish_checked().await
             }
             Action::SetVisibility { public } => {
                 let (to, done) = if public {
@@ -456,6 +466,7 @@ impl Explore {
         state.form = Some(Form {
             editing: None,
             key: uuid::Uuid::new_v4().to_string(),
+            local: None,
         });
     }
 
@@ -472,6 +483,7 @@ impl Explore {
         state.form = Some(Form {
             editing,
             key: uuid::Uuid::new_v4().to_string(),
+            local: None,
         });
     }
 
@@ -479,6 +491,70 @@ impl Explore {
         let mut state = self.state();
         state.form = None;
         state.clear_messages();
+    }
+
+    /// Puts an edit of the open project's text, and the pictures picked with it, into its draft.
+    fn keep_listing(&self, id: ProjectId, revision: u64, mut draft: Draft) {
+        let mut state = self.state();
+        let (dir, address) = state.drafts_dir();
+        let Some(open) = state.open.as_mut().filter(|o| o.listing.id == id) else {
+            return;
+        };
+        let kept = open
+            .unpublished
+            .get_or_insert_with(|| Unpublished::new(revision));
+        if let Some(path) = draft.icon.take() {
+            kept.record(Change::Upload {
+                kind: MediaKind::Icon,
+                path,
+                caption: String::new(),
+            });
+        }
+        for path in std::mem::take(&mut draft.screenshots) {
+            kept.record(Change::Upload {
+                kind: MediaKind::Screenshot,
+                path,
+                caption: String::new(),
+            });
+        }
+        kept.listing = Some(draft);
+        let saved = save(&dir, &address, &id, kept);
+        open.editing = true;
+        state.form = None;
+        match saved {
+            Ok(()) => {
+                state.notice = Some("Kept in your draft. Publish when it's ready.".to_owned())
+            }
+            Err(error) => state.problem = Some(format!("The draft could not be kept: {error}")),
+        }
+    }
+
+    /// Sends a draft's text as the project's listing, over the record at `revision`.
+    pub(super) async fn send_listing(
+        &self,
+        service: &Service,
+        id: &ProjectId,
+        revision: u64,
+        draft: Draft,
+    ) -> Result<(), Error> {
+        let edit = EditListing {
+            revision,
+            name: draft.name.trim().to_owned(),
+            summary: draft.summary.trim().to_owned(),
+            about: About {
+                description: draft.description,
+                category: draft.category,
+                tags: tags_of(&draft.tags),
+                guidance: draft.guidance,
+            },
+        };
+        let project = service.edit_listing(id, &edit).await?;
+        let mut state = self.state();
+        if let Some(open) = state.open.as_mut().filter(|o| o.listing.id == *id) {
+            open.listing = Listing::from(&project);
+            open.record = Some(Box::new(project));
+        }
+        Ok(())
     }
 
     /// Creates or saves. What the service refuses is said, and the form stays.
@@ -496,9 +572,29 @@ impl Explore {
                 state.problem = Some("Give the project a name.".to_owned());
                 return;
             }
+            if let Some(local) = form.local.as_ref().filter(|l| l.blocked()) {
+                let first = local
+                    .problems
+                    .first()
+                    .cloned()
+                    .or_else(|| {
+                        local
+                            .findings
+                            .iter()
+                            .find(|f| f.severity == vivianne_projects::review::Severity::Block)
+                            .map(|f| format!("{}: {}", f.path, f.what))
+                    })
+                    .unwrap_or_default();
+                state.problem = Some(format!("Fix this in the folder first: {first}"));
+                return;
+            }
             state.clear_messages();
             form
         };
+        if let Some((id, revision)) = form.editing.clone() {
+            self.keep_listing(id, revision, draft);
+            return;
+        }
         let summary = draft.summary.trim().to_owned();
         let about = About {
             description: draft.description,
@@ -535,18 +631,28 @@ impl Explore {
                     .map(|p| (p, "Created. Publish it when you're ready."))
             }
         };
+        let mut said_more = None;
+        if let (Ok((project, _)), Some(local)) = (&result, &form.local) {
+            said_more = Some(match self.adopt_folder(&project.id, project.revision, local).await {
+                Ok(()) => "Created, with a .vivianne file added to the folder. Commit and push it, then press Publish to have it checked.".to_owned(),
+                Err(error) => format!("Created, but the folder couldn't be linked: {error}"),
+            });
+        }
         match result {
             Ok((project, said)) => {
+                let said = said_more.unwrap_or_else(|| said.to_owned());
                 self.show_listing(Listing::from(&project)).await;
                 if let Some(path) = draft.icon {
-                    self.upload_media(MediaKind::Icon, path, String::new()).await;
+                    self.upload_media(MediaKind::Icon, path, String::new())
+                        .await;
                 }
                 for path in draft.screenshots {
-                    self.upload_media(MediaKind::Screenshot, path, String::new()).await;
+                    self.upload_media(MediaKind::Screenshot, path, String::new())
+                        .await;
                 }
                 let failed = self.state().problem.is_some();
                 if !failed {
-                    self.state().notice = Some(said.to_owned());
+                    self.state().notice = Some(said);
                 }
                 self.load_mine().await;
             }

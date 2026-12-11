@@ -11,6 +11,7 @@ import { Text } from '../../ui/text'
 import { Empty, Group } from '../settings/Group'
 import type { Shared } from './Explore'
 import { AppCard, Featured, Grid } from './Market'
+import { Queue } from './Checks'
 
 /** A section's name in the label style, with how many are in it. */
 function Heading({ title, count }: { title: string; count?: string }) {
@@ -43,7 +44,7 @@ export function Front({ shared, account }: { shared: Shared; account?: ReactNode
         <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'start', gap: 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 4 }}>
             <Text size="title" weight={600}>Shared projects</Text>
-            <Text tone="muted">{browsing ? 'Find a project to join or copy, or share one of yours.' : 'The projects you are in, and the ones you asked to join.'}</Text>
+            <Text tone="muted">{browsing ? 'Find a project to join or copy, or share one of yours.' : front.tab === 'review' ? 'Projects the check held for a reviewer. Approve to let the owner list it.' : 'The projects you are in, and the ones you asked to join.'}</Text>
           </div>
           {account}
         </div>
@@ -53,7 +54,7 @@ export function Front({ shared, account }: { shared: Shared; account?: ReactNode
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, flexShrink: 0 }}>
-        <Choice testId="front" value={front.tab} onPick={tab => run({ call: 'front', front: tab })} options={[{ id: 'discover', label: 'Browse' }, { id: 'yours', label: 'Joined' }] as const} />
+        <Choice testId="front" value={front.tab} onPick={tab => run({ call: 'front', front: tab })} options={[{ id: 'discover', label: 'Browse' }, { id: 'yours', label: 'Joined' }, ...(page.queue ? [{ id: 'review', label: page.queue.length ? `Review (${page.queue.length})` : 'Review' }] : [])] as { id: 'discover' | 'yours' | 'review'; label: string }[]} />
         {browsing && front.categories.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 2, minWidth: 0 }}>
             {[{ id: '', label: 'All' }, ...front.categories.map(id => ({ id, label: id.length <= 2 ? id.toUpperCase() : id[0]!.toUpperCase() + id.slice(1) }))].map(option => (
@@ -62,7 +63,9 @@ export function Front({ shared, account }: { shared: Shared; account?: ReactNode
           </div>
         )}
       </div>
-      {front.tab === 'discover' ? (
+      {front.tab === 'review' ? (
+        <Queue shared={shared} />
+      ) : front.tab === 'discover' ? (
         <>
           {featured && (
             <>

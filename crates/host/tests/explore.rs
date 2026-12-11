@@ -341,3 +341,48 @@ fn an_address_that_may_not_be_used_is_refused_before_anything_is_saved() {
             .contains("secret")
     );
 }
+
+#[test]
+fn changes_made_while_editing_wait_in_a_draft_until_published() {
+    let hub = hub();
+    let dir = std::env::temp_dir().join(format!("viv-drafts-{}", std::process::id()));
+    let owner = Explore::with_service(client(&hub, Some("owner"))).with_drafts_in(dir.clone());
+    block_on(owner.refresh());
+    owner.new_project();
+    block_on(owner.submit(named("Chart Maker")));
+    let videos = |e: &Explore| {
+        e.page()
+            .open
+            .expect("open")
+            .showcase
+            .expect("page")
+            .videos
+            .len()
+    };
+    assert_eq!(videos(&owner), 0);
+
+    owner.start_editing();
+    block_on(owner.add_video("https://youtu.be/abc".to_owned(), String::new()));
+    owner.edit_project();
+    block_on(owner.submit(named("Chart Maker 2")));
+    let page = owner.page().open.expect("open");
+    assert_eq!(page.name, "Chart Maker 2");
+    assert_eq!(page.showcase.expect("page").videos.len(), 1);
+    assert_eq!(page.draft.expect("a draft").changes, 2);
+
+    // The service still has the live page: the draft stays here.
+    let service = client(&hub, Some("owner"));
+    let id = vivianne_projects::model::ProjectId(page.id.clone());
+    let live = |s: &Service| {
+        let name = block_on(s.project(&id)).expect("read").listing().name;
+        (name, block_on(s.page(&id)).expect("page").media.len())
+    };
+    assert_eq!(live(&service), ("Chart Maker".to_owned(), 0));
+
+    block_on(owner.publish_draft());
+    let page = owner.page();
+    assert_eq!(page.problem, None);
+    assert!(page.open.expect("open").draft.is_none());
+    assert_eq!(live(&service), ("Chart Maker 2".to_owned(), 1));
+    let _ = std::fs::remove_dir_all(dir);
+}

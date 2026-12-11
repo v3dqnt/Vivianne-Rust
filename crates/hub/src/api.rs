@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use vivianne_projects::Filter;
 use vivianne_projects::join::JoinError;
 use vivianne_projects::membership::{RuleError, Status};
-use vivianne_projects::model::{ProjectId, UserId};
+use vivianne_projects::model::{Project, ProjectId, UserId};
+use vivianne_projects::review::PublishRequest;
 use vivianne_projects::service::{Call, Error, NewProject, Projects};
 use vivianne_projects::store::StoreError;
 use vivianne_projects::wire::{
@@ -18,6 +19,7 @@ use vivianne_projects::wire::{
 
 use crate::backend::Backend;
 use crate::people::{Patch, Picture, plain_bio, plain_picture};
+use crate::review_api;
 use crate::sessions::{plain_name, random_hex, valid_user};
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -286,11 +288,41 @@ fn route<B: Backend>(
         ("POST", ["v1", "join-requests", id, "withdraw"]) => {
             answer(projects.withdraw_join(call, id), |r| record(&r))
         }
+        (_, ["v1", "reviews", rest @ ..]) => review_api::route(projects, call, rest, request)?,
         (_, ["v1", "projects", id, rest @ ..]) => {
             project_route(projects, call, &ProjectId((*id).to_owned()), rest, request)?
         }
         _ => failure(404, "there is no such call"),
     })
+}
+
+/// The project as stored, for the checks that look at it before a change; permission is the change's to decide.
+fn current<B: Backend>(
+    projects: &Projects<'_, B>,
+    id: &ProjectId,
+) -> Result<Option<Project>, Response> {
+    projects.store.project(id).map_err(|e| refused(&e.into()))
+}
+
+/// A listed project's new words are checked as they are written.
+fn edit_listing<B: Backend>(
+    projects: &Projects<'_, B>,
+    call: &Call,
+    id: &ProjectId,
+    to: EditListing,
+) -> Result<Response, Response> {
+    if let Some(before) = current(projects, id)? {
+        let mut after = before.clone();
+        after.name.clone_from(&to.name);
+        after.summary.clone_from(&to.summary);
+        after.about = to.about.clone();
+        review_api::may_reword(&before, &after)?;
+    }
+    let done = projects.edit_listing(call, id, to.revision, to.name, &to.summary, to.about);
+    if let Ok(project) = &done {
+        review_api::reworded(projects.store, project)?;
+    }
+    Ok(answer(done, |p| record(&p)))
 }
 
 fn project_route<B: Backend>(
@@ -327,17 +359,21 @@ fn project_route<B: Backend>(
                 })
             })
         }
-        ("PUT", ["listing"]) => {
-            let to: EditListing = body(request)?;
-            let done = projects.edit_listing(call, id, to.revision, to.name, &to.summary, to.about);
-            answer(done, |p| record(&p))
-        }
+        ("PUT", ["listing"]) => edit_listing(projects, call, id, body(request)?)?,
         ("PUT", ["visibility"]) => {
             let to: SetVisibility = body(request)?;
+            if let Some(now) = current(projects, id)? {
+                review_api::may_become(projects.store, &now, now.lifecycle, to.visibility)?;
+            }
             answer(projects.set_visibility(call, id, to.visibility), |p| {
                 record(&p)
             })
         }
+        ("POST", ["publish"]) => {
+            let asked: PublishRequest = body(request)?;
+            review_api::publish(projects, call, id, asked, None)?
+        }
+        ("GET", ["review"]) => review_api::latest(projects, call, id)?,
         ("PUT", ["repository"]) => {
             let to: SetRepository = body(request)?;
             let done = projects.set_repository(call, id, to.revision, to.repository.as_deref());
@@ -345,6 +381,9 @@ fn project_route<B: Backend>(
         }
         ("PUT", ["lifecycle"]) => {
             let to: SetLifecycle = body(request)?;
+            if let Some(now) = current(projects, id)? {
+                review_api::may_become(projects.store, &now, to.lifecycle, now.visibility)?;
+            }
             answer(projects.set_lifecycle(call, id, to.lifecycle), |p| {
                 record(&p)
             })

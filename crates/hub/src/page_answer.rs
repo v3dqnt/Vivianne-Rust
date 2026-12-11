@@ -37,7 +37,7 @@ fn which(request: &Incoming) -> Option<(ProjectId, Which)> {
 }
 
 /// Runs `work` with the caller's [`Call`] and the project rules on a thread that may block.
-async fn blocking<B: Backend + 'static, T: Send + 'static>(
+pub(crate) async fn blocking<B: Backend + 'static, T: Send + 'static>(
     db: &Arc<B>,
     now: u64,
     request: &Incoming,

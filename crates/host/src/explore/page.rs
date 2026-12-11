@@ -124,6 +124,8 @@ pub struct FormStart {
     /// Fixed once made, so only a new project offers them.
     pub join_policies: Vec<Policy>,
     pub join_policy: JoinPolicy,
+    /// The folder on this computer it is made from, and what was found there.
+    pub local: Option<super::scan::Scanned>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -147,6 +149,8 @@ pub struct Page {
     pub form: Option<FormStart>,
     pub problem: Option<String>,
     pub notice: Option<String>,
+    /// The projects waiting for a reviewer; only a reviewer has it.
+    pub queue: Option<Vec<super::marketplace::Queued>>,
 }
 
 fn form(state: &State) -> Option<FormStart> {
@@ -174,6 +178,42 @@ fn form(state: &State) -> Option<FormStart> {
         })
         .to_vec()
     };
+    // What a draft already holds is where the form starts.
+    let kept = state
+        .open
+        .as_ref()
+        .filter(|_| form.editing.is_some())
+        .and_then(|o| o.unpublished.as_ref()?.listing.clone());
+    if let Some(kept) = kept {
+        return Some(FormStart {
+            editing: true,
+            name: kept.name,
+            summary: kept.summary,
+            tags: kept.tags,
+            description: kept.description,
+            guidance: kept.guidance,
+            category: kept.category,
+            categories: CATEGORIES.to_vec(),
+            join_policy: kept.join_policy,
+            join_policies,
+            local: None,
+        });
+    }
+    if let Some(local) = &form.local {
+        return Some(FormStart {
+            editing: false,
+            name: local.name.clone(),
+            summary: local.summary.clone(),
+            tags: String::new(),
+            description: local.description.clone(),
+            guidance: String::new(),
+            category: String::new(),
+            categories: CATEGORIES.to_vec(),
+            join_policy: JoinPolicy::Approval,
+            join_policies,
+            local: Some(local.clone()),
+        });
+    }
     Some(FormStart {
         editing: form.editing.is_some(),
         name: listing.map(|l| l.name.clone()).unwrap_or_default(),
@@ -185,6 +225,7 @@ fn form(state: &State) -> Option<FormStart> {
         categories: CATEGORIES.to_vec(),
         join_policy: listing.map_or(JoinPolicy::Approval, |l| l.join_policy),
         join_policies,
+        local: None,
     })
 }
 
@@ -254,6 +295,7 @@ fn front(state: &State) -> Front {
 pub(super) fn of(state: &State) -> Page {
     let signed_out = state.user.is_none();
     Page {
+        queue: super::marketplace::queue(state),
         connected: state.service.is_some(),
         default_address: state.address.as_deref() == Some(config::DEFAULT_ADDRESS),
         address: state.address.clone(),

@@ -45,9 +45,10 @@ impl Hub {
         );
         assert_eq!(made.status, 200, "{:?}", made.body);
         let id = made.body["id"].as_str().expect("id").to_owned();
-        let path = format!("/v1/projects/{id}/lifecycle");
-        let active = self.send(owner, "PUT", &path, &json!({ "lifecycle": "active" }));
-        assert_eq!(active.status, 200, "{:?}", active.body);
+        let path = format!("/v1/projects/{id}/publish");
+        let listed = self.send(owner, "POST", &path, &json!({}));
+        assert_eq!(listed.status, 200, "{:?}", listed.body);
+        assert_eq!(listed.body["review"]["state"], "checked");
         id
     }
 }
@@ -504,4 +505,131 @@ fn a_projects_page_is_read_by_anyone_who_sees_it_and_changed_by_its_maintainers(
     let after = hub.send(&ann, "GET", &page, &json!(null)).body;
     assert_eq!(after["media"].as_array().map(Vec::len), Some(2));
     assert_eq!(after["changes"].as_array().map(Vec::len), Some(0));
+}
+
+#[test]
+fn a_project_is_listed_only_after_its_check_passes_or_a_reviewer_approves() {
+    let hub = Hub::new();
+    hub.db.set_reviewers(vec!["rita".into()]);
+    let (owner, ann, rita) = (hub.token("owner"), hub.token("ann"), hub.token("rita"));
+    let made = hub.send(
+        &owner,
+        "POST",
+        "/v1/projects",
+        &json!({ "slug": "lure", "name": "Lure", "summary": "get it at https://bit.ly/x" }),
+    );
+    let id = made.body["id"].as_str().expect("id").to_owned();
+    let at = |rest: &str| format!("/v1/projects/{id}/{rest}");
+
+    // The old routes cannot list it past the check.
+    assert_eq!(
+        hub.send(
+            &owner,
+            "PUT",
+            &at("lifecycle"),
+            &json!({ "lifecycle": "active" })
+        )
+        .status,
+        200
+    );
+    assert_eq!(
+        hub.send(
+            &owner,
+            "PUT",
+            &at("visibility"),
+            &json!({ "visibility": "public" })
+        )
+        .status,
+        409
+    );
+
+    // Publishing holds it, and what the app found can only add to that.
+    assert_eq!(
+        hub.send(&ann, "POST", &at("publish"), &json!({})).status,
+        404,
+        "hidden from her"
+    );
+    let held = hub.send(&owner, "POST", &at("publish"), &json!({ "findings": [] }));
+    assert_eq!(held.status, 200, "{:?}", held.body);
+    assert_eq!(held.body["review"]["state"], "held");
+    assert_eq!(held.body["project"]["visibility"], "private");
+
+    // Only a reviewer sees the queue and decides.
+    assert_eq!(
+        hub.send(&owner, "GET", "/v1/reviews", &json!({})).status,
+        403
+    );
+    let queue = hub.send(&rita, "GET", "/v1/reviews", &json!({}));
+    assert_eq!(queue.body["held"].as_array().map(Vec::len), Some(1));
+    let decide = format!("/v1/reviews/{id}");
+    assert_eq!(
+        hub.send(&owner, "POST", &decide, &json!({ "approve": true }))
+            .status,
+        403
+    );
+    let approved = hub.send(
+        &rita,
+        "POST",
+        &decide,
+        &json!({ "approve": true, "note": "a docs link" }),
+    );
+    assert_eq!(approved.body["review"]["state"], "approved");
+    assert_eq!(
+        hub.send(&rita, "POST", &decide, &json!({ "approve": false }))
+            .status,
+        409
+    );
+
+    let listed = hub.send(&owner, "POST", &at("publish"), &json!({}));
+    assert_eq!(listed.body["review"]["state"], "approved");
+    assert_eq!(listed.body["project"]["visibility"], "public");
+
+    // Once listed, new words are checked as they are written.
+    let revision = listed.body["project"]["revision"]
+        .as_u64()
+        .expect("revision");
+    let reword =
+        |summary: &str| json!({ "revision": revision, "name": "Lure", "summary": summary });
+    assert_eq!(
+        hub.send(
+            &owner,
+            "PUT",
+            &at("listing"),
+            &reword("send your seed phrase")
+        )
+        .status,
+        422
+    );
+    assert_eq!(
+        hub.send(&owner, "PUT", &at("listing"), &reword("Draws charts"))
+            .status,
+        200
+    );
+
+    // A linked repository is read at a pushed commit; here nothing can read it, so it waits for a reviewer.
+    let other = hub.project(&owner, "repo");
+    let path = format!("/v1/projects/{other}/repository");
+    hub.send(
+        &owner,
+        "PUT",
+        &path,
+        &json!({ "revision": 2, "repository": "acme/charts" }),
+    );
+    let publish = format!("/v1/projects/{other}/publish");
+    assert_eq!(
+        hub.send(&owner, "POST", &publish, &json!({ "sha": "main" }))
+            .status,
+        400,
+        "a commit id"
+    );
+    let sha = "a".repeat(40);
+    let checked = hub.send(&owner, "POST", &publish, &json!({ "sha": sha }));
+    assert_eq!(checked.body["review"]["state"], "held");
+    let own = hub.send(
+        &owner,
+        "GET",
+        &format!("/v1/projects/{other}/review"),
+        &json!({}),
+    );
+    assert_eq!(own.body["review"]["sha"], json!(sha));
 }

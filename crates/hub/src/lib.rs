@@ -15,6 +15,9 @@ pub mod postgres;
 #[cfg(feature = "postgres")]
 mod postgres_tls;
 pub mod realtime;
+mod review_answer;
+pub mod review_api;
+pub mod reviews;
 #[cfg(feature = "sqlite")]
 mod schema;
 #[cfg(feature = "server")]

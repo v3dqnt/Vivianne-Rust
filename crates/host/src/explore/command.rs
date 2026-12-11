@@ -75,6 +75,23 @@ pub enum Command {
     RemoveChange {
         id: String,
     },
+    /// Changes to the page go into a draft from here on.
+    StartEditing,
+    /// The page as it will look, without the controls.
+    StopEditing,
+    DiscardDraft,
+    PublishDraft,
+    /// The new-project form, filled in from a folder on this computer.
+    PrepareFolder {
+        path: String,
+    },
+    /// A reviewer's answer for a held project.
+    Decide {
+        id: String,
+        approve: bool,
+        #[serde(default)]
+        note: String,
+    },
 }
 
 // By hand: `Connect` carries a token.
@@ -137,6 +154,12 @@ impl Explore {
                 self.write_change(id, entry).await;
             }
             Command::RemoveChange { id } => self.remove_change(id).await,
+            Command::StartEditing => self.start_editing(),
+            Command::StopEditing => self.stop_editing(),
+            Command::DiscardDraft => self.discard_draft(),
+            Command::PublishDraft => self.publish_draft().await,
+            Command::PrepareFolder { path } => self.prepare_folder(path).await,
+            Command::Decide { id, approve, note } => self.decide(id, approve, note).await,
         }
         Ok(())
     }
