@@ -11,7 +11,7 @@ import { Settings } from './Settings'
 const folder = () => mkdtempSync(join(tmpdir(), 'viv-settings-'))
 
 const ORDER = [
-  'account', 'appearance', 'characters', 'layout',
+  'account', 'appearance', 'layout',
   'providers', 'reliability', 'memory', 'skills', 'automations',
   'computer', 'web', 'connections', 'source-control',
   'diagnostics', 'components', 'updates',

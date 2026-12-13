@@ -78,7 +78,7 @@ export function Usage({ calls }: { calls: UsageCalls }) {
     await of.reload()
   }
   return (
-    <Scroll width={1080} padding={28} gap={18}>
+    <Scroll span={10}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'end', gap: 16, flexShrink: 0, paddingBottom: 4 }}>
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 4 }}>
           <Text size="title" weight={600}>Usage</Text>

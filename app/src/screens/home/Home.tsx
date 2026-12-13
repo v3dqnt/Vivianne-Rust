@@ -43,7 +43,7 @@ export function Home({ sidebar, onNewThread, onOpenThread, onProject, onAddProje
       {tab === 'library' ? (
         <Library sidebar={sidebar} onNewThread={onNewThread} onOpenThread={onOpenThread} onProject={onProject} onAddProject={onAddProject} onPublish={publish} />
       ) : (
-        <Scroll id={tab} width={1080} padding={28} gap={16}>
+        <Scroll id={tab} span={10}>
           {tab === 'machines' && <Text tone="muted">Other computers you reach over SSH, and what is running on them.</Text>}
           {tab === 'discover' && <Explore key={publishing ?? ''} embedded calls={shared} browse={browse} at={at} prepare={publishing} />}
           {tab === 'machines' && <Machines calls={calls} />}

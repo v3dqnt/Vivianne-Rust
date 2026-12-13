@@ -27,6 +27,7 @@ Controls and the look, shared by every screen. Colours come from Rust (`DESIGN.m
 | `state.ts` | a screen's state outside React |
 | `icon.tsx` | the icons, from `icons/` |
 | `frame.tsx`, `window.ts` | the window's own title bar: its buttons, where it is dragged from, and what moves it |
+| `grid.ts` | the layout grid every page sits on: 4, 8 or 12 columns by window width in a 1280 frame, its gutters and margins, and `span(n)` for a block n desktop columns wide |
 | `layout.ts` | sizes for panes that take the room left over, without the cost of working it out at every level |
 | `spinner.tsx` | the busy mark |
 | `motion.tsx` | what moves as it appears, how far and for how long |

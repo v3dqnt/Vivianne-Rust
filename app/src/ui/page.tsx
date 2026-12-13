@@ -4,10 +4,19 @@ import type { Resource } from './resource'
 import { Text } from './text'
 import { radius, useLook } from './theme'
 import { fill } from './layout'
+import { span as spanOf, useGrid } from './grid'
 
-/** A column that scrolls. `id` starts it at the top again when it changes. */
-export function Scroll({ children, id, padding = 20, width, gap = 16 }: { children: ReactNode; id?: string; padding?: number; width?: number; gap?: number }) {
+/**
+ * A column that scrolls, on the layout grid: `span` desktop columns wide at most (all of them when unset), the grid's
+ * margin around it and its gutter between blocks. A side panel, which is narrower than any grid, passes its own
+ * `padding` and `gap`. `id` starts it at the top again when it changes.
+ */
+export function Scroll({ children, id, span, padding, gap }: { children: ReactNode; id?: string; span?: number; padding?: number; gap?: number }) {
   const { colors } = useLook()
+  const grid = useGrid()
+  const width = span === undefined ? undefined : spanOf(span)
+  padding ??= grid.margin
+  gap ??= grid.gutter
   return (
     <div key={id} style={{ display: 'flex', flexDirection: 'column', ...fill, overflowY: 'scroll', alignItems: 'center', scrollbarColor: colors.hairlineStrong }}>
       <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: width, gap, padding }}>{children}</div>
@@ -19,7 +28,7 @@ export function Scroll({ children, id, padding = 20, width, gap = 16 }: { childr
 export function Section({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
   const look = useLook()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 16, padding: 20, borderRadius: radius.surface, backgroundColor: look.colors.surface1 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 16, padding: 24, borderRadius: radius.surface, backgroundColor: look.colors.surface1 }}>
       {(title || hint) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {title && <Text size="base" weight={600}>{title}</Text>}

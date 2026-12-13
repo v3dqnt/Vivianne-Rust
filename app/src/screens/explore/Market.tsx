@@ -1,6 +1,7 @@
 // The marketplace's pieces: a project's tile, a card for each project, a wide card for the one shown first, and the
 // grid they sit in. Names and summaries are what their owners wrote, drawn as plain text. Flat surfaces only: no
 // gradients, no edges (DESIGN.md).
+import { span } from '../../ui/grid'
 import type { ReactNode } from 'react'
 import { Button } from '@gpuix/react'
 import type { ProjectChip } from '../../bridge'
@@ -160,7 +161,7 @@ export function Featured({ id, name, summary, chips, onOpen }: { id: string; nam
       <Cover id={id} name={name} height={112} tile={56} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 16, paddingTop: 14 }}>
         <Text size="lg" weight={600} oneLine>{name}</Text>
-        <div style={{ display: 'flex', flexDirection: 'column', maxWidth: 680 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', maxWidth: span(7) }}>
           <Text tone={summary ? 'muted' : 'subtle'}>{summary || 'No description yet.'}</Text>
         </div>
         <Chips chips={chips} />

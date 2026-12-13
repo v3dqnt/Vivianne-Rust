@@ -115,7 +115,7 @@ export function Explore({ calls, browse = openAddress, at, prepare, embedded }: 
   )
   if (embedded) return body
   return (
-    <Scroll width={1040}>
+    <Scroll span={10}>
       <Text testId="explore-title" size="lg" weight={500}>Shared projects</Text>
       {body}
     </Scroll>

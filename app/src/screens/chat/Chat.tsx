@@ -1,4 +1,5 @@
 // A thread: its transcript, following what is new, over the message box.
+import { span } from '../../ui/grid'
 import { useSyncExternalStore } from 'react'
 import { useFit } from '../../ui/code'
 import { useLook } from '../../ui/theme'
@@ -16,7 +17,8 @@ import { Working } from './Working'
 import { fill } from '../../ui/layout'
 
 /** The widest a line of conversation is, by the person's choice; bigger text keeps about as many characters on it. */
-const COLUMN = { narrow: 600, normal: 720, wide: 920 } as const
+// The reading column, in spans of the layout grid (616, 723 and 960 wide).
+const COLUMN = { narrow: span(6), normal: span(7), wide: span(9) } as const
 
 export function Chat({ store, onNewThread, folder, project, place, onSettings }: {
   onSettings?: () => void

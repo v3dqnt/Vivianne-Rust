@@ -15,7 +15,6 @@ import { backend, type PageProps, type SettingsBackend } from './backend'
 import { AccountPage } from './pages/Account'
 import { AppearancePage } from './pages/Appearance'
 import { AutomationsPage } from './pages/Automations'
-import { CharactersPage } from './pages/Characters'
 import { ComputerPage } from './pages/Computer'
 import { AdvisorsPage } from './pages/Advisors'
 import { ConnectionsPage } from './pages/Connections'
@@ -50,7 +49,6 @@ const NOT_YET = new Set(['local', 'mods', 'vault'])
 export const PAGES: SettingsPage[] = [
   { id: 'account', title: 'Account', icon: 'user', page: AccountPage, about: 'Your name and pictures.' },
   { id: 'appearance', title: 'Appearance', icon: 'palette', page: AppearancePage, about: 'How Vivianne looks and reads.' },
-  { id: 'characters', title: 'Characters', icon: 'pair', page: CharactersPage, about: 'Little people who stand for your agents.' },
   { id: 'layout', title: 'Layout & shortcuts', icon: 'dashboard', page: LayoutPage, about: 'Where things sit, and the keys for them.' },
   { id: 'providers', title: 'Providers', icon: 'explore', section: 'Agents', page: ProvidersPage, about: 'Where models come from, and their keys.' },
   { id: 'local', title: 'Local models', icon: 'frame', section: 'Agents', page: LocalPage, about: 'Run models on this computer instead of a provider.' },

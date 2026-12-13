@@ -1,5 +1,6 @@
 // Before a project is shared: invite someone with a link, or join with one. Swapping codes by hand stays, folded away,
 // for a partner on the old app. What a pasted link says is checked and shown before anything is joined.
+import { span } from '../../ui/grid'
 import { useState, type ReactNode } from 'react'
 import type { InviteOffer, Pairing } from '../../bridge'
 import { PressButton } from '../../ui/button'
@@ -54,7 +55,7 @@ export function Unpaired({ page, opened, copy, invite, revoke, preview, join, pa
   const offer = link.trim() ? preview(link) : null
   const ready = page.myCode !== null
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, maxWidth: 620, gap: 16, paddingTop: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, maxWidth: span(6), gap: 16, paddingTop: 8 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <Text size="lg" weight={600}>{`Work on ${page.project || 'this project'} together`}</Text>
         <Text tone="muted">{WHAT}</Text>
