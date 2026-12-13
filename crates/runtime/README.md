@@ -39,6 +39,7 @@ Not ported from the old loop: key rotation, the long-task ledger (24/7 mode), ho
 verification nudge.
 
 - `thread_tools.rs`: `list_threads` and `read_thread`, read-only, limited to the project's own saved conversations.
+- `watch/`: the watch, nudges from cheap checks and System One models (prove a claim, stuck, weakened tests); see its README.
   Offered to coding agents over MCP.
 - `config.rs`: settings in layers (flag, environment, settings.json, the repository's `.viv.json` with repo-safe fields only, default), each with its origin.
 - `config/`: `stored.rs`, the shell command's default timeout and the subagent limit, read from settings.json only and kept within their ranges.

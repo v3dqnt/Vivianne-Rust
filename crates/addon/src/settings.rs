@@ -104,6 +104,16 @@ pub fn export_hivemind() -> Result<String> {
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_watch(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_watch(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_watch_ledger(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_watch_ledger(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn set_tool_tuning(on: bool) -> AsyncTask<Job> {
     change(move || reliability::set_tool_tuning(on))
 }

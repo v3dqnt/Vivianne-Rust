@@ -291,6 +291,7 @@ pub async fn start(request: Request) -> Result<(), String> {
                 provider: None,
                 confinement: sandbox,
                 team: false,
+                foreman: false,
             },
         },
     )?;

@@ -28,6 +28,13 @@ fn tools_for(spec: &AgentSpec, mut settings: Resolved) -> Toolbox {
     let mut tools = Toolbox::coding_under(&spec.folder, spec.confinement.clone());
     settings.team.value = spec.team;
     crate::surface::prepare_child(&mut tools, &spec.folder, &settings);
+    if spec.foreman {
+        tools.add(super::Task);
+        tools.add(super::TaskOutput);
+        tools.add(super::WaitTasks);
+        tools.add(super::KillTask);
+        tools.add(super::CombRead);
+    }
     tools
 }
 
@@ -116,6 +123,7 @@ mod tests {
             provider: None,
             confinement: parent,
             team: true,
+            foreman: false,
         };
         let tools = tools_for(&spec, settings);
         assert_eq!(tools.confinement().get(), SandboxMode::ReadOnly);
@@ -169,6 +177,7 @@ mod tests {
             )))),
             confinement: Confinement::default(),
             team: false,
+            foreman: false,
         };
         let history = [Message::new(Role::User, "Parent asks")];
         let turn = recording.turn(Some("t1".to_owned()), &history).await;

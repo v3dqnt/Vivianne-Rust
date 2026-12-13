@@ -28,8 +28,6 @@ use crate::workspace_context::{WorkspaceContext, touched_paths};
 const DEFAULT_MAX_STEPS: usize = 100;
 
 /// Tools that change files, and tools that check the work (run the tests or the build, read the language server).
-const EDITING: [&str; 3] = ["write", "edit", "lsp_edit"];
-const CHECKING: [&str; 2] = ["shell", "diagnostics"];
 
 /// How many messages the conversation grows by before a condensing that failed is tried again.
 const RETRY_SUMMARY_AFTER: usize = 20;
@@ -899,8 +897,10 @@ impl Agent {
         let mut repeats = Repeats::default();
         let mut writes = crate::write_cap::Writes::default();
         let mut condensed_for_overflow = false;
-        // Whether files changed since anything checked them, and whether the model was already reminded once.
-        let (mut unchecked, mut reminded) = (false, false);
+        // The watch: unchecked edits, claims a failed check contradicts, weakened tests, a step failing again and again.
+        let mut watch = crate::watch::Watch::new();
+        // How often the keeper said the run drifted.
+        let mut drifts = 0;
         // Whether the plan went through `present_plan`, and whether the model was already told it must.
         let (mut presented, mut told_to_present) = (false, false);
         // Where the conversation had moved its working directory, read back from what it did (also after a resume).
@@ -987,12 +987,12 @@ impl Agent {
                 if self.has_steering() {
                     continue;
                 }
-                // Once per run: work that was changed and never checked is not finished until it is said so.
-                if unchecked && !reminded {
-                    reminded = true;
+                // Work changed and never checked, or a claim the last check contradicts, is not finished until it is said so.
+                let reply = history.last().map(|m| m.text.clone()).unwrap_or_default();
+                if let Some(nudge) = watch.at_finish(&reply).await {
                     history.push(
                         Message::context(
-                            "[You changed files and did not check them. Run the tests, the build or diagnostics now, or say plainly that you did not.]",
+                            nudge.text,
                             vivianne_core::context::ContextSource::Reminder,
                         )
                         .at(crate::workspace_context::now_ms()),
@@ -1023,13 +1023,8 @@ impl Agent {
             // What the model asked for is durable before any of it happens.
             self.save_now(history)?;
             touched.extend(calls.iter().flat_map(|c| touched_paths(&c.args)));
-            for call in &calls {
-                if EDITING.contains(&call.name.as_str()) {
-                    unchecked = true;
-                } else if CHECKING.contains(&call.name.as_str()) {
-                    unchecked = false;
-                }
-            }
+            watch.saw_calls(&calls);
+            let before = history.len();
             let stopped = self
                 .run_tools(
                     &calls,
@@ -1047,6 +1042,28 @@ impl Agent {
                     .clear();
                 send(events, AgentEvent::Stopped);
                 return Ok(());
+            }
+            watch.saw_results(&calls, &history[before.min(history.len())..]);
+            if crate::watch::on()
+                && step % crate::watch::keeper::EVERY == 0
+                && drifts < crate::watch::keeper::MOST
+            {
+                if let Some(why) = self.keeper_look(history).await {
+                    drifts += 1;
+                    history.push(
+                        Message::context(
+                            crate::watch::keeper::nudge(&why),
+                            vivianne_core::context::ContextSource::Reminder,
+                        )
+                        .at(crate::workspace_context::now_ms()),
+                    );
+                }
+            }
+            if let Some(nudge) = watch.between_steps() {
+                history.push(
+                    Message::context(nudge.text, vivianne_core::context::ContextSource::Reminder)
+                        .at(crate::workspace_context::now_ms()),
+                );
             }
         }
         send(events, AgentEvent::StepLimit);
@@ -1355,6 +1372,39 @@ impl Agent {
             }
         }
         None
+    }
+
+    /// The keeper's look at `history`: has the run drifted from what the person asked? Only the helper model is asked,
+    /// so a run with no helper is never watched for drift. `Some(why)` on a drift.
+    async fn keeper_look(&self, history: &[Message]) -> Option<String> {
+        use crate::watch::keeper;
+        let target = self
+            .helper
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()?;
+        let request = keeper::request(history)?;
+        let ask = ChatRequest {
+            model: target.model.clone(),
+            system: Some(keeper::INSTRUCTION.to_owned()),
+            messages: vec![Message::new(Role::User, keeper::prompt(request, history))],
+            tools: Vec::new(),
+            thinking: Thinking::Off,
+            images: Vec::new(),
+        };
+        let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
+        let asked = async { collect(open(&target, &ask, &sink).await?, &sink).await };
+        let Ok(Ok((text, ..))) = tokio::time::timeout(TITLE_TIMEOUT, asked).await else {
+            return None;
+        };
+        let (drifting, why) = keeper::parse(&text)?;
+        let verdict = crate::watch::judge::Verdict {
+            yes: drifting,
+            confidence: 1.0,
+            by: "helper",
+        };
+        crate::watch::ledger::keep("drift", &why, verdict, drifting);
+        drifting.then_some(why)
     }
 
     /// A short title for a conversation that opens with `first_ask`, from the first model. `None` if it does not

@@ -135,6 +135,9 @@ fn build_agent(
     access: Option<Confinement>,
 ) -> Agent {
     let mut tools = Toolbox::coding_under(workspace, access.clone().unwrap_or_default());
+    let stored = vivianne_ai::host::settings_blocking();
+    vivianne_runtime::watch::set_enabled(env::watch_in(&stored));
+    vivianne_runtime::watch::ledger::set_enabled(env::watch_ledger_in(&stored));
     if env::tool_tuning() {
         tools = tools.with_tuning(vivianne_tools::tuning::Tuning::load());
     }

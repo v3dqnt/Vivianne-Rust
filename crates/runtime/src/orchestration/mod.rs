@@ -7,6 +7,8 @@
 //! no tool has to be built per thread.
 
 mod coding;
+mod comb;
+pub mod hive;
 mod metering;
 mod profiles;
 mod spawner;
@@ -29,6 +31,7 @@ use vivianne_tools::confinement::Confinement;
 use crate::Agent;
 
 pub use coding::{CodingAgents, CodingJob, Installed};
+pub use comb::CombRead;
 pub(crate) use profiles::REVIEWER;
 pub use profiles::{Profile, profiles};
 pub use spawner::Standard as StandardSpawner;
@@ -103,6 +106,8 @@ pub struct AgentSpec {
     pub confinement: Confinement,
     /// Give it the shared task board.
     pub team: bool,
+    /// It leads a squad in a hive: it gets the tools to start, collect and stop workers.
+    pub foreman: bool,
 }
 
 /// A parent's provider, handed to what it starts.

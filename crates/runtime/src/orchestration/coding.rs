@@ -75,13 +75,14 @@ impl CodingAgents for Installed {
 }
 
 /// How a turn's end settles the subagent. A turn that did not finish keeps what was said, marked as partial.
-fn status_of(end: Result<TurnEnd, String>) -> Status {
+fn status_of(end: Result<TurnEnd, String>, handle: &subagents::Handle) -> Status {
+    let back = |reply: &str| super::comb::hand_back(&handle.thread, &handle.id, reply.trim(), &[]);
     match end {
         Err(why) => Status::Failed(why),
         Ok(TurnEnd {
             outcome: Outcome::Finished,
             reply,
-        }) => Status::Completed(subagents::cut(reply.trim())),
+        }) => Status::Completed(back(&reply)),
         Ok(TurnEnd {
             outcome: Outcome::Stopped,
             ..
@@ -95,7 +96,7 @@ fn status_of(end: Result<TurnEnd, String>) -> Status {
             reply,
         }) => Status::Failed(format!(
             "{why}\n\nWhat it had said, unfinished:\n{}",
-            subagents::cut(reply.trim())
+            back(&reply)
         )),
     }
 }
@@ -122,7 +123,7 @@ pub(super) async fn drive(agents: Arc<dyn CodingAgents>, job: CodingJob, handle:
             tokio::time::sleep(STOP_GRACE).await;
         };
         let status = tokio::select! {
-            end = agents.run(&thread, &job, &events, &handle.cancel) => status_of(end),
+            end = agents.run(&thread, &job, &events, &handle.cancel) => status_of(end, &handle),
             () = overdue => Status::Cancelled(None),
         };
         drop(events);

@@ -57,6 +57,7 @@ pub mod surface;
 pub mod thread_refs;
 pub mod thread_tools;
 pub mod title;
+pub mod watch;
 pub mod workspace_context;
 mod write_cap;
 

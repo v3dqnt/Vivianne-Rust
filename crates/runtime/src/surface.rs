@@ -20,6 +20,7 @@ pub fn prepare(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolved) -> 
     toolbox.add(orchestration::Task);
     toolbox.add(orchestration::TaskOutput);
     toolbox.add(orchestration::WaitTasks);
+    toolbox.add(orchestration::CombRead);
     toolbox.add(orchestration::KillTask);
     toolbox.add(orchestration::ListSubagentProfiles);
     orchestration::set_max_active(settings.max_active_subagents.value);

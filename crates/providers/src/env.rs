@@ -107,6 +107,38 @@ pub fn set_auto_retry_in(settings: &mut Value, on: bool) {
     }
 }
 
+/// Whether the watch nudges the agent (`watchEnabled`, on unless the user turned it off).
+#[must_use]
+pub fn watch_in(settings: &Value) -> bool {
+    settings
+        .get("watchEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// Turns the watch on or off (`watchEnabled`).
+pub fn set_watch_in(settings: &mut Value, on: bool) {
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("watchEnabled".to_owned(), Value::Bool(on));
+    }
+}
+
+/// Whether the watch keeps its judgements as training data (`watchLedger`, off unless the user turned it on).
+#[must_use]
+pub fn watch_ledger_in(settings: &Value) -> bool {
+    settings
+        .get("watchLedger")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Turns keeping the watch's judgements on or off (`watchLedger`).
+pub fn set_watch_ledger_in(settings: &mut Value, on: bool) {
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("watchLedger".to_owned(), Value::Bool(on));
+    }
+}
+
 /// Whether tools tune themselves from recorded failures (`toolTuningEnabled`, off unless the user turned it on).
 pub fn tool_tuning() -> bool {
     tool_tuning_in(&settings_blocking())

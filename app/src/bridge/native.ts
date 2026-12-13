@@ -93,6 +93,8 @@ export const native = require('../../native/vivianne.node') as {
   setHivemindModel(text: string): Promise<string>
   exportHivemind(): string
   setToolTuning(on: boolean): Promise<string>
+  setWatch(on: boolean): Promise<string>
+  setWatchLedger(on: boolean): Promise<string>
   setToolTuningModel(text: string): Promise<string>
   revertTunedTool(tool: string): Promise<string>
   addFallback(text: string): Promise<string>

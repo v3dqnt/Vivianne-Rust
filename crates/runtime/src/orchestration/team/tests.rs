@@ -279,6 +279,7 @@ async fn a_read_only_subagent_claims_and_completes_a_task_the_lead_made() {
                 provider: None,
                 confinement: vivianne_tools::confinement::Confinement::default(),
                 team: false,
+                foreman: false,
             },
         },
     )

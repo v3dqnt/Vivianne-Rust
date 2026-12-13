@@ -99,6 +99,10 @@ export interface WorkLine {
   title: string
   under: string
   stoppable: boolean
+  /** For a subagent in a hive: it leads a squad. Absent on older lines. */
+  foreman?: boolean
+  /** For a subagent in a hive: the id of the foreman whose squad it is in. */
+  squad?: string | null
 }
 
 export interface LastRun {
