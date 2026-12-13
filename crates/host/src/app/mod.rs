@@ -14,6 +14,7 @@ use crate::chat::setup::new_session;
 mod agents;
 pub mod banner;
 mod export;
+pub mod import;
 pub mod lists;
 mod schedule;
 

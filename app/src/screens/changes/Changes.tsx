@@ -1,6 +1,7 @@
 // The Changes page: the Timeline on the left and the picked file's diff beside it. It looks again every two seconds
 // while it shows.
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { keep } from '../../ui/kept'
 import { useLook } from '../../ui/theme'
 import { PressButton } from '../../ui/button'
 import { Detail } from './Detail'
@@ -15,9 +16,12 @@ import { fill } from '../../ui/layout'
 
 const POLL = 2000
 
+/** The page's state for `root`, kept while the app runs so coming back shows what was read at once. */
+export const changesFor = (root: string) => keep(`changes ${root}`, () => createChangesStore(root))
+
 export function Changes({ root, onOpenPull }: { root: string; onOpenPull: (number: number) => void }) {
   const { colors } = useLook()
-  const [store] = useState(() => createChangesStore(root))
+  const [store] = useState(() => changesFor(root))
   const state = useSyncExternalStore(store.subscribe, store.snapshot)
   useEffect(() => {
     void store.refresh()

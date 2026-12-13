@@ -9,8 +9,8 @@ import { Greeting, Starts } from './Empty'
 import { blocks } from './clusters'
 import { Cluster } from './Cluster'
 import { Entry } from './Entry'
-import type { Place } from './ProjectMenu'
-import { Figures, Standing } from './Standing'
+import { ProjectMenu, type Place } from './ProjectMenu'
+import { Standing } from './Standing'
 import type { ThreadState, ThreadStore } from './store'
 import { Working } from './Working'
 import { fill } from '../../ui/layout'
@@ -63,15 +63,28 @@ export function Chat({ store, onNewThread, folder, project, place, onSettings }:
                 </div>
               </div>
             )
-          })}
+          }).concat(
+            state.since !== null ? [
+              // What the run is doing, as the newest line of the conversation.
+              <div key="working" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', paddingBottom: 20 }}>
+                <div style={column}>
+                  <Working state={state} since={state.since} />
+                </div>
+              </div>,
+            ] : [],
+          )}
         </virtual-list>
       )}
       <div testId="composer-column" style={empty ? { ...column, gap: 18 } : column}>
         {empty && <Greeting project={project ?? 'this project'} />}
         <Standing state={state} store={store} folder={folder} />
-        {!empty && state.since !== null && <Working state={state} since={state.since} />}
         <Composer state={state} store={store} onNewThread={onNewThread} onSettings={onSettings} place={place} under={empty ? fill => <Starts fill={fill} /> : undefined} />
-        {!empty && <Figures state={state} />}
+        {place && (
+          // Where the work happens, under the box rather than in it: the project and its branch or worktree.
+          <div testId="composer-place" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', minWidth: 0, paddingLeft: 6 }}>
+            <ProjectMenu place={place} branch={state.figures?.branch ?? null} />
+          </div>
+        )}
       </div>
       {boxes}
     </div>

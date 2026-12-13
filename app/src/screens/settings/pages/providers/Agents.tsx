@@ -1,8 +1,9 @@
 // The coding agents: checking, setting up, signing in and testing each, and what they logged.
 import { memo, useState } from 'react'
-import type { AgentAuth, CodingAgent } from '../../../../bridge'
+import type { AgentAuth, AgentSession, CodingAgent } from '../../../../bridge'
 import { BrandTile } from '../../../../ui/brand'
 import { PressButton } from '../../../../ui/button'
+import { Switch } from '../../../../ui/controls'
 import { Read } from '../../../../ui/page'
 import { useResource } from '../../../../ui/resource'
 import { Text } from '../../../../ui/text'
@@ -21,13 +22,17 @@ function Agent({ api, agent, folder, changed }: { api: PageProps['api']; agent: 
     setLive(true)
     void of.run(label, work).then(changed).finally(() => setLive(false))
   }
-  const extra = of.data || of.busy || of.problem || auth || steps.length > 0
+  // Its earlier sessions in this folder, once asked for.
+  const [past, setPast] = useState<AgentSession[] | null>(null)
+  const [brought, setBrought] = useState<string[]>([])
+  const extra = past || of.data || of.busy || of.problem || auth || steps.length > 0
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
       <Item mark={<BrandTile id={agent.id} name={agent.name} size={28} />} title={agent.name} detail={agent.status} end={
         <>
           {!agent.ready && agent.available && <PressButton testId={`setup-${agent.id}`} kind="primary" onPress={() => act('Setting up', () => api.codingAgents.setUp(agent.id))}>Set up</PressButton>}
           <PressButton testId={`check-${agent.id}`} kind="quiet" onPress={() => act('Checking', async () => setAuth(await api.codingAgents.check(agent.id, true)))}>Check</PressButton>
+          {agent.ready && <PressButton testId={`sessions-${agent.id}`} kind="quiet" onPress={() => (past ? setPast(null) : act('Looking for sessions', async () => setPast(await api.codingAgents.sessions(agent.id, folder))))}>Sessions</PressButton>}
           <PressButton testId={`test-${agent.id}`} onPress={() => act('Testing', async () => {
             const report = await api.codingAgents.test(agent.id)
             setSteps(report.steps.map(step => `${step.ok ? 'OK' : 'Failed'}: ${step.name} (${step.seconds}s) ${step.detail}`))
@@ -52,6 +57,18 @@ function Agent({ api, agent, folder, changed }: { api: PageProps['api']; agent: 
               )}
             </div>
           )}
+          {past && <Text size="xs" tone="muted">{past.length === 0 ? 'No earlier sessions in this folder.' : 'Import one to go on with it here. It appears in your thread list.'}</Text>}
+          {past?.map(session => (
+            <div key={session.id} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+                <Text size="xs">{session.title || session.id}</Text>
+                {session.updatedAt && <Text size="xs" tone="subtle">{session.updatedAt.slice(0, 16).replace('T', ' ')}</Text>}
+              </div>
+              {brought.includes(session.id)
+                ? <Text size="xs" tone="subtle">Imported</Text>
+                : <PressButton testId={`import-${session.id}`} label={`Import ${session.title || session.id}`} onPress={() => act('Importing', async () => { await api.codingAgents.importSession(agent.id, session, folder); setBrought(done => [...done, session.id]) })}>Import</PressButton>}
+            </div>
+          ))}
           {steps.map((step, at) => <Text key={at} size="xs" tone="muted">{step}</Text>)}
         </div>
       )}
@@ -69,6 +86,7 @@ export const Agents = memo(function Agents({ api, folder }: PageProps) {
   const of = useResource(() => api.codingAgents.list())
   const [log, setLog] = useState<string[] | null>(null)
   const [all, setAll] = useState(false)
+  const [auto, setAuto] = useState(() => api.codingAgents.autoImport())
   return (
     <Read of={of}>
       {agents => {
@@ -81,6 +99,9 @@ export const Agents = memo(function Agents({ api, folder }: PageProps) {
         const shown = all ? [...ready, ...rest] : lead
         return (
         <Section title="Coding agents" note={`${ready.length} of ${agents.length} ready`}>
+          <Item title="Import sessions automatically" detail="When a project opens, its earlier sessions from your ready agents appear in the sidebar" end={
+            <Switch testId="auto-import" label="Import sessions automatically" on={auto} onChange={on => { api.codingAgents.setAutoImport(on); setAuto(on) }} />
+          } />
           {shown.map(agent => <Agent key={agent.id} api={api} agent={agent} folder={folder} changed={() => void of.reload()} />)}
           {hidden > 0 && (
             <Pad>

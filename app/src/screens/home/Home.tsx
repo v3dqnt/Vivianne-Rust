@@ -13,11 +13,13 @@ export type HomeTab = 'discover' | 'library' | 'machines'
 
 const TABS = [{ id: 'discover', label: 'Discover' }, { id: 'library', label: 'Your work' }, { id: 'machines', label: 'Machines' }] as const
 
-export function Home({ sidebar, onNewThread, onOpenThread, onProject, calls = machines, shared, browse, at, tab: first = 'discover' }: {
+export function Home({ sidebar, onNewThread, onOpenThread, onProject, onAddProject, calls = machines, shared, browse, at, tab: first = 'discover' }: {
   sidebar: Sidebar
   onNewThread: () => void
   onOpenThread: (id: string, open: boolean) => void
   onProject: (folder: string) => void
+  /** Asks for a folder and adds it as a project. */
+  onAddProject?: () => void
   calls?: MachineCalls
   /** The shared projects' service. Nothing is asked of it until Discover is shown. */
   shared?: ExploreCalls
@@ -39,7 +41,7 @@ export function Home({ sidebar, onNewThread, onOpenThread, onProject, calls = ma
         <Choice testId="home" options={TABS} value={tab} onPick={setTab} />
       </div>
       {tab === 'library' ? (
-        <Library sidebar={sidebar} onNewThread={onNewThread} onOpenThread={onOpenThread} onProject={onProject} onPublish={publish} />
+        <Library sidebar={sidebar} onNewThread={onNewThread} onOpenThread={onOpenThread} onProject={onProject} onAddProject={onAddProject} onPublish={publish} />
       ) : (
         <Scroll id={tab} width={1080} padding={28} gap={16}>
           {tab === 'machines' && <Text tone="muted">Other computers you reach over SSH, and what is running on them.</Text>}

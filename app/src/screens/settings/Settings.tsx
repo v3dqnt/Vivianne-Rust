@@ -10,7 +10,7 @@ import { Field } from '../../ui/field'
 import { Icon, type IconName } from '../../ui/icon'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
-import { Bento } from './Group'
+import { Split } from './Group'
 import { backend, type PageProps, type SettingsBackend } from './backend'
 import { AccountPage } from './pages/Account'
 import { AppearancePage } from './pages/Appearance'
@@ -41,13 +41,11 @@ export interface SettingsPage {
   about: string
   /** A page that needs more room across than the usual column, such as a grid of cards. */
   broad?: boolean
-  /** Whether a wide window lays this page out as tiles. Only pages of several cards of like size do. */
-  tiles?: boolean
   page: ComponentType<PageProps>
 }
 
 /** Pages that are built but not offered yet. Take an id out of this list to bring its page back. */
-const NOT_YET = new Set(['local', 'mods', 'vault', 'machines'])
+const NOT_YET = new Set(['local', 'mods', 'vault'])
 
 export const PAGES: SettingsPage[] = [
   { id: 'account', title: 'Account', icon: 'user', page: AccountPage, about: 'Your name and pictures.' },
@@ -58,9 +56,9 @@ export const PAGES: SettingsPage[] = [
   { id: 'local', title: 'Local models', icon: 'frame', section: 'Agents', page: LocalPage, about: 'Run models on this computer instead of a provider.' },
   { id: 'reliability', title: 'Reliability', icon: 'heart', section: 'Agents', page: ReliabilityPage, about: 'What happens when a model fails.' },
   { id: 'advisors', title: 'Advisor & council', icon: 'pair', section: 'Agents', page: AdvisorsPage, about: 'Second opinions from a stronger model or a panel.' },
-  { id: 'memory', title: 'Memory', icon: 'bookOpen', section: 'Agents', tiles: true, page: MemoryPage, about: 'What is kept between conversations.' },
+  { id: 'memory', title: 'Memory', icon: 'bookOpen', section: 'Agents', page: MemoryPage, about: 'What is kept between conversations.' },
   { id: 'skills', title: 'Skills', icon: 'star', section: 'Agents', page: SkillsPage, about: 'Instructions the agent loads when needed.' },
-  { id: 'automations', title: 'Automations', icon: 'calendar', section: 'Agents', tiles: true, page: AutomationsPage, about: 'Prompts that run on a schedule.' },
+  { id: 'automations', title: 'Automations', icon: 'calendar', section: 'Agents', page: AutomationsPage, about: 'Prompts that run on a schedule.' },
   { id: 'computer', title: 'Computer use', icon: 'bot', section: 'Tools', page: ComputerPage, about: 'Let the agent use desktop apps.' },
   { id: 'web', title: 'Web & browser', icon: 'search', section: 'Tools', page: WebPage, about: 'How the agent searches and browses.' },
   { id: 'connections', title: 'Connections', icon: 'network', section: 'Tools', broad: true, page: ConnectionsPage, about: 'Apps and servers the agent can use.' },
@@ -68,13 +66,13 @@ export const PAGES: SettingsPage[] = [
   { id: 'mods', title: 'Mods & tools', icon: 'asterisk', section: 'Tools', page: ModsPage, about: 'Instructions and tools for the agent.' },
   { id: 'vault', title: 'Vault', icon: 'eye', section: 'Tools', page: VaultPage, about: 'Secrets, kept out of conversations.' },
   { id: 'machines', title: 'Machines', icon: 'terminal', section: 'Tools', page: MachinesPage, about: 'Other computers you reach over SSH.' },
-  { id: 'diagnostics', title: 'Diagnostics', icon: 'info', section: 'App', tiles: true, page: DiagnosticsPage, about: 'What is recorded, and how to report a problem.' },
+  { id: 'diagnostics', title: 'Diagnostics', icon: 'info', section: 'App', page: DiagnosticsPage, about: 'What is recorded, and how to report a problem.' },
   { id: 'components', title: 'Components', icon: 'folderOpen', section: 'App', page: ComponentsPage, about: 'Optional pieces. Install what you use.' },
   { id: 'updates', title: 'Updates', icon: 'bell', section: 'App', page: UpdatesPage, about: 'Keep Vivianne current.' },
 ].filter(page => !NOT_YET.has(page.id))
 
-/** From this window width the page is a grid of tiles; below it, one centred column. */
-const WIDE = 1180
+/** From this much room across, a card's name sits beside it; below it, over it. */
+const ROOMY = 760
 
 /** Which page is shown, and what the search has narrowed the list to. Kept by the window, so the list in the sidebar
  * and the page beside it agree. */
@@ -107,7 +105,7 @@ const Entry = memo(function Entry({ page, on, onPick }: { page: SettingsPage; on
         transition={reducedMotion ? { duration: 0 } : { duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.control, backgroundColor: colors.surface3, pointerEvents: 'none' }}
       />
-      <Icon name={page.icon} color={on ? colors.ink : colors.inkSubtle} size={14 * scale} />
+      <Icon name={page.icon} color={on ? colors.accentText : colors.inkSubtle} size={14 * scale} />
       <text style={{ color: on ? colors.ink : colors.inkMuted, fontSize: 14 * scale, fontWeight: 400, letterSpacing: -0.14, whiteSpace: 'nowrap' }}>{page.title}</text>
     </Button>
   )
@@ -141,11 +139,11 @@ export function SettingsView({ folder, api = backend, pages, start, end, drag, b
   const { shown } = pages
   const Page = shown.page
   const empty = <div style={{ display: 'flex', flexGrow: 1, height: '100%' }} />
-  // The window's width, less the sidebar: room for two tiles side by side makes the page a grid of them.
-  const wide = useWindowSize().width >= WIDE
-  const bento = !boxed && wide && !!shown.tiles
+  // The room beside the list: the window's, or the box's when Settings is over the window.
+  const window = useWindowSize()
+  const split = (boxed ? Math.min(1120, Math.round(window.width * 0.88)) : window.width) - 220 >= ROOMY
   // The page is built once per change of layout or page, so a resize that keeps the same layout does not draw it again.
-  const body = useMemo(() => <Bento.Provider value={bento}><Page api={api} folder={folder} /></Bento.Provider>, [bento, Page, api, folder])
+  const body = useMemo(() => <Split.Provider value={split}><Page api={api} folder={folder} /></Split.Provider>, [split, Page, api, folder])
   return (
     <div style={{ display: 'flex', flexDirection: 'column', ...fill, backgroundColor: colors.canvas, ...(boxed ? { borderTopRightRadius: 20, borderBottomRightRadius: 20 } : {}) }}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, flexShrink: 0, paddingLeft: 12, paddingRight: end ? 4 : 12 }}>
@@ -154,10 +152,10 @@ export function SettingsView({ folder, api = backend, pages, start, end, drag, b
         {end}
       </div>
       <div testId="settings-room" key={shown.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', ...fill, overflowY: 'scroll' }}>
-        <div testId="settings-column" style={{ display: 'flex', flexDirection: bento ? 'row' : 'column', flexWrap: bento ? 'wrap' : 'nowrap', alignItems: bento ? 'stretch' : undefined, flexShrink: 0, width: '100%', maxWidth: bento ? 1240 : shown.broad ? 1000 : 720, minWidth: 0, gap: bento ? 16 : 24, paddingLeft: 32, paddingRight: 32, paddingBottom: 40 }}>
-          <Appear key={shown.id} as="menu" style={{ width: '100%', gap: bento ? 16 : 24, flexDirection: bento ? 'row' : 'column', flexWrap: bento ? 'wrap' : 'nowrap' }}>
+        <div testId="settings-column" style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: shown.broad ? 1000 : split ? 960 : 720, minWidth: 0, gap: 32, paddingLeft: 32, paddingRight: 32, paddingBottom: 40 }}>
+          <Appear key={shown.id} as="menu" style={{ width: '100%', gap: 32, flexDirection: 'column' }}>
           {/* Centred by the text itself: a box shrunk to its words measures them a letter to a line. */}
-          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', gap: 6, paddingBottom: bento ? 8 : 0 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', gap: 6 }}>
             <text testId="settings-title" style={{ width: '100%', color: colors.ink, fontSize: 22 * scale, fontWeight: 500 }}>{shown.title}</text>
             <text testId="settings-about" style={{ width: '100%', color: colors.inkSubtle, fontSize: 13 * scale, lineHeight: 19 * scale }}>{shown.about}</text>
           </div>

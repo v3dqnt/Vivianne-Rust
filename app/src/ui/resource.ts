@@ -1,5 +1,6 @@
 // Something read from Rust for a screen, and the things done to it: what was found, what is running, what went wrong.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { remember, seen } from './kept'
 
 const same = (a: unknown, b: unknown) => {
   if (a === b) return true
@@ -25,9 +26,15 @@ export interface Resource<T> {
   run: (label: string, work: () => unknown) => Promise<boolean>
 }
 
-/** `read` is looked at again every `every` milliseconds while the screen shows. A new `key` starts over. */
-export function useResource<T>(read: () => T | Promise<T>, key = '', every?: number): Resource<T> {
-  const [data, setData] = useState<T>()
+/**
+ * `read` is looked at again every `every` milliseconds while the screen shows. A new `key` starts over. With `keep`,
+ * what was read is kept under it and `key` while the app runs, and shown at once the next time while it is read again.
+ */
+export function useResource<T>(read: () => T | Promise<T>, key = '', every?: number, keep?: string): Resource<T> {
+  const name = keep === undefined ? null : `${keep} ${key}`
+  const [data, setData] = useState<T | undefined>(() => (name ? seen<T>(name) : undefined))
+  const keptAs = useRef(name)
+  keptAs.current = name
   const [busy, setBusy] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const [readProblem, setReadProblem] = useState<string | null>(null)
@@ -45,6 +52,7 @@ export function useResource<T>(read: () => T | Promise<T>, key = '', every?: num
       // An older read that finishes late says nothing.
       if (!alive.current || mine !== asked.current) return
       // A read that finds what was already shown changes nothing, so a polled screen is not drawn again for it.
+      if (keptAs.current) remember(keptAs.current, next)
       setData(shown => (same(shown, next) ? shown : next))
       setReadProblem(null)
     } catch (error) {
@@ -54,7 +62,7 @@ export function useResource<T>(read: () => T | Promise<T>, key = '', every?: num
 
   useEffect(() => {
     alive.current = true
-    setData(undefined)
+    setData(keptAs.current ? seen<T>(keptAs.current) : undefined)
     setProblem(null)
     setSaid(null)
     void reload()

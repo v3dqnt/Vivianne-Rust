@@ -22,7 +22,7 @@ export function lit(t: number): number {
 }
 
 /** Milliseconds since mount, stepped every `every` ms; still under reduced motion unless `always`. */
-function useClock(every: number, always = false): number {
+export function useClock(every: number, always = false): number {
   const { reducedMotion } = useLook()
   const [now, setNow] = useState(0)
   useEffect(() => {
@@ -77,4 +77,41 @@ export function spent(ms: number): string {
 export function useSince(since: number): number {
   useClock(100, true)
   return Date.now() - since
+}
+
+/** A drop of liquid metal: its corners swell and settle out of step, so it wobbles like something poured, and a bright
+ * band of reflection slides round it. `hue` tints the metal (none is plain silver). Still under reduced motion. */
+export function MetalDrop({ size = 16, hue, testId }: { size?: number; hue?: number; testId?: string }) {
+  const { reducedMotion } = useLook()
+  const now = useClock(FRAME)
+  const t = reducedMotion ? 0 : now / 1000
+  const wave = (speed: number, phase: number) => 0.5 + 0.5 * Math.sin(t * speed + phase)
+  // Each corner between a third and two thirds of the side: round enough to stay a drop, uneven enough to move.
+  const corner = (speed: number, phase: number) => size * (0.32 + 0.3 * wave(speed, phase))
+  const tint = (light: number) => (hue === undefined ? `hsl(220, 6%, ${light}%)` : `hsl(${hue}, 32%, ${light}%)`)
+  const shine = 0.15 + 0.7 * wave(1.3, 0)
+  return (
+    <div
+      testId={testId}
+      aria-hidden
+      style={{
+        width: size,
+        height: size,
+        flexShrink: 0,
+        borderTopLeftRadius: corner(2.1, 0),
+        borderTopRightRadius: corner(1.7, 1.9),
+        borderBottomRightRadius: corner(2.4, 3.7),
+        borderBottomLeftRadius: corner(1.9, 5.1),
+        background: {
+          type: 'linear-gradient',
+          angle: reducedMotion ? 135 : (t * 70) % 360,
+          // The renderer takes two stops and no more: the band of light is where the second one falls.
+          stops: [
+            { color: tint(26), position: Math.max(0, shine - 0.6) },
+            { color: tint(96), position: Math.min(1, shine + 0.15) },
+          ],
+        },
+      }}
+    />
+  )
 }

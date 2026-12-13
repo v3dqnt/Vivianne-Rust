@@ -169,3 +169,54 @@ impl AppHandle {
         })
     }
 }
+
+/// What a thread's row says on hover, as JSON, or nothing when the thread is not on disk.
+#[napi(catch_unwind)]
+pub fn thread_info(id: String) -> Result<Option<String>> {
+    vivianne_host::app::lists::thread_info(&id)
+        .map(|info| json(&info))
+        .transpose()
+}
+
+/// The sessions a coding agent remembers for this folder, as JSON.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn agent_sessions(agent: String, workspace: String) -> AsyncTask<Job> {
+    crate::providers::read(move || async move {
+        let found = vivianne_host::app::import::sessions(&agent, &workspace).await?;
+        serde_json::to_string(&found).map_err(|e| e.to_string())
+    })
+}
+
+/// Brings one of them in as a thread; its id.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn import_session(
+    agent: String,
+    session: String,
+    title: String,
+    workspace: String,
+) -> AsyncTask<Job> {
+    crate::providers::read(move || async move {
+        vivianne_host::app::import::import(&agent, &session, &title, &workspace).await
+    })
+}
+
+/// Brings in other agents' sessions for this folder, when the setting allows; how many, as text.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn auto_import(workspace: String) -> AsyncTask<Job> {
+    crate::providers::read(move || async move {
+        vivianne_host::app::import::auto(&workspace)
+            .await
+            .map(|made| made.to_string())
+    })
+}
+
+#[napi(catch_unwind)]
+pub fn auto_import_on() -> Result<bool> {
+    Ok(vivianne_host::saved::ui_state::import_sessions())
+}
+
+#[napi(catch_unwind)]
+pub fn set_auto_import(on: bool) -> Result<()> {
+    vivianne_host::saved::ui_state::save_import_sessions(on);
+    Ok(())
+}

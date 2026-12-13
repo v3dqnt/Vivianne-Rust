@@ -18,11 +18,11 @@ function Prop({ icon, name, children }: { icon: IconName; name: string; children
   const { colors } = useLook()
   return (
     <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 12, minHeight: 32 }}>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 10, width: 160 }}>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 10, width: 116 }}>
         <Icon name={icon} color={colors.inkSubtle} size={15} />
         <Text tone="muted">{name}</Text>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexGrow: 1, minWidth: 0, gap: 8 }}>{children}</div>
+      <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 8 }}>{children}</div>
     </div>
   )
 }
@@ -96,16 +96,20 @@ export function PullView({ detail, state, store }: { detail: PullDetail; state: 
   const open = pull.state === 'open' || pull.state === 'draft'
   return (
     <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 6, padding: 12 }}>
+      {/* Two groups that wrap as a whole: on a narrow pane the actions go under the tabs instead of past the edge. */}
+      <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, gap: 6, padding: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 6 }}>
         <PressButton testId="tab-talk" kind="quiet" selected={state.tab === 'talk'} onPress={() => store.show('talk')}>Summary</PressButton>
         <PressButton testId="tab-files" kind="quiet" selected={state.tab === 'files'} onPress={() => store.show('files')} label="Files changed">{`Files ${files.rows.length}`}</PressButton>
-        <div style={{ display: 'flex', flexGrow: 1 }} />
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', flexShrink: 1, minWidth: 0, gap: 6 }}>
         <IconButton testId="reread" icon="replace" label="Read it again" onPress={() => store.pick(pull.number)} />
         <PressButton testId="checkout" onPress={() => store.checkOut(pull.head)}>Check out</PressButton>
         {open && <PressButton testId="auto-merge" onPress={() => store.openMerge(true)}>Auto-merge…</PressButton>}
         {open && <PressButton testId="merge" kind="primary" onPress={() => store.openMerge(false)}>Squash and merge…</PressButton>}
         {open && <PressButton testId="close-pull" kind="danger" onPress={() => store.setOpen(false)}>Close</PressButton>}
         {pull.state === 'closed' && <PressButton testId="reopen-pull" onPress={() => store.setOpen(true)}>Reopen</PressButton>}
+        </div>
       </div>
       <div style={{ display: 'flex', flexShrink: 0, width: '100%', height: 1, backgroundColor: colors.hairline }} />
       {(state.busy || state.said || state.problem) && (

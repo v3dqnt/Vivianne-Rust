@@ -2,7 +2,7 @@
 // small bar, and the picked one's whole account of the range on the right (limits, figures, models). More agents only
 // make the list longer. Everything is what the agent itself last said; opening the page starts none of them. Its
 // account, email and plan are not shown.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@gpuix/react'
 import type { AgentUsage } from '../../bridge'
 import { BrandTile } from '../../ui/brand'
@@ -14,13 +14,32 @@ import { Card, Note } from './parts'
 
 type Limit = AgentUsage['limits'][number]
 
-/** `warn`: a limit, red once nearly used up. A model's part of the tokens is never a warning. */
+/** A share that grows from nothing to its size the first time it is drawn, unless motion is turned down. */
+function useGrown(): number {
+  const { reducedMotion } = useLook()
+  const [grown, grow] = useState(reducedMotion ? 1 : 0)
+  useEffect(() => {
+    if (reducedMotion) return grow(1)
+    const began = Date.now()
+    const timer = setInterval(() => {
+      const t = Math.min(1, (Date.now() - began) / 450)
+      grow(1 - (1 - t) ** 3)
+      if (t === 1) clearInterval(timer)
+    }, 16)
+    return () => clearInterval(timer)
+  }, [reducedMotion])
+  return grown
+}
+
+/** `warn`: a limit, amber as it gets close and red once nearly used up. A model's part of the tokens is never a warning. */
 function Bar({ share, height = 6, warn = true }: { share: number; height?: number; warn?: boolean }) {
   const { colors } = useLook()
   const used = Math.min(1, Math.max(0, share))
+  const grown = useGrown()
+  const ink = !warn ? colors.accentText : used > 0.85 ? colors.danger : used > 0.7 ? colors.warning : colors.accentText
   return (
     <div role="img" aria-label={`${Math.round(used * 100)}% used`} style={{ display: 'flex', height, borderRadius: height / 2, backgroundColor: colors.recess }}>
-      <div style={{ height, width: `${used * 100}%`, borderRadius: height / 2, backgroundColor: warn && used > 0.85 ? colors.danger : colors.accentText }} />
+      <div style={{ height, width: `${used * grown * 100}%`, borderRadius: height / 2, backgroundColor: ink }} />
     </div>
   )
 }
@@ -72,11 +91,11 @@ function Limits({ agent }: { agent: AgentUsage }) {
 }
 
 function Figures({ agent }: { agent: AgentUsage }) {
-  const { colors, scale } = useLook()
+  const { scale } = useLook()
   return (
     <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {agent.figures.map(figure => (
-        <div key={figure.label} style={{ display: 'flex', flexDirection: 'column', gap: 2, flexGrow: 1, flexBasis: 110 * scale, padding: 10 * scale, borderRadius: radius.control, backgroundColor: colors.surface2 }}>
+        <div key={figure.label} style={{ display: 'flex', flexDirection: 'column', gap: 2, flexGrow: 1, flexBasis: 110 * scale, minWidth: 0 }}>
           <Note>{figure.label}</Note>
           <Text size="lg" weight={600} second oneLine>{figure.value}</Text>
         </div>

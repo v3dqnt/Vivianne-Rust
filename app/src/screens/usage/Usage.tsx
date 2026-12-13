@@ -3,12 +3,14 @@
 import { useEffect, useState } from 'react'
 import type { usage, UsageAsk, UsagePage } from '../../bridge'
 import { Choice } from '../../ui/controls'
+import { Icon } from '../../ui/icon'
 import { Scroll, Standing } from '../../ui/page'
 import { useResource } from '../../ui/resource'
 import { Text } from '../../ui/text'
+import { useLook } from '../../ui/theme'
 import { Agents } from './Agents'
 import { Charts } from './Charts'
-import { Card, Heading, Note, Stats } from './parts'
+import { Card, Heading, Note, Summary } from './parts'
 import { Tables } from './Tables'
 import { Year } from './Year'
 
@@ -22,20 +24,24 @@ const LOOK_EVERY = 2000
 const LIMITS_EVERY = 60_000
 
 function Body({ page, ask, onAsk, onRefresh }: { page: UsagePage; ask: UsageAsk; onAsk: (ask: UsageAsk) => void; onRefresh: () => Promise<void> }) {
+  const { colors } = useLook()
   return (
     <>
-      {page.totals.map((figures, at) => <Stats key={at} figures={figures} />)}
-      <Note>{page.note}</Note>
       {page.agents.length > 0 && (
         <>
           <Heading title="Coding agents" hint="Limits are read live from each agent's own account, every minute while this page is open. Pick an agent to see its limits, figures and models." />
           <Agents agents={page.agents} onRefresh={onRefresh} />
         </>
       )}
+      <Summary rows={page.totals} />
+      <Note>{page.note}</Note>
       <Heading title="Tokens and cost" hint="Day by day, in the range picked above." />
       {page.quiet ? (
         <Card>
-          <Text tone="muted">Nothing recorded in this range. Graphs and tables fill in as you chat.</Text>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, paddingTop: 20, paddingBottom: 20 }}>
+            <Icon name="chart" color={colors.accentText} size={24} />
+            <Text tone="muted">Nothing recorded in this range. Graphs and tables fill in as you chat.</Text>
+          </div>
         </Card>
       ) : (
         <>

@@ -1,7 +1,9 @@
 // The window: the sidebar beside the page. Settings opens as a box over both.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGpuix } from '@gpuix/react'
-import { devServer as bridgeDevServer, openAddress as bridgeOpenAddress, settings, terminal } from '../../bridge'
+import { devServer as bridgeDevServer, openAddress as bridgeOpenAddress, repository, settings, terminal, type Machine } from '../../bridge'
+import { changesFor } from '../changes/Changes'
+import { preload } from './preload'
 import { IconButton } from '../../ui/button'
 import { framed } from '../../ui/frame'
 import { MessageBoxContext, type MessageBox } from '../../ui/messageBox'
@@ -23,6 +25,7 @@ import { useMembers } from './useMembers'
 import { useShell } from './useShell'
 import { useShortcuts } from './useShortcuts'
 import { fill } from '../../ui/layout'
+import { Drawer, PageFade } from '../../ui/motion'
 
 interface Props {
   session: Session
@@ -36,9 +39,11 @@ interface Props {
   /** Shared projects. Without it the sidebar's menu lists none, and nothing is asked of the service until their page
    * is opened. */
   shared?: ExploreCalls
+  /** The other machines and their threads, for the sidebar. */
+  remote?: () => Machine[]
 }
 
-function Window({ session, at, pickFolder, pickPicture, shared, devServer = bridgeDevServer, openAddress = bridgeOpenAddress }: Props) {
+function Window({ session, at, pickFolder, pickPicture, shared, remote, devServer = bridgeDevServer, openAddress = bridgeOpenAddress }: Props) {
   const { colors } = useLook()
   const { renderer } = useGpuix()
   const pick: PickFolder = pickFolder ?? (async () => (await renderer?.promptForPaths?.({ files: false, directories: true, prompt: 'Export here' }))?.[0] ?? null)
@@ -59,6 +64,12 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
   useEffect(() => () => shells.closeAll(), [shells])
   const thread = shell.page.name === 'thread' ? shell.page.id : null
   const folder = shell.sidebar?.workspace
+  // A moment after a project opens, its pull requests, issues and changes are read, so their pages open at once.
+  useEffect(() => {
+    if (!folder) return
+    const soon = setTimeout(() => void preload(folder, { repository, changes: changesFor }), 1500)
+    return () => clearTimeout(soon)
+  }, [folder])
   const focusMessage = () => {
     if (shell.page.name === 'thread' && message.current.focus) return message.current.focus()
     message.current.wanted = true
@@ -84,7 +95,7 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
   )
   const settingsOpen = inSettings && !!folder
   const closeSettings = () => setInSettings(false)
-  const side = sidebarOpen && <Sidebar shell={shell} onLeft={onLeft} onCollapse={toggleSidebar} onSettings={() => setInSettings(true)} members={members} pickPicture={picture} pickFolder={pick} />
+  const side = <Drawer open={sidebarOpen} width={SIDEBAR_WIDTH}><Sidebar remote={remote} shell={shell} onLeft={onLeft} onCollapse={toggleSidebar} onSettings={() => setInSettings(true)} members={members} pickPicture={picture} pickFolder={pick} /></Drawer>
   return (
     <MessageBoxContext.Provider value={message}>
     <Surface>
@@ -100,9 +111,9 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
             <IconButton icon="close" label="Dismiss" onPress={shell.dismiss} />
           </div>
         )}
-        <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
+        <PageFade page={pageKey(shell.page)} style={fill}>
           <Body shell={shell} shared={shared} onSettings={() => setInSettings(true)} />
-        </div>
+        </PageFade>
         </>
         {terminalOpen && folder && <UnderTerminal folder={folder} open={shells.open} beside={sidebarOpen ? SIDEBAR_WIDTH : 0} onClose={closeTerminal} />}
       </div>
@@ -111,6 +122,11 @@ function Window({ session, at, pickFolder, pickPicture, shared, devServer = brid
     </Surface>
     </MessageBoxContext.Provider>
   )
+}
+
+/** What counts as another page for the fade: the page, and the thread or trace it shows. */
+function pageKey(page: Page): string {
+  return 'id' in page ? `${page.name} ${page.id}` : page.name
 }
 
 export function App(props: Props) {

@@ -126,7 +126,7 @@ impl Chat {
         self.persist_box(state);
     }
 
-    fn use_agent(&self, agent: Agent, choice: &ModelChoice) {
+    pub(super) fn use_agent(&self, agent: Agent, choice: &ModelChoice) {
         let mut state = self.lock();
         state.session.switch_agent(agent, choice.context_window);
         state.routed = None;

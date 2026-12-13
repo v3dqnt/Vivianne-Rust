@@ -107,6 +107,22 @@ export function openApp(workspace: string, onUpdates: (batch: AppUpdate[]) => vo
   }
 }
 
+/** What a thread's row says on hover: where it came from and how much of it there is. */
+export interface ThreadInfo {
+  origin: string
+  provider: string
+  model: string
+  mode: string
+  turns: number
+  updatedAt: number
+  workspace: string
+}
+
+export const threadInfo = (id: string): ThreadInfo | null => {
+  const raw = native.threadInfo(id)
+  return raw ? JSON.parse(raw) : null
+}
+
 export const machines = {
   list: (): Machine[] => JSON.parse(native.machinesList()),
   onScreen: native.machinesOnScreen,
@@ -116,3 +132,6 @@ export const machines = {
   type: native.machineType,
   closePane: native.machineClosePane,
 }
+
+/** Brings in other agents' sessions for this folder, when the setting allows; how many threads it made. */
+export const autoImport = async (workspace: string): Promise<number> => Number(await native.autoImport(workspace))

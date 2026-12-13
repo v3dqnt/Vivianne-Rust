@@ -3,11 +3,11 @@ import type { Appearance, FileAccess, LayoutPage, Reliability, UpdateStatus } fr
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { SkillRow } from './types/skills'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
-import type { SavedMachine } from './types/savedMachines'
+import type { ConfigHost, MachineCheck, SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
-import type { AdvisorsPage, AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, MediaPicks, MediaService, ProviderForm, Providers, Effort, Routing, Sorter, Sorters, TriedRequest } from './types/providers'
+import type { AdvisorsPage, AgentAuth, AgentReport, AgentSession, CodingAgent, CustomProvider, KeyPool, MediaPicks, MediaService, ProviderForm, Providers, Effort, Routing, Sorter, Sorters, TriedRequest } from './types/providers'
 import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
 import { native } from './native'
 
@@ -86,6 +86,12 @@ export const providers = {
 }
 
 export const codingAgents = {
+  autoImport: (): boolean => native.autoImportOn(),
+  setAutoImport: (on: boolean): void => native.setAutoImport(on),
+  /** The sessions the agent remembers for this folder. */
+  sessions: async (id: string, folder: string): Promise<AgentSession[]> => JSON.parse(await native.agentSessions(id, folder)),
+  /** Brings one in as a thread of this folder; the thread's id. */
+  importSession: (id: string, session: AgentSession, folder: string): Promise<string> => native.importSession(id, session.id, session.title, folder),
   list: async (): Promise<CodingAgent[]> => JSON.parse(await native.codingAgents()),
   check: async (id: string, thorough: boolean): Promise<AgentAuth> => JSON.parse(await native.checkAgent(id, thorough)),
   signIn: async (id: string, method: string): Promise<AgentAuth> => JSON.parse(await native.signInAgent(id, method)),
@@ -189,6 +195,11 @@ export const savedMachines = {
   add: (target: string, label = '') => native.addMachine(target, label),
   setEnabled: (id: string, on: boolean) => native.setMachineEnabled(id, on),
   remove: (id: string) => native.removeMachine(id),
+  rename: (id: string, label: string) => native.renameMachine(id, label),
+  configHosts: (): ConfigHost[] => JSON.parse(native.sshConfigHosts()),
+  check: async (target: string, trustNewKey = false): Promise<MachineCheck> => JSON.parse(await native.checkMachine(target, trustNewKey)),
+  installPlan: async (target: string): Promise<InstallPlan> => JSON.parse(await native.installPlan(target)),
+  install: (target: string): Promise<string> => native.installViv(target),
   reconnect: (id: string) => native.reconnectMachine(id),
 }
 

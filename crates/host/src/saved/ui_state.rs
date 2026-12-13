@@ -36,6 +36,9 @@ pub struct State {
     /// How diffs are shown.
     #[serde(default)]
     pub diff: crate::saved::diff_prefs::DiffPrefs,
+    /// Whether other coding agents' sessions are brought in on their own. Unset means yes.
+    #[serde(default)]
+    pub import_sessions: Option<bool>,
     /// Settings, Appearance.
     #[serde(default, deserialize_with = "crate::saved::appearance::lenient")]
     pub appearance: crate::saved::appearance::Appearance,
@@ -77,6 +80,15 @@ pub fn save_thread(thread: &str, controls: ThreadControls) {
             s.threads.insert(thread.to_owned(), controls);
         });
     }
+}
+
+#[must_use]
+pub fn import_sessions() -> bool {
+    load().import_sessions.unwrap_or(true)
+}
+
+pub fn save_import_sessions(on: bool) {
+    update_at(&file(), |s| s.import_sessions = Some(on));
 }
 
 pub fn save_model(provider: &str, model: &str) {
@@ -181,6 +193,7 @@ mod tests {
         assert_eq!(
             read_at(&path),
             State {
+                import_sessions: None,
                 model: Some(("p".into(), "m".into())),
                 rail_tab: Some("files".into()),
                 rail_collapsed: Vec::new(),

@@ -26,8 +26,8 @@ function Assigned({ linear }: { linear: Linear }) {
   )
 }
 
-function Picked({ repo, number, changed }: { repo: IssuesRepository; number: number; changed: () => void }) {
-  const of = useResource(() => repo.issue(number), String(number))
+function Picked({ repo, number, changed, keep }: { repo: IssuesRepository; number: number; changed: () => void; keep?: string }) {
+  const of = useResource(() => repo.issue(number), String(number), undefined, keep && `issue ${keep}`)
   return (
     <Scroll id={String(number)}>
       <Read of={of}>
@@ -51,10 +51,11 @@ function Picked({ repo, number, changed }: { repo: IssuesRepository; number: num
   )
 }
 
-export function Issues({ repository: repo, linear }: { repository: IssuesRepository; linear: Linear }) {
+/** `keep` (the folder) keeps what was read while the app runs, so coming back shows it at once. */
+export function Issues({ repository: repo, linear, keep }: { repository: IssuesRepository; linear: Linear; keep?: string }) {
   const [closed, setClosed] = useState(false)
   const [picked, setPicked] = useState<number | null>(null)
-  const list = useResource(() => repo.issues(closed), String(closed))
+  const list = useResource(() => repo.issues(closed), String(closed), undefined, keep && `issues ${keep}`)
   return (
     <Panes>
       <Pane testId="pane-list" width={360}>
@@ -89,7 +90,7 @@ export function Issues({ repository: repo, linear }: { repository: IssuesReposit
         </Scroll>
       </Pane>
       <Pane testId="pane-detail">
-        {picked === null ? <Nothing title="Pick an issue." hint="Its words and comments show here." /> : <Picked key={picked} repo={repo} number={picked} changed={() => void list.reload()} />}
+        {picked === null ? <Nothing title="Pick an issue." hint="Its words and comments show here." /> : <Picked key={picked} repo={repo} number={picked} keep={keep} changed={() => void list.reload()} />}
       </Pane>
     </Panes>
   )

@@ -1,8 +1,9 @@
-// The grouped list every redesigned Settings page is built from: a small caption over a rounded list of rows, each row
+// The grouped list every redesigned Settings page is built from: a name beside or over a rounded list of rows, each row
 // a coloured mark, a title with a line under it, and its control at the end.
 import { Children, Fragment, isValidElement, memo, type ReactElement, type ReactNode } from 'react'
 import { Icon, type IconName } from '../../ui/icon'
 import { Text } from '../../ui/text'
+import { Headed } from './Group'
 import { radius, useLook } from '../../ui/theme'
 
 /** Every row a list holds, fragments opened up, so a rule can go between each. */
@@ -15,11 +16,7 @@ function joined(children: ReactNode): ReactNode[] {
 function SectionView({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   const { colors } = useLook()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 8 }}>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingLeft: 10, paddingRight: 10 }}>
-        <Text size="xs" tone="subtle" weight={500}>{title}</Text>
-        {note && <Text size="xs" tone="subtle">{note}</Text>}
-      </div>
+    <Headed title={title} hint={note}>
       <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
         {joined(children).map((row, at) => (
           <Fragment key={at}>
@@ -28,11 +25,11 @@ function SectionView({ title, note, children }: { title: string; note?: string; 
           </Fragment>
         ))}
       </div>
-    </div>
+    </Headed>
   )
 }
 
-/** A small caption over a rounded list: what the list is, then its rows. */
+/** A rounded list under or beside its name: what the list is, then its rows. */
 export const Section = memo(SectionView)
 
 function MarkView({ icon }: { color?: string; icon: IconName }) {

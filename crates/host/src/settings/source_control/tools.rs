@@ -37,7 +37,6 @@ pub fn standing(found: &Found, token: bool) -> String {
         ("GitHub", _) if token => "Uses the token saved in Settings.".to_owned(),
         ("GitHub", Some(_)) => "The GitHub CLI is not signed in.".to_owned(),
         ("GitHub", None) => "Not set up.".to_owned(),
-        ("Jujutsu", _) => "Coming soon.".to_owned(),
         (_, Some(_)) if probe.used => "Available.".to_owned(),
         (_, Some(_)) => "Found on this computer. Vivianne does not work with it yet.".to_owned(),
         (_, None) => "Not found. Vivianne does not work with it yet.".to_owned(),

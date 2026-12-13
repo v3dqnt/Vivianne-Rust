@@ -55,7 +55,8 @@ function Table({ table }: { table: UsageTable }) {
         </div>
         {widths.map((width, column) => (
           <div key={column} style={{ display: 'flex', width, flexShrink: 0, justifyContent: 'end' }}>
-            <text style={figure}>{table.rows.map(cells => cells[column + 1] ?? '').join(String.fromCharCode(10))}</text>
+            {/* The total and the cost are what is compared; the parts that make them up sit back. */}
+            <text style={column < widths.length - 2 ? { ...figure, color: colors.inkSubtle } : figure}>{table.rows.map(cells => cells[column + 1] ?? '').join(String.fromCharCode(10))}</text>
           </div>
         ))}
       </div>

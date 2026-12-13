@@ -68,3 +68,16 @@ test('a pull request is read, commented on, reviewed and merged only after its m
   expect(await screen.there('problem')).toBe(false)
   screen.unmount()
 }, 60_000)
+
+test('coming back to the page shows its pull requests at once, before GitHub answers again', async () => {
+  const { repo } = standIn()
+  let reads = 0
+  const slow: ReviewsRepository = { ...repo, pulls: closed => (++reads === 1 ? repo.pulls(closed) : new Promise(() => {})) }
+  const first = await mount(<Reviews repository={slow} keep="/work/kept" deliver={async () => {}} />)
+  await first.until(() => first.there('pull-7'))
+  first.unmount()
+  const again = await mount(<Reviews repository={slow} keep="/work/kept" deliver={async () => {}} />)
+  expect(await again.there('pull-7')).toBe(true)
+  expect(reads).toBe(2)
+  again.unmount()
+}, 120_000)

@@ -209,3 +209,17 @@ mod tests {
         assert_eq!(recent(&all, Path::new("/w"), &[]).count(), RECENT);
     }
 }
+
+/// What a thread's row says on hover, read from disk only when asked.
+#[must_use]
+pub fn thread_info(id: &str) -> Option<vivianne_runtime::store::ThreadInfo> {
+    let mut info = vivianne_runtime::store::info(id)?;
+    // A coding agent's thread is saved under internal ids: say its name instead.
+    if info.provider == vivianne_providers::acp::PROVIDER {
+        "Coding agent".clone_into(&mut info.provider);
+        if let Some(name) = vivianne_providers::acp::known_name(&info.model) {
+            info.model = name;
+        }
+    }
+    Some(info)
+}

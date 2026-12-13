@@ -11,7 +11,7 @@ import { Menu, type MenuEntry } from '../../ui/menu'
 import { radius, useLook } from '../../ui/theme'
 import type { Shell } from './useShell'
 
-const HEIGHT = 132
+const HEIGHT = 88
 const WIDTH = 247
 const LIGHT = '#fffffff2'
 const shade = (alpha: string) => `#000000${alpha}`
@@ -67,7 +67,7 @@ export function Banner({ sidebar, shell, members, pickPicture, lights }: {
   ]
   const gradient = { type: 'linear-gradient' as const, angle: 135, stops: [{ color: `hsl(${hue}, 45%, 36%)`, position: 0 }, { color: `hsl(${(hue + 50) % 360}, 45%, 16%)`, position: 1 }] as const }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', height: HEIGHT, flexShrink: 0 }}>
+    <div testId="banner" style={{ display: 'flex', flexDirection: 'column', position: 'relative', height: HEIGHT, flexShrink: 0 }}>
       <div style={{ position: 'absolute', top: 0, left: 0, width: WIDTH, height: HEIGHT, ...(sidebar.banner ? {} : { background: { ...gradient, stops: [...gradient.stops] as [never, never] } }) }}>
         {sidebar.banner && (
           <div testId="banner-picture" style={{ display: 'flex' }}>
@@ -80,7 +80,7 @@ export function Banner({ sidebar, shell, members, pickPicture, lights }: {
         {lights && <TrafficLights />}
       </div>
       {framed ? <DragArea /> : <div style={{ display: 'flex', flexGrow: 1 }} />}
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 10, paddingRight: 10, paddingTop: 24, paddingBottom: 10, flexShrink: 0, background: { type: 'linear-gradient', angle: 180, stops: [{ color: shade('00'), position: 0 }, { color: shade('bf'), position: 1 }] } }}>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 10, paddingRight: 10, paddingTop: 8, paddingBottom: 10, flexShrink: 0, background: { type: 'linear-gradient', angle: 180, stops: [{ color: shade('00'), position: 0 }, { color: shade('bf'), position: 1 }] } }}>
         <Menu
           grow
           entries={entries}

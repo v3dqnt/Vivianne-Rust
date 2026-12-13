@@ -41,7 +41,7 @@ export function Cluster({ indices, items, newest, live, flipped, store }: {
         {failed > 0 && <Text tone="danger" size="xs">{`${failed} failed`}</Text>}
       </Button>
       {open && (
-        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 6, paddingTop: 4, paddingBottom: 4, paddingLeft: 2 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 4, paddingTop: 4, paddingBottom: 4, paddingLeft: 2 }}>
           {items.map((item, at) => {
             const index = indices[at]!
             if (item.kind === 'thought') return <Thought key={index} text={item.value} index={index} live={live && at === items.length - 1} open={flipped.includes(`thought-${index}`)} store={store} />

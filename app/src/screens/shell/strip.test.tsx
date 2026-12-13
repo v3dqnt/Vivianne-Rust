@@ -15,7 +15,7 @@ test('the sidebar is hidden from its own button and brought back from the strip 
   await screen.until(() => screen.there('workspace'))
 
   await screen.press('toggle-sidebar')
-  expect(await screen.there('workspace')).toBe(false)
+  await screen.until(async () => !(await screen.there('workspace')))
 
   await screen.press('toggle-sidebar')
   await screen.until(() => screen.there('workspace'))
@@ -97,5 +97,15 @@ test("Pair's back arrow returns to the thread last looked at, and to Home when t
   await screen.press('page-pair')
   await screen.press('pair-back')
   await screen.until(() => screen.there('composer'))
+  screen.unmount()
+}, 120_000)
+
+test('resting the pointer on a thread says where it came from and what it ran on', async () => {
+  const screen = await mount(<App session={createSession(workspace())} />)
+  await answered(screen)
+  const row = tree(screen.renderer).map(({ node }) => node.testId).find(id => id?.startsWith('thread-'))!
+  await screen.hover(row)
+  await screen.shows('Created in Vivianne')
+  await screen.shows('1 message from you')
   screen.unmount()
 }, 120_000)

@@ -51,17 +51,25 @@ export function Heading({ title, hint }: { title: string; hint?: string }) {
 
 export const Note = ({ children, testId }: { children: string; testId?: string }) => <Text testId={testId} size="xs" tone="muted">{children}</Text>
 
-/** The range's headline numbers, each in a tile of its own: the name small above, the number large. */
-export function Stats({ figures }: { figures: { label: string; value: string }[] }) {
+/** The range's headline numbers, in one card: a line of them for each group, in even columns. */
+export function Summary({ rows }: { rows: { label: string; value: string }[][] }) {
+  const { colors, scale } = useLook()
   return (
-    <Side>
-      {figures.map(figure => (
-        <Card key={figure.label} wide={150} gap={6}>
-          <Note>{figure.label}</Note>
-          <Text size="title" weight={600} second oneLine>{figure.value}</Text>
-        </Card>
+    <Card gap={14}>
+      {rows.map((figures, at) => (
+        <div key={at} style={{ display: 'flex', flexDirection: 'column', gap: 14 * scale }}>
+          {at > 0 && <div style={{ height: 1, flexShrink: 0, backgroundColor: colors.hairline }} />}
+          <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 14 * scale }}>
+            {figures.map(figure => (
+              <div key={figure.label} style={{ display: 'flex', flexDirection: 'column', gap: 2, flexGrow: 1, flexBasis: 160 * scale, minWidth: 0 }}>
+                <Note>{figure.label}</Note>
+                <Text size="lg" weight={600} second oneLine>{figure.value}</Text>
+              </div>
+            ))}
+          </div>
+        </div>
       ))}
-    </Side>
+    </Card>
   )
 }
 

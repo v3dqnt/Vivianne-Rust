@@ -51,6 +51,16 @@ export function Approval({ id, title, answer, store }: { id: string; title: stri
       {answer === null ? (
         <div style={{ display: 'flex', flexDirection: 'row', gap: 8 }}>
           <PressButton testId={`allow-${id}`} kind="primary" onPress={() => store.answer(id, true)}>Allow</PressButton>
+          <PressButton
+            testId={`allow-auto-${id}`}
+            label="Allow, and switch this thread to Auto so it stops asking"
+            onPress={() => {
+              store.setMode('auto')
+              store.answer(id, true)
+            }}
+          >
+            Allow and use Auto
+          </PressButton>
           <PressButton testId={`deny-${id}`} onPress={() => store.answer(id, false)}>Deny</PressButton>
         </div>
       ) : (

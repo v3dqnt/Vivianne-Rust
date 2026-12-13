@@ -1,4 +1,5 @@
 // What the window shows, and what the sidebar can do about it.
+import { autoImport } from '../../bridge'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useGpuix } from '@gpuix/react'
 import type { Sidebar } from '../../bridge'
@@ -32,6 +33,12 @@ export function useShell(session: Session, at: Page = { name: 'home', tab: 'libr
     read()
     return stop
   }, [session, read])
+
+  // Other agents' sessions for the open project are brought in once, and then listed with its own threads.
+  const workspace = sidebar?.workspace
+  useEffect(() => {
+    if (workspace) autoImport(workspace).then(made => made > 0 && read(), () => {})
+  }, [workspace, read])
 
   useEffect(
     () =>

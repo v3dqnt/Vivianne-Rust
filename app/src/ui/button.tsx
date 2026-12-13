@@ -87,12 +87,17 @@ export function PressButton({ children, onPress, kind = 'secondary', selected, t
 
 /** One line of a list; Up and Down move to the tab stop before and after. `end` sits beside the part that is pressed, never inside it: a press reaches every clickable
  * element under it. */
-export function Row({ label, onPress, selected, children, end, testId, onMenu }: {
+export function Row({ label, onPress, selected, marked, children, end, testId, onMenu, onFocus, onBlur }: {
   label: string
   onPress: () => void
   /** Asks for the row's own menu: a right click, or Shift+F10. */
   onMenu?: () => void
+  /** The keyboard arriving on the row and leaving it. */
+  onFocus?: () => void
+  onBlur?: () => void
   selected?: boolean
+  /** The picked fill is drawn by the list behind the row, so the row paints none of its own. */
+  marked?: boolean
   children: ReactNode
   end?: ReactNode
   testId?: string
@@ -109,9 +114,9 @@ export function Row({ label, onPress, selected, children, end, testId, onMenu }:
         flexShrink: 0,
         paddingRight: end ? 2 : 0,
         borderRadius: radius.control,
-        backgroundColor: selected ? colors.surface3 : 'transparent',
+        backgroundColor: selected && !marked ? colors.surface3 : 'transparent',
         // Half as strong under the pointer as when picked, so the picked row still stands out.
-        hover: { backgroundColor: selected ? colors.surface3 : colors.surface2 },
+        hover: { backgroundColor: !selected ? colors.surface2 : marked ? 'transparent' : colors.surface3 },
       }}
     >
       <Button
@@ -119,6 +124,8 @@ export function Row({ label, onPress, selected, children, end, testId, onMenu }:
         aria-label={label}
         aria-selected={selected}
         onClick={onPress}
+        onFocus={onFocus}
+        onBlur={onBlur}
         onKeyDown={event => {
           if (event.key === 'up') renderer.focusPrevious?.()
           if (event.key === 'down') renderer.focusNext?.()

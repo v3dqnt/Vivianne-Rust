@@ -19,7 +19,7 @@ Asked 2026-12-02, with screenshots of a settings page: Version control, Source c
 
 1. **Credits** (the named feature). `runtime/src/credits.rs`: pure `strip(message) -> (message, removed)`: only trailers and footers that match a recognised agent address or exact footer; humans, `Signed-off-by` and unknown addresses stay. Setting "Remove agent credits when merging", on by choice. On the app's squash: build the message from the PR title and its commits as GitHub would, strip, send `commit_title` and `commit_message`. Add "Enable auto-merge" (GraphQL, SQUASH) sending `commitHeadline`/`commitBody`. Merge queue on the base: say the setting does not apply, send nothing. Existing commits are never rewritten. Merges an agent runs itself in a shell, and merges on github.com, are not covered, and the setting says so.
 2. **Writing**: "Commit and pull request writing": Repository conventions (the last subjects of the branch go to the writer with "match these") or Plain; "Follow pull request templates"; "Writer model" (off: the thread's model). All feed `ui-base/src/suggest.rs`.
-3. **Version control and providers**: a settings page that detects `git`, `jj`, `gh`, `glab`, `tea`, `fj`, `az`, `cafe`, `origin` with their version and sign-in state, off the UI thread, with install hints. Only GitHub is used by the app; the others show "Found, not used by Vivianne yet" and have no switch that pretends otherwise. Jujutsu: "Coming soon".
+3. **Version control and providers**: a settings page that detects `git`, `jj`, `gh`, `glab`, `tea`, `fj`, `az`, `cafe`, `origin` with their version and sign-in state, off the UI thread, with install hints. Only GitHub is used by the app; the others show "Found, not used by Vivianne yet" and have no switch that pretends otherwise. Jujutsu: used in repositories that have it beside Git.
 4. **Linear**: a personal API key (stored as other keys are), and the Issues page can list its issues. 
 5. **Review guides (beta)**: a Guide tab on a pull request where the writer model explains the change and names decisions to check, reusing the reviewer's diff cut and safety.
 
@@ -27,7 +27,7 @@ Asked 2026-12-02, with screenshots of a settings page: Version control, Source c
 
 Built: the scope mechanism; removing agent credits on this app's squash merge and auto-merge; writing by repository conventions, pull request templates and a writer model; the Source control page with a row per detected tool, a refresh, and a GitHub switch (off: the app asks GitHub nothing for that project); Linear by a personal API key, listing the open issues assigned to the person on the Issues page; review guides (beta) as an Explain this change button on a pull request, not a tab; the reviewer, its trigger and its thread.
 
-Not built: working with GitLab, Forgejo, Gitea, Azure DevOps, GitCafe, Cursor Origin, Bitbucket or Jujutsu (their rows say so and have no switch). Not covered by design: merge queues, stacked pull requests, existing commits, merges made on github.com or by an agent's own command.
+Not built: working with GitLab, Forgejo, Gitea, Azure DevOps, GitCafe, Cursor Origin, Bitbucket, or Jujutsu without Git beside it (their rows say so and have no switch). Not covered by design: merge queues, stacked pull requests, existing commits, merges made on github.com or by an agent's own command.
 
 Checked 2026-12-03: the Linear query passes Linear's own validation without a key (only authentication is refused); it has not been run with a real key.
 

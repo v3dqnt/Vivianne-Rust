@@ -536,6 +536,7 @@ impl Chat {
         if state.running {
             return;
         }
+        let (provider, model) = (saved.provider.clone(), saved.model.clone());
         state.items = items::from_history(&saved.history);
         state.session.restore(saved.id, saved.history);
         state.session.set_mode(saved.mode);
@@ -548,8 +549,61 @@ impl Chat {
         };
         state.title = Some((saved.title.clone(), by));
         self.tell(ChatUpdate::Reset(state.items.clone()));
+        // A thread a coding agent worked in goes on with that agent, not with the model last picked.
+        if provider == crate::chat::models::AGENT_PROVIDER
+            && let Some(services) = crate::services::get()
+        {
+            state
+                .session
+                .use_harness(&model, services.acp.clone(), self.workspace.clone());
+            state.selection = vivianne_providers::env::Selection {
+                provider: provider.clone(),
+                model: model.clone(),
+            };
+            self.tell(ChatUpdate::Model {
+                provider: provider.clone(),
+                model: model.clone(),
+            });
+            if state.session.sandbox().is_some_and(|mode| {
+                mode != vivianne_tools::confinement::SandboxMode::DangerFullAccess
+            }) {
+                self.push(&mut state, Item::Notice("This thread goes on with its coding agent, which uses its own tools. The file access mode does not hold it.".to_owned()));
+            }
+            self.tell_controls(&state);
+        }
         self.tell(ChatUpdate::Title(saved.title));
+        // Any other thread goes on with the model it last used, when that provider still has a key.
+        let resume = (provider != crate::chat::models::AGENT_PROVIDER
+            && !model.is_empty()
+            && (state.selection.provider != provider || state.selection.model != model))
+            .then(|| {
+                state
+                    .models
+                    .iter()
+                    .find(|m| m.provider == provider && m.id == model)
+                    .cloned()
+                    .unwrap_or_else(|| crate::chat::models::ModelChoice {
+                        provider: provider.clone(),
+                        id: model.clone(),
+                        name: model.clone(),
+                        context_window: None,
+                        tools: None,
+                        agent_models: Vec::new(),
+                    })
+            });
+        let (team, access) = (state.session.team_wanted(), state.session.access());
         drop(state);
+        if let Some(choice) = resume
+            && let Ok(agent) = crate::chat::setup::agent_for(
+                &choice.provider,
+                &choice.id,
+                &self.workspace,
+                team,
+                Some(access),
+            )
+        {
+            self.use_agent(agent, &choice);
+        }
         self.restore_controls(&stored);
         self.refresh_changes();
         self.refresh_figures();

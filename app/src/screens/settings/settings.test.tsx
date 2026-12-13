@@ -94,7 +94,7 @@ test('a scheduled task is written in the box and listed', async () => {
   screen.unmount()
 }, 120_000)
 
-test('a wide window lays a page out as a grid of tiles', async () => {
+test("a wide window sets each section's name beside its card", async () => {
   const folder = mkdtempSync(join(tmpdir(), 'viv-settings-wide-'))
   const { api } = standIn()
   const screen = await mount(<Settings folder={folder} api={api} />, 1600, 900)

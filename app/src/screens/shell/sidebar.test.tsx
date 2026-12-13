@@ -82,3 +82,18 @@ test('the project menu lists the shared projects you belong to, and opens the on
   expect(await screen.there('home-library')).toBe(true)
   screen.unmount()
 }, 120_000)
+
+test('a machine\'s threads are listed in the sidebar, dimmed when cached, and open the Machines tab', async () => {
+  const list = () => [
+    { id: 'm0', label: 'Build box', badge: '', status: 'Connected', cached: false, threads: [{ id: 't1', title: 'Fix the linker', state: 'running' }], runs: [], panes: [] },
+    { id: 'm1', label: 'Idle box', badge: '', status: 'Connected', cached: false, threads: [], runs: [], panes: [] },
+  ]
+  const screen = await mount(<App session={session()} remote={list} />)
+  await screen.until(() => screen.there('workspace'))
+  await screen.shows('Fix the linker')
+  expect(await screen.there('remote-thread-m0-t1')).toBe(true)
+  expect(await screen.there('remote-thread-m1-t1')).toBe(false)
+  await screen.press('remote-thread-m0-t1')
+  await screen.shows('Other computers you reach over SSH')
+  screen.unmount()
+}, 120_000)

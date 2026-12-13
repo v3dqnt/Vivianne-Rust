@@ -66,13 +66,14 @@ test('a command, a model, a thinking level and a file are chosen, and the newest
   expect(store.snapshot().attachments).toEqual([])
 
   store.apply([
-    // What a thread has used is shown once something has been said in it.
+    // What a thread has used is not shown under the box: the box stays quiet.
     { kind: 'reset', value: [{ kind: 'user', value: 'go' }] },
     { kind: 'changes', value: { undoable: true, summary: null } },
     { kind: 'sign_in', value: { agent: 'codex', name: 'Codex', command: 'codex login' } },
     { kind: 'figures', value: { branch: 'main', usage: '1.2k tokens', plan: null, contextWindow: null } },
   ])
-  await until(() => said().includes('1.2k tokens') && said().includes('codex login'))
+  await until(() => said().includes('codex login'))
+  expect(said()).not.toContain('1.2k tokens')
   if (process.env.SHOT) await window.screenshot({ path: process.env.SHOT })
   await press('signed-in')
   expect(asked.at(-1)).toEqual(['signedIn', 'Codex'])

@@ -36,7 +36,7 @@ export function ModelMenu({ state, store, onSettings }: { state: ThreadState; st
   const agent = state.agent
   const label = agent ? agent.label : (state.model ?? 'Model')
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'end', justifyContent: 'center' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'end', justifyContent: 'center', minWidth: 0, flexShrink: 1 }}>
       <MenuButton testId="model" label={shortened(label)} tip={agent ? "The agent's own model" : 'Model'} open={open} press={opener.press} />
       {open && (
         <Floating role="dialog" testId="model-list" side="top" align="end" width={WIDTH} padding={0} onEscape={store.closePicker} onOutside={opener.outside}>

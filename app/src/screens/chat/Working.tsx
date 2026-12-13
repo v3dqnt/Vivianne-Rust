@@ -1,6 +1,6 @@
-// Over the message box while a run works: what it is doing, from what it has shown so far, and for how long.
+// At the end of the transcript while a run works: what it is doing, from what it has shown so far, and for how long.
 import type { Item } from '../../bridge'
-import { Breathing, elapsed, PixelGrid, useSince } from '../../ui/loader'
+import { Breathing, elapsed, MetalDrop, useSince } from '../../ui/loader'
 import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import type { ThreadState } from './store'
@@ -21,11 +21,11 @@ function doing(items: Item[], retry: ThreadState['retry']): string {
 }
 
 export function Working({ state, since }: { state: ThreadState; since: number }) {
-  const { colors } = useLook()
+  const { scale } = useLook()
   const ms = useSince(since)
   return (
     <div testId="working" role="status" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 10, paddingLeft: 4, paddingRight: 4 }}>
-      <PixelGrid testId="working-grid" color={colors.ink} />
+      <MetalDrop testId="working-grid" size={16 * scale} />
       <Breathing>
         <Text testId="working-doing" weight={500} oneLine>{doing(state.items, state.retry)}</Text>
       </Breathing>

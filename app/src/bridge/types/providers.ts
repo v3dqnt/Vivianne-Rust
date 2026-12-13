@@ -70,6 +70,13 @@ export interface AdvisorsPage {
   max: number
 }
 
+export interface AgentSession {
+  id: string
+  title: string
+  cwd: string
+  updatedAt: string
+}
+
 export interface CodingAgent {
   id: string
   name: string
