@@ -109,6 +109,15 @@ impl NativePairing {
     }
 
     #[napi(ts_return_type = "Promise<string>")]
+    pub fn allow_merge(&self) -> AsyncTask<Job> {
+        let page = self.page.clone();
+        read(move || async move {
+            page.allow_merge().await;
+            Ok(page.read().await)
+        })
+    }
+
+    #[napi(ts_return_type = "Promise<string>")]
     pub fn dismiss_notes(&self) -> AsyncTask<Job> {
         let page = self.page.clone();
         read(move || async move {

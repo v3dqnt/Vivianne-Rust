@@ -39,6 +39,7 @@ export function Pair({ calls, watch, copy, onBack, link }: {
                 connect={() => void of.run('Connecting', () => calls.connect())}
                 disconnect={() => void of.run('Disconnecting', () => calls.disconnect())}
                 dismiss={() => void of.run('Dismissing', () => calls.dismissNotes())}
+                allowMerge={() => void of.run('Merging', () => calls.allowMerge())}
                 say={text => void of.run('Sending', () => calls.send(text))}
               />
             ) : (

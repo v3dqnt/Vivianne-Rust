@@ -57,9 +57,10 @@ pub async fn ensure_server(session: &str) -> Result<(), String> {
         // A new process group, so closing the launching shell does not signal it.
         cmd.process_group(0);
     }
-    if cmd.spawn().is_err() {
+    if let Err(first) = cmd.spawn() {
         #[cfg(windows)]
         {
+            let _ = first;
             use std::os::windows::process::CommandExt as _;
             cmd.creation_flags(0x0000_0008 | 0x0000_0200 | 0x0800_0000);
             return finish_spawn(cmd.spawn(), session).await;
@@ -169,7 +170,7 @@ impl std::fmt::Debug for Connection {
 }
 
 /// The local `viv` that the loopback target runs: next to this program, else on the PATH.
-fn local_viv() -> Result<std::path::PathBuf, String> {
+pub(crate) fn local_viv() -> Result<std::path::PathBuf, String> {
     let name = if cfg!(windows) { "viv.exe" } else { "viv" };
     if let Ok(exe) = std::env::current_exe() {
         if exe.file_name().is_some_and(|n| n == name) {

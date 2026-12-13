@@ -51,12 +51,12 @@ async fn save_tokens_for(server_name: &str, tokens: &OAuthTokens) -> Result<(), 
             .await
             .map_err(|e| e.to_string())?;
     }
-    tokio::fs::write(
-        tokens_path(),
-        serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?,
-    )
-    .await
-    .map_err(|e| e.to_string())
+    let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
+    let path = tokens_path();
+    tokio::task::spawn_blocking(move || crate::host::write_private(&path, text.as_bytes()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 pub async fn load_tokens_for(server_name: &str) -> Option<OAuthTokens> {

@@ -526,3 +526,50 @@ pub fn thread_cmd(mut args: Vec<String>) -> Result<(), Usage> {
         ))),
     }
 }
+
+/// `viv trust [<folder>] [--remove] [--check]`: trusts a project folder (the current one by default), so its own
+/// programs may run: its language servers, `node_modules/.bin` and `.venv` tools, and its saved memory. `--check`
+/// only says whether it is trusted (exit 1 when not); `--remove` stops trusting it.
+pub fn trust_cmd(mut args: Vec<String>) -> Result<bool, Usage> {
+    let remove = take_switch(&mut args, "--remove");
+    let check = take_switch(&mut args, "--check");
+    if remove && check {
+        return Err(Usage("trust takes --remove or --check, not both".into()));
+    }
+    if args.len() > 1 {
+        return Err(Usage(format!(
+            "trust takes one folder, got `{}`",
+            args.join(" ")
+        )));
+    }
+    let folder = args
+        .first()
+        .map_or_else(workspace, std::path::PathBuf::from);
+    let shown = folder.display().to_string();
+    let spelled = folder.to_string_lossy().into_owned();
+    if check {
+        let trusted = vivianne_tools::host::project_trusted(&spelled);
+        println!(
+            "{shown}: {}",
+            if trusted { "trusted" } else { "not trusted" }
+        );
+        return Ok(trusted);
+    }
+    match vivianne_tools::host::set_project_trusted(&spelled, !remove) {
+        Ok(()) => {
+            println!(
+                "{shown}: {}",
+                if remove {
+                    "no longer trusted"
+                } else {
+                    "trusted: its own language servers, tools and memory may now run"
+                }
+            );
+            Ok(true)
+        }
+        Err(why) => {
+            eprintln!("viv: {why}");
+            Ok(false)
+        }
+    }
+}

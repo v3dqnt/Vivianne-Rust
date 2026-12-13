@@ -4,13 +4,13 @@ import type { Pairing } from '../../bridge'
 import { mount } from '../../ui/harness'
 import { Pair, type PairCalls } from './Pair'
 
-const unpaired: Pairing = { members: [{ name: 'You', you: true, presence: 'online', detail: 'Online' }], paired: false, myCode: 'AB-12', status: 'Not connected', tone: 'idle', connected: false, notes: [], chat: [], activity: [], lastSync: null, usage: "Partner's usage: not reported yet", problem: null, invites: [], link: null, project: 'app' }
+const unpaired: Pairing = { members: [{ name: 'You', you: true, presence: 'online', detail: 'Online' }], paired: false, myCode: 'AB-12', status: 'Not connected', tone: 'idle', connected: false, notes: [], heldMerge: false, chat: [], activity: [], lastSync: null, usage: "Partner's usage: not reported yet", problem: null, invites: [], link: null, project: 'app' }
 
 /** The calls the page makes, written down as they come. */
 function standIn(page: Pairing) {
   const asked: unknown[][] = []
   const note = (name: string) => async (...what: unknown[]) => (asked.push([name, ...what]), page)
-  const calls = { read: async () => page, pair: note('pair'), connect: note('connect'), disconnect: note('disconnect'), send: note('send'), dismissNotes: note('dismissNotes'), invite: note('invite'), revoke: note('revoke'), join: note('join'),
+  const calls = { read: async () => page, pair: note('pair'), connect: note('connect'), disconnect: note('disconnect'), send: note('send'), dismissNotes: note('dismissNotes'), allowMerge: note('allowMerge'), invite: note('invite'), revoke: note('revoke'), join: note('join'),
     preview: (link: string) => (link.startsWith('vivianne://join?') ? { ok: { code: 'c', name: 'Ana', project: 'site', remote: null } } : { problem: 'That is not a Vivianne invitation link.' }) } as unknown as PairCalls
   return { calls, asked }
 }
@@ -115,6 +115,17 @@ test('once paired: the talk and what the agents did side by side, Enter says a l
   await screen.press('dismiss-notes')
   await screen.until(() => asked.length === 3)
   expect(asked.slice(1)).toEqual([['disconnect'], ['dismissNotes']])
+  expect(said).not.toContain('Allow and merge')
+  screen.unmount()
+}, 120_000)
+
+test("a partner's changes to files that run code wait until they are allowed", async () => {
+  const { calls, asked } = standIn({ ...paired, notes: ["Your partner's latest changes touch files that run code (build.rs), so they were not merged."], heldMerge: true })
+  const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async () => {}} onBack={() => {}} />, 1100, 1600)
+  await screen.shows('Allow and merge')
+  await screen.press('allow-merge')
+  await screen.until(() => asked.length === 1)
+  expect(asked[0]).toEqual(['allowMerge'])
   screen.unmount()
 }, 120_000)
 

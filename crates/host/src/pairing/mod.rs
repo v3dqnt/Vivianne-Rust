@@ -15,7 +15,7 @@ pub use page::{PairPage, Pairing, Said};
 #[derive(Debug, Default)]
 pub struct PairedProjects;
 
-fn paired(project: Project) -> Option<Paired> {
+pub(crate) fn paired(project: Project) -> Option<Paired> {
     let pairing = project.pairing()?;
     Some(Paired {
         id: project.id,

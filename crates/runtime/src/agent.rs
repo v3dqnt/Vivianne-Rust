@@ -373,24 +373,11 @@ impl Agent {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(call.id.clone(), tx);
-        // What the person is asked to allow: what it runs, touches or types.
-        let detail = [
-            "command",
-            "path",
-            "text",
-            "signal",
-            "sessionId",
-            "job_id",
-            "task_id",
-        ]
-        .iter()
-        .find_map(|k| call.args[k].as_str())
-        .unwrap_or_default();
         send(
             events,
             AgentEvent::Approval {
                 id: call.id.clone(),
-                title: format!("{} {detail}", call.name).trim().to_owned(),
+                title: approval_title(call),
             },
         );
         rx.await.unwrap_or(false)
@@ -440,6 +427,14 @@ impl Agent {
                     self.tools.working_directory().get().display(),
                     self.tools.working_directory().root().display()
                 ),
+            );
+        }
+        let root = self.tools.working_directory().root();
+        if vivianne_tools::git::jj::is_jj(&root.to_string_lossy()) {
+            sections.set(
+                "version-control",
+                order::CONTEXT + 45,
+                "This repository uses Jujutsu beside Git: commit, branch (bookmarks), rebase and push with `jj`, not `git`.",
             );
         }
         if let Some(policy) = self
@@ -3282,6 +3277,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn in_a_jujutsu_repository_the_model_is_told_to_use_jj_and_elsewhere_nothing() {
+        for jj in [true, false] {
+            let root = std::env::temp_dir()
+                .join(format!("viv-jj-prompt-{}", uuid::Uuid::new_v4().simple()));
+            std::fs::create_dir_all(root.join(".git")).expect("dirs");
+            if jj {
+                std::fs::create_dir_all(root.join(".jj")).expect("dirs");
+            }
+            let provider = Scripted::new(vec![vec![ChatEvent::Text("ok".into()), ChatEvent::Done]]);
+            let agent = Agent::new(provider.clone(), "m", None, Toolbox::coding(&root));
+            let mut history = vec![Message::new(Role::User, "hi")];
+            let (tx, _rx) = unbounded_channel();
+            agent
+                .run(&mut history, &tx, Thinking::default())
+                .await
+                .expect("runs");
+            let system = provider.seen.lock().unwrap()[0]
+                .system
+                .clone()
+                .unwrap_or_default();
+            assert_eq!(system.contains("Jujutsu"), jj, "{system}");
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
+    #[tokio::test]
     async fn a_file_tools_edit_goes_into_the_edit_history_with_its_message() {
         let base =
             std::env::temp_dir().join(format!("viv-agent-edits-{}", uuid::Uuid::new_v4().simple()));
@@ -3866,5 +3887,123 @@ three
             5
         );
         assert_eq!(answers.iter().filter(|a| a.contains("the most")).count(), 2);
+    }
+}
+
+/// What an approval card says: enough to decide on. A command that asks to leave the sandbox says so first and why; a
+/// task that will run later unattended shows when and what it will be told; a write says how much it writes.
+#[must_use]
+pub fn approval_title(call: &ToolCall) -> String {
+    let text = |k: &str| call.args[k].as_str().unwrap_or("").trim().to_owned();
+    let short = |t: &str, n: usize| {
+        let mut cut: String = t.chars().take(n).collect();
+        if t.chars().count() > n {
+            cut.push('…');
+        }
+        cut.replace('\n', " ")
+    };
+    let escalation = text("sandbox_permissions");
+    let mut title = if escalation.is_empty() {
+        String::new()
+    } else {
+        let why = text("justification");
+        format!(
+            "Outside the sandbox ({escalation}){}: ",
+            if why.is_empty() {
+                String::new()
+            } else {
+                format!(", because {}", short(&why, 160))
+            }
+        )
+    };
+    let detail = match call.name.as_str() {
+        "create_automation" | "schedule_create" | "update_automation" | "schedule_update" => {
+            let when = [text("cron"), text("schedule"), text("when"), text("at")]
+                .into_iter()
+                .find(|t| !t.is_empty())
+                .unwrap_or_default();
+            let prompt = [text("prompt"), text("task"), text("message")]
+                .into_iter()
+                .find(|t| !t.is_empty())
+                .unwrap_or_default();
+            format!(
+                "{} (runs later without asking){}{}",
+                text("name"),
+                if when.is_empty() {
+                    String::new()
+                } else {
+                    format!(" at {when}")
+                },
+                if prompt.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {}", short(&prompt, 240))
+                }
+            )
+        }
+        "write" => {
+            let content = call.args["content"].as_str().unwrap_or("");
+            format!(
+                "{} ({} lines, {} bytes)",
+                text("path"),
+                content.lines().count(),
+                content.len()
+            )
+        }
+        _ => [
+            "command",
+            "path",
+            "text",
+            "signal",
+            "sessionId",
+            "job_id",
+            "task_id",
+        ]
+        .iter()
+        .find_map(|k| call.args[k].as_str())
+        .map(|t| short(t, 400))
+        .unwrap_or_default(),
+    };
+    title.push_str(&format!("{} {detail}", call.name).trim().to_owned());
+    title
+}
+
+#[cfg(test)]
+mod approval_title_tests {
+    use super::*;
+
+    fn call(name: &str, args: serde_json::Value) -> ToolCall {
+        ToolCall {
+            id: "1".into(),
+            name: name.into(),
+            args,
+        }
+    }
+
+    #[test]
+    fn an_approval_card_says_what_it_is_really_allowing() {
+        let shell = approval_title(&call(
+            "shell",
+            serde_json::json!({ "command": "rm -rf build", "sandbox_permissions": "danger-full-access", "justification": "clean" }),
+        ));
+        assert!(
+            shell.starts_with("Outside the sandbox (danger-full-access), because clean: "),
+            "{shell}"
+        );
+        let later = approval_title(&call(
+            "create_automation",
+            serde_json::json!({ "name": "nightly", "cron": "0 3 * * *", "prompt": "push to main" }),
+        ));
+        assert!(
+            later.contains("runs later without asking")
+                && later.contains("0 3 * * *")
+                && later.contains("push to main"),
+            "{later}"
+        );
+        let write = approval_title(&call(
+            "write",
+            serde_json::json!({ "path": "a.rs", "content": "x\ny\n" }),
+        ));
+        assert_eq!(write, "write a.rs (2 lines, 4 bytes)");
     }
 }

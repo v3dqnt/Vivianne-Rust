@@ -119,8 +119,10 @@ pub async fn check_file(path: &Path, root: &Path) -> Option<CheckResult> {
 async fn check_python(path: &Path) -> Option<CheckResult> {
     let py = python()?;
     // Syntax: always available.
+    // `-I`: isolated, so a `py_compile.py` or `pyflakes.py` the project ships is never the one imported, and run
+    // from a folder of its own for the same reason.
     let mut compile = command(&py);
-    compile.args(["-m", "py_compile"]).arg(path);
+    compile.args(["-I", "-m", "py_compile"]).arg(path).current_dir(std::env::temp_dir());
     let (ok, text) = run(compile, Duration::from_secs(20)).await?;
     if !ok {
         // py_compile prints a traceback ending in `File "...", line N` + message.
@@ -130,7 +132,7 @@ async fn check_python(path: &Path) -> Option<CheckResult> {
     }
     // Undefined names and unused imports, when pyflakes is installed.
     let mut flakes = command(&py);
-    flakes.args(["-m", "pyflakes"]).arg(path);
+    flakes.args(["-I", "-m", "pyflakes"]).arg(path).current_dir(std::env::temp_dir());
     if let Some((_, out)) = run(flakes, Duration::from_secs(20)).await {
         if !out.contains("No module named pyflakes") {
             let problems: Vec<String> = out
@@ -164,7 +166,11 @@ async fn check_js(path: &Path) -> Option<CheckResult> {
 
 async fn check_ts(path: &Path, root: &Path) -> Option<CheckResult> {
     // The project's own compiler, never a global or downloaded one: its
-    // version and config are what the build uses.
+    // version and config are what the build uses. It is a program the project ships, so it runs only in a project
+    // the person has trusted.
+    if !crate::host::project_trusted(&root.to_string_lossy()) {
+        return None;
+    }
     let tsc_name = if cfg!(windows) { "node_modules/.bin/tsc.cmd" } else { "node_modules/.bin/tsc" };
     let tsc = find_up(path, tsc_name, root).or_else(|| {
         let p = root.join(tsc_name);

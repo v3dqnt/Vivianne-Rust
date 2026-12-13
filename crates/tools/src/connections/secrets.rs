@@ -34,8 +34,13 @@ fn read_file() -> serde_json::Map<String, Value> {
 
 fn write_file(map: &serde_json::Map<String, Value>) -> Result<(), String> {
     let p = file().ok_or("no home folder")?;
-    std::fs::write(&p, serde_json::to_string(map).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())
+    crate::host::write_private(
+        &p,
+        serde_json::to_string(map)
+            .map_err(|e| e.to_string())?
+            .as_bytes(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub async fn get(key: &str) -> Option<Value> {
@@ -53,11 +58,13 @@ pub async fn get(key: &str) -> Option<Value> {
 pub async fn set(key: &str, value: &Value) -> Result<(), String> {
     let (k, json) = (key.to_string(), value.to_string());
     tokio::task::spawn_blocking(move || {
-        if let Some(e) = entry(&k) {
-            if e.set_password(&json).is_ok() {
-                return Ok(());
-            }
-        }
+        let why = match entry(&k).map(|e| e.set_password(&json)) {
+            Some(Ok(())) => return Ok(()),
+            Some(Err(e)) => e.to_string(),
+            None => "no keychain entry could be made".to_owned(),
+        };
+        // Said, not silent: a key that lands in the file instead of the keychain is worth knowing about.
+        log::warn!("connections: the keychain refused a secret ({why}); keeping it in an owner-only file instead");
         let mut map = read_file();
         map.insert(k, serde_json::from_str(&json).unwrap_or(Value::Null));
         write_file(&map)

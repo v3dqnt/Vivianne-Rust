@@ -217,6 +217,77 @@ pub fn last_page(link: &str) -> Option<u32> {
         .find_map(|pair| pair.strip_prefix("page=")?.parse().ok())
 }
 
+/// How many answers are kept at most.
+const KEPT_MOST: usize = 256;
+
+/// GitHub's answers to reads, kept with their `ETag` while the app runs. Asking again with `If-None-Match` gets
+/// `304 Not Modified` when nothing changed: quick, and not counted against the rate limit. Each is kept per token,
+/// so one account never sees what was read for another.
+#[derive(Default)]
+struct Kept {
+    answers: std::collections::HashMap<String, (String, String, Option<String>)>,
+    order: std::collections::VecDeque<String>,
+}
+
+impl Kept {
+    fn key(url: &str, accept: &str, token: &str) -> String {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        token.hash(&mut hasher);
+        format!("{:x} {accept} {url}", hasher.finish())
+    }
+
+    fn tag(&self, key: &str) -> Option<String> {
+        self.answers.get(key).map(|(tag, _, _)| tag.clone())
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.answers.len()
+    }
+
+    /// Takes in an answer. For `304`, gives back the body and `Link` that were kept.
+    fn answered(
+        &mut self,
+        key: &str,
+        status: u16,
+        tag: Option<&str>,
+        text: &str,
+        link: Option<&str>,
+    ) -> Option<(String, Option<String>)> {
+        if status == 304 {
+            return self
+                .answers
+                .get(key)
+                .map(|(_, text, link)| (text.clone(), link.clone()));
+        }
+        self.order.retain(|k| k != key);
+        match tag.filter(|_| (200..300).contains(&status)) {
+            Some(tag) => {
+                self.answers.insert(
+                    key.to_owned(),
+                    (tag.to_owned(), text.to_owned(), link.map(str::to_owned)),
+                );
+                self.order.push_back(key.to_owned());
+                while self.answers.len() > KEPT_MOST {
+                    if let Some(oldest) = self.order.pop_front() {
+                        self.answers.remove(&oldest);
+                    }
+                }
+            }
+            None => {
+                self.answers.remove(key);
+            }
+        }
+        None
+    }
+}
+
+fn kept() -> &'static std::sync::Mutex<Kept> {
+    static KEPT: std::sync::OnceLock<std::sync::Mutex<Kept>> = std::sync::OnceLock::new();
+    KEPT.get_or_init(Default::default)
+}
+
 async fn request_with_link(
     saved_token: Option<String>,
     cwd: &str,
@@ -241,6 +312,13 @@ async fn request_with_link(
     } else {
         format!("{API}{path}")
     };
+    let read = method == reqwest::Method::GET;
+    let key = Kept::key(&url, accept, &token);
+    let tag = if read {
+        kept().lock().ok().and_then(|k| k.tag(&key))
+    } else {
+        None
+    };
     let mut req = client()
         .request(method, &url)
         .bearer_auth(&token)
@@ -248,6 +326,9 @@ async fn request_with_link(
         .header("X-GitHub-Api-Version", "2022-11-28");
     if let Some(b) = body {
         req = req.json(b);
+    }
+    if let Some(tag) = &tag {
+        req = req.header("If-None-Match", tag);
     }
     let resp = req
         .send()
@@ -259,10 +340,23 @@ async fn request_with_link(
         .get("link")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
-    let text = resp
+    let etag = resp
+        .headers()
+        .get("etag")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let mut text = resp
         .text()
         .await
         .map_err(|e| format!("unreadable response: {e}"))?;
+    let (mut status, mut link) = (status, link);
+    if read && let Ok(mut kept) = kept().lock() {
+        if let Some((again, again_link)) =
+            kept.answered(&key, status, etag.as_deref(), &text, link.as_deref())
+        {
+            (status, text, link) = (200, again, again_link);
+        }
+    }
     if !(200..300).contains(&status) {
         let message = serde_json::from_str::<Value>(&text)
             .ok()
@@ -283,6 +377,30 @@ async fn request_with_link(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_answer_github_says_has_not_changed_is_the_one_kept_and_one_for_another_token_is_not_used()
+    {
+        let mut kept = Kept::default();
+        let key = Kept::key("https://api.github.com/repos/o/r/pulls", "json", "token-a");
+        assert_eq!(kept.tag(&key), None);
+        kept.answered(&key, 200, Some("\"v1\""), "[1]", None);
+        assert_eq!(kept.tag(&key).as_deref(), Some("\"v1\""));
+        assert_eq!(
+            kept.answered(&key, 304, None, "", None),
+            Some(("[1]".to_owned(), None))
+        );
+        let other = Kept::key("https://api.github.com/repos/o/r/pulls", "json", "token-b");
+        assert_eq!(kept.tag(&other), None);
+        // A new answer replaces it; one with no tag is not kept.
+        kept.answered(&key, 200, None, "[2]", None);
+        assert_eq!(kept.tag(&key), None);
+        for n in 0..(KEPT_MOST + 10) {
+            let k = Kept::key(&format!("https://api.github.com/{n}"), "json", "t");
+            kept.answered(&k, 200, Some("\"e\""), "{}", None);
+        }
+        assert!(kept.len() <= KEPT_MOST);
+    }
+
     use super::*;
 
     #[test]

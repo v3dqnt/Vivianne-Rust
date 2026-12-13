@@ -172,6 +172,16 @@ export const native = require('../../native/vivianne.node') as {
   setMachineEnabled(id: string, on: boolean): void
   removeMachine(id: string): void
   reconnectMachine(id: string): void
+  renameMachine(id: string, label: string): void
+  sshConfigHosts(): string
+  checkMachine(target: string, trustNewKey: boolean): Promise<string>
+  installPlan(target: string): Promise<string>
+  installViv(target: string): Promise<string>
+  autoImport(workspace: string): Promise<string>
+  autoImportOn(): boolean
+  setAutoImport(on: boolean): void
+  agentSessions(agent: string, workspace: string): Promise<string>
+  importSession(agent: string, session: string, title: string, workspace: string): Promise<string>
   sharingPage(): Promise<string>
   skillsPage(workspace?: string | null): string
   setSkillEnabled(name: string, on: boolean): void
@@ -248,6 +258,7 @@ export const native = require('../../native/vivianne.node') as {
     disconnect(): Promise<string>
     send(text: string): Promise<string>
     dismissNotes(): Promise<string>
+    allowMerge(): Promise<string>
     invite(name: string): Promise<string>
     revoke(id: string): Promise<string>
     preview(link: string): string
@@ -323,6 +334,7 @@ export const native = require('../../native/vivianne.node') as {
   agentLog(): string
   stopAgents(): number
   machinesList(): string
+  threadInfo(id: string): string | null
   machinesOnScreen(on: boolean): void
   machineRun(machine: string, workspace: string, prompt: string): string
   machineAnswer(machine: string, thread: string, id: string, allow: boolean): void

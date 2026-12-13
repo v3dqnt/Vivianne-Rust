@@ -14,11 +14,12 @@ import { Members } from './Members'
 const SAID = 100
 const DONE = 40
 
-export function Paired({ page, connect, disconnect, dismiss, say }: {
+export function Paired({ page, connect, disconnect, dismiss, allowMerge, say }: {
   page: Pairing
   connect: () => void
   disconnect: () => void
   dismiss: () => void
+  allowMerge: () => void
   say: (text: string) => void
 }) {
   const { colors, scale } = useLook()
@@ -52,7 +53,8 @@ export function Paired({ page, connect, disconnect, dismiss, say }: {
               <text style={{ color: colors.warning, fontSize: 13 * scale }}>{note}</text>
             </div>
           ))}
-          <div style={{ display: 'flex', flexDirection: 'row' }}>
+          <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>
+            {page.heldMerge && <PressButton testId="allow-merge" onPress={allowMerge}>Allow and merge</PressButton>}
             <PressButton testId="dismiss-notes" kind="quiet" onPress={dismiss}>Dismiss</PressButton>
           </div>
         </div>

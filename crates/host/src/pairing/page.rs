@@ -49,6 +49,8 @@ pub struct Pairing {
     pub tone: &'static str,
     pub connected: bool,
     pub notes: Vec<String>,
+    /// The partner's latest commits change files that run code and wait for the person to allow them.
+    pub held_merge: bool,
     pub chat: Vec<Said>,
     pub activity: Vec<String>,
     pub last_sync: Option<String>,
@@ -169,6 +171,7 @@ fn of(
         tone,
         connected: matches!(status, Status::Connected { .. }),
         notes: store.notes.iter().map(|n| n.text.clone()).collect(),
+        held_merge: store.held_merge,
         chat: chat
             .into_iter()
             .map(|e| Said {
@@ -403,6 +406,15 @@ impl PairPage {
         }
         .await;
         self.said(result);
+    }
+
+    /// The person looked at the partner's held commits and lets them in.
+    pub async fn allow_merge(&self) {
+        let (Some(mp), Some(paired)) = (connection(), self.project().and_then(super::paired))
+        else {
+            return;
+        };
+        mp.allow_partner_merge(&paired).await;
     }
 
     pub fn dismiss_notes(&self) {

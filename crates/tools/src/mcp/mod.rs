@@ -74,10 +74,7 @@ fn default_schema() -> serde_json::Value {
 
 /// `~/.viv/<parts>`.
 pub(crate) fn viv_home_path(parts: &[&str]) -> std::path::PathBuf {
-    let home = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
-    parts.iter().fold(home.join(".viv"), |p, part| p.join(part))
+    crate::host::viv_home_path(parts)
 }
 
 /// Bumped whenever a server says its tool list changed, so whoever caches the tools knows to read them again.
@@ -143,7 +140,11 @@ async fn persist_configs() {
     let Ok(json) = serde_json::to_string_pretty(&configs) else {
         return;
     };
-    if let Err(e) = tokio::fs::write(&path, json).await {
+    // Server entries can hold headers and environment variables with keys in them.
+    let written =
+        tokio::task::spawn_blocking(move || crate::host::write_private(&path, json.as_bytes()))
+            .await;
+    if let Ok(Err(e)) = written {
         log::warn!("mcp: failed to persist server configs: {e}");
     }
 }

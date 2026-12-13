@@ -51,6 +51,7 @@ async fn run() -> Result<(), String> {
         Some("session") => Some(inspect::session(rest()).map(|()| true)),
         Some("profiles") => Some(inspect::profiles_cmd(rest()).map(|()| true)),
         Some("thread") => Some(inspect::thread_cmd(rest()).map(|()| true)),
+        Some("trust") => Some(inspect::trust_cmd(rest())),
         _ => None,
     };
     match inspected {

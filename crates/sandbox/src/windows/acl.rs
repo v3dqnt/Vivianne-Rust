@@ -193,3 +193,70 @@ pub(super) fn grant_write(folder: &Path, sid: &Sid) -> Result<(), String> {
     unsafe { LocalFree(descriptor) };
     applied
 }
+
+/// Denies the capability SID writing under `path` (a protected folder or file inside a writable one): a deny entry,
+/// inherited, which outranks the grant inherited from above. Made once, like the grant.
+pub(super) fn deny_write(path: &Path, sid: &Sid) -> Result<(), String> {
+    let _lock = locked(path)?;
+    let mut name = wide(path.as_os_str());
+    let mut dacl: *mut ACL = null_mut();
+    let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+    // SAFETY: a NUL terminated name; the out pointers receive parts of `descriptor`, freed below.
+    let code = unsafe {
+        GetNamedSecurityInfoW(
+            name.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            &raw mut dacl,
+            null_mut(),
+            &raw mut descriptor,
+        )
+    };
+    if code != 0 {
+        return Err(format!(
+            "reading the security of {} failed (Win32 {code})",
+            path.display()
+        ));
+    }
+    let inherit = if path.is_dir() {
+        SUB_CONTAINERS_AND_OBJECTS_INHERIT
+    } else {
+        0
+    };
+    // SAFETY: the ACL is part of the live descriptor.
+    let standing = unsafe { has_entry(dacl, ACCESS_DENIED_ACE_TYPE, inherit, GRANT_MASK, sid) };
+    let applied = if standing {
+        Ok(())
+    } else {
+        let entries = [entry(sid, DENY_ACCESS, GRANT_MASK, inherit)];
+        let mut merged: *mut ACL = null_mut();
+        // SAFETY: one entry whose SID outlives the call, the old ACL from the live descriptor.
+        let code = unsafe { SetEntriesInAclW(1, entries.as_ptr(), dacl, &raw mut merged) };
+        if code == 0 {
+            // SAFETY: a NUL terminated name and a valid ACL.
+            let code = unsafe {
+                SetNamedSecurityInfoW(
+                    name.as_mut_ptr(),
+                    SE_FILE_OBJECT,
+                    DACL_SECURITY_INFORMATION,
+                    null_mut(),
+                    null_mut(),
+                    merged,
+                    null_mut(),
+                )
+            };
+            // SAFETY: the block `SetEntriesInAclW` allocated, freed once.
+            unsafe { LocalFree(merged.cast()) };
+            (code == 0)
+                .then_some(())
+                .ok_or_else(|| format!("protecting {} failed (Win32 {code})", path.display()))
+        } else {
+            Err(format!("SetEntriesInAclW failed (Win32 {code})"))
+        }
+    };
+    // SAFETY: the descriptor the read allocated, freed once, after its last use.
+    unsafe { LocalFree(descriptor) };
+    applied
+}

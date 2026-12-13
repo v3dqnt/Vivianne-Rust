@@ -159,9 +159,11 @@ pub fn open_url(url: &str) -> Result<(), String> {
 }
 
 pub fn open_default(p: &Path) -> Result<(), String> {
+    // Through ShellExecute, never `cmd /C start`: cmd reads `&`, `|` and `^` in a file's name as commands, so a file
+    // called `x&calc&.txt` would run `calc`.
     #[cfg(windows)]
-    let spawned = crate::proc::quiet_std("cmd")
-        .args(["/C", "start", ""])
+    let spawned = crate::proc::quiet_std("rundll32")
+        .arg("shell32.dll,ShellExec_RunDLL")
         .arg(p)
         .spawn();
     #[cfg(target_os = "macos")]

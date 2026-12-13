@@ -44,6 +44,8 @@ pub const MAX_OUTPUT_BYTES: usize = 64 * 1024;
 /// Runs programs that call read-only tools.
 pub struct RunCode {
     inner: Arc<Toolbox>,
+    /// The project: a program reads inside it only, whatever the thread may read, since its calls are never asked about.
+    root: std::path::PathBuf,
     runtime: Arc<ptc::Runtime>,
     owner: OwnerId,
     time_limit: Duration,
@@ -123,6 +125,7 @@ impl RunCode {
         let owner = runtime.new_owner();
         Self {
             inner: Arc::new(inner),
+            root: root.to_path_buf(),
             runtime,
             owner,
             time_limit: TIME_LIMIT,
@@ -175,18 +178,20 @@ impl RunCode {
         let max_calls = self.max_calls;
         let mut functions: BTreeMap<String, BindingFunction> = BTreeMap::new();
         for definition in self.inner.definitions() {
-            let (inner, calls, name, parameters) = (
+            let (inner, calls, name, parameters, root) = (
                 self.inner.clone(),
                 calls.clone(),
                 definition.name.clone(),
                 definition.parameters,
+                self.root.clone(),
             );
             let function: BindingFunction = Arc::new(move |args: Value| {
-                let (inner, calls, name, parameters) = (
+                let (inner, calls, name, parameters, root) = (
                     inner.clone(),
                     calls.clone(),
                     name.clone(),
                     parameters.clone(),
+                    root.clone(),
                 );
                 Box::pin(async move {
                     if calls.fetch_add(1, Ordering::SeqCst) >= max_calls {
@@ -196,6 +201,13 @@ impl RunCode {
                     let args = if args.is_null() { json!({}) } else { args };
                     if let Some(invalid) = crate::validate::invalid_arguments(&parameters, &args) {
                         return Err(invalid);
+                    }
+                    if let Some(path) = args["path"].as_str().filter(|p| !p.is_empty() && *p != ".")
+                        && crate::simple::Workspace::new(&root).resolve(path).is_err()
+                    {
+                        return Err(format!(
+                            "a program reads inside the project only, not `{path}`"
+                        ));
                     }
                     match inner.execute(&name, &args).await {
                         Some(result) if result.is_error => Err(result.content),

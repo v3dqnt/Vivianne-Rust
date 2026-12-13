@@ -442,7 +442,12 @@ async fn commit(
     summary: String,
     root: &Path,
 ) -> Result<String, ToolError> {
-    write_atomic(path, content).await?;
+    if let Some(dir) = path.parent() {
+        tokio::fs::create_dir_all(dir).await.map_err(failed)?;
+    }
+    crate::files::guard::write_atomic_within(root, path, content.as_bytes())
+        .await
+        .map_err(failed)?;
     let found = crate::lsp::manager::post_edit_block(
         &path.display().to_string(),
         &root.display().to_string(),
@@ -466,17 +471,6 @@ fn no_marker(text: &str) -> Result<(), ToolError> {
 
 fn failed(e: impl std::fmt::Display) -> ToolError {
     ToolError::Failed(e.to_string())
-}
-
-/// The shared writer: a temp file of its own name beside the file, flushed, given the old file's permissions, then one
-/// rename, and taken away again on any failure.
-async fn write_atomic(path: &Path, content: &str) -> Result<(), ToolError> {
-    if let Some(dir) = path.parent() {
-        tokio::fs::create_dir_all(dir).await.map_err(failed)?;
-    }
-    crate::files::guard::write_atomic(path, content.as_bytes())
-        .await
-        .map_err(failed)
 }
 
 #[derive(Debug)]

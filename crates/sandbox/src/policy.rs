@@ -43,6 +43,11 @@ impl Mode {
 }
 
 /// The policy for one call.
+/// Folders and files inside a writable workspace that a confined command still may not change: the app runs git
+/// there unconfined (`.git`), reads its own settings there (`.viv`), and editors and shells run what they hold
+/// (`.vscode`, `.envrc`, `.cargo`). Writing one would let a confined command reach outside the sandbox later.
+pub const PROTECTED: [&str; 5] = [".git", ".viv", ".vscode", ".envrc", ".cargo"];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Policy {
     pub mode: Mode,

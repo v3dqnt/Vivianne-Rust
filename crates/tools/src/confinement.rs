@@ -25,8 +25,14 @@ pub fn label(mode: Mode) -> &'static str {
 #[must_use]
 pub fn hint(mode: Mode) -> &'static str {
     match mode {
-        Mode::ReadOnly => "Commands and edits may read, and write nothing.",
-        Mode::WorkspaceWrite => "Commands and edits may write only inside the project.",
+        Mode::ReadOnly => {
+            if cfg!(windows) {
+                "Commands and edits write nothing. They can still read your files and use the network."
+            } else {
+                "Commands and edits write nothing and have no network. They can still read your files."
+            }
+        }
+        Mode::WorkspaceWrite => "Commands and edits write only inside the project, never its .git or .viv. They can still read your files and use the network.",
         Mode::DangerFullAccess => "Commands and edits may write anywhere you can.",
     }
 }
@@ -91,6 +97,9 @@ impl Confinement {
     /// project is leaving what workspace-write and read-only mean, so the person is asked whatever the approval mode
     /// is. A thread with full access has already chosen to read anywhere.
     pub fn asked_in(&self, project: &Path, name: &str, args: &Value) -> Result<Option<Mode>, String> {
+        if let Some(path) = remote_path(args) {
+            return Err(format!("`{path}` is a network or device path; tools only work with files on this machine"));
+        }
         if self.is_confined() && READS.contains(&name) {
             let path = args["path"].as_str().unwrap_or("");
             if !path.is_empty() && crate::simple::Workspace::new(project).resolve(path).is_err() {
@@ -114,6 +123,37 @@ impl Confinement {
 }
 
 /// The tools that read a path the model names.
+/// A path in the call's arguments that names another machine or a device (`\\\\host\\share`, `//host/share`,
+/// `\\\\?\\`, `\\\\.\\`): opening one sends the person's Windows sign-in to that host, or a name to its DNS, before
+/// anything is read, so it is refused in every mode.
+#[must_use]
+pub fn remote_path(args: &Value) -> Option<String> {
+    fn remote(text: &str) -> bool {
+        let t = text.trim();
+        // `\\?\C:\…` is a local disk in Windows' long form (what canonicalizing gives), not a remote one.
+        let verbatim_disk = t
+            .strip_prefix("\\\\?\\")
+            .is_some_and(|rest| {
+                let b = rest.as_bytes();
+                b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
+            });
+        !verbatim_disk
+            && (t.starts_with("\\\\") || t.starts_with("//") || t.starts_with("\\/") || t.starts_with("/\\"))
+    }
+    let Value::Object(map) = args else { return None };
+    map.iter()
+        .filter(|(key, _)| {
+            let key = key.to_lowercase();
+            key.contains("path") || key.contains("file") || key.contains("dir") || matches!(key.as_str(), "cwd" | "to" | "from" | "root" | "target")
+        })
+        .flat_map(|(_, value)| match value {
+            Value::String(s) => vec![s.clone()],
+            Value::Array(items) => items.iter().filter_map(|i| i.as_str().map(str::to_owned)).collect(),
+            _ => Vec::new(),
+        })
+        .find(|s| remote(s))
+}
+
 const READS: [&str; 4] = ["read", "ls", "grep", "glob"];
 
 /// Lets this program run confined commands on Windows, where it is its own sandbox runner. Call it first in `main`:
@@ -178,6 +218,12 @@ mod tests {
         let c = Confinement::default();
         // Full access has chosen to read anywhere.
         assert_eq!(c.asked_in(&project, "read", &json!({ "path": "../elsewhere.txt" })), Ok(None));
+        for remote in ["\\\\evil.example\\s\\a", "//evil.example/s", "\\\\?\\UNC\\evil\\s", "\\\\.\\pipe\\x"] {
+            assert!(c.asked_in(&project, "read", &json!({ "path": remote })).is_err(), "{remote}");
+            assert!(c.asked_in(&project, "write", &json!({ "file_path": remote })).is_err(), "{remote}");
+        }
+        // Windows' long form of a local disk path is what canonicalizing gives; it is not remote.
+        assert_eq!(c.asked_in(&project, "write", &json!({ "path": "\\\\?\\C:\\work\\a.txt" })), Ok(None));
         for mode in [Mode::ReadOnly, Mode::WorkspaceWrite] {
             c.set(mode);
             let outside = c.asked_in(&project, "read", &json!({ "path": "../elsewhere.txt" }));

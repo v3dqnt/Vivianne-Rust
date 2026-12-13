@@ -100,6 +100,12 @@ pub struct Store {
     /// A bundle from the partner is fetched but not merged yet.
     #[serde(default)]
     pub pending_merge: bool,
+    /// The partner commit (`refs/viv/partner`) the person looked at and allowed, though it touches files that run code.
+    #[serde(default)]
+    pub approved_merge: Option<String>,
+    /// The partner's latest commits wait for the person: they touch files that run code.
+    #[serde(default)]
+    pub held_merge: bool,
     #[serde(default)]
     pub notes: Vec<SyncNote>,
     #[serde(default)]
@@ -478,6 +484,14 @@ async fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     run_git(&dir.display().to_string(), args).await
 }
 
+/// The partner's fetched commit, if there is one.
+pub async fn partner_tip(dir: &Path) -> Option<String> {
+    git(dir, &["rev-parse", "refs/viv/partner"])
+        .await
+        .ok()
+        .map(|t| t.trim().to_owned())
+}
+
 /// The folder's HEAD.
 pub async fn head(dir: &Path) -> Option<String> {
     git(dir, &["rev-parse", "HEAD"]).await.ok()
@@ -588,12 +602,133 @@ pub async fn fetch_bundle(dir: &Path, bytes: &[u8]) -> Result<(), String> {
     result.map(|_| ())
 }
 
+/// Whether a changed path is one that runs code when the project is built, tested, opened or entered: a build script,
+/// a package manifest's scripts, tool and editor config, CI. A partner who changed one could run anything on this
+/// machine the next time the agent builds.
+#[must_use]
+pub fn runs_code(path: &str) -> bool {
+    let path = path.replace('\\', "/");
+    let name = path.rsplit('/').next().unwrap_or(&path);
+    let dirs = [
+        ".cargo/",
+        ".vscode/",
+        ".viv/",
+        ".github/",
+        ".husky/",
+        ".devcontainer/",
+        ".idea/",
+        ".gitlab-ci",
+        ".circleci/",
+    ];
+    let names = [
+        "build.rs",
+        "Cargo.toml",
+        "rust-toolchain",
+        "rust-toolchain.toml",
+        "package.json",
+        ".npmrc",
+        ".yarnrc",
+        ".yarnrc.yml",
+        "bunfig.toml",
+        "Makefile",
+        "makefile",
+        "GNUmakefile",
+        "CMakeLists.txt",
+        "setup.py",
+        "setup.cfg",
+        "pyproject.toml",
+        "conftest.py",
+        "tox.ini",
+        "noxfile.py",
+        ".envrc",
+        ".env",
+        "Dockerfile",
+        "docker-compose.yml",
+        "justfile",
+        "Justfile",
+        "Rakefile",
+        "Gemfile",
+        "build.gradle",
+        "build.gradle.kts",
+        "settings.gradle",
+        "pom.xml",
+        "go.mod",
+        ".gitattributes",
+        ".gitmodules",
+        ".pre-commit-config.yaml",
+        ".lefthookrc",
+        "lefthook.yml",
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".tool-versions",
+        ".mise.toml",
+        "flake.nix",
+        "shell.nix",
+    ];
+    let configs = [
+        ".config.js",
+        ".config.ts",
+        ".config.mjs",
+        ".config.cjs",
+        ".sh",
+        ".ps1",
+        ".bat",
+        ".cmd",
+    ];
+    dirs.iter()
+        .any(|d| path.starts_with(d) || path.contains(&format!("/{d}")))
+        || names.contains(&name)
+        || configs.iter().any(|c| name.ends_with(c))
+}
+
+/// The partner's changes, against this folder's HEAD, that need the person to look first: files that run code (see
+/// [`runs_code`]) and symbolic links (which can point anywhere on this machine).
+///
+/// # Errors
+/// Git refused.
+pub async fn needs_review(dir: &Path) -> Result<Vec<String>, String> {
+    let raw = git(
+        dir,
+        &["diff", "--raw", "--no-renames", "HEAD...refs/viv/partner"],
+    )
+    .await?;
+    Ok(raw
+        .lines()
+        .filter_map(|line| {
+            let (meta, path) = line.split_once('\t')?;
+            let new_mode = meta.split_whitespace().nth(1).unwrap_or("");
+            (new_mode == "120000" || runs_code(path)).then(|| path.to_owned())
+        })
+        .collect())
+}
+
 /// Merges the partner's fetched commits. Local work is committed first, so the merge never has to touch
-/// uncommitted changes. A conflict aborts the merge and says where.
+/// uncommitted changes. A conflict aborts the merge and says where. Commits that change files which run code, or add
+/// links, wait until the person allows that exact commit (`approved`).
 ///
 /// # Errors
 /// What went wrong, for the user and the agent.
-pub async fn merge_partner(dir: &Path, author: &str) -> Result<(), String> {
+pub async fn merge_partner(dir: &Path, author: &str, approved: Option<&str>) -> Result<(), String> {
+    let partner = git(dir, &["rev-parse", "refs/viv/partner"])
+        .await?
+        .trim()
+        .to_owned();
+    if approved != Some(partner.as_str()) {
+        let held = needs_review(dir).await?;
+        if !held.is_empty() {
+            // HELD marks this error for the caller.
+            let shown: Vec<&str> = held.iter().take(8).map(String::as_str).collect();
+            return Err(format!(
+                "Your partner's latest changes touch files that run code ({}{}), so they were not merged. Look at them (`git diff HEAD...refs/viv/partner`) and allow them in the pairing panel, or merge them yourself.",
+                shown.join(", "),
+                if held.len() > shown.len() {
+                    ", …"
+                } else {
+                    ""
+                }
+            ));
+        }
+    }
     let _ = commit_all(
         dir,
         author,
@@ -633,6 +768,29 @@ pub async fn sync_remote(dir: &Path) -> Result<(), String> {
 #[must_use]
 pub fn first_line_of(text: &str, max: usize) -> String {
     first_line(text, max)
+}
+
+#[cfg(test)]
+mod review_tests {
+    #[test]
+    fn a_partners_build_scripts_and_config_wait_for_the_person_and_ordinary_files_do_not() {
+        for path in [
+            "build.rs",
+            "crates/x/build.rs",
+            ".cargo/config.toml",
+            "package.json",
+            "app/vite.config.ts",
+            ".envrc",
+            "scripts/a.sh",
+            ".github/workflows/ci.yml",
+            "AGENTS.md",
+        ] {
+            assert!(super::runs_code(path), "{path}");
+        }
+        for path in ["src/main.rs", "README.md", "docs/a.md", "app/src/App.tsx"] {
+            assert!(!super::runs_code(path), "{path}");
+        }
+    }
 }
 
 #[cfg(test)]

@@ -433,16 +433,20 @@ pub async fn sd_install(app: Events) -> Result<String, String> {
     let assets = release["assets"].as_array().cloned().unwrap_or_default();
     let names: Vec<String> = assets.iter().filter_map(|a| a["name"].as_str().map(String::from)).collect();
     let name = pick_sd_asset(&names).ok_or("No stable-diffusion.cpp build for this computer in the latest release.")?.clone();
-    let url = assets
+    let asset = assets
         .iter()
         .find(|a| a["name"].as_str() == Some(&name))
-        .and_then(|a| a["browser_download_url"].as_str())
+        .ok_or("The release has no download link.")?;
+    let digest = crate::host::download::github_digest(asset)?;
+    let url = asset["browser_download_url"]
+        .as_str()
         .ok_or("The release has no download link.")?
         .to_string();
 
     let dir = sd_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let zip_path = crate::host::download::fetch_to(&app, &url, &dir, &name, "local-images:sd").await?;
+    crate::host::download::check_sha256(&zip_path, &digest)?;
     for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
         let p = e.path();
         if p != zip_path {
@@ -451,8 +455,7 @@ pub async fn sd_install(app: Events) -> Result<String, String> {
     }
     let target = dir.clone();
     tokio::task::spawn_blocking(move || -> Result<(), String> {
-        let f = std::fs::File::open(&zip_path).map_err(|e| e.to_string())?;
-        zip::ZipArchive::new(f).map_err(|e| format!("The download isn't a valid archive: {e}"))?.extract(&target).map_err(|e| format!("Couldn't unpack it: {e}"))?;
+        crate::host::download::unpack_zip(&zip_path, &target).map_err(|e| format!("Couldn't unpack it: {e}"))?;
         let _ = std::fs::remove_file(&zip_path);
         Ok(())
     })

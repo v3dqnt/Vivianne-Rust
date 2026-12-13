@@ -50,7 +50,7 @@ impl Scanned {
 }
 
 fn git(folder: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
+    let out = vivianne_tools::proc::git_std(true)
         .arg("-C")
         .arg(folder)
         .args(args)
@@ -166,7 +166,7 @@ fn readable(path: &str) -> bool {
 
 /// Hands each file's text at `HEAD` to `each`, read with one `git cat-file`.
 fn read_each(folder: &Path, paths: &[&str], mut each: impl FnMut(&str, &str)) {
-    let Ok(mut child) = Command::new("git")
+    let Ok(mut child) = vivianne_tools::proc::git_std(true)
         .arg("-C")
         .arg(folder)
         .args(["cat-file", "--batch"])

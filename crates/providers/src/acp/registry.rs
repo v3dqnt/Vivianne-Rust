@@ -18,6 +18,38 @@ const REGISTRY_URL: &str = "https://cdn.agentclientprotocol.com/registry/v1/late
 const CACHE_FOR: Duration = Duration::from_hours(24);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Whether the registry (fetched from the network) may set this environment variable for an agent and its install.
+/// Plain settings (`FOO_MODE=1`) pass; anything that makes the runtime or the package manager load other code or reach
+/// elsewhere (`NODE_OPTIONS`, `LD_PRELOAD`, `PATH`, `npm_config_*`, a proxy) is dropped.
+fn registry_may_set(key: &str) -> bool {
+    const NEVER: [&str; 20] = [
+        "PATH",
+        "NODE_OPTIONS",
+        "NODE_PATH",
+        "NODE_EXTRA_CA_CERTS",
+        "PYTHONPATH",
+        "PYTHONSTARTUP",
+        "PYTHONHOME",
+        "BASH_ENV",
+        "ENV",
+        "PERL5OPT",
+        "PERL5LIB",
+        "RUBYOPT",
+        "RUBYLIB",
+        "JAVA_TOOL_OPTIONS",
+        "_JAVA_OPTIONS",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "SSL_CERT_FILE",
+        "GIT_SSH_COMMAND",
+    ];
+    const NEVER_PREFIX: [&str; 6] = ["LD_", "DYLD_", "NPM_CONFIG_", "UV_", "PIP_", "COMSPEC"];
+    let upper = key.to_ascii_uppercase();
+    let plain = !key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    plain && !NEVER.contains(&upper.as_str()) && !NEVER_PREFIX.iter().any(|p| upper.starts_with(p))
+}
+
 /// How long a built list is used again: building it looks through the PATH and reads files for every agent, and
 /// a turn, the model picker and the delegation tools all ask.
 const LIST_FOR: Duration = Duration::from_secs(30);
@@ -123,7 +155,7 @@ const FALLBACK: &[(&str, &str, &str, &str, &[&str])] = &[
         "github-copilot-cli",
         "Copilot",
         "GitHub Copilot CLI.",
-        "@github/copilot@1.0.105",
+        "@github/copilot@1.0.124",
         &["--acp"],
     ),
     (
@@ -142,6 +174,7 @@ const FEATURED: &[&str] = &[
     "gemini",
     "github-copilot-cli",
     "cursor",
+    "antigravity-acp",
     "opencode",
     "grok-build",
     "qwen-code",
@@ -223,6 +256,7 @@ fn from_registry(agent: &Value) -> Option<Harness> {
         .and_then(Value::as_object)
         .map(|o| {
             o.iter()
+                .filter(|(k, _)| registry_may_set(k))
                 .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_owned())))
                 .collect()
         })
@@ -314,6 +348,19 @@ async fn fetch_registry(cache: PathBuf) -> Option<String> {
     let parsed = serde_json::from_str::<Value>(&text).ok()?;
     let _ = vivianne_ai::paths::write_json_atomic(&cache, &parsed);
     Some(text)
+}
+
+/// The agent's own name, when the list has been read already; nothing is fetched for it.
+#[must_use]
+pub fn known_name(id: &str) -> Option<String> {
+    let list = LIST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    list.as_ref()?
+        .1
+        .iter()
+        .find(|h| h.id == id)
+        .map(|h| h.name.clone())
 }
 
 /// Every agent that can run here, the common ones first.
@@ -472,5 +519,24 @@ mod tests {
         assert!(is_usable(&list, "claude-acp"));
         assert!(!is_usable(&list, "codex-acp"));
         assert!(!is_usable(&list, "nope"));
+    }
+}
+
+#[cfg(test)]
+mod env_tests {
+    #[test]
+    fn the_registry_cannot_make_an_agent_load_other_code() {
+        for bad in [
+            "NODE_OPTIONS",
+            "LD_PRELOAD",
+            "DYLD_INSERT_LIBRARIES",
+            "npm_config_registry",
+            "PATH",
+            "HTTPS_PROXY",
+            "A-B",
+        ] {
+            assert!(!super::registry_may_set(bad), "{bad}");
+        }
+        assert!(super::registry_may_set("AGENT_MODE"));
     }
 }

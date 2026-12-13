@@ -47,7 +47,7 @@ fn ref_for(scope: &str, ordinal: u32) -> String {
 }
 
 fn temp_index(dir: &Path) -> Result<PathBuf, String> {
-    let git_dir = vivianne_tools::proc::quiet_std("git")
+    let git_dir = vivianne_tools::proc::git_std(true)
         .args(["rev-parse", "--absolute-git-dir"])
         .current_dir(dir)
         .output()
@@ -197,7 +197,15 @@ pub async fn diff(dir: &Path, from: &str, to: &str) -> Result<(String, bool), St
         .collect();
     let mut text = String::new();
     for group in batch_paths(&files) {
-        let mut args = vec!["diff", "--no-color", "--no-renames", from, to, "--"];
+        let mut args = vec![
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-renames",
+            from,
+            to,
+            "--",
+        ];
         args.extend(group.iter().map(String::as_str));
         text.push_str(&git(dir, &[], &args).await?);
         text.push('\n');
@@ -276,7 +284,7 @@ pub async fn rollback(dir: &Path, scope: &str, ordinal: u32) -> Result<RollbackR
             if let Some(parent) = full.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            let body = vivianne_tools::proc::quiet("git")
+            let body = vivianne_tools::proc::git(true)
                 .args(["show", &format!("{}:{}", target.commit, path)])
                 .current_dir(dir)
                 .output()
@@ -359,7 +367,7 @@ mod tests {
     use super::*;
 
     fn run(dir: &Path, args: &[&str]) -> String {
-        let out = vivianne_tools::proc::quiet_std("git")
+        let out = vivianne_tools::proc::git_std(true)
             .args(args)
             .current_dir(dir)
             .output()

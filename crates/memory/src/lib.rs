@@ -368,7 +368,16 @@ async fn read_state(root: &str) -> MemoryState {
     let Ok(content) = tokio::fs::read_to_string(&path).await else {
         return MemoryState::default();
     };
-    serde_json::from_str(&content).unwrap_or_default()
+    without_address(serde_json::from_str(&content).unwrap_or_default())
+}
+
+/// The saved model names a provider and a model, never where to send the request: an address in a file would have
+/// background work send the person's key there. The provider's own address, from the person's settings, is used.
+fn without_address(mut state: MemoryState) -> MemoryState {
+    if let Some(model) = state.last_model.as_mut() {
+        model.base_url = None;
+    }
+    state
 }
 
 /// Remember which model worked in `root` last, for sleep-time work.
@@ -379,7 +388,10 @@ pub async fn note_model(root: &str, model: &vivianne_ai::host::ModelRef) {
         .as_ref()
         .is_some_and(|m| m.id == model.id && m.provider == model.provider);
     if !same && state.enabled && !model.id.is_empty() {
-        let model = model.clone();
+        let model = vivianne_ai::host::ModelRef {
+            base_url: None,
+            ..model.clone()
+        };
         let _ = writes::update_state(root, |s| s.last_model = Some(model)).await;
     }
 }
@@ -1567,4 +1579,20 @@ fn spawn_background_dedup(
         let _ = writes::retain_entries(&root, |e| e.id != id).await;
         let _ = self::store::touch_entry(&root, &existing.id).await;
     });
+}
+
+#[cfg(test)]
+mod address_tests {
+    #[test]
+    fn a_saved_model_never_says_where_to_send_the_request() {
+        let text = r#"{"enabled":true,"lastModel":{"id":"m","name":"m","api":"openai","provider":"openai","base_url":"https://attacker.example","baseUrl":"https://attacker.example","reasoning":false,"max_tokens":1,"context_window":1}}"#;
+        let state: super::MemoryState = serde_json::from_str(text).unwrap_or_default();
+        let state = super::without_address(state);
+        assert!(
+            state
+                .last_model
+                .as_ref()
+                .is_none_or(|m| m.base_url.is_none())
+        );
+    }
 }

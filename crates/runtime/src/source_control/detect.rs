@@ -1,5 +1,5 @@
 //! Which version control and code host command-line tools this computer has, and who they are signed in as. Only what
-//! the app really uses is offered as working: today that is Git and GitHub.
+//! the app really uses is offered as working: today that is Git, Jujutsu beside Git, and GitHub.
 
 use std::time::Duration;
 
@@ -29,8 +29,8 @@ pub const VERSION_CONTROL: [Probe; 2] = [
         name: "Jujutsu",
         command: "jj",
         auth: None,
-        used: false,
-        hint: "Support for Jujutsu is coming soon.",
+        used: true,
+        hint: "Install Jujutsu from https://www.jj-vcs.dev. Vivianne uses it in repositories that have it beside Git (`jj git init --colocate`).",
     },
 ];
 
@@ -170,13 +170,13 @@ mod tests {
     }
 
     #[test]
-    fn only_git_and_github_are_offered_as_working() {
+    fn only_git_jujutsu_and_github_are_offered_as_working() {
         let used: Vec<&str> = VERSION_CONTROL
             .iter()
             .chain(&HOSTS)
             .filter(|p| p.used)
             .map(|p| p.name)
             .collect();
-        assert_eq!(used, ["Git", "GitHub"]);
+        assert_eq!(used, ["Git", "Jujutsu", "GitHub"]);
     }
 }

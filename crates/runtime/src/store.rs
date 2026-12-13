@@ -82,6 +82,78 @@ pub fn list(workspace: &str) -> Vec<Summary> {
         .unwrap_or_default()
 }
 
+/// What a thread's row says when the pointer rests on it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadInfo {
+    /// Where it came from, in words: made here, or branched from another thread.
+    pub origin: String,
+    pub provider: String,
+    pub model: String,
+    pub mode: String,
+    /// How many times the person wrote.
+    pub turns: usize,
+    pub updated_at: u64,
+    pub workspace: String,
+}
+
+/// Which threads were brought in from a coding agent, and from which. Not a `.json`, so it is never read as a thread.
+const IMPORTS: &str = "imports.map";
+
+fn imports_in(dir: &Path) -> std::collections::HashMap<String, String> {
+    std::fs::read_to_string(dir.join(IMPORTS))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn mark_imported_in(dir: &Path, id: &str, agent: &str) -> Result<(), String> {
+    let mut all = imports_in(dir);
+    all.insert(id.to_owned(), agent.to_owned());
+    let text = serde_json::to_string(&all).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(IMPORTS), text).map_err(|e| e.to_string())
+}
+
+/// Records that thread `id` came from the coding agent `agent`.
+pub fn mark_imported(id: &str, agent: &str) -> Result<(), String> {
+    mark_imported_in(&default_dir()?, id, agent)
+}
+
+fn info_in(dir: &Path, id: &str) -> Option<ThreadInfo> {
+    let saved = load_in(dir, id)?;
+    let imported = imports_in(dir).remove(id);
+    let origin = match &saved.parent {
+        _ if imported.is_some() => format!("Imported from {}", imported.unwrap_or_default()),
+        Some(parent) => {
+            let from = load_in(dir, &parent.thread).map_or_else(
+                || "another thread".to_owned(),
+                |p| format!("\"{}\"", p.title),
+            );
+            format!("Branched in Vivianne from {from}")
+        }
+        None => "Created in Vivianne".to_owned(),
+    };
+    Some(ThreadInfo {
+        origin,
+        provider: saved.provider.clone(),
+        model: saved.model.clone(),
+        mode: format!("{:?}", saved.mode).to_lowercase(),
+        turns: saved
+            .history
+            .iter()
+            .filter(|m| m.role == vivianne_core::Role::User && m.context.is_none())
+            .count(),
+        updated_at: saved.updated_at,
+        workspace: saved.workspace,
+    })
+}
+
+/// What to show about thread `id` on hover.
+#[must_use]
+pub fn info(id: &str) -> Option<ThreadInfo> {
+    info_in(&default_dir().ok()?, id)
+}
+
 #[must_use]
 pub fn load(id: &str) -> Option<SavedThread> {
     load_in(&default_dir().ok()?, id)
@@ -457,6 +529,31 @@ mod tests {
 
     fn write_raw(dir: &Path, id: &str, json: &str) {
         std::fs::write(dir.join(format!("{id}.json")), json).expect("raw file");
+    }
+
+    #[test]
+    fn a_thread_says_where_it_came_from_and_how_much_was_said() {
+        let dir = fresh_dir("info");
+        save_in(&dir, &thread(ID, "/w", 5)).expect("saved");
+        let made = info_in(&dir, ID).expect("info");
+        assert_eq!(made.origin, "Created in Vivianne");
+        assert_eq!(
+            (made.turns, made.model.as_str(), made.workspace.as_str()),
+            (1, "m", "/w")
+        );
+        let branched = fork_in(&dir, ID, 1).expect("fork");
+        let from = info_in(&dir, &branched.id).expect("info");
+        assert!(
+            from.origin.starts_with("Branched in Vivianne from \"title"),
+            "{}",
+            from.origin
+        );
+        assert!(info_in(&dir, "no-such-thread").is_none());
+        mark_imported_in(&dir, ID, "claude-acp").expect("marked");
+        assert_eq!(
+            info_in(&dir, ID).expect("info").origin,
+            "Imported from claude-acp"
+        );
     }
 
     #[test]

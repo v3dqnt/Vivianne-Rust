@@ -22,6 +22,7 @@ export const pairing = (folder: string) => {
     disconnect: () => asked(held.disconnect()),
     send: (text: string) => asked(held.send(text)),
     dismissNotes: () => asked(held.dismissNotes()),
+    allowMerge: () => asked(held.allowMerge()),
     invite: (name: string) => asked(held.invite(name)),
     revoke: (id: string) => asked(held.revoke(id)),
     /** What a pasted link offers, or why it is not an invitation. */

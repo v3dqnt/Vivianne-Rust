@@ -32,7 +32,18 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-const PORT: u16 = 18731;
+/// The port of the server this app started: a free one picked at each start, never a fixed one another program could
+/// hold first and be handed the task text and the key. 0 while none is started.
+static PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+
+fn port() -> u16 {
+    PORT.load(Ordering::SeqCst)
+}
+
+/// A port nothing listens on right now.
+fn free_port() -> Option<u16> {
+    std::net::TcpListener::bind("127.0.0.1:0").ok()?.local_addr().ok().map(|a| a.port())
+}
 const PACKAGE: &str = "laya[serve]";
 
 static CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
@@ -97,8 +108,12 @@ fn running() -> bool {
 }
 
 async fn healthy() -> bool {
+    // Only the server this app started counts; whatever answers on a port otherwise is not asked anything.
+    if !running() || port() == 0 {
+        return false;
+    }
     client()
-        .get(format!("http://127.0.0.1:{PORT}/health"))
+        .get(format!("http://127.0.0.1:{}/health", port()))
         .timeout(Duration::from_secs(2))
         .send()
         .await
@@ -118,10 +133,12 @@ pub async fn ensure_running(wait: Duration) -> bool {
     if !running() {
         let Ok(exe) = bin("laya-serve") else { return false };
         let key = uuid::Uuid::new_v4().simple().to_string();
+        let Some(chosen) = free_port() else { return false };
+        PORT.store(chosen, Ordering::SeqCst);
         let log = home().ok().and_then(|h| std::fs::File::create(h.join("serve.log")).ok());
         let mut cmd = std::process::Command::new(exe);
         cmd.env("LAYA_HOST", "127.0.0.1")
-            .env("LAYA_PORT", PORT.to_string())
+            .env("LAYA_PORT", chosen.to_string())
             .env("LAYA_MODELS", "english")
             .env("LAYA_PRELOAD", "1")
             .env("LAYA_MAX_LOADED", "1")
@@ -139,7 +156,7 @@ pub async fn ensure_running(wait: Duration) -> bool {
             Ok(child) => {
                 *CHILD.lock().unwrap_or_else(|e| e.into_inner()) = Some(child);
                 *KEY.lock().unwrap_or_else(|e| e.into_inner()) = Some(key);
-                log::info!("[laya] started on 127.0.0.1:{PORT}");
+                log::info!("[laya] started on 127.0.0.1:{chosen}");
             }
             Err(e) => {
                 log::warn!("[laya] couldn't start: {e}");
@@ -183,8 +200,11 @@ pub async fn ask(text: &str, questions: serde_json::Value, timeout: Duration) ->
         return None;
     }
     let key = KEY.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    if !running() {
+        return None;
+    }
     let resp = client()
-        .post(format!("http://127.0.0.1:{PORT}/v1/systemone"))
+        .post(format!("http://127.0.0.1:{}/v1/systemone", port()))
         .bearer_auth(key)
         .timeout(timeout)
         .json(&serde_json::json!({ "state": { "body": text }, "questions": questions }))

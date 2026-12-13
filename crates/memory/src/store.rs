@@ -125,7 +125,8 @@ pub(crate) fn close(root: &str) {
     }
 }
 
-/// Where a store lives: a project's `.viv/memory`, or the user's own.
+/// Where a store lives: a project's (kept in `~/.viv/projects/<key>/memory`, see [`crate::paths::project_memory_dir`]),
+/// or the user's own.
 pub(crate) fn memory_dir(root: &str) -> PathBuf {
     // Tests never read or write the real user's memory.
     #[cfg(test)]
@@ -137,7 +138,29 @@ pub(crate) fn memory_dir(root: &str) -> PathBuf {
     if root == USER_ROOT {
         return vivianne_ai::paths::viv_home_path(&["user-memory"]);
     }
-    crate::paths::project_viv_path(Path::new(root), &["memory"])
+    // Worked out once per project folder: it canonicalizes and hashes the path.
+    static PLACES: std::sync::LazyLock<
+        std::sync::Mutex<std::collections::HashMap<String, PathBuf>>,
+    > = std::sync::LazyLock::new(Default::default);
+    if let Some(dir) = PLACES.lock().unwrap_or_else(|e| e.into_inner()).get(root) {
+        return dir.clone();
+    }
+    // Tests keep a project's memory in their own folder too, and never read the real trust list.
+    #[cfg(test)]
+    let dir = crate::paths::project_memory_dir_in(
+        &std::env::temp_dir()
+            .join(format!("viv-memory-tests-{}", std::process::id()))
+            .join("projects"),
+        Path::new(root),
+        &|_| false,
+    );
+    #[cfg(not(test))]
+    let dir = crate::paths::project_memory_dir(Path::new(root));
+    PLACES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(root.to_owned(), dir.clone());
+    dir
 }
 
 fn db_path(root: &str) -> PathBuf {

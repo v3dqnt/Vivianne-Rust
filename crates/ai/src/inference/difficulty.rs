@@ -384,15 +384,54 @@ fn list_items(prose: &str) -> usize {
 
 /// Words that say a mistake would be costly: think harder.
 const CRITICAL_WORDS: &[&str] = &[
-    "production", "prod", "critical", "security", "vulnerab*", "migrat*", "data loss", "payment*", "billing",
-    "deploy*", "release", "outage", "incident", "auth", "authentication", "permission*", "encrypt*", "delete",
-    "irreversible", "compliance", "money", "customer data", "rollback", "hotfix",
+    "production",
+    "prod",
+    "critical",
+    "security",
+    "vulnerab*",
+    "migrat*",
+    "data loss",
+    "payment*",
+    "billing",
+    "deploy*",
+    "release",
+    "outage",
+    "incident",
+    "auth",
+    "authentication",
+    "permission*",
+    "encrypt*",
+    "delete",
+    "irreversible",
+    "compliance",
+    "money",
+    "customer data",
+    "rollback",
+    "hotfix",
 ];
 
 /// Words that say the work is a try, to be thrown away or changed again: think less, answer sooner.
 const TRYING_WORDS: &[&str] = &[
-    "prototype*", "try", "quick*", "sketch*", "draft*", "experiment*", "iterate", "iteration", "poc", "spike",
-    "mock*", "rough*", "explore", "playground", "demo", "throwaway", "hack", "wip", "tweak*", "play with",
+    "prototype*",
+    "try",
+    "quick*",
+    "sketch*",
+    "draft*",
+    "experiment*",
+    "iterate",
+    "iteration",
+    "poc",
+    "spike",
+    "mock*",
+    "rough*",
+    "explore",
+    "playground",
+    "demo",
+    "throwaway",
+    "hack",
+    "wip",
+    "tweak*",
+    "play with",
 ];
 
 /// How much thinking `text` deserves, from the rules: critical work thinks hard, trying things out thinks little, and
@@ -844,9 +883,21 @@ mod tests {
     #[test]
     fn critical_work_thinks_hard_and_trying_things_thinks_little() {
         use crate::inference::routing::Effort;
-        assert_eq!(effort("fix the payment webhook before the release", Difficulty::Medium), Effort::High);
-        assert_eq!(effort("quick prototype of a landing page", Difficulty::Hard), Effort::Low);
-        assert_eq!(effort("add a settings toggle", Difficulty::Medium), Effort::Medium);
+        assert_eq!(
+            effort(
+                "fix the payment webhook before the release",
+                Difficulty::Medium
+            ),
+            Effort::High
+        );
+        assert_eq!(
+            effort("quick prototype of a landing page", Difficulty::Hard),
+            Effort::Low
+        );
+        assert_eq!(
+            effort("add a settings toggle", Difficulty::Medium),
+            Effort::Medium
+        );
         assert_eq!(effort("thanks!", Difficulty::Easy), Effort::Off);
     }
 }

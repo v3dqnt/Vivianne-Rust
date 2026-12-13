@@ -648,15 +648,36 @@ impl Multiplayer {
         self.emit(Event::Collab(project.id.clone()));
     }
 
+    /// The person looked at the partner's held commits and allows them: the commit at `refs/viv/partner` now, and only
+    /// that one, is merged.
+    pub async fn allow_partner_merge(&self, project: &Paired) {
+        let tip = collab::partner_tip(&project.folder).await;
+        collab::with_store(&project.id, |s| {
+            s.approved_merge = tip;
+            s.pending_merge = true;
+        });
+        if self.runs.load(Ordering::SeqCst) == 0 {
+            self.merge_pending(project).await;
+        }
+        self.emit(Event::Collab(project.id.clone()));
+    }
+
     async fn merge_pending(&self, project: &Paired) {
         if !collab::read(&project.id).pending_merge {
             return;
         }
         let author = self.my_name().await;
-        let result = collab::merge_partner(&project.folder, &author).await;
+        let approved = collab::read(&project.id).approved_merge;
+        let result = collab::merge_partner(&project.folder, &author, approved.as_deref()).await;
         let head = collab::head(&project.folder).await;
         collab::with_store(&project.id, |s| {
             s.pending_merge = false;
+            s.held_merge = result
+                .as_ref()
+                .is_err_and(|e| e.contains("so they were not merged"));
+            if result.is_ok() {
+                s.approved_merge = None;
+            }
             match &result {
                 Ok(()) => {
                     s.last_sync = Some(format!(

@@ -21,6 +21,7 @@ Every command, flag, setting, environment variable, file and exit code `viv` exp
 - `viv thread event <id> <position> [--before N] [--after N] [--json]`: one message with up to 50 either side.
 - `viv thread generations <id> [--json]`: the earlier states of a conversation that were kept when it was condensed or rewound.
 - `viv thread mention <id>`: the text that mentions a conversation in a message (`@[title](viv-session:...)`).
+- `viv trust [<folder>] [--remove] [--check]`: trusts a project folder (the current one by default) and the folders inside it. Until then nothing the project ships runs on its own: no language server, no `node_modules/.bin` or `.venv` program, no project checker, and its old `.viv/memory` is not read. The list is `~/.viv/agent/trusted_projects.json`; a repository cannot add itself. `--check` says whether it is (exit 1 when not); `--remove` stops trusting it.
 - `viv machine add <target> [--label L] [--remote-session S]`, `list`, `status`, `reconnect <m>`, `rename <m> <label>`, `enable <m>`, `disable <m>`, `remove <m>`, `install <m> [--yes]` (all take `--json` where they print).
 - `viv --machine <m> --workspace <dir> [--auto|--plan] <prompt>`: run a prompt on a machine.
 - `viv [--session S] server run|start|stop|status|sessions|delete <name>`: this machine's server.
@@ -145,6 +146,14 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `POST /v1/sign-out` | (ends the token that asks) |
 | `GET /v1/me` | returns `user`, `name?`, `bio` (plain text, at most 500 characters), `avatar?` and `banner?` (paths in file storage, not web addresses) |
 | `PUT /v1/me` | `name?`, `bio?`, `avatar?`, `banner?` (a field left out is left alone; a picture is a path of the form `<user>/avatar-<number>.<ext>` (or `banner-`) in the caller's own folder, `""` takes it away; any other field or path is a 400; the caller is always the token's user); returns the page as `GET /v1/me`. A later sign-in does not replace a name set here |
+| `PUT /v1/me/handle` | `handle` (3 to 30 of `a-z`, `0-9`, `-`; stored lowercase; 409 when taken), `hiddenFromSearch?`; returns as `GET /v1/me/projects` |
+| `GET /v1/me/projects` | returns `handle?`, `hiddenFromSearch`, `projects` (each `id`, `name`, `description`, `language?`, `github?`, `shown`) |
+| `PUT /v1/me/projects` | `projects` (at most 200; each `id`, `name`, `language?`, `github?` as `https://github.com/<owner>/<repo>`): adds or updates, never removes, never changes `shown` or `description` |
+| `PUT /v1/me/projects/<id>/shown` | `shown` |
+| `PUT /v1/me/projects/<id>/description` | `description` (plain text, at most 300 characters) |
+| `DELETE /v1/me/projects/<id>` | removes one |
+| `GET /v1/people/<handle>` | no sign-in; `handle`, `name?`, `bio`, `avatar?`, `banner?`, `projects` (shown ones: `id`, `name`, `description`, `language?`, `github?`); 404 when no one has it |
+| `GET /v1/people?q=` | no sign-in; `people` (at most 20: `handle`, `name?`, `avatar?`), matching handle or name as typed |
 | `POST /v1/me/picture` | `kind` (`avatar` or `banner`), `ext` (`png`, `jpg`, `webp`, `gif`); returns `path` and `url`: `PUT` the file's bytes to `url` (a one-use address in the `profiles` file bucket, which the hub asks for with the storage's service key; the file is checked by its bytes and at most 2 MB), then name `path` in `PUT /v1/me`. 401 without a session, 404 when the service has no `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` |
 | `POST /v1/projects` | `slug`, `name`, `summary?`, `visibility?`, `join_policy?`, `about?` |
 | `GET /v1/projects/{id}` | |

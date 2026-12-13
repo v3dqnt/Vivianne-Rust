@@ -160,13 +160,19 @@ pub fn parse_config(v: Option<&serde_json::Value>) -> Config {
                         (!when.is_empty()).then_some(Custom {
                             when,
                             model: c.get("model").and_then(model_from_value)?,
-                            thinking: c.get("thinking").and_then(|t| t.as_str()).and_then(Effort::parse),
+                            thinking: c
+                                .get("thinking")
+                                .and_then(|t| t.as_str())
+                                .and_then(Effort::parse),
                         })
                     })
                     .collect()
             })
             .unwrap_or_default(),
-        auto_thinking: v.get("autoThinking").and_then(serde_json::Value::as_bool).unwrap_or(false),
+        auto_thinking: v
+            .get("autoThinking")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
     }
 }
 

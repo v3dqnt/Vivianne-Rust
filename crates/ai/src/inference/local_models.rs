@@ -533,16 +533,20 @@ pub async fn cmd_llama_install(app: &Events) -> Result<String, String> {
     let name = pick_asset(&names)
         .ok_or("No llama.cpp build for this computer in the latest release.")?
         .clone();
-    let url = assets
+    let asset = assets
         .iter()
         .find(|a| a["name"].as_str() == Some(&name))
-        .and_then(|a| a["browser_download_url"].as_str())
+        .ok_or("The release has no download link.")?;
+    let digest = crate::host::download::github_digest(asset)?;
+    let url = asset["browser_download_url"]
+        .as_str()
         .ok_or("The release has no download link.")?
         .to_string();
 
     let dir = llama_dir()?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let zip_path = download::fetch_to(app, &url, &dir, &name, "local-models:llama").await?;
+    download::check_sha256(&zip_path, &digest)?;
     // A fresh unpack: nothing left over from an earlier version.
     for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
         let p = e.path();
@@ -557,10 +561,7 @@ pub async fn cmd_llama_install(app: &Events) -> Result<String, String> {
     }
     let target = dir.clone();
     tokio::task::spawn_blocking(move || -> Result<(), String> {
-        let f = std::fs::File::open(&zip_path).map_err(|e| e.to_string())?;
-        zip::ZipArchive::new(f)
-            .map_err(|e| format!("The download isn't a valid archive: {e}"))?
-            .extract(&target)
+        download::unpack_zip(&zip_path, &target)
             .map_err(|e| format!("Couldn't unpack llama.cpp: {e}"))?;
         let _ = std::fs::remove_file(&zip_path);
         Ok(())

@@ -32,14 +32,21 @@ pub fn viv_agent_dir() -> Result<PathBuf, String> {
 fn is_home_folder(path: &std::path::Path) -> bool {
     ["USERPROFILE", "HOME"]
         .iter()
-        .filter_map(|v| std::env::var_os(v))
+        .filter_map(std::env::var_os)
         .any(|h| std::path::Path::new(&h) == path)
 }
 
 /// A path under `~/.viv`, e.g. `viv_home_path(&["chatgpt"])`.
 #[must_use]
 pub fn viv_home_path(parts: &[&str]) -> PathBuf {
-    let mut path = viv_home().unwrap_or_else(|_| std::env::temp_dir().join(".viv"));
+    // With no home folder, a folder of this user's own in the temp folder, never one shared by every user.
+    let mut path = viv_home().unwrap_or_else(|_| {
+        let user = std::env::var("USERNAME")
+            .or_else(|_| std::env::var("USER"))
+            .unwrap_or_else(|_| "user".to_owned());
+        let user: String = user.chars().filter(char::is_ascii_alphanumeric).collect();
+        std::env::temp_dir().join(format!(".viv-{user}"))
+    });
     for part in parts {
         path.push(part);
     }
@@ -56,6 +63,39 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Str
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// Writes a file only its owner can read (`0600` on Unix; on Windows a file under the home folder already inherits a
+/// user-only ACL), through a temp file and a rename, and keeps its folder owner-only (`0700`) on Unix.
+///
+/// # Errors
+/// When the file or its folder can't be written.
+pub fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        }
+    }
+    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    let written = (|| {
+        let mut file = open.open(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, path)
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
 }
 
 #[cfg(test)]

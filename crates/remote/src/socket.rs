@@ -90,6 +90,9 @@ mod imp {
             let path = path(session);
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir)?;
+                // The folder is the owner's alone, so nobody else can reach the socket in the moment before its own
+                // permissions are set.
+                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
             }
             if path.exists() {
                 // A socket nobody answers on is a leftover of a server that died: remove it. One that answers is
@@ -177,11 +180,83 @@ mod imp {
         }
     }
 
+    /// The user a process runs as, as a SID's bytes.
+    #[allow(unsafe_code)] // Win32 token calls; each block says why it is sound.
+    fn user_of(process: windows_sys::Win32::Foundation::HANDLE) -> Option<Vec<u8>> {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::Security::{
+            GetLengthSid, GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser,
+        };
+        use windows_sys::Win32::System::Threading::OpenProcessToken;
+        let mut token = std::ptr::null_mut();
+        // SAFETY: a process handle the caller holds; the token handle is closed below.
+        if unsafe { OpenProcessToken(process, TOKEN_QUERY, &raw mut token) } == 0 {
+            return None;
+        }
+        let mut buffer = vec![0_u64; 64];
+        let mut len = 0_u32;
+        // SAFETY: an aligned buffer whose size is passed.
+        let got = unsafe {
+            GetTokenInformation(
+                token,
+                TokenUser,
+                buffer.as_mut_ptr().cast(),
+                512,
+                &raw mut len,
+            )
+        };
+        // SAFETY: the token opened above, closed once.
+        unsafe { CloseHandle(token) };
+        if got == 0 {
+            return None;
+        }
+        // SAFETY: GetTokenInformation filled a TOKEN_USER at the start of the buffer.
+        let sid = unsafe { (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid };
+        // SAFETY: a valid SID inside the buffer.
+        let size = unsafe { GetLengthSid(sid) } as usize;
+        // SAFETY: `size` bytes of the SID, inside the buffer.
+        Some(unsafe { std::slice::from_raw_parts(sid.cast::<u8>(), size) }.to_vec())
+    }
+
+    /// Whether the process serving this pipe runs as this user. Pipe names are shared by everyone on the machine, so
+    /// another account could make `viv-server-<you>-<session>` first and wait for keys and prompts.
+    #[allow(unsafe_code)] // Win32 pipe and process calls; each block says why it is sound.
+    fn served_by_me(client: &tokio::net::windows::named_pipe::NamedPipeClient) -> bool {
+        use std::os::windows::io::AsRawHandle as _;
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        let mut pid = 0_u32;
+        // SAFETY: the client's own open pipe handle.
+        if unsafe { GetNamedPipeServerProcessId(client.as_raw_handle(), &raw mut pid) } == 0 {
+            return false;
+        }
+        // SAFETY: a plain query; the handle is closed below.
+        let server = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if server.is_null() {
+            return false;
+        }
+        let theirs = user_of(server);
+        // SAFETY: the handle opened above, closed once.
+        unsafe { CloseHandle(server) };
+        // SAFETY: the pseudo handle of this process needs no closing.
+        let mine = user_of(unsafe { GetCurrentProcess() });
+        theirs.is_some() && theirs == mine
+    }
+
     pub async fn connect(session: &str) -> io::Result<Stream> {
         let name = name(session);
         // A busy pipe (all instances connected for a moment) is retried briefly.
         for _ in 0..20 {
             match ClientOptions::new().open(&name) {
+                Ok(client) if !served_by_me(&client) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        "the server on this pipe is run by another user; nothing was sent to it",
+                    ));
+                }
                 Ok(client) => return Ok(Stream(Box::new(client))),
                 Err(e) if e.raw_os_error() == Some(231) => {
                     tokio::time::sleep(std::time::Duration::from_millis(50)).await;

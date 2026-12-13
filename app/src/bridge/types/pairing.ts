@@ -8,6 +8,8 @@ export interface Pairing {
   tone: 'good' | 'busy' | 'bad' | 'idle'
   connected: boolean
   notes: string[]
+  /** The partner's latest commits change files that run code, and wait to be allowed. */
+  heldMerge: boolean
   chat: { who: string; text: string }[]
   activity: string[]
   lastSync: string | null

@@ -3,8 +3,6 @@
 
 use std::path::Path;
 
-use crate::proc::quiet;
-
 /// Context large enough that the whole file is shown around a change.
 const WHOLE_FILE: &str = "-U100000";
 /// Where the main branch is looked for, first found wins.
@@ -55,7 +53,7 @@ impl FileState {
 
 /// What git printed, untrimmed, when it succeeded. Programs a repository's settings name for diffs are not run.
 async fn ask(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = quiet("git")
+    let out = crate::proc::git(false)
         .args(args)
         .current_dir(dir)
         .stdin(std::process::Stdio::null())

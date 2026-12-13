@@ -23,6 +23,7 @@ mod binary;
 mod conn;
 mod diffs;
 mod gates;
+mod history;
 mod info;
 mod install;
 mod limits;
@@ -58,6 +59,7 @@ pub use auth::{
 };
 pub use conn::trace_lines;
 use conn::{Conn, quiet, spawn, trace};
+pub use history::AgentSession;
 pub use info::{AgentCommand, AgentModel, SessionInfo, context_usage, current_model_id, models_of};
 pub use install::InstallProgress;
 pub use limits::{
@@ -66,7 +68,7 @@ pub use limits::{
 pub use models::{known_commands, known_models, preferred_model};
 pub use own_tools::{CallFn, McpServerSpec, OfferedTool, OwnTools, ToolOutput};
 pub use pipes::{DELEGATED, run_over};
-pub use registry::{Harness, find, harnesses, is_usable, ready_agents};
+pub use registry::{Harness, find, harnesses, is_usable, known_name, ready_agents};
 pub use reply::Reply;
 pub use session::Line;
 pub use turn::{AcpEvent, Outcome, PermissionRequest, PromptPart, ToolInfo, TurnEnd, TurnRequest};
@@ -169,6 +171,71 @@ impl Acp {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&(thread.to_owned(), harness_id.to_owned()));
+    }
+
+    /// The sessions agent `harness_id` remembers for the project in `cwd`.
+    pub async fn list_sessions(
+        &self,
+        harness_id: &str,
+        cwd: &str,
+    ) -> Result<Vec<AgentSession>, String> {
+        let harness = find(harness_id).await?;
+        let conn = spawn(&harness, cwd).await?;
+        history::list(&conn, cwd).await
+    }
+
+    /// The agent's sessions for `cwd` that `skip` does not already hold, newest first and at most `most`, each with
+    /// what was said in it. One process serves them all. A session that will not load is left out.
+    pub async fn new_sessions(
+        &self,
+        harness_id: &str,
+        cwd: &str,
+        skip: &std::collections::HashSet<String>,
+        most: usize,
+    ) -> Result<Vec<(AgentSession, Vec<vivianne_core::Message>)>, String> {
+        let harness = find(harness_id).await?;
+        let conn = spawn(&harness, cwd).await?;
+        let mut found = history::list(&conn, cwd).await?;
+        found.retain(|s| !skip.contains(&s.id) && history::same_folder(&s.cwd, cwd));
+        found.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        found.truncate(most);
+        let mut out = Vec::new();
+        for session in found {
+            match history::load(&conn, &session.id, cwd).await {
+                Ok(said) => out.push((session, said)),
+                Err(why) => trace(
+                    &harness.name,
+                    format!("session {} not imported: {why}", session.id),
+                ),
+            }
+        }
+        Ok(out)
+    }
+
+    /// The agent sessions Vivianne's own threads already go on in.
+    #[must_use]
+    pub fn tied_sessions(&self) -> std::collections::HashSet<String> {
+        session::saved_sessions()
+            .into_values()
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// What was said in the agent's session `session_id`.
+    pub async fn read_session(
+        &self,
+        harness_id: &str,
+        session_id: &str,
+        cwd: &str,
+    ) -> Result<Vec<vivianne_core::Message>, String> {
+        let harness = find(harness_id).await?;
+        let conn = spawn(&harness, cwd).await?;
+        history::load(&conn, session_id, cwd).await
+    }
+
+    /// Ties `thread` to the agent's session, so its next message goes on in that session.
+    pub fn adopt_session(&self, thread: &str, harness_id: &str, session_id: &str, seen: usize) {
+        session::save_session(&session::session_key(thread, harness_id), session_id, seen);
     }
 
     /// Starts a thread's agent ahead of its first message, so that message doesn't wait for the process to

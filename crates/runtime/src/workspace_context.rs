@@ -37,7 +37,8 @@ impl Fs for ImportingFs {
             if let Some(rest) = trimmed.strip_prefix('@')
                 && !rest.is_empty()
                 && !rest.contains(char::is_whitespace)
-                && let Some(imported) = LocalFs.read_text(&dir.join(rest), max_bytes)
+                && let Some(target) = importable(dir, rest)
+                && let Some(imported) = LocalFs.read_text(&target, max_bytes)
             {
                 out.push_str(&imported);
                 out.push('\n');
@@ -48,6 +49,23 @@ impl Fs for ImportingFs {
         }
         Some(out)
     }
+}
+
+/// The file an `@import` line may bring in: a relative path that stays inside the instruction file's own folder.
+/// Absolute paths, `~`, `..` that leaves the folder, links out of it, and network or device paths (`\\\\host\\share`,
+/// `\\\\?\\`) are refused, so an instruction file can't pull a key or a remote file into the prompt.
+fn importable(dir: &Path, rest: &str) -> Option<std::path::PathBuf> {
+    let wanted = Path::new(rest);
+    if rest.starts_with(['/', '\\', '~'])
+        || wanted.is_absolute()
+        || wanted.has_root()
+        || rest.contains(':')
+    {
+        return None;
+    }
+    let base = std::fs::canonicalize(dir).ok()?;
+    let target = std::fs::canonicalize(base.join(wanted)).ok()?;
+    target.starts_with(&base).then_some(target)
 }
 
 /// Runs `tmux` on this machine.
@@ -242,5 +260,30 @@ mod tests {
         assert!(touched_paths(&json!("not an object")).is_empty());
         assert!(touched_paths(&json!({"path":""})).is_empty());
         assert!(touched_paths(&json!({"command":"ls"})).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::importable;
+
+    #[test]
+    fn an_import_reads_only_inside_the_instruction_files_folder() {
+        let dir = std::env::temp_dir().join(format!("viv-import-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("docs")).expect("a folder");
+        std::fs::write(dir.join("docs").join("a.md"), "x").expect("a file");
+        assert!(importable(&dir, "docs/a.md").is_some());
+        for bad in [
+            "/etc/passwd",
+            "~/.ssh/id_rsa",
+            "../outside.md",
+            "docs/../../x",
+            "\\\\host\\s\\x",
+            "C:/Windows/win.ini",
+            "\\\\?\\C:\\x",
+        ] {
+            assert!(importable(&dir, bad).is_none(), "{bad} must be refused");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

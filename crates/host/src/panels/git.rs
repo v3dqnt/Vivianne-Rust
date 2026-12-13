@@ -97,7 +97,7 @@ fn run(dir: &Path, args: &[&str]) -> Option<String> {
 }
 
 fn run_raw(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = vivianne_tools::proc::quiet_std("git")
+    let out = vivianne_tools::proc::git_std(false)
         .args(args)
         .current_dir(dir)
         .output()
