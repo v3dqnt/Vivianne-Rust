@@ -182,6 +182,7 @@ mod tests {
             summary: String::new(),
             about: crate::about::About::default(),
             repository: None,
+            repository_verified: false,
             visibility: Visibility::Public,
             lifecycle: Lifecycle::Active,
             join_policy: JoinPolicy::Approval,

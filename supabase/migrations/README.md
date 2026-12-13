@@ -3,9 +3,17 @@
 - `0001_accounts.sql`: a public profile for every Supabase Auth user, handles, row level security, and the caller's
   linked sign-ins.
 - `0002_hub.sql`: the shared-projects service's tables, in `private`, read and written only by `crates/hub`.
-- `0003_swarm.sql`: shared agents: claims, memory, briefs, the channel and its policies.
+
+- `0003_swarm.sql`: shared agents: claims, memory, briefs, the channel and its policies.
 - `0004_webhook_once.sql`: a commit is told to a project once, so a replayed webhook delivery changes nothing.
 - `0005_profile.sql`: a person's bio, picture paths and edit time, kept with their name.
 - `0006_profile_pictures.sql`: the public `profiles` file bucket for photos and banners; written only through addresses the service hands out.
+- `0007_project_pages.sql`: a project page's pictures, video links, changelog and contributors.
+- `0008_project_reviews.sql`: the checks a project passes before it is listed, and the review queue.
+- `0009_profile_projects.sql`: a handle and a "keep out of search" switch per person, and the projects the app syncs
+  from their computer (name, language, GitHub link; never a path), each private until shown. Run after 0008.
+- `0010_swarm_hardening.sql`: only a note's writer or a maintainer may replace it, a replacement waiting for review hides
+  nothing, and a repository's main-branch news goes only to projects whose repository is verified
+  (`repository_verified`). Run after 9.
 
 Rules for adding the next file are in `../README.md`.

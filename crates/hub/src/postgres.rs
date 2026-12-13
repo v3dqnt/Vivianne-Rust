@@ -593,6 +593,8 @@ mod pages_on_postgres;
 mod people_on_postgres;
 #[path = "postgres_reviews.rs"]
 mod reviews_on_postgres;
+#[path = "postgres_showcase.rs"]
+mod showcase;
 #[cfg(test)]
 #[path = "postgres_tests.rs"]
 mod tests;

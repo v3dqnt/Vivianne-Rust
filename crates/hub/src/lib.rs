@@ -24,6 +24,13 @@ mod schema;
 pub mod server;
 pub mod session_jwt;
 pub mod sessions;
+pub mod showcase;
+mod showcase_api;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod showcase_tests;
 pub mod signin;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
+#[cfg(feature = "sqlite")]
+mod sqlite_showcase;

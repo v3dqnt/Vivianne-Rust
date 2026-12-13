@@ -149,6 +149,10 @@ pub fn handle<B: Backend>(db: &B, now: u64, request: Request<'_>) -> Response {
             })
         });
     }
+    let q = decoded(parameter(request.query, "q").unwrap_or_default());
+    if let Some(answer) = crate::showcase_api::public(db, &request, &segments, &q) {
+        return answer;
+    }
     let user = match request.bearer.map(|token| db.user_of(token, now)) {
         Some(Ok(Some(user))) => user,
         Some(Err(error)) => return refused(&error.into()),
@@ -209,6 +213,11 @@ fn route<B: Backend>(
     request: &Request<'_>,
 ) -> Result<Response, Response> {
     let key = request.idempotency_key;
+    if let Some(done) =
+        crate::showcase_api::route(projects.store, &call.user, call.now, segments, request)
+    {
+        return done;
+    }
     Ok(match (request.method, segments) {
         ("GET", ["v1", "me"]) => me(projects.store, &call.user)?,
         ("PUT", ["v1", "me"]) => {

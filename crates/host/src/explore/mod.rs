@@ -10,6 +10,7 @@ mod command;
 mod connect;
 mod marketplace;
 mod page;
+mod pc_projects;
 mod profile_sync;
 mod project;
 mod scan;
@@ -264,6 +265,7 @@ impl Explore {
             self.load_mine(),
             self.load_sign_in(),
             self.load_queue(),
+            self.sync_pc_projects(),
             async {
                 if let Some(id) = open {
                     self.load_project(id).await;

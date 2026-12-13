@@ -119,6 +119,10 @@ pub struct Project {
     /// `owner/name` on github.com, as [`crate::repository::parse`] gives it. For members only: never in a listing.
     #[serde(default)]
     pub repository: Option<String>,
+    /// Set only by the service, once the GitHub App installation shows it can reach [`Self::repository`]: until then
+    /// the repository's main-branch news is not delivered to this project (migration 10). Cleared when the name changes.
+    #[serde(default)]
+    pub repository_verified: bool,
     pub visibility: Visibility,
     pub lifecycle: Lifecycle,
     pub join_policy: JoinPolicy,

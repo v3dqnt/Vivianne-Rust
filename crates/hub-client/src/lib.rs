@@ -24,6 +24,9 @@ use vivianne_projects::wire::{
 
 pub use http::Http;
 
+/// The most projects one profile sync sends (the service keeps no more).
+pub const MOST_PROFILE_PROJECTS: usize = 200;
+
 /// One call to the service.
 #[derive(Debug, Clone)]
 pub struct Request {
@@ -250,6 +253,18 @@ impl<T: Transport> Client<T> {
         let body = serde_json::to_value(change).map_err(|_| Error::BadReply)?;
         self.call(Request::put("/v1/me".to_owned(), body), true)
             .await
+    }
+
+    /// Adds or updates this computer's projects on your profile; each stays private until you show it there.
+    pub async fn sync_profile_projects(&self, projects: &[Value]) -> Result<Value, Error> {
+        self.call(
+            Request::put(
+                "/v1/me/projects".to_owned(),
+                json!({ "projects": projects }),
+            ),
+            true,
+        )
+        .await
     }
 
     /// Where to send one picture (`avatar` or `banner`, of the file kind `ext`). `NotFound` when the service keeps no

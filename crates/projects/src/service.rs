@@ -177,6 +177,7 @@ impl<S: Store> Projects<'_, S> {
             summary,
             about,
             repository: None,
+            repository_verified: false,
             visibility: new.visibility,
             lifecycle: Lifecycle::Draft,
             join_policy: new.join_policy,
@@ -250,6 +251,9 @@ impl<S: Store> Projects<'_, S> {
             .transpose()?;
         let guards = guards(&project, &actor);
         let to = name.clone().unwrap_or_else(|| "none".to_owned());
+        if project.repository != name {
+            project.repository_verified = false;
+        }
         project.repository = name;
         project.format = FORMAT;
         project.revision += 1;

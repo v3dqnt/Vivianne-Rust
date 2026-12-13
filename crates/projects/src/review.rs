@@ -499,6 +499,7 @@ mod tests {
                 ..Default::default()
             },
             repository: None,
+            repository_verified: false,
             visibility: Visibility::Private,
             lifecycle: Lifecycle::Draft,
             join_policy: JoinPolicy::Approval,
