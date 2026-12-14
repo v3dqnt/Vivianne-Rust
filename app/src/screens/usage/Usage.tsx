@@ -27,19 +27,18 @@ function Body({ page, ask, onAsk, onRefresh }: { page: UsagePage; ask: UsageAsk;
   const { colors } = useLook()
   return (
     <>
+      <Summary rows={page.totals} note={page.note} />
       {page.agents.length > 0 && (
         <>
-          <Heading title="Coding agents" hint="Limits are read live from each agent's own account, every minute while this page is open. Pick an agent to see its limits, figures and models." />
+          <Heading title="Coding agents" hint="Limits read live from each agent's account, every minute while this page is open." />
           <Agents agents={page.agents} onRefresh={onRefresh} />
         </>
       )}
-      <Summary rows={page.totals} />
-      <Note>{page.note}</Note>
-      <Heading title="Tokens and cost" hint="Day by day, in the range picked above." />
+      <Heading title="Tokens and cost" hint="Day by day." />
       {page.quiet ? (
         <Card>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, paddingTop: 20, paddingBottom: 20 }}>
-            <Icon name="chart" color={colors.accentText} size={24} />
+            <Icon name="chart" color={colors.inkSubtle} size={24} />
             <Text tone="muted">Nothing recorded in this range. Graphs and tables fill in as you chat.</Text>
           </div>
         </Card>

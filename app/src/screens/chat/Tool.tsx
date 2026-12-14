@@ -1,7 +1,7 @@
 // One tool call: a row saying what ran, on what and how it went; pressed, it shows what came back in a view made for
 // that tool. A call that failed starts open.
 import { memo } from 'react'
-import { Button, motion } from '@gpuix/react'
+import { Button } from '@gpuix/react'
 import type { ToolItem } from '../../bridge'
 import { Icon } from '../../ui/icon'
 import { markOf } from './kinds'
@@ -40,59 +40,65 @@ function Target({ text }: { text: string }) {
   )
 }
 
-/** A row, flat on the page: a mark for the kind of call, what ran, on what, how it went in a word of colour. `bare` is a
- * row inside a cluster, which draws a rail beside its rows, so it sits a little tighter. */
-export const Tool = memo(function Tool({ tool, flipped, store, bare }: { tool: ToolItem; flipped: boolean; store: ThreadStore; bare?: boolean }) {
-  const { colors, scale, reducedMotion } = useLook()
+/** A row, flat on the page: a mark for the kind of call, what ran, on what, and why. Success is the normal case, so it is a
+ * quiet tick; only a failure takes colour and a word. An open row gains a surface, so the row and what came back read as one. */
+export const Tool = memo(function Tool({ tool, flipped, store }: { tool: ToolItem; flipped: boolean; store: ThreadStore; bare?: boolean }) {
+  const { colors, scale } = useLook()
   const open = flipped !== tool.is_error
   const running = tool.output === null
   const { symbol, verb, target, chip } = tool.header
   const mark = markOf(tool.name, symbol)
-  // A call can run fine and still report a failure (a command that exits 1): the badge follows what the chip says.
+  // A call can run fine and still report a failure (a command that exits 1): the status follows what the chip says.
   const failed = !running && (tool.is_error || chip?.[1] === 'bad')
   const badge = failed ? 'Failed' : 'Completed'
-  // The badge already says how it went: the chip's word is shown only when it adds something (`2 lines`).
+  // The status already says how it went: the chip's word is shown only when it adds something (`2 lines`, `exit 1`).
   const state = running ? 'Running…' : chip?.[0] === badge || chip?.[0] === 'Failed' ? undefined : chip?.[0]
   // Why the agent made the call, in its own few words: shown under the row, where the eye goes next.
   const given = (tool.args as { why?: unknown } | null | undefined)?.why
   const why = typeof given === 'string' ? given.trim() : ''
-  const tone = running || !chip || chip[1] === 'plain' ? colors.inkSubtle : chip[1] === 'good' ? colors.success : colors.danger
+  const tone = failed ? colors.danger : running ? colors.accentText : colors.inkSubtle
   return (
-    <motion.div animate={{ borderRadius: open ? 14 : 22 }} transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.23, 1, 0.32, 1] }} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 2, backgroundColor: colors.surface1, overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, borderRadius: radius.surface, backgroundColor: open ? colors.surface1 : undefined }}>
       <Button
         testId={`tool-${tool.id}`}
-        aria-label={[verb, target, state ?? (running ? undefined : badge)].filter(Boolean).join(' ')}
+        aria-label={[verb, target, state, running ? undefined : badge].filter(Boolean).join(' ')}
         aria-expanded={open}
         onClick={() => store.unfold(`tool-${tool.id}`)}
-        style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: GAP, paddingLeft: 8, paddingRight: 12, paddingTop: 8, paddingBottom: 8, borderRadius: open ? 14 : 22, cursor: 'pointer', hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+        style={{ display: 'flex', flexDirection: 'row', alignItems: why ? 'flex-start' : 'center', gap: GAP, paddingLeft: SIDE, paddingRight: 10, paddingTop: 7, paddingBottom: 7, borderRadius: radius.surface, cursor: 'pointer', hover: { backgroundColor: open ? colors.surface2 : colors.surface1 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
       >
-        <div testId={running ? undefined : `tool-badge-${tool.id}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: TILE, height: TILE, flexShrink: 0, borderRadius: TILE / 2, backgroundColor: failed ? `${colors.danger}24` : colors.surface2 }}>
+        <div testId={running ? undefined : `tool-badge-${tool.id}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: TILE, height: TILE, flexShrink: 0, borderRadius: 7, backgroundColor: failed ? `${colors.danger}24` : colors.surface2 }}>
           {running ? (
             <div testId={`tool-running-${tool.id}`} style={{ display: 'flex', flexShrink: 0 }}>
-              <Spinner color={colors.accentText} size={14} />
+              <Spinner color={colors.accentText} size={13} />
             </div>
           ) : (
-            <Icon name={mark.icon} color={failed ? colors.danger : colors.inkMuted} size={14} />
+            <Icon name={mark.icon} color={failed ? colors.danger : colors.inkMuted} size={13} />
           )}
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flexGrow: 1, flexBasis: 0, minWidth: 0 }}>
-          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <Text tone="subtle">{verb}</Text>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 1, flexGrow: 1, flexBasis: 0, minWidth: 0, paddingTop: why ? 1 : 0 }}>
+          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 0, height: 22 }}>
+            <text style={{ color: colors.inkMuted, fontSize: TYPE.small * scale, whiteSpace: 'nowrap', flexShrink: 0 }}>{verb}</text>
             <Target text={target} />
-            {state && <text style={{ color: tone, fontSize: TYPE.label * scale, fontWeight: 400, whiteSpace: 'nowrap', flexShrink: 0 }}>{state}</text>}
           </div>
           {why && (
             <div testId={`tool-why-${tool.id}`} style={{ display: 'flex', minWidth: 0 }}>
-              <Clipped size="xs" tone="muted">{why}</Clipped>
+              <Clipped size="xs" tone="subtle">{why}</Clipped>
             </div>
           )}
         </div>
-        {!running && (
-          <div testId={`tool-status-${tool.id}`} style={{ display: 'flex', alignItems: 'center', height: 22, paddingLeft: 9, paddingRight: 9, borderRadius: 11, flexShrink: 0, backgroundColor: failed ? `${colors.danger}12` : `${colors.success}1f` }}>
-            <text style={{ color: failed ? colors.danger : colors.success, fontSize: TYPE.label * scale, fontWeight: 500, whiteSpace: 'nowrap' }}>{badge}</text>
-          </div>
-        )}
-        <Icon name={open ? 'chevronDown' : 'chevronRight'} color={colors.inkSubtle} size={12} />
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, height: 22, marginTop: why ? 1 : 0, flexShrink: 0 }}>
+          {state && <text style={{ color: tone, fontSize: TYPE.label * scale, whiteSpace: 'nowrap' }}>{state}</text>}
+          {!running && (
+            <div testId={`tool-status-${tool.id}`} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              {failed ? (
+                <text style={{ color: colors.danger, fontSize: TYPE.label * scale, fontWeight: 500, whiteSpace: 'nowrap' }}>Failed</text>
+              ) : (
+                <Icon name="check" color={colors.inkSubtle} size={13} />
+              )}
+            </div>
+          )}
+          <Icon name={open ? 'chevronDown' : 'chevronRight'} color={colors.inkSubtle} size={12} />
+        </div>
       </Button>
       {tool.name === 'generate_media' && tool.output && !tool.is_error && (
         <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: INDENT }}>
@@ -100,10 +106,10 @@ export const Tool = memo(function Tool({ tool, flipped, store, bare }: { tool: T
         </div>
       )}
       {open && tool.body && (
-        <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: INDENT, paddingRight: 10, paddingBottom: 8 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: INDENT, paddingRight: 10, paddingBottom: 10 }}>
           <ToolView id={tool.id} name={tool.name} args={tool.args} body={tool.body} output={tool.output ?? ''} onForget={store.forgetMemory} />
         </div>
       )}
-    </motion.div>
+    </div>
   )
 })

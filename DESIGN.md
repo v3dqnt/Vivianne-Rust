@@ -1,33 +1,33 @@
 ---
 version: alpha
 name: Vivianne
-description: "The look of the Vivianne desktop app: a dense, dark, developer tool. Three inputs (background, accent, contrast) from which every colour is derived. A dark grey window, never black, with a sidebar the same tone as the window, flat surfaces one step apart, hairlines instead of shadows, one accent, lavender by default, for selection, focus and links, a primary button in the text colour, corners of 8px on controls, 12px on cards and 20px on the composer and menus, SemiBold headings in Allo and small sentence-case section labels."
+description: "The look of the Vivianne desktop app: a dense, dark, developer tool. The website's chrome: a near-black window with cool silver greys, every colour derived from a few inputs, a sidebar one step lighter than the window, flat surfaces one step apart, hairlines instead of shadows, one accent, the site's silver, for selection, focus and links, a primary button in the text colour, corners of 8px on controls, 12px on cards and 20px on the composer and menus, SemiBold headings in Allo and small sentence-case section labels."
 
 colors:
-  canvas: "#151515"
-  sidebar: "#151515"
-  surface-1: "#232323"
-  surface-2: "#2b2b2b"
-  surface-3: "#323232"
-  recess: "#1d1d1d"
-  hairline: "#2b2b2b"
-  hairline-strong: "#3b3b3b"
-  ink: "#f5f5f5"
-  ink-muted: "#c0c0c0"
-  ink-subtle: "#aaaaaa"
-  ink-disabled: "#737373"
-  accent: "#4c9dff"
-  accent-text: "#4c9dff"
+  canvas: "#09090b"
+  sidebar: "#141517"
+  surface-1: "#171719"
+  surface-2: "#1f1f21"
+  surface-3: "#262628"
+  recess: "#111113"
+  hairline: "#1f1f21"
+  hairline-strong: "#2e2e30"
+  ink: "#e4e6e8"
+  ink-muted: "#b1b2b4"
+  ink-subtle: "#9d9ea0"
+  ink-disabled: "#656567"
+  accent: "#d9dbde"
+  accent-text: "#d9dbde"
   on-accent: "#000000"
-  primary: "#f5f5f5"
-  primary-hover: "#e3e3e3"
-  primary-pressed: "#d1d1d1"
-  on-primary: "#151515"
+  primary: "#e4e6e8"
+  primary-hover: "#d2d4d6"
+  primary-pressed: "#c1c3c5"
+  on-primary: "#09090b"
   success: "#6fbf8e"
   warning: "#f2c94c"
-  danger: "#e87787"
-  diff-added: "#2a372f"
-  diff-removed: "#422d30"
+  danger: "#e5687a"
+  diff-added: "#202d27"
+  diff-removed: "#372126"
   scrim: "#000000"
 
 typography:
@@ -169,15 +169,12 @@ components:
     rounded: "{rounded.md}"
     padding: 8px 12px
   segmented-control:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink-muted}"
+    textColor: "{colors.ink-subtle}"
     typography: "{typography.button}"
     rounded: "{rounded.md}"
-    padding: 2px
+    padding: 0px 10px
   segmented-control-selected:
-    backgroundColor: "{colors.surface-3}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.sm}"
   badge:
     backgroundColor: "{colors.surface-2}"
     textColor: "{colors.ink-muted}"
@@ -242,17 +239,19 @@ This replaces the Apple-style look now in `theme.rs`, and the look recorded in A
 
 | Input | Default | Range |
 |---|---|---|
-| `background` | `#141415` | any colour |
-| `accent` | `#5e6ad2` | any colour |
+| `background` | `#09090b` dark, `#cfd1d5` light (the website's page and silver) | any colour |
+| `accent` | `#d9dbde` (the website's silver) | any colour |
 | `contrast` | 0.5 | 0 (soft) to 1 (strong) |
+| `light`, `dark` | `#eef0f2`, `#0e0f11` (the website's inks) | any pair |
 
-Every other colour is derived from these. No screen picks its own.
+Every other colour is derived from these. No screen picks its own. The defaults are the website's (`vivianne-site`, `src/app/globals.css`), so the app and the site are one look.
 
-- **Direction.** Text goes white or black, whichever reads better on the background. A light background derives a light palette (see "Not covered yet").
+- **Direction.** Text goes to the light ink or the dark ink, whichever reads better on the background; every grey is a mix toward that ink, so the inks' cool cast runs through every step. A light background derives a light palette (see "Not covered yet").
 - **Readability guard.** A mid-tone background that cannot reach 12 : 1 with that text is pushed darker or lighter until it can.
 - **Surfaces and lines** are the background mixed toward the text pole. With `k = 0.5 + contrast`: recess 4% × k, surface-1 5.5%, surface-2 8.7%, surface-3 12.5%, hairline 17%, hairline-strong 32% (about 2.8 : 1 on the page at the default setting, 3 : 1 at the strongest).
 - **Text** is mixed the same way: ink 97%, muted 80% + 15% × contrast, subtle 54% + 20% × contrast, disabled 40%.
-- **Sidebar** is the background mixed 40% toward black, or 4% in a light palette: always darker than the canvas.
+- **Sidebar** is the background mixed 5% toward the text ink, or 3.5% in a light palette: one clear step off the canvas.
+- **Light cards.** On a page darker than the light ink (the silver), surface-1 is lifted halfway to that ink, as the website's cards are.
 - **Floors.** Ink and muted (7 : 1), subtle (5.5 : 1), accent-text and the status colours (4.5 : 1) are moved further toward the pole until they meet the floor on every surface. At the extreme end ink and muted can land slightly under 7, never under 6.5.
 - **Buttons.** Primary is ink with the background as its text; hover and pressed mix 8% and 16% back toward the background.
 - **Status** starts from `#30d158`, `#ff9f0a`, `#ff453a`. Diff fills are recess mixed 16% toward success and 18% toward danger.
@@ -267,7 +266,7 @@ Every other colour is derived from these. No screen picks its own.
 | `canvas` | The window, transcript and the strip with the window controls |
 | `surface-1` | Rail, side list, cards, composer (dark; light mode uses the page's white), inputs, dialogs |
 | `surface-2` | Your messages, selected rows and tabs, menus, secondary buttons, badges, row hover |
-| `surface-3` | Hover on anything already on `surface-2`, selected segment, meter track |
+| `surface-3` | Hover on anything already on `surface-2`, meter track |
 | `recess` | Code, diffs, terminal, tool output |
 
 No part of the app is edged or divided with a line: areas, cards, controls and inputs stand apart by surface, shadow and space. The exceptions: the separator inside a menu, the grid of a table in a reply, and the ring round the composer while it is typed into. `scrim` (always black) sits behind dialogs at 55% opacity. Surfaces are solid; no frosted glass.
@@ -342,8 +341,8 @@ Depth comes from surface steps and shadows (`app/src/ui/raised.ts`): `soft` for 
 | Token | Use |
 |---|---|
 | `xs` 4 | Small marks, meter ends |
-| `sm` 6 | Selected segment |
-| `md` 8 | Buttons, inputs, rows, code blocks, segmented track |
+| `sm` 6 | Small chips |
+| `md` 8 | Buttons, inputs, rows, code blocks, tab hover |
 | `lg` 12 | Cards, bubbles, menus |
 | `xl` 16 | Dialogs; the composer is 4 more |
 | `full` | Badges, switches, avatars. Never buttons |
@@ -400,7 +399,7 @@ Don't:
 | `PANEL` | `surface-1` |
 | `SURFACE` | `surface-1` for the composer and cards (the canvas in light mode), `surface-2` for bubbles and menus |
 | `RAISED` | `surface-2` or `surface-3`, by the table above |
-| `SEGMENT` | `surface-3` |
+| `SEGMENT` | none: a 2px accent line under the picked tab |
 | `CODE_BG` | `recess` |
 | `BORDER`, `FOCUS_EDGE` | `hairline-strong` on controls, whose focus is the accent ring; the composer has neither |
 | `HAIRLINE` | `hairline` |

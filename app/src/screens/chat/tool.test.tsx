@@ -107,7 +107,7 @@ test('the council and the advisor read as a verdict, the question, and points un
   screen.unmount()
 }, 60_000)
 
-test('a row is a card with a status badge: a ring while it runs, a pill saying Completed or Failed when it is over', async () => {
+test('a row says how it went: a ring while it runs, a quiet tick when it worked, Failed in words when it did not', async () => {
   const screen = await open([
     call('run', head('Ran'), null, null),
     call('read', head('Read', ['2 lines', 'plain']), { kind: 'read', value: { rows: [[1, 'x']], notes: [] } }),
@@ -117,7 +117,7 @@ test('a row is a card with a status badge: a ring while it runs, a pill saying C
   expect(await screen.there('tool-status-run')).toBe(false)
   expect(await screen.there('tool-running-run')).toBe(true)
   expect(await screen.there('tool-badge-read')).toBe(true)
-  await screen.shows('Completed')
+  expect(screen.said()).not.toContain('Completed')
   expect(await screen.there('tool-status-read')).toBe(true)
   expect(await screen.there('tool-status-bad')).toBe(true)
   expect(screen.said()).toContain('Failed')

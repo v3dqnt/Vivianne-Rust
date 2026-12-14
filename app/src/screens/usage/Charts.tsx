@@ -21,11 +21,11 @@ const Column = memo(function Column({ id, at, said, share, cached, tall, ink, so
   // A day with anything at all shows, however small beside the busiest.
   const height = (of: number) => (of > 0 ? Math.max(2, Math.min(1, of) * tall) : 0)
   return (
-    <div testId={`${id}-${at}`} onMouseEnter={() => onOver(at)} onMouseLeave={() => onOver(now => (now === at ? null : now))} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'end', flexGrow: 1, flexBasis: 0, minWidth: 0, height: tall, paddingLeft: 1, paddingRight: 1, backgroundColor: said !== null ? tint : 'transparent' }}>
-      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'end', flexShrink: 0, pointerEvents: 'none', height: height(share), borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: cached === undefined ? ink : soft }}>
-        {cached !== undefined && <div style={{ flexShrink: 0, pointerEvents: 'none', height: height(cached), backgroundColor: ink }} />}
+    <div testId={`${id}-${at}`} onMouseEnter={() => onOver(at)} onMouseLeave={() => onOver(now => (now === at ? null : now))} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'end', flexGrow: 1, flexBasis: 0, minWidth: 0, height: tall, paddingLeft: 1, paddingRight: 1, backgroundColor: 'transparent' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'end', flexShrink: 0, pointerEvents: 'none', height: height(share), borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: cached === undefined ? (said !== null ? tint : ink) : soft }}>
+        {cached !== undefined && <div style={{ flexShrink: 0, pointerEvents: 'none', height: height(cached), backgroundColor: said !== null ? tint : ink }} />}
       </div>
-      {said !== null && <Tip testId={`${id}-tip`}>{said}</Tip>}
+      {said !== null && <Tip testId={`${id}-tip`} side="top">{said}</Tip>}
     </div>
   )
 })
@@ -64,7 +64,7 @@ function Graph({ id, title, said, marks, points, bars, tip, children, wide }: {
           {marks.map(mark => <Text key={mark.value} size="label" tone="subtle">{mark.label}</Text>)}
         </div>
         <div style={{ display: 'flex', flexDirection: 'row', position: 'relative', flexGrow: 1, flexBasis: 0, minWidth: 0, height: tall }}>
-          {points.map((point, at) => <Column key={at} id={id} at={at} said={over === at ? `${point.label} · ${tip(point)}` : null} share={bars[at]?.share ?? 0} cached={bars[at]?.cached} tall={tall} ink={colors.accentText} soft={`${colors.accentText}59`} tint={`${colors.ink}12`} onOver={setOver} />)}
+          {points.map((point, at) => <Column key={at} id={id} at={at} said={over === at ? `${point.label} · ${tip(point)}` : null} share={bars[at]?.share ?? 0} cached={bars[at]?.cached} tall={tall} ink={colors.inkSubtle} soft={colors.surface3} tint={colors.ink} onOver={setOver} />)}
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'row', paddingLeft: axis + 8 }}>
@@ -109,8 +109,8 @@ export function Charts({ page }: { page: UsagePage }) {
       <Graph id="split" title="Cached against processed" said="How much of each day was read from a cache." marks={axes.tokens} points={points} bars={drawn.split}
         tip={point => `Processed: ${point.said.processed} · Read from cache: ${point.said.cached}`}>
         <div style={{ display: 'flex', flexDirection: 'row', gap: 16 }}>
-          <Key name="Processed" ink={`${colors.accentText}59`} />
-          <Key name="Read from cache" ink={colors.accentText} />
+          <Key name="Processed" ink={colors.surface3} />
+          <Key name="Read from cache" ink={colors.inkSubtle} />
         </div>
       </Graph>
     </>

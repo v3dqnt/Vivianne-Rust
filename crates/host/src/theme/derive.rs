@@ -1,4 +1,5 @@
-//! Every UI colour from three inputs: background, accent and contrast. `DESIGN.md`, "Theme inputs".
+//! Every UI colour from the inputs: background, accent, contrast, and the two inks the ramps run between.
+//! `DESIGN.md`, "Theme inputs".
 
 // Colours are written as the usual six-digit hex, not 0x0011_1214.
 #![allow(clippy::unreadable_literal)]
@@ -13,14 +14,26 @@ pub struct Seed {
     pub accent: u32,
     /// 0 (soft) to 1 (strong).
     pub contrast: f32,
+    /// The lightest and darkest ink. Every grey is a mix toward one of them, so a tinted pair tints every step.
+    pub light: u32,
+    pub dark: u32,
 }
+
+/// The website's chrome: its page, its silver and the inks it writes in (`vivianne-site`, `globals.css`).
+pub const SITE_DARK_BACKGROUND: u32 = 0x09090b;
+pub const SITE_LIGHT_BACKGROUND: u32 = 0xcfd1d5;
+const SITE_SILVER: u32 = 0xd9dbde;
+const SITE_LIGHT_INK: u32 = 0xeef0f2;
+const SITE_DARK_INK: u32 = 0x0e0f11;
 
 impl Default for Seed {
     fn default() -> Self {
         Self {
-            background: 0x121212,
-            accent: 0x4c9dff,
+            background: SITE_DARK_BACKGROUND,
+            accent: SITE_SILVER,
             contrast: 0.5,
+            light: SITE_LIGHT_INK,
+            dark: SITE_DARK_INK,
         }
     }
 }
@@ -102,20 +115,30 @@ pub fn derive(seed: Seed) -> Palette {
     };
     let k = 0.5 + c;
     let dark = contrast_ratio(seed.background, WHITE) >= contrast_ratio(seed.background, BLACK);
-    let (pole, anti) = if dark { (WHITE, BLACK) } else { (BLACK, WHITE) };
+    let (pole, anti) = if dark {
+        (seed.light, seed.dark)
+    } else {
+        (seed.dark, seed.light)
+    };
     let canvas = ensure(seed.background, anti, &[pole], 12.0);
     let step = |t: f64| mix(canvas, pole, t * k);
     // Taste Code's ladder (`DESIGN.md`): one rung per step, flat, the page darker than the rail.
     let (recess, surface_1, surface_2, surface_3) = if dark {
         (step(0.034), step(0.06), step(0.094), step(0.125))
     } else {
-        (step(0.02), step(0.012), step(0.04), step(0.075))
+        // A page darker than its ink lifts its first surface toward the ink, as the website's cards sit on its silver.
+        let lifted = if contrast_ratio(canvas, anti) > 1.15 {
+            mix(canvas, anti, 0.5)
+        } else {
+            step(0.012)
+        };
+        (step(0.02), lifted, step(0.04), step(0.075))
     };
     // The page is the darkest ground in the dark and the lightest in the light; the sidebar sits one clear step off it.
     let sidebar = if dark {
-        mix(canvas, WHITE, 0.05)
+        mix(canvas, pole, 0.05)
     } else {
-        mix(canvas, BLACK, 0.035)
+        mix(canvas, pole, 0.035)
     };
     let on = [canvas, sidebar, recess, surface_1, surface_2, surface_3];
     let text = |t: f64, min: f64| ensure(mix(canvas, pole, t), pole, &on, min);

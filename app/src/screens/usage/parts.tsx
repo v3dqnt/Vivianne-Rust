@@ -51,25 +51,36 @@ export function Heading({ title, hint }: { title: string; hint?: string }) {
 
 export const Note = ({ children, testId }: { children: string; testId?: string }) => <Text testId={testId} size="xs" tone="muted">{children}</Text>
 
-/** The range's headline numbers, in one card: a line of them for each group, in even columns. */
-export function Summary({ rows }: { rows: { label: string; value: string }[][] }) {
+/** What the range answers first: the cost and the tokens, large, then the other figures in a quiet grid. Flat on the
+ * page, not a card: it is the page's answer, not one panel among many. */
+const LEADS = ['Estimated cost', 'Processed tokens']
+export function Summary({ rows, note }: { rows: { label: string; value: string }[][]; note?: string }) {
   const { colors, scale } = useLook()
+  const all = rows.flat()
+  const leads = LEADS.map(label => all.find(figure => figure.label === label)).filter(figure => figure !== undefined)
+  const rest = all.filter(figure => !LEADS.includes(figure.label))
   return (
-    <Card gap={14}>
-      {rows.map((figures, at) => (
-        <div key={at} style={{ display: 'flex', flexDirection: 'column', gap: 14 * scale }}>
-          {at > 0 && <div style={{ height: 1, flexShrink: 0, backgroundColor: colors.hairline }} />}
-          <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 14 * scale }}>
-            {figures.map(figure => (
-              <div key={figure.label} style={{ display: 'flex', flexDirection: 'column', gap: 2, flexGrow: 1, flexBasis: 160 * scale, minWidth: 0 }}>
-                <Note>{figure.label}</Note>
-                <Text size="lg" weight={600} second oneLine>{figure.value}</Text>
-              </div>
-            ))}
-          </div>
+    <div testId="summary" style={{ display: 'flex', flexDirection: 'column', gap: 18 * scale, flexShrink: 0, paddingTop: 4 }}>
+      {leads.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 48 * scale }}>
+          {leads.map(figure => (
+            <div key={figure.label} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Note>{figure.label}</Note>
+              <Text size="title" weight={500} second oneLine>{figure.value}</Text>
+            </div>
+          ))}
         </div>
-      ))}
-    </Card>
+      )}
+      <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 * scale, rowGap: 12 * scale, paddingTop: 14 * scale, borderTopWidth: 1, borderColor: colors.hairline }}>
+        {rest.map(figure => (
+          <div key={figure.label} style={{ display: 'flex', flexDirection: 'column', gap: 1, flexBasis: 100 * scale, flexGrow: 1, minWidth: 0 }}>
+            <Note>{figure.label}</Note>
+            <Text weight={500} second oneLine>{figure.value}</Text>
+          </div>
+        ))}
+      </div>
+      {note && <Note>{note}</Note>}
+    </div>
   )
 }
 
