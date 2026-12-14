@@ -124,14 +124,14 @@ impl Explore {
             Command::Refresh => self.refresh().await,
             Command::Crowd => self.load_crowd().await,
             Command::AskFriend { handle } => {
-                self.change_friend(super::FriendChange::Ask, &handle).await
+                self.change_friend(super::FriendChange::Ask, &handle).await;
             }
             Command::AcceptFriend { handle } => {
                 self.change_friend(super::FriendChange::Accept, &handle)
-                    .await
+                    .await;
             }
             Command::DropFriend { handle } => {
-                self.change_friend(super::FriendChange::Drop, &handle).await
+                self.change_friend(super::FriendChange::Drop, &handle).await;
             }
             Command::Search { text, category } => self.search(&text, &category).await,
             Command::More => self.more().await,

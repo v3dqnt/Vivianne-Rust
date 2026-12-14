@@ -304,6 +304,8 @@ fn refused(failed: &Failed) -> Response {
 pub struct SignIns {
     provider: Option<Box<dyn IdentityProvider>>,
     realtime: Option<Minter>,
+    /// Where the channel is, said with each token: the Supabase address and its publishable key.
+    channel: Option<(String, String)>,
     pictures: Option<Uploads>,
     github: Option<crate::github::Github>,
     sessions: Option<SessionVerifier>,
@@ -328,6 +330,7 @@ impl SignIns {
         Self {
             provider,
             realtime: None,
+            channel: None,
             pictures: None,
             // Public reads only; a host with a token gives it through `with_github`.
             github: crate::github::Github::new(None).ok(),
@@ -347,6 +350,14 @@ impl SignIns {
     #[must_use]
     pub fn with_realtime(mut self, minter: Minter) -> Self {
         self.realtime = Some(minter);
+        self
+    }
+
+    /// Says with each realtime token where the channel is: `address` is `https://<ref>.supabase.co`, `key` the
+    /// publishable one. Both are public.
+    #[must_use]
+    pub fn with_channel(mut self, address: &str, key: &str) -> Self {
+        self.channel = Some((address.trim_end_matches('/').to_owned(), key.to_owned()));
         self
     }
 
@@ -487,7 +498,12 @@ impl SignIns {
         };
         // No slot is taken: signing is local and quick, and a flood of sign-ins must not stop the channel refreshing.
         match minter.mint(&user.0, now) {
-            Ok((token, expires_at)) => answer(&RealtimeToken { token, expires_at }),
+            Ok((token, expires_at)) => answer(&RealtimeToken {
+                token,
+                expires_at,
+                url: self.channel.as_ref().map(|c| c.0.clone()),
+                key: self.channel.as_ref().map(|c| c.1.clone()),
+            }),
             Err(_) => said(503, "a token could not be made"),
         }
     }

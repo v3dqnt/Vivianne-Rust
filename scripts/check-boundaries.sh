@@ -27,7 +27,7 @@ declare -A ALLOWED=(
   [remote]="ai core memory providers runtime tools"
   [cli]="core providers runtime tools remote ai attachments interaction"
   [addon]="host core"
-  [host]="core ai providers tools runtime memory multiplayer remote telemetry attachments projects hub-client interaction"
+  [host]="core ai providers tools runtime memory multiplayer remote telemetry attachments projects hub-client interaction realtime swarm"
 )
 
 fail=0

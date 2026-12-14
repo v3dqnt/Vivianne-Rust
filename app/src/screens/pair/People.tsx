@@ -24,12 +24,13 @@ function Section({ title, count, children }: { title: string; count?: number; ch
   )
 }
 
-function Row({ name, detail, children }: { name: string; detail?: string; children?: ReactNode }) {
+function Row({ name, detail, live, children }: { name: string; detail?: string; live?: boolean; children?: ReactNode }) {
   const { colors } = useLook()
   return (
     <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 7, paddingBottom: 7, borderBottomWidth: 1, borderColor: colors.hairline }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface3, flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface3, flexShrink: 0, position: 'relative' }}>
         <Text size="sm" weight={600} tone="muted">{initial(name)}</Text>
+        {live ? <div style={{ position: 'absolute', right: -1, bottom: -1, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.success, borderWidth: 2, borderColor: colors.surface1 }} /> : null}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
         <Text weight={500} oneLine>{name}</Text>
@@ -39,6 +40,10 @@ function Row({ name, detail, children }: { name: string; detail?: string; childr
     </div>
   )
 }
+
+/** "Bob is working · Ana is here", or nothing when nobody else is. */
+const here = (online: { name: string; working: boolean }[]) =>
+  online.length === 0 ? undefined : online.slice(0, 3).map(h => `${h.name} ${h.working ? 'is working' : 'is here'}`).join(' · ') + (online.length > 3 ? ` · ${online.length - 3} more` : '')
 
 const who = (f: Friend) => (f.name ? `${f.name} · @${f.handle}` : `@${f.handle}`)
 
@@ -54,6 +59,11 @@ export function People({ calls }: { calls: PeopleCalls }) {
     setBusy(false)
   }, [calls])
   useEffect(() => void act({ call: 'crowd' }), [act])
+  // Presence arrives on its own; read what was heard every few seconds while the page is open.
+  useEffect(() => {
+    const every = setInterval(() => setCrowd(calls.crowd()), 3000)
+    return () => clearInterval(every)
+  }, [calls])
 
   if (!crowd.signedIn) {
     return (
@@ -105,9 +115,10 @@ export function People({ calls }: { calls: PeopleCalls }) {
         )}
       </Section>
       <Section title="Your projects" count={crowd.projects.length}>
+        {crowd.onlineMissing && crowd.projects.length > 0 ? <Text size="sm" tone="subtle">Who is online isn't available on this service yet.</Text> : null}
         {crowd.projects.length === 0 ? <Text size="sm" tone="subtle">You don't own or belong to a shared project yet.</Text> : null}
         {[...owned, ...joined].map(p => (
-          <Row key={p.id} name={p.name} detail={p.summary || undefined}>
+          <Row key={p.id} name={p.name} detail={here(p.online) ?? (p.summary || undefined)} live={p.online.length > 0}>
             <div style={{ paddingLeft: 8, paddingRight: 8, paddingTop: 2, paddingBottom: 2, borderRadius: radius.control, backgroundColor: colors.surface2 }}>
               <Text size="xs" tone="muted">{p.owner ? 'Owner' : p.role.charAt(0).toUpperCase() + p.role.slice(1)}</Text>
             </div>

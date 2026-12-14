@@ -192,6 +192,21 @@ fn a_signed_in_person_gets_a_short_token_for_themselves_only() {
 }
 
 #[test]
+fn the_channel_address_and_publishable_key_come_with_the_token_only_when_given() {
+    let db = Database::in_memory().expect("opens");
+    let token = db
+        .issue_token(&"user_2abc".into(), 1_000, 60_000)
+        .expect("issues");
+    let bare = with_realtime().realtime_token(2_000, "POST", who(&db, &token, 2_000));
+    assert!(bare.body.get("url").is_none() && bare.body.get("key").is_none());
+    let told = with_realtime()
+        .with_channel("https://ref.supabase.co/", "sb_publishable_x")
+        .realtime_token(2_000, "POST", who(&db, &token, 2_000));
+    assert_eq!(told.body["url"], "https://ref.supabase.co");
+    assert_eq!(told.body["key"], "sb_publishable_x");
+}
+
+#[test]
 fn no_token_gets_nothing_signed() {
     let db = Database::in_memory().expect("opens");
     let routes = with_realtime();

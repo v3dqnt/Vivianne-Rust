@@ -362,4 +362,10 @@ pub struct RealtimeToken {
     pub token: String,
     /// When it stops working, in seconds since 1970. Ask again before.
     pub expires_at: u64,
+    /// The Supabase project the token is for (`https://<ref>.supabase.co`) and its publishable key, both public. An
+    /// older service leaves them out, and then nobody's presence can be shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }

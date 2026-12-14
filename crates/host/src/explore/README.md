@@ -8,6 +8,8 @@ An interface is never given the token or an email address (R4.8).
 | --- | --- |
 | `mod.rs` | the page's state, and reading the directory, your projects and one project |
 | `connect.rs` | which service is used, and signing in and out |
+| `crowd.rs` | the Multiplayer page's people: your projects and friends |
+| `online.rs` | who is online: one presence channel per shared project, at most 8, owned first; viewers listen without announcing themselves |
 | `actions.rs` | every change, what it asks first, and the new and edit forms |
 | `pc_projects.rs` | sending this computer's projects to your profile (name, language, GitHub link; never a path), each private until shown |
 | `profile_sync.rs` | keeping your name and bio the same here and in the account |

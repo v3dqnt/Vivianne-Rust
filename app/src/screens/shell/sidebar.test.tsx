@@ -66,7 +66,7 @@ test('the project menu lists the shared projects you belong to, and opens the on
     front: { tab: 'discover', search: '', category: '', categories: [], looking: false, listings: [], more: false, yours: [{ id: 'p1', name: 'Tide tables', chips: [], accept: null }], requests: [] },
     open: null, form: null, problem: null, notice: null,
   } satisfies ExplorePage
-  const shared: ExploreCalls = { page: () => page, run: async command => (asked.push(command), page), question: () => null, crowd: () => ({ signedIn: false, handle: null, projects: [], friends: { handle: null, friends: [], asked_me: [], i_asked: [] }, friendsMissing: false, problem: null }) }
+  const shared: ExploreCalls = { page: () => page, run: async command => (asked.push(command), page), question: () => null, crowd: () => ({ signedIn: false, handle: null, projects: [], friends: { handle: null, friends: [], asked_me: [], i_asked: [] }, friendsMissing: false, onlineMissing: false, problem: null }) }
   const screen = await mount(<App session={session()} shared={shared} />)
   await screen.until(() => asked.length > 0)
   expect(asked).toEqual([{ call: 'connectIfSignedIn' }])

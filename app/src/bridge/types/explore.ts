@@ -38,7 +38,9 @@ export interface ProjectDraft {
 /** One person on a friends list, by handle. */
 export interface Friend { handle: string; name: string | null; avatar: string | null; since: number }
 /** A shared project you belong to. */
-export interface Joined { id: string; name: string; summary: string; role: string; owner: boolean }
+/** Someone in one of your shared projects now. */
+export interface Here { name: string; working: boolean }
+export interface Joined { id: string; name: string; summary: string; role: string; owner: boolean; online: Here[] }
 /** The Multiplayer page's people. `friendsMissing`: the service has no friends yet. */
 export interface Crowd {
   signedIn: boolean
@@ -46,6 +48,8 @@ export interface Crowd {
   projects: Joined[]
   friends: { handle: string | null; friends: Friend[]; asked_me: Friend[]; i_asked: Friend[] }
   friendsMissing: boolean
+  /** The service does not say where presence is: who is online cannot be shown. */
+  onlineMissing: boolean
   problem: string | null
 }
 

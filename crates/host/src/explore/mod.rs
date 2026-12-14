@@ -10,6 +10,7 @@ mod command;
 mod connect;
 mod crowd;
 mod marketplace;
+mod online;
 mod page;
 mod pc_projects;
 mod profile_sync;
@@ -32,6 +33,7 @@ pub use actions::{Action, Draft, Question};
 pub use command::Command;
 pub use crowd::{Crowd, FriendChange, Joined};
 pub use marketplace::{Checked, Queued};
+pub use online::Here;
 pub use page::{
     Account, Asked, Button, Card, Chip, FormStart, Front as FrontPage, Page, Policy, Yours,
 };
@@ -115,6 +117,7 @@ impl Open {
 }
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)]
 struct State {
     service: Option<Service>,
     /// Which service this is, so an answer from one left behind is dropped.
@@ -143,6 +146,11 @@ struct State {
     friends_missing: bool,
     /// What went wrong on the Multiplayer page, kept apart from the shared-projects page's.
     crowd_problem: Option<String>,
+    /// The shared projects' presence channels, and whether the service says where they are.
+    rooms: online::Rooms,
+    online_missing: bool,
+    /// Where the presence channels are, once the service has said.
+    channel: Option<(String, String)>,
     /// The projects waiting for a reviewer; `None` for anyone who is not one.
     queue: Option<Vec<vivianne_hub_client::HeldProject>>,
     /// Where drafts are kept; `~/.viv/hub/unpublished` unless a test says otherwise.
@@ -166,6 +174,7 @@ impl State {
             self.user = None;
             self.name = None;
             self.mine = Mine::default();
+            self.leave_rooms();
             self.problem = Some(
                 "The service no longer accepts your sign-in. You're browsing; sign in again."
                     .to_owned(),
@@ -173,6 +182,14 @@ impl State {
             return;
         }
         self.problem = Some(error.to_string());
+    }
+
+    /// Signed out or on another service: no channel stays joined, and nothing about the old one is kept.
+    fn leave_rooms(&mut self) {
+        self.rooms.stop();
+        self.channel = None;
+        self.online_missing = false;
+        self.friends = vivianne_projects::wire::Friends::default();
     }
 
     fn clear_messages(&mut self) {
