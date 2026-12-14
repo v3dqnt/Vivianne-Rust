@@ -16,4 +16,9 @@
   nothing, and a repository's main-branch news goes only to projects whose repository is verified
   (`repository_verified`). Run after 9.
 
+- `0011_friends.sql`: friend requests and friendships. Run after 10.
+- `0012_swarm_role_grant.sql`: a signed-in user can no longer ask another member's role directly. Run after 11.
+
+**Not in place yet:** nothing sets `repository_verified`, so the main-branch news 0010 guards is never delivered.
+
 Rules for adding the next file are in `../README.md`.

@@ -158,7 +158,23 @@ pub fn open_url(url: &str) -> Result<(), String> {
         .map_err(|e| format!("failed to open the browser: {e}"))
 }
 
+/// Whether opening this file would run it rather than show it. The agent can write such a file and offer it.
+fn runs_when_opened(p: &Path) -> bool {
+    const RUN: [&str; 22] = [
+        "exe", "com", "scr", "bat", "cmd", "msi", "vbs", "vbe", "js", "jse", "wsf", "wsh", "lnk",
+        "pif", "hta", "cpl", "reg", "jar", "msc", "msp", "application", "appref-ms",
+    ];
+    cfg!(windows)
+        && p.extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| RUN.iter().any(|run| e.eq_ignore_ascii_case(run)))
+}
+
 pub fn open_default(p: &Path) -> Result<(), String> {
+    // Shown in its folder instead, so that running it is a second, deliberate step.
+    if runs_when_opened(p) {
+        return reveal(p);
+    }
     // Through ShellExecute, never `cmd /C start`: cmd reads `&`, `|` and `^` in a file's name as commands, so a file
     // called `x&calc&.txt` would run `calc`.
     #[cfg(windows)]

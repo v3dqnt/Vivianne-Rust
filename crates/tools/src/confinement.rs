@@ -32,7 +32,7 @@ pub fn hint(mode: Mode) -> &'static str {
                 "Commands and edits write nothing and have no network. They can still read your files."
             }
         }
-        Mode::WorkspaceWrite => "Commands and edits write only inside the project, never its .git or .viv. They can still read your files and use the network.",
+        Mode::WorkspaceWrite => "Commands and edits write only inside the project, never its .git, .viv, .vscode, .envrc or .cargo. They can still read your files and use the network.",
         Mode::DangerFullAccess => "Commands and edits may write anywhere you can.",
     }
 }
