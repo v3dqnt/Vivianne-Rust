@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use vivianne_projects::about::searchable;
 use vivianne_projects::model::Project;
 
-pub(crate) const SCHEMA_VERSION: i64 = 7;
+pub(crate) const SCHEMA_VERSION: i64 = 8;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE projects (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, listed INTEGER NOT NULL,
@@ -101,6 +101,15 @@ fn to_seven(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     )
 }
 
+/// 7 to 8: friends, one row per pair, whoever asked.
+fn to_eight(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE friends (asker TEXT NOT NULL, answerer TEXT NOT NULL, friends INTEGER NOT NULL,
+             at INTEGER NOT NULL, PRIMARY KEY (asker, answerer));
+         CREATE INDEX friends_answerer ON friends (answerer);",
+    )
+}
+
 /// Makes the tables of a new file (`version` 0), or brings an older one up, in one transaction.
 pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Result<()> {
     if version >= SCHEMA_VERSION {
@@ -128,6 +137,9 @@ pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Re
     }
     if version < 7 {
         to_seven(&tx)?;
+    }
+    if version < 8 {
+        to_eight(&tx)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()

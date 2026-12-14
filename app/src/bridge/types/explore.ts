@@ -35,7 +35,23 @@ export interface ProjectDraft {
   screenshots?: string[]
 }
 
+/** One person on a friends list, by handle. */
+export interface Friend { handle: string; name: string | null; avatar: string | null; since: number }
+/** A shared project you belong to. */
+export interface Joined { id: string; name: string; summary: string; role: string; owner: boolean }
+/** The Multiplayer page's people. `friendsMissing`: the service has no friends yet. */
+export interface Crowd {
+  signedIn: boolean
+  handle: string | null
+  projects: Joined[]
+  friends: { handle: string | null; friends: Friend[]; asked_me: Friend[]; i_asked: Friend[] }
+  friendsMissing: boolean
+  problem: string | null
+}
+
 export type ExploreCommand =
+  | { call: 'crowd' }
+  | { call: 'askFriend' | 'acceptFriend' | 'dropFriend'; handle: string }
   | { call: 'open' | 'connectIfSignedIn' | 'refresh' | 'more' | 'toggleConnecting' | 'back' | 'useDefault' }
   | { call: 'beginSignIn' | 'finishSignIn' | 'cancelSignIn' | 'signOut' | 'pushProfile' | 'newProject' | 'editProject' | 'cancelForm' }
   | { call: 'search'; text: string; category: string }

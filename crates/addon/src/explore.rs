@@ -38,6 +38,12 @@ impl NativeExplore {
         json(&self.explore.page())
     }
 
+    /// The Multiplayer page's people: your projects, friends and requests, as JSON.
+    #[napi]
+    pub fn crowd(&self) -> Result<String> {
+        json(&self.explore.crowd())
+    }
+
     /// `command` is a JSON object with a `call`. The promise gives the page once it has been done.
     #[napi(ts_return_type = "Promise<string>")]
     pub fn run(&self, command: String) -> AsyncTask<Job> {

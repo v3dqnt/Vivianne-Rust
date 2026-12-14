@@ -8,6 +8,7 @@
 mod actions;
 mod command;
 mod connect;
+mod crowd;
 mod marketplace;
 mod page;
 mod pc_projects;
@@ -29,6 +30,7 @@ use vivianne_projects::wire::{
 
 pub use actions::{Action, Draft, Question};
 pub use command::Command;
+pub use crowd::{Crowd, FriendChange, Joined};
 pub use marketplace::{Checked, Queued};
 pub use page::{
     Account, Asked, Button, Card, Chip, FormStart, Front as FrontPage, Page, Policy, Yours,
@@ -136,6 +138,11 @@ struct State {
     profile_synced: bool,
     /// The panel for using another service is showing.
     connecting: bool,
+    /// Your friends and requests, as last read; `friends_missing` when the service has none.
+    friends: vivianne_projects::wire::Friends,
+    friends_missing: bool,
+    /// What went wrong on the Multiplayer page, kept apart from the shared-projects page's.
+    crowd_problem: Option<String>,
     /// The projects waiting for a reviewer; `None` for anyone who is not one.
     queue: Option<Vec<vivianne_hub_client::HeldProject>>,
     /// Where drafts are kept; `~/.viv/hub/unpublished` unless a test says otherwise.

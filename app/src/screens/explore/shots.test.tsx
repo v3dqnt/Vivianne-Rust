@@ -66,7 +66,7 @@ function standIn(open: ProjectPage | null, form: ExplorePage['form'] = null, mor
     queue: null,
     ...more,
   }
-  return { page: () => page, question: () => null, run: async (_: ExploreCommand) => page }
+  return { page: () => page, question: () => null, crowd: () => ({ signedIn: false, handle: null, projects: [], friends: { handle: null, friends: [], asked_me: [], i_asked: [] }, friendsMissing: false, problem: null }), run: async (_: ExploreCommand) => page }
 }
 
 const shoot = async (name: string, calls: ExploreCalls, light = false) => {

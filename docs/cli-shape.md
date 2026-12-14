@@ -153,6 +153,10 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `PUT /v1/me/projects/<id>/shown` | `shown` |
 | `PUT /v1/me/projects/<id>/description` | `description` (plain text, at most 300 characters) |
 | `DELETE /v1/me/projects/<id>` | removes one |
+| `GET /v1/friends` | returns `handle?`, `friends`, `asked_me`, `i_asked` (each `handle`, `name?`, `avatar?`, `since`) |
+| `POST /v1/friends` | `handle`: asks them, or accepts if they asked first (409 without a handle of your own, 400 for yourself, 429 at 50 waiting, 409 at 1000 friends); returns as `GET` |
+| `POST /v1/friends/<handle>/accept` | accepts their request; returns as `GET` |
+| `DELETE /v1/friends/<handle>` | declines, withdraws or unfriends; returns as `GET` |
 | `GET /v1/people/<handle>` | no sign-in; `handle`, `name?`, `bio`, `avatar?`, `banner?`, `projects` (shown ones: `id`, `name`, `description`, `language?`, `github?`); 404 when no one has it |
 | `GET /v1/people?q=` | no sign-in; `people` (at most 20: `handle`, `name?`, `avatar?`), matching handle or name as typed |
 | `POST /v1/me/picture` | `kind` (`avatar` or `banner`), `ext` (`png`, `jpg`, `webp`, `gif`); returns `path` and `url`: `PUT` the file's bytes to `url` (a one-use address in the `profiles` file bucket, which the hub asks for with the storage's service key; the file is checked by its bytes and at most 2 MB), then name `path` in `PUT /v1/me`. 401 without a session, 404 when the service has no `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` |

@@ -16,6 +16,7 @@ const PROFILE: &str = include_str!("../../../supabase/migrations/0005_profile.sq
 const PAGES: &str = include_str!("../../../supabase/migrations/0007_project_pages.sql");
 const REVIEWS: &str = include_str!("../../../supabase/migrations/0008_project_reviews.sql");
 const SHOWCASE: &str = include_str!("../../../supabase/migrations/0009_profile_projects.sql");
+const FRIENDS: &str = include_str!("../../../supabase/migrations/0011_friends.sql");
 
 /// The part of a migration between its `-- <name>:begin` line and its `-- <name>:end` marker, which it shares with
 /// these tests.
@@ -61,6 +62,7 @@ impl Schemas {
         batch(&db, between(PAGES, "tables")).expect("page tables");
         batch(&db, between(REVIEWS, "tables")).expect("review tables");
         batch(&db, between(SHOWCASE, "tables")).expect("profile project tables");
+        batch(&db, between(FRIENDS, "tables")).expect("friend tables");
         db
     }
 }

@@ -95,6 +95,7 @@ export const native = require('../../native/vivianne.node') as {
   setToolTuning(on: boolean): Promise<string>
   setWatch(on: boolean): Promise<string>
   setWatchLedger(on: boolean): Promise<string>
+  setProfiler(on: boolean): Promise<string>
   setToolTuningModel(text: string): Promise<string>
   revertTunedTool(tool: string): Promise<string>
   addFallback(text: string): Promise<string>
@@ -266,7 +267,7 @@ export const native = require('../../native/vivianne.node') as {
     preview(link: string): string
     join(name: string, link: string): Promise<string>
   }
-  NativeExplore: new () => { page(): string; run(command: string): Promise<string>; question(action: string): string }
+  NativeExplore: new () => { page(): string; crowd(): string; run(command: string): Promise<string>; question(action: string): string }
   usageVersion(): number
   openTrace(thread: string): {
     refresh(running: boolean): Promise<string>

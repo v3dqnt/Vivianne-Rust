@@ -3,6 +3,11 @@
 pub mod answer;
 pub mod api;
 pub mod backend;
+pub mod friends;
+mod friends_api;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod friends_tests;
 pub mod github;
 pub mod limits;
 mod page_answer;

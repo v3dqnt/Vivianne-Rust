@@ -21,6 +21,7 @@ function standIn() {
   let now = page
   const calls: ExploreCalls = {
     page: () => now,
+    crowd: () => ({ signedIn: false, handle: null, projects: [], friends: { handle: null, friends: [], asked_me: [], i_asked: [] }, friendsMissing: false, problem: null }),
     question: action => (action.do === 'publish' ? { title: 'Publish it?', detail: 'Others will see it.', yes: 'Publish' } : null),
     run: async command => {
       sent.push(command)
@@ -47,7 +48,7 @@ test('signing in opens the browser and waits, and publishing asks first', async 
   expect(opened).toEqual(['https://accounts.example.com/go'])
   expect(sent.map(command => command.call)).toContain('finishSignIn')
 
-  await screen.press('project-p1')
+  await screen.press('featured-p1')
   await screen.press('publish')
   await screen.shows('Others will see it.')
   expect(sent.some(command => command.call === 'act')).toBe(false)

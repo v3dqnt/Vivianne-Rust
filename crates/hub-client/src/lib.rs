@@ -279,6 +279,41 @@ impl<T: Transport> Client<T> {
             .await
     }
 
+    /// Friends, and requests either way.
+    pub async fn friends(&self) -> Result<vivianne_projects::wire::Friends, Error> {
+        self.call(Request::get("/v1/friends".to_owned()), true)
+            .await
+    }
+
+    /// Asks `handle` to be friends, or accepts if they asked first. `Conflict` when the caller has no handle yet.
+    pub async fn ask_friend(
+        &self,
+        handle: &str,
+    ) -> Result<vivianne_projects::wire::Friends, Error> {
+        self.call(
+            Request::post("/v1/friends".to_owned(), json!({ "handle": handle })),
+            true,
+        )
+        .await
+    }
+
+    pub async fn accept_friend(
+        &self,
+        handle: &str,
+    ) -> Result<vivianne_projects::wire::Friends, Error> {
+        let path = format!("/v1/friends/{}/accept", segment(handle));
+        self.call(Request::post(path, json!({})), true).await
+    }
+
+    /// Declines, withdraws or unfriends: whatever there is between the caller and `handle` goes.
+    pub async fn drop_friend(
+        &self,
+        handle: &str,
+    ) -> Result<vivianne_projects::wire::Friends, Error> {
+        let path = format!("/v1/friends/{}", segment(handle));
+        self.call(Request::delete(path), true).await
+    }
+
     pub async fn mine(&self) -> Result<Mine, Error> {
         self.call(Request::get("/v1/mine".to_owned()), true).await
     }

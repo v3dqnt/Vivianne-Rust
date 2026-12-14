@@ -1,6 +1,6 @@
 // The pages of their own: characters, working with a partner, shared projects and usage.
 import type { UsageAsk, UsagePage } from './types/usage'
-import type { ExploreCommand, ExplorePage, ProjectAction, ProjectQuestion } from './types/explore'
+import type { Crowd, ExploreCommand, ExplorePage, ProjectAction, ProjectQuestion } from './types/explore'
 import type { InviteOffer, Pairing } from './types/pairing'
 import { native } from './native'
 
@@ -37,6 +37,8 @@ export const explore = () => {
   const held = new native.NativeExplore()
   return {
     page: (): ExplorePage => JSON.parse(held.page()),
+    /** The Multiplayer page's people: your projects, friends and requests. */
+    crowd: (): Crowd => JSON.parse(held.crowd()),
     run: async (command: ExploreCommand): Promise<ExplorePage> => JSON.parse(await held.run(JSON.stringify(command))),
     question: (action: ProjectAction): ProjectQuestion | null => JSON.parse(held.question(JSON.stringify(action))),
   }

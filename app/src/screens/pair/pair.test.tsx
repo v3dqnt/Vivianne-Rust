@@ -139,3 +139,26 @@ test('paired but not connected: it can be connected, and with nothing done yet t
   expect(asked[0]).toEqual(['connect'])
   screen.unmount()
 }, 120_000)
+
+test('signed in, the page lists friends with requests and your projects, and asks by handle', async () => {
+  const { calls } = standIn(unpaired)
+  const sent: unknown[] = []
+  const crowd = { signedIn: true, handle: 'ada', projects: [{ id: 'p1', name: 'Site', summary: '', role: 'owner', owner: true }, { id: 'p2', name: 'Engine', summary: 'Fast', role: 'contributor', owner: false }],
+    friends: { handle: 'ada', friends: [{ handle: 'bobby', name: null, avatar: null, since: 1 }], asked_me: [{ handle: 'cy', name: 'Cy', avatar: null, since: 1 }], i_asked: [] }, friendsMissing: false, problem: null }
+  const people = { crowd: () => crowd, run: async (c: unknown) => void sent.push(c) }
+  const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async () => {}} onBack={() => {}} people={people} />)
+  await screen.shows('@bobby')
+  for (const words of ['Friends · 1', 'Wants to be friends', 'Your projects · 2', 'Site', 'Owner', 'Contributor', 'This folder']) expect(screen.said()).toContain(words)
+  await screen.press('friend-accept-cy')
+  await screen.until(() => sent.some(c => JSON.stringify(c).includes('acceptFriend')))
+  await screen.type('friend-handle', 'd a n')
+  await screen.press('friend-ask')
+  await screen.until(() => sent.some(c => JSON.stringify(c).includes('"askFriend","handle":"dan"')))
+})
+
+test('an older service without friends says so instead of failing', async () => {
+  const { calls } = standIn(unpaired)
+  const crowd = { signedIn: true, handle: null, projects: [], friends: { handle: null, friends: [], asked_me: [], i_asked: [] }, friendsMissing: true, problem: null }
+  const screen = await mount(<Pair calls={calls} watch={() => {}} copy={async () => {}} onBack={() => {}} people={{ crowd: () => crowd, run: async () => {} }} />)
+  await screen.shows("Friends aren't available on this service yet.")
+})

@@ -242,6 +242,36 @@ pub struct Me {
     pub edited: bool,
 }
 
+/// One person on a friends list, named by handle (never by sign-in id).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Friend {
+    pub handle: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Where their picture is kept in the service's file storage, when set. Not a web address.
+    #[serde(default)]
+    pub avatar: Option<String>,
+    /// When they became friends, or when it was asked. Milliseconds since 1970.
+    #[serde(default)]
+    pub since: u64,
+}
+
+/// `GET /v1/friends`, and the answer to every change of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Friends {
+    /// The caller's own handle; without one they cannot ask anyone.
+    #[serde(default)]
+    pub handle: Option<String>,
+    #[serde(default)]
+    pub friends: Vec<Friend>,
+    /// Requests waiting on the caller.
+    #[serde(default)]
+    pub asked_me: Vec<Friend>,
+    /// The caller's requests waiting on others.
+    #[serde(default)]
+    pub i_asked: Vec<Friend>,
+}
+
 /// `PUT /v1/me`: what to change about the caller's page. A field left out is left alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

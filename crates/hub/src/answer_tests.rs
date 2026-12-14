@@ -225,6 +225,10 @@ async fn changing_your_own_page_is_metered_tighter_than_reading_it() {
 #[test]
 fn a_log_line_names_the_route_without_who_or_what() {
     assert_eq!(
+        route_label("/v1/friends/bobby/accept"),
+        "/v1/friends/:user/accept"
+    );
+    assert_eq!(
         route_label("/v1/projects/6ebb006ab/members/alice/role"),
         "/v1/projects/:id/members/:user/role"
     );

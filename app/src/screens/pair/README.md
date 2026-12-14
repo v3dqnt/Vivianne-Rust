@@ -10,3 +10,4 @@ Working with a partner on one folder.
 
 Not tried with a real partner.
 - `Members.tsx`: who is on the project and who is online now.
+- `People.tsx`: above the folder's pairing when signed in: friends (ask by handle, accept, decline, remove) and the shared projects you own or joined. Says so when the service has no friends yet. Who is online in those projects comes next.

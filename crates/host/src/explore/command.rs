@@ -85,6 +85,19 @@ pub enum Command {
     PrepareFolder {
         path: String,
     },
+    /// Your projects and friends, read again.
+    Crowd,
+    /// Asks `handle` to be friends, or accepts if they asked first.
+    AskFriend {
+        handle: String,
+    },
+    AcceptFriend {
+        handle: String,
+    },
+    /// Declines, withdraws or unfriends.
+    DropFriend {
+        handle: String,
+    },
     /// A reviewer's answer for a held project.
     Decide {
         id: String,
@@ -109,6 +122,17 @@ impl Explore {
             Command::Open => self.open_page().await,
             Command::ConnectIfSignedIn => self.connect_if_signed_in().await,
             Command::Refresh => self.refresh().await,
+            Command::Crowd => self.load_crowd().await,
+            Command::AskFriend { handle } => {
+                self.change_friend(super::FriendChange::Ask, &handle).await
+            }
+            Command::AcceptFriend { handle } => {
+                self.change_friend(super::FriendChange::Accept, &handle)
+                    .await
+            }
+            Command::DropFriend { handle } => {
+                self.change_friend(super::FriendChange::Drop, &handle).await
+            }
             Command::Search { text, category } => self.search(&text, &category).await,
             Command::More => self.more().await,
             Command::Front { front } => self.set_front(front),

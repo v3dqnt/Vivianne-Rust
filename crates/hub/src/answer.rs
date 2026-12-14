@@ -80,6 +80,7 @@ fn route_label(path: &str) -> String {
         out.push(match after {
             Some("projects") => ":id",
             Some("members" | "join-requests") if at >= 3 => ":user",
+            Some("friends") => ":user",
             _ => segment,
         });
     }
@@ -98,7 +99,7 @@ fn makes_something(method: &str, path: &str) -> bool {
     method == "POST"
         && matches!(
             segments.as_slice(),
-            ["v1", "projects"]
+            ["v1", "projects" | "friends"]
                 | [
                     "v1",
                     "projects",
