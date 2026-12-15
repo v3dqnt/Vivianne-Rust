@@ -7,6 +7,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+moka.workspace = true
 vivianne-core.workspace = true
 vivianne-ai.workspace = true
 vivianne-providers.workspace = true
