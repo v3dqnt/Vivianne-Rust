@@ -1,3 +1,4 @@
 # memory/src
 
 Project and user memory: the store (SQLite, keyword and vector search), recall with rank fusion, reconciling a new fact with old ones on write, beliefs, pages, reflection, and the sleep-time upkeep. `capture.rs` writes a note after every turn and when a conversation is condensed, and brings earlier memory in with a request; `agent.rs` is the model's tools; `shape.rs` is the one place that checks a `remember` call (kind, scope, one fact, length limits, nothing from a web page as a rule) and says which rule failed; `writes.rs` keeps writers apart and forgets one memory. `follow.rs` indexes memory again when the embedding engine changes. See `../README` of the workspace for how it is used by the agent.
+- `gate.rs`, `switches.rs`, `notes.rs`, `search.rs`, `consolidate.rs`: parts of `lib.rs` split out for the 600-line limit: the relevance gate and decay, the on/off settings, remembering and forgetting, recall, and the background distilling of notes.

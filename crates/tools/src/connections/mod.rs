@@ -107,7 +107,7 @@ pub async fn list() -> Result<Vec<AppView>, String> {
         .map(|c| c.name)
         .collect();
     let mut out = Vec::new();
-    for a in catalog::CATALOG {
+    for a in catalog::all() {
         let is = connected.iter().any(|n| n == a.id);
         let account = if is {
             secrets::get(&secret_key(a.id))
