@@ -1,4 +1,4 @@
-//! The advisor (docs/plans/advisor.md): a second model from a fixed list that sees what the agent sees, is consulted
+//! The advisor (docs/plans/advisor.md): a second model the person picks, that sees what the agent sees, is consulted
 //! through `consult_advisor`, and reviews a plan before the person gets it through `present_plan`. It has no tools
 //! and nothing it writes runs (R4.3); it is a quality step, never a permission check.
 

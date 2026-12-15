@@ -194,6 +194,10 @@ pub struct Line {
     pub title: String,
     pub under: String,
     pub stoppable: bool,
+    /// For a subagent in a hive: it leads a squad.
+    pub foreman: bool,
+    /// For a subagent in a hive: the foreman whose squad it is in, by id.
+    pub squad: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -233,6 +237,8 @@ pub fn work(
                 title: first_line(&job.label),
                 under: job_under(job),
                 stoppable: !job.stopping,
+                foreman: false,
+                squad: None,
             })
             .collect(),
         subagents: now
@@ -243,6 +249,8 @@ pub fn work(
                 title: subagent_title(a),
                 under: subagent_under(a),
                 stoppable: a.running,
+                foreman: a.foreman,
+                squad: a.squad.clone(),
             })
             .collect(),
         tasks: now
@@ -253,6 +261,8 @@ pub fn work(
                 title: t.subject.clone(),
                 under: task_under(t),
                 stoppable: false,
+                foreman: false,
+                squad: None,
             })
             .collect(),
         problem: now.board_problem.clone(),

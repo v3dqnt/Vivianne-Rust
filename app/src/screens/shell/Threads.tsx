@@ -1,14 +1,15 @@
 // This project's threads: the open ones, then the ones on disk.
-import { useState } from 'react'
-import type { Sidebar, ThreadRow } from '../../bridge'
+import { useMemo, useState } from 'react'
+import { threadInfo, type Sidebar, type ThreadInfo, type ThreadRow } from '../../bridge'
 import { IconButton, Row } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { Menu } from '../../ui/menu'
 import { Spinner } from '../../ui/spinner'
-import { Text } from '../../ui/text'
+import { Text, Tip, useTip } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import { threadMoves, type PickFolder } from './threadMoves'
 import type { Shell } from './useShell'
+import { Arrive, Sliding, useDrawn } from './motion'
 import { fill } from '../../ui/layout'
 
 function Note({ children }: { children: string }) {
@@ -19,18 +20,59 @@ function Note({ children }: { children: string }) {
   )
 }
 
+/** The popover's lines: where the thread came from, then what it ran on and when it last moved. */
+export function infoLines(info: ThreadInfo): string[] {
+  const when = new Date(info.updatedAt * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+  return [
+    info.origin,
+    `${info.provider} · ${info.model}`,
+    `${info.turns} message${info.turns === 1 ? '' : 's'} from you · ${info.mode} mode`,
+    `Last active ${when}`,
+    info.workspace,
+  ]
+}
+
+/** The same facts laid out: where it came from as the heading, what it ran on under it, and the folder last. */
+function Card({ info, testId }: { info: ThreadInfo; testId: string }) {
+  const { colors } = useLook()
+  const [origin, ran, said, when, folder] = infoLines(info)
+  const rule = <div style={{ height: 1, flexShrink: 0, backgroundColor: colors.hairline }} />
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: 264, paddingLeft: 4, paddingRight: 4, paddingTop: 6, paddingBottom: 6 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Text testId={testId} size="sm" weight={500}>{origin!}</Text>
+        <Text size="xs" tone="muted">{ran!}</Text>
+      </div>
+      {rule}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Text size="xs" tone="muted">{said!}</Text>
+        <Text size="xs" tone="muted">{when!}</Text>
+      </div>
+      {rule}
+      <Text size="xs" tone="subtle">{folder!}</Text>
+    </div>
+  )
+}
+
 function Thread({ thread, shell, pickFolder }: { thread: ThreadRow; shell: Shell; pickFolder: PickFolder }) {
   const { colors } = useLook()
   const selected = shell.page.name === 'thread' && shell.page.id === thread.id
   const [over, setOver] = useState(false)
+  const tip = useTip()
+  // Read from disk only once the pointer has rested on the row.
+  const info = useMemo(() => (tip.side ? threadInfo(thread.id) : null), [tip.side, thread.id])
   return (
     <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
     <Menu grow entries={threadMoves(thread, shell, pickFolder)} trigger={press => (
       <Row
         onMenu={press}
+        // What the pointer finds by resting, the keyboard finds by arriving.
+        onFocus={tip.on.onMouseEnter}
+        onBlur={tip.on.onMouseLeave}
         testId={`thread-${thread.id}`}
         label={thread.title}
         selected={selected}
+        marked
         onPress={() => shell.openThread(thread.id, thread.open)}
         end={
           thread.running ? (
@@ -45,8 +87,9 @@ function Thread({ thread, shell, pickFolder }: { thread: ThreadRow; shell: Shell
           ) : undefined
         }
       >
-        <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
+        <div {...tip.on} style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
           <Text tone={selected ? 'ink' : 'muted'} oneLine>{thread.title}</Text>
+          {tip.side && info && <Tip side={tip.side} card={<Card info={info} testId={`thread-info-${thread.id}`} />} />}
         </div>
       </Row>
     )} />
@@ -57,12 +100,20 @@ function Thread({ thread, shell, pickFolder }: { thread: ThreadRow; shell: Shell
 export function Threads({ sidebar, shell, pickFolder }: { sidebar: Sidebar; shell: Shell; pickFolder: PickFolder }) {
   const { colors } = useLook()
   const rows = [...sidebar.open, ...sidebar.saved]
+  const drawn = useDrawn()
+  const picked = shell.page.name === 'thread' ? shell.page.id : null
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 1, ...fill, overflow: 'scroll', scrollbarColor: colors.hairlineStrong }}>
-      <div style={{ paddingLeft: 10, paddingTop: 16, paddingBottom: 4, flexShrink: 0 }}>
+      <div style={{ paddingLeft: 8, paddingTop: 16, paddingBottom: 4, flexShrink: 0 }}>
         <Text size="xs" tone="subtle" weight={500}>Threads</Text>
       </div>
-      {rows.map(thread => <Thread key={thread.id} thread={thread} shell={shell} pickFolder={pickFolder} />)}
+      <Sliding at={rows.findIndex(thread => thread.id === picked)}>
+        {rows.map((thread, at) => (
+          <Arrive key={thread.id} fresh={drawn.current} at={at}>
+            <Thread thread={thread} shell={shell} pickFolder={pickFolder} />
+          </Arrive>
+        ))}
+      </Sliding>
       {sidebar.moreOpen && <Note>{sidebar.moreOpen}</Note>}
       {rows.length === 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 1, flexShrink: 0 }}>

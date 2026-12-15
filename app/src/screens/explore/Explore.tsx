@@ -18,13 +18,17 @@ export interface Shared {
   run: (command: ExploreCommand) => void
   /** Does something to the open project, after a question where one is due. */
   act: (action: ProjectAction) => void
+  /** Opens an address in the person's browser. */
+  browse: (address: string) => void
 }
 
-export function Explore({ calls, browse = openAddress, at, embedded }: {
+export function Explore({ calls, browse = openAddress, at, prepare, embedded }: {
   calls?: ExploreCalls
   browse?: (address: string) => void
   /** The project to open at. */
   at?: string
+  /** A folder on this computer to start a listing from. */
+  prepare?: string
   /** Drawn inside another page, which gives the title and the scrolling. */
   embedded?: boolean
 }) {
@@ -54,7 +58,11 @@ export function Explore({ calls, browse = openAddress, at, embedded }: {
 
   useEffect(() => {
     alive.current = true
-    void send({ call: 'open' }).then(() => (at && alive.current ? send({ call: 'show', id: at }) : null))
+    void send({ call: 'open' }).then(() => {
+      if (!alive.current) return null
+      if (prepare) return send({ call: 'prepareFolder', path: prepare })
+      return at ? send({ call: 'show', id: at }) : null
+    })
     return () => {
       alive.current = false
     }
@@ -78,7 +86,14 @@ export function Explore({ calls, browse = openAddress, at, embedded }: {
     confirm.ask({ ...question, go: () => void send({ call: 'act', action, confirmed: true }) })
   }
 
-  const shared: Shared = { page, run: command => void send(command), act }
+  const open = (address: string) => {
+    try {
+      browse(address)
+    } catch (error) {
+      setProblem(words(error))
+    }
+  }
+  const shared: Shared = { page, run: command => void send(command), act, browse: open }
   const account = <Account shared={shared} signIn={() => void signIn()} busy={busy} />
   // Signed in on the front, who you are sits in the page's header; otherwise the account comes first, on its own.
   const inHeader = !!page.account.user && page.connected && !page.form && !page.open
@@ -100,7 +115,7 @@ export function Explore({ calls, browse = openAddress, at, embedded }: {
   )
   if (embedded) return body
   return (
-    <Scroll width={1040}>
+    <Scroll span={10}>
       <Text testId="explore-title" size="lg" weight={500}>Shared projects</Text>
       {body}
     </Scroll>

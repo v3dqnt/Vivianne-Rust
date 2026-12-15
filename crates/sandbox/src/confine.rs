@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use crate::policy::{Mode, Policy, PolicyError};
+use crate::policy::{Mode, PROTECTED, Policy, PolicyError};
 
 /// How completely a backend enforces the mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +48,9 @@ fn text(path: &std::path::Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// `bwrap` arguments: the whole system read-only, the writable folders bound over it, a private `/tmp`.
+/// `bwrap` arguments: the whole system read-only, the writable folders bound over it (their protected folders read-only
+/// again), a private `/tmp`, no shared IPC, a new session (so it cannot type into the terminal), `/run` empty (no
+/// D-Bus, Docker or agent sockets), and in read-only mode no network.
 pub fn bwrap_args(policy: &Policy) -> Result<Vec<String>, PolicyError> {
     let mut args: Vec<String> = [
         "--ro-bind",
@@ -57,16 +59,33 @@ pub fn bwrap_args(policy: &Policy) -> Result<Vec<String>, PolicyError> {
         "--dev",
         "/dev",
         "--unshare-pid",
+        "--unshare-ipc",
+        "--new-session",
         "--proc",
         "/proc",
+        "--tmpfs",
+        "/run",
+        "--unsetenv",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "--unsetenv",
+        "SSH_AUTH_SOCK",
         "--die-with-parent",
     ]
     .map(str::to_owned)
     .to_vec();
+    if policy.mode == Mode::ReadOnly {
+        args.push("--unshare-net".to_owned());
+    }
     if policy.mode == Mode::WorkspaceWrite {
         args.extend(["--tmpfs".to_owned(), "/tmp".to_owned()]);
         for root in policy.workspace_roots()? {
             args.extend(["--bind".to_owned(), text(&root), text(&root)]);
+            for name in PROTECTED {
+                let inside = root.join(name);
+                if inside.symlink_metadata().is_ok() {
+                    args.extend(["--ro-bind".to_owned(), text(&inside), text(&inside)]);
+                }
+            }
         }
     }
     Ok(args)
@@ -77,7 +96,18 @@ fn quoted(path: &str) -> String {
     format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// `sandbox-exec` arguments: everything allowed but writing, then writing allowed under the writable folders.
+/// Programs that hand work to something outside the sandbox (another app, a login item, a script host).
+const SEATBELT_ESCAPES: [&str; 5] = [
+    "/usr/bin/open",
+    "/usr/bin/osascript",
+    "/bin/launchctl",
+    "/usr/bin/osacompile",
+    "/usr/bin/automator",
+];
+
+/// `sandbox-exec` arguments: everything allowed but writing, then writing allowed under the writable folders and denied
+/// again in their protected folders; no starting the programs that reach outside, no Apple events or launchd, and in
+/// read-only mode no network.
 pub fn seatbelt_args(policy: &Policy) -> Result<Vec<String>, PolicyError> {
     let mut forms = vec![
         "(version 1)".to_owned(),
@@ -92,6 +122,27 @@ pub fn seatbelt_args(policy: &Policy) -> Result<Vec<String>, PolicyError> {
             .map(|r| format!("(subpath {})", quoted(&text(r))))
             .collect();
         forms.push(format!("(allow file-write* {})", list.join(" ")));
+        let protected: Vec<String> = roots
+            .iter()
+            .flat_map(|r| {
+                PROTECTED
+                    .iter()
+                    .map(move |name| format!("(subpath {})", quoted(&text(&r.join(name)))))
+            })
+            .collect();
+        forms.push(format!("(deny file-write* {})", protected.join(" ")));
+    }
+    let escapes: Vec<String> = SEATBELT_ESCAPES
+        .iter()
+        .map(|p| format!("(literal {})", quoted(p)))
+        .collect();
+    forms.push(format!("(deny process-exec {})", escapes.join(" ")));
+    forms.push("(deny appleevent-send)".to_owned());
+    forms.push(
+        "(deny mach-lookup (global-name \"com.apple.coreservices.launchservicesd\"))".to_owned(),
+    );
+    if policy.mode == Mode::ReadOnly {
+        forms.push("(deny network-outbound (remote ip))".to_owned());
     }
     Ok(vec!["-p".to_owned(), forms.join(" ")])
 }
@@ -246,14 +297,44 @@ mod tests {
         let read =
             confine_with(Backend::Bwrap, &argv(), &policy(Mode::ReadOnly)).expect("confined");
         assert_eq!(read.argv[0], "bwrap");
-        assert!(!read.argv.iter().any(|a| a == "--bind" || a == "--tmpfs"));
+        assert!(
+            !read.argv.iter().any(|a| a == "--bind" || a == "/tmp"),
+            "read-only opens nothing to write"
+        );
         assert!(
             read.argv
                 .ends_with(&["--".into(), "sh".into(), "-c".into(), "echo".into()])
         );
+        assert!(
+            read.argv.iter().any(|a| a == "--unshare-net"),
+            "read-only has no network"
+        );
+        assert!(read.argv.iter().any(|a| a == "--new-session"));
         let write =
             confine_with(Backend::Bwrap, &argv(), &policy(Mode::WorkspaceWrite)).expect("confined");
         assert!(write.argv.iter().any(|a| a == "--bind"));
+    }
+
+    #[test]
+    fn a_workspaces_git_folder_stays_read_only_inside_it() {
+        let ws = std::env::temp_dir().join(format!("viv-protect-{}", std::process::id()));
+        std::fs::create_dir_all(ws.join(".git")).expect("a folder");
+        let ws = std::fs::canonicalize(&ws).expect("canonical");
+        let policy = Policy::new(Mode::WorkspaceWrite, &ws, &[]).expect("policy");
+        let args = bwrap_args(&policy).expect("args");
+        let git = text(&ws.join(".git"));
+        assert!(
+            args.windows(3).any(|w| w[0] == "--ro-bind" && w[1] == git),
+            "{args:?}"
+        );
+        let belt = seatbelt_args(&policy).expect("args");
+        assert!(
+            belt[1].contains("(deny file-write* (subpath ") && belt[1].contains(".git"),
+            "{}",
+            belt[1]
+        );
+        assert!(belt[1].contains("(deny process-exec"));
+        let _ = std::fs::remove_dir_all(&ws);
     }
 
     #[test]

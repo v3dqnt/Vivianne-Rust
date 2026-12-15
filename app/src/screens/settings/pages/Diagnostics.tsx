@@ -51,7 +51,7 @@ export function DiagnosticsPage({ api }: PageProps) {
           </Group>
         )}
       </Read>
-      <Group wide title="Send a report" hint="Tell us what went wrong.">
+      <Group title="Send a report" hint="Tell us what went wrong.">
         <Labeled label="What happened" hint="Describe the problem in your own words.">
           <Field testId="report" label="What happened" placeholder="What you did, what you expected, what you saw" rows={3} value={text} onChange={setText} />
         </Labeled>

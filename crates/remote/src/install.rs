@@ -43,6 +43,7 @@ async fn run_script(
     run_remote(machine, "/bin/sh -s", script, stdin_after).await
 }
 
+#[allow(clippy::duration_suboptimal_units)]
 /// Runs `command` on the machine, with `script` (and then `stdin_after`) as its input.
 async fn run_remote(
     machine: &SavedMachine,
@@ -162,9 +163,27 @@ async fn windows_probe(machine: &SavedMachine) -> Result<RemotePlatform, String>
     )
 }
 
+/// The release key (the same one the app's updates are signed with), as the updater writes it: the base64 of a
+/// minisign public key file.
+const RELEASE_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVDNjNCNUE1MURDRUY4QkEKUldTNitNNGRwYlZqWERmLy9tWTlCSllTM21pU2RPZkwxN3YrRU4xVkdObGFFZlFmRitha1JRaUgK";
+
+/// Whether `bytes` carry the release key's signature (`text`: a `.minisig` file).
+fn signed(bytes: &[u8], text: &str) -> Result<(), String> {
+    use base64::Engine as _;
+    let key_text = base64::engine::general_purpose::STANDARD
+        .decode(RELEASE_KEY)
+        .map_err(|e| e.to_string())?;
+    let key = minisign_verify::PublicKey::decode(&String::from_utf8_lossy(&key_text))
+        .map_err(|e| e.to_string())?;
+    let sig = minisign_verify::Signature::decode(text).map_err(|e| e.to_string())?;
+    key.verify(bytes, &sig, false)
+        .map_err(|_| "the program does not match its signature; not installing".to_owned())
+}
+
 /// The most a downloaded program may be.
 const MAX_DOWNLOAD_BYTES: usize = 120 * 1024 * 1024;
 
+#[allow(clippy::duration_suboptimal_units)]
 /// Fetches a published build and the SHA-256 published beside it (`<url>.sha256`). The checksum comes from a
 /// separate file so a changed program does not carry a matching one; `install` still checks it.
 pub async fn download_release(url: &str) -> Result<(Vec<u8>, String), String> {
@@ -202,6 +221,17 @@ pub async fn download_release(url: &str) -> Result<(Vec<u8>, String), String> {
         .map_err(|e| format!("the download failed: {e}"))?;
     if bytes.len() > MAX_DOWNLOAD_BYTES {
         return Err("the download is bigger than expected; not installing".to_owned());
+    }
+    // A checksum from the same server proves the file arrived whole, not who made it. When the release publishes a
+    // signature (`<url>.minisig`), it must be the release key's.
+    if let Ok(sig) = client
+        .get(format!("{url}.minisig"))
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+    {
+        let text = sig.text().await.map_err(|e| e.to_string())?;
+        signed(&bytes, &text)?;
     }
     Ok((bytes.to_vec(), sha))
 }
@@ -286,6 +316,64 @@ pub async fn install(
         ));
     }
     run_script(machine, &upload_script(bytes.len()), Some(bytes)).await
+}
+
+/// What is ready to install: shown to the person first, installed only after a yes.
+#[derive(Debug)]
+pub struct Prepared {
+    /// What the person is asked.
+    pub question: String,
+    /// Where `viv` already is on the machine; installing is then not needed.
+    pub already: Vec<String>,
+    /// The checksum of what would be copied.
+    pub sha256: String,
+    /// Where it comes from, in words.
+    pub source: String,
+    bytes: Vec<u8>,
+}
+
+/// Looks at the machine and gets the file ready, changing nothing there.
+pub async fn prepare(machine: &SavedMachine) -> Result<Prepared, String> {
+    let platform = detect_platform(machine).await?;
+    let already = find_installed(machine).await?;
+    let question = confirmation_question(machine, &platform);
+    if !already.is_empty() {
+        return Ok(Prepared {
+            question,
+            already,
+            sha256: String::new(),
+            source: String::new(),
+            bytes: Vec::new(),
+        });
+    }
+    let source = choose_source(&platform)?;
+    let (bytes, sha256, said) = match &source {
+        Source::Override(p) | Source::ThisProgram(p) => {
+            let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
+            let sha = sha256_hex(&bytes);
+            (bytes, sha, p.display().to_string())
+        }
+        Source::Release { url } => {
+            let (bytes, sha) = download_release(url).await?;
+            (bytes, sha, url.clone())
+        }
+    };
+    Ok(Prepared {
+        question,
+        already,
+        sha256,
+        source: said,
+        bytes,
+    })
+}
+
+/// Installs what [`prepare`] got ready. Needs [`Confirmed`].
+pub async fn install_prepared(
+    machine: &SavedMachine,
+    prepared: &Prepared,
+    confirmed: Confirmed,
+) -> Result<String, String> {
+    install(machine, &prepared.bytes, &prepared.sha256, confirmed).await
 }
 
 /// Why a running server needs a restart before a client can use it, in the order they are checked.

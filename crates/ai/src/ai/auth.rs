@@ -275,8 +275,6 @@ impl CredentialStore for InMemoryCredentialStore {
 // FileBackedCredentialStore — persists credentials to a JSON file
 // ============================================================================
 
-use tokio::io::AsyncWriteExt;
-
 /// File-backed credential store. Credentials are stored as a JSON map keyed by provider id.
 /// Writes are serialized per-provider (through in-memory Mutex) and the file is updated
 /// on every write. Reads are served from an in-memory cache.
@@ -320,17 +318,12 @@ impl FileBackedCredentialStore {
     async fn persist(&self) -> Result<(), String> {
         let cache = self.cache.lock().await;
         let json = serde_json::to_string_pretty(&*cache).map_err(|e| e.to_string())?;
-        let mut file = tokio::fs::File::create(&self.path).await.map_err(|e| e.to_string())?;
-        file.write_all(json.as_bytes()).await.map_err(|e| e.to_string())?;
-        file.flush().await.map_err(|e| e.to_string())?;
-        // Restrict file permissions to owner-only on Unix
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let perms = std::fs::Permissions::from_mode(0o600);
-            let _ = file.set_permissions(perms).await;
-        }
-        Ok(())
+        // Owner-only from the moment it exists, not chmodded afterwards.
+        let path = self.path.clone();
+        tokio::task::spawn_blocking(move || crate::paths::write_private(&path, json.as_bytes()))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -752,7 +745,11 @@ impl FilePoolSecrets {
 
     async fn persist(&self, cache: &HashMap<String, Vec<PooledCredential>>) -> Result<(), String> {
         let json = serde_json::to_string_pretty(cache).map_err(|e| e.to_string())?;
-        tokio::fs::write(&self.path, json).await.map_err(|e| e.to_string())
+        let path = self.path.clone();
+        tokio::task::spawn_blocking(move || crate::paths::write_private(&path, json.as_bytes()))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())
     }
 }
 

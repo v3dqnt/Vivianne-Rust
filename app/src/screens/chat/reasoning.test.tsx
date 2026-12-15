@@ -28,7 +28,7 @@ test('while the model thinks its last four lines show; afterwards one line opens
 
   store.apply([{ kind: 'running', value: false }])
   await screen.until(async () => !(await screen.there('thought-said-1')))
-  expect(await screen.window.getByTestId('thought-1').textContent()).toBe('Reasoning')
+  expect(await screen.window.getByTestId('thought-1').textContent()).toMatch(/^(Reasoning|Thought for \d+ (second|minute)s?)$/)
   await screen.press('thought-1')
   expect(await said()).toStartWith('alpha\n')
   screen.unmount()

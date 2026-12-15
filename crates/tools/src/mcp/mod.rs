@@ -3,6 +3,8 @@
 //! distinct from LSP's Content-Length framing; HTTP transport POSTs
 //! JSON-RPC and reads a JSON response). Supports local stdio servers and
 //! remote HTTP servers, including OAuth 2.1 + PKCE for the latter.
+#![allow(clippy::non_std_lazy_statics)]
+// lazy_static! is a macro: an outer attribute does not reach it
 
 // ponytail: the old app's MCP client, ported as it was; these are style lints it was not written against.
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
@@ -74,10 +76,7 @@ fn default_schema() -> serde_json::Value {
 
 /// `~/.viv/<parts>`.
 pub(crate) fn viv_home_path(parts: &[&str]) -> std::path::PathBuf {
-    let home = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
-    parts.iter().fold(home.join(".viv"), |p, part| p.join(part))
+    crate::host::viv_home_path(parts)
 }
 
 /// Bumped whenever a server says its tool list changed, so whoever caches the tools knows to read them again.
@@ -88,6 +87,7 @@ pub(crate) fn tools_changed() {
 }
 
 /// Changes each time a server's tool list changed.
+#[allow(clippy::non_std_lazy_statics)]
 pub fn tools_version() -> u64 {
     TOOLS_VERSION.load(std::sync::atomic::Ordering::SeqCst)
 }
@@ -118,11 +118,13 @@ pub fn split_public_name<'a>(
 }
 
 /// Route a tool call by its public name to a connected server.
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub fn route(name: &str) -> Option<(String, String)> {
     let names = SERVER_NAMES.read().unwrap_or_else(|e| e.into_inner());
     split_public_name(name, names.iter().map(String::as_str))
 }
 
+#[allow(clippy::redundant_closure_for_method_calls)]
 fn remember_names(names: Vec<String>) {
     *SERVER_NAMES.write().unwrap_or_else(|e| e.into_inner()) = names;
 }
@@ -143,7 +145,11 @@ async fn persist_configs() {
     let Ok(json) = serde_json::to_string_pretty(&configs) else {
         return;
     };
-    if let Err(e) = tokio::fs::write(&path, json).await {
+    // Server entries can hold headers and environment variables with keys in them.
+    let written =
+        tokio::task::spawn_blocking(move || crate::host::write_private(&path, json.as_bytes()))
+            .await;
+    if let Ok(Err(e)) = written {
         log::warn!("mcp: failed to persist server configs: {e}");
     }
 }
@@ -256,16 +262,19 @@ static SNAPSHOT_VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomi
 
 /// Stands in for the connected servers' tools, so a test needs no server.
 #[cfg(test)]
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub(crate) fn set_definitions_for_test(tools: Vec<(String, String, serde_json::Value)>) {
     *SNAPSHOT.write().unwrap_or_else(|e| e.into_inner()) = tools;
 }
 
 #[must_use]
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub fn definitions() -> Vec<(String, String, serde_json::Value)> {
     SNAPSHOT.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Reads every server's tools again if any server's list changed since the last time. Cheap when nothing did.
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub async fn refresh_tools() {
     let version = tools_version();
     if SNAPSHOT_VERSION.swap(version, std::sync::atomic::Ordering::SeqCst) == version {

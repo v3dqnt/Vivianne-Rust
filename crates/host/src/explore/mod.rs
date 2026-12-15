@@ -2,15 +2,22 @@
 //! `vivianne_hub_client`'s; the service decides who may do what.
 //!
 //! "Project" here is a shared project on the service, not the folder the app works in. Its text is written by
-//! strangers: an interface draws it as plain text, with no links or pictures, and it is never put in front of a
-//! model.
+//! strangers: an interface draws it as plain text, and it is never put in front of a model. The one place with
+//! pictures and links is a project's showcase (`showcase.rs`), where each is checked before it is shown.
 
 mod actions;
 mod command;
 mod connect;
+mod crowd;
+mod marketplace;
+mod online;
 mod page;
+mod pc_projects;
 mod profile_sync;
 mod project;
+mod scan;
+mod showcase;
+mod unpublished;
 mod words;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -24,10 +31,15 @@ use vivianne_projects::wire::{
 
 pub use actions::{Action, Draft, Question};
 pub use command::Command;
+pub use crowd::{Crowd, FriendChange, Joined};
+pub use marketplace::{Checked, Queued};
+pub use online::Here;
 pub use page::{
     Account, Asked, Button, Card, Chip, FormStart, Front as FrontPage, Page, Policy, Yours,
 };
 pub use project::{Activity, Member, Membership, People, ProjectPage, Setting, Tab, Text, Waiting};
+pub use scan::Scanned;
+pub use showcase::{Contributor, Entry, Picture, Showcase, Video};
 pub use words::{allowed, host_of, joining, person, role_choices, slug_of, tags_of};
 
 /// What the service returns in one page of the directory.
@@ -42,6 +54,8 @@ pub enum Front {
     #[default]
     Discover,
     Yours,
+    /// The projects waiting for a reviewer; only a reviewer has it.
+    Review,
 }
 
 /// The parts of one project's page.
@@ -49,6 +63,7 @@ pub enum Front {
 #[serde(rename_all = "camelCase")]
 pub enum Section {
     Overview,
+    Changelog,
     Requests,
     People,
     Settings,
@@ -69,6 +84,16 @@ struct Open {
     requests: Option<Requests>,
     members: Option<Members>,
     audit: Option<Audit>,
+    /// Pictures, videos, changelog and contributors; read with the overview and the changelog.
+    page: Option<vivianne_projects::page::Page>,
+    /// The service answered that it keeps no project pages.
+    pages_off: bool,
+    /// Changes kept on this computer, not yet published.
+    unpublished: Option<unpublished::Unpublished>,
+    /// The page shows what can be changed; changes go into the draft.
+    editing: bool,
+    /// The latest check before listing, for those who may publish.
+    review: Option<vivianne_projects::review::Review>,
 }
 
 impl Open {
@@ -82,11 +107,17 @@ impl Open {
             requests: None,
             members: None,
             audit: None,
+            page: None,
+            pages_off: false,
+            unpublished: None,
+            editing: false,
+            review: None,
         }
     }
 }
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)]
 struct State {
     service: Option<Service>,
     /// Which service this is, so an answer from one left behind is dropped.
@@ -110,6 +141,20 @@ struct State {
     profile_synced: bool,
     /// The panel for using another service is showing.
     connecting: bool,
+    /// Your friends and requests, as last read; `friends_missing` when the service has none.
+    friends: vivianne_projects::wire::Friends,
+    friends_missing: bool,
+    /// What went wrong on the Multiplayer page, kept apart from the shared-projects page's.
+    crowd_problem: Option<String>,
+    /// The shared projects' presence channels, and whether the service says where they are.
+    rooms: online::Rooms,
+    online_missing: bool,
+    /// Where the presence channels are, once the service has said.
+    channel: Option<(String, String)>,
+    /// The projects waiting for a reviewer; `None` for anyone who is not one.
+    queue: Option<Vec<vivianne_hub_client::HeldProject>>,
+    /// Where drafts are kept; `~/.viv/hub/unpublished` unless a test says otherwise.
+    drafts: Option<std::path::PathBuf>,
     /// The search last answered; behind `asked` while one is running.
     answered: u64,
     asked: u64,
@@ -129,6 +174,7 @@ impl State {
             self.user = None;
             self.name = None;
             self.mine = Mine::default();
+            self.leave_rooms();
             self.problem = Some(
                 "The service no longer accepts your sign-in. You're browsing; sign in again."
                     .to_owned(),
@@ -138,9 +184,26 @@ impl State {
         self.problem = Some(error.to_string());
     }
 
+    /// Signed out or on another service: no channel stays joined, and nothing about the old one is kept.
+    fn leave_rooms(&mut self) {
+        self.rooms.stop();
+        self.channel = None;
+        self.online_missing = false;
+        self.friends = vivianne_projects::wire::Friends::default();
+    }
+
     fn clear_messages(&mut self) {
         self.problem = None;
         self.notice = None;
+    }
+
+    /// Where drafts are kept, and which service they belong to.
+    fn drafts_dir(&self) -> (std::path::PathBuf, String) {
+        let dir = self
+            .drafts
+            .clone()
+            .unwrap_or_else(|| vivianne_ai::paths::viv_home_path(&["hub", "unpublished"]));
+        (dir, self.address.clone().unwrap_or_default())
     }
 
     /// The open project, if it is still the one asked about on the same service.
@@ -177,6 +240,13 @@ impl Explore {
         let explore = Self::new();
         explore.state().service = Some(service);
         explore
+    }
+
+    /// Keeps drafts in `dir` instead of `~/.viv`.
+    #[must_use]
+    pub fn with_drafts_in(self, dir: std::path::PathBuf) -> Self {
+        self.state().drafts = Some(dir);
+        self
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -218,6 +288,8 @@ impl Explore {
             self.load_page(None),
             self.load_mine(),
             self.load_sign_in(),
+            self.load_queue(),
+            self.sync_pc_projects(),
             async {
                 if let Some(id) = open {
                     self.load_project(id).await;
@@ -293,7 +365,10 @@ impl Explore {
             let mut state = self.state();
             state.clear_messages();
             state.form = None;
-            state.open = Some(Open::new(listing));
+            let mut open = Open::new(listing);
+            let (dir, address) = state.drafts_dir();
+            open.unpublished = unpublished::load(&dir, &address, &open.listing.id);
+            state.open = Some(open);
         }
         self.load_project(id).await;
     }
@@ -338,6 +413,7 @@ impl Explore {
         }
     }
 
+    #[allow(clippy::await_holding_lock)] // the guard is dropped before the later await
     async fn load_mine(&self) {
         let Some((service, generation)) = self.service().filter(|(s, _)| s.signed_in()) else {
             let mut state = self.state();
@@ -410,6 +486,7 @@ impl Explore {
                 }
             }
         };
+        self.load_review(&id).await;
         self.load_section(section).await;
     }
 
@@ -475,7 +552,8 @@ impl Explore {
                     Err(error) => state.failed(&error),
                 }
             }
-            Section::Overview | Section::Settings => {}
+            Section::Overview | Section::Changelog => self.load_showcase().await,
+            Section::Settings => {}
         }
     }
 

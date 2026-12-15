@@ -3,11 +3,11 @@ import type { Appearance, FileAccess, LayoutPage, Reliability, UpdateStatus } fr
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { SkillRow } from './types/skills'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
-import type { SavedMachine } from './types/savedMachines'
+import type { ConfigHost, MachineCheck, SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
-import type { AdvisorsPage, AgentAuth, AgentReport, CodingAgent, CustomProvider, KeyPool, ProviderForm, Providers, Routing } from './types/providers'
+import type { AdvisorsPage, AgentAuth, AgentReport, AgentSession, CodingAgent, CustomProvider, KeyPool, MediaPicks, MediaService, ProviderForm, Providers, Effort, Routing, Sorter, Sorters, TriedRequest } from './types/providers'
 import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
 import { native } from './native'
 
@@ -23,6 +23,8 @@ export const settings = {
   setHivemind: async (on: boolean) => void (await native.setHivemind(on)),
   setHivemindModel: async (text: string) => void (await native.setHivemindModel(text)),
   exportHivemind: (): string => native.exportHivemind(),
+  setWatch: async (on: boolean) => void (await native.setWatch(on)),
+  setWatchLedger: async (on: boolean) => void (await native.setWatchLedger(on)),
   setToolTuning: async (on: boolean) => void (await native.setToolTuning(on)),
   setToolTuningModel: async (text: string) => void (await native.setToolTuningModel(text)),
   revertTunedTool: async (tool: string) => void (await native.revertTunedTool(tool)),
@@ -62,16 +64,36 @@ export const providers = {
   removeModel: async (provider: string, model: string) => void (await native.removeCustomModel(provider, model)),
   removeCustom: async (provider: string) => void (await native.removeCustomProvider(provider)),
   routing: async (): Promise<Routing> => JSON.parse(await native.routingPage()),
+  media: async (): Promise<MediaService[]> => JSON.parse(await native.mediaServices()),
+  saveMediaKey: async (service: string, key: string) => void (await native.saveMediaKey(service, key)),
+  deleteMediaKey: async (service: string) => void (await native.deleteMediaKey(service)),
+  mediaPicks: async (): Promise<MediaPicks> => JSON.parse(await native.mediaPicks()),
+  setMediaPick: async (kind: string, service: string, model: string) => void (await native.setMediaPick(kind, service, model)),
   advisors: async (): Promise<AdvisorsPage> => JSON.parse(await native.advisorsPage()),
   setAdvisor: async (model: string | null) => void (await native.setAdvisor(model ?? undefined)),
   addCouncilMember: async (kind: 'api' | 'acp', value: string) => void (await native.addCouncilMember(kind, value)),
   removeCouncilMember: async (kind: 'api' | 'acp', value: string) => void (await native.removeCouncilMember(kind, value)),
   routingModels: async (): Promise<{ value: string; label: string }[]> => JSON.parse(await native.routingModels()),
-  setRoutingSwitch: async (which: 'enabled' | 'auto', on: boolean) => void (await native.setRoutingSwitch(which, on)),
+  setRoutingSwitch: async (which: 'enabled' | 'auto' | 'thinking', on: boolean) => void (await native.setRoutingSwitch(which, on)),
   setRoutingModel: async (slot: string, model?: string) => void (await native.setRoutingModel(slot, model)),
+  setRoutingSorter: async (sorter: Sorter) => void (await native.setRoutingSorter(sorter)),
+  setRoutingCondition: async (at: number | null, when: string, model: string, thinking: Effort | null) =>
+    void (await native.setRoutingCondition(at ?? undefined, when, model, thinking ?? undefined)),
+  removeRoutingCondition: async (at: number) => void (await native.removeRoutingCondition(at)),
+  routingSorters: async (): Promise<Sorters> => JSON.parse(await native.routingSorters()),
+  setJevKey: async (key: string) => void (await native.setJevKey(key)),
+  installLaya: () => native.installLaya(),
+  setLayaEnabled: async (on: boolean) => void (await native.setLayaEnabled(on)),
+  tryRouting: async (text: string): Promise<TriedRequest> => JSON.parse(await native.tryRouting(text)),
 }
 
 export const codingAgents = {
+  autoImport: (): boolean => native.autoImportOn(),
+  setAutoImport: (on: boolean): void => native.setAutoImport(on),
+  /** The sessions the agent remembers for this folder. */
+  sessions: async (id: string, folder: string): Promise<AgentSession[]> => JSON.parse(await native.agentSessions(id, folder)),
+  /** Brings one in as a thread of this folder; the thread's id. */
+  importSession: (id: string, session: AgentSession, folder: string): Promise<string> => native.importSession(id, session.id, session.title, folder),
   list: async (): Promise<CodingAgent[]> => JSON.parse(await native.codingAgents()),
   check: async (id: string, thorough: boolean): Promise<AgentAuth> => JSON.parse(await native.checkAgent(id, thorough)),
   signIn: async (id: string, method: string): Promise<AgentAuth> => JSON.parse(await native.signInAgent(id, method)),
@@ -175,6 +197,11 @@ export const savedMachines = {
   add: (target: string, label = '') => native.addMachine(target, label),
   setEnabled: (id: string, on: boolean) => native.setMachineEnabled(id, on),
   remove: (id: string) => native.removeMachine(id),
+  rename: (id: string, label: string) => native.renameMachine(id, label),
+  configHosts: (): ConfigHost[] => JSON.parse(native.sshConfigHosts()),
+  check: async (target: string, trustNewKey = false): Promise<MachineCheck> => JSON.parse(await native.checkMachine(target, trustNewKey)),
+  installPlan: async (target: string): Promise<InstallPlan> => JSON.parse(await native.installPlan(target)),
+  install: (target: string): Promise<string> => native.installViv(target),
   reconnect: (id: string) => native.reconnectMachine(id),
 }
 

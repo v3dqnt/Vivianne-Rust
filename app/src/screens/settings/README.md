@@ -10,4 +10,4 @@ Settings. Each page takes the backend it asks, so tests can stand in for the key
 | `backend.ts` | what the pages ask of Rust |
 | `Picker.tsx` | choosing a model for a job: the shared `ui/modelPanel`, no effort bar |
 | `pages/` | one file per page |
-- Settings opens as a box over the window. Each page is one centred column; Connections is wider (`broad`), for its grid of apps. In a full window from 1180 wide (the tests' `Settings`): a grid of equal tiles, two to a row, equal in height per row (`Bento`, `TILE` in `Group.tsx`; the switch is `WIDE` in `Settings.tsx`).
+- Settings opens as a box over the window. Each page is one centred column; Connections is wider (`broad`), for its grid of apps. With 760 or more across beside the list, each section's name and purpose sit left of its card (`Split` in `Group.tsx`; the switch is `ROOMY` in `Settings.tsx`), else over it.

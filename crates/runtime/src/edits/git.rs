@@ -20,7 +20,7 @@ fn run_within(
     input: Option<Vec<u8>>,
     limit: Duration,
 ) -> Option<(i32, Vec<u8>)> {
-    let mut child = vivianne_tools::proc::quiet_std("git")
+    let mut child = vivianne_tools::proc::git_std(true)
         .args(args)
         // Looking must not lock the index against the person's or the agent's own git.
         .env("GIT_OPTIONAL_LOCKS", "0")

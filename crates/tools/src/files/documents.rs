@@ -1780,14 +1780,29 @@ fn ext_of(path: &Path) -> String {
 
 // ─── zip helpers ─────────────────────────────────────────────────────────────
 
+/// The most one entry of an Office file may unpack to. A real document part is far smaller; a "zip bomb" of a few
+/// kilobytes that unpacks to gigabytes stops here instead of filling memory.
+const MOST_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Reads at most [`MOST_ENTRY_BYTES`] of `entry`, refusing one that is larger than it says or than the limit.
+fn read_capped(entry: &mut impl Read, name: &str) -> Result<Vec<u8>, String> {
+    let mut buf = Vec::new();
+    entry.take(MOST_ENTRY_BYTES + 1).read_to_end(&mut buf).map_err(|e| format!("couldn't read '{name}': {e}"))?;
+    if buf.len() as u64 > MOST_ENTRY_BYTES {
+        return Err(format!("'{name}' unpacks to more than {} MB; not reading it", MOST_ENTRY_BYTES / (1024 * 1024)));
+    }
+    Ok(buf)
+}
+
 /// Read one entry out of a zip.
 fn read_zip_entry(path: &Path, name: &str) -> Result<String, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("couldn't open {}: {e}", path.display()))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("not a valid Office file: {e}"))?;
     let mut entry = zip.by_name(name).map_err(|_| format!("missing '{name}' — file may be corrupt or an unexpected variant"))?;
-    let mut s = String::new();
-    entry.read_to_string(&mut s).map_err(|e| format!("couldn't read '{name}': {e}"))?;
-    Ok(s)
+    if entry.size() > MOST_ENTRY_BYTES {
+        return Err(format!("'{name}' unpacks to more than {} MB; not reading it", MOST_ENTRY_BYTES / (1024 * 1024)));
+    }
+    String::from_utf8(read_capped(&mut entry, name)?).map_err(|e| format!("couldn't read '{name}': {e}"))
 }
 
 /// Names of every entry, so slides can be enumerated without knowing the count.
@@ -1834,8 +1849,7 @@ fn replace_zip_entry_via(path: &Path, name: &str, new_contents: &str, tmp: &Path
             writer.write_all(new_contents.as_bytes()).map_err(|e| format!("couldn't write {name}: {e}"))?;
             replaced = true;
         } else {
-            let mut buf = Vec::new();
-            entry.read_to_end(&mut buf).map_err(|e| format!("couldn't read entry: {e}"))?;
+            let buf = read_capped(&mut entry, &entry_name)?;
             writer.write_all(&buf).map_err(|e| format!("couldn't copy entry: {e}"))?;
         }
     }
@@ -2168,7 +2182,13 @@ fn xlsx_set(path: &Path, sheet_name: &str, reference: &str, new_value: &str) -> 
 
 // ─── PDF ─────────────────────────────────────────────────────────────────────
 
+/// The largest PDF opened in full.
+const MOST_PDF_BYTES: u64 = 200 * 1024 * 1024;
+
 fn pdf_parts(path: &Path) -> Result<Vec<DocPart>, String> {
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > MOST_PDF_BYTES) {
+        return Err(format!("the PDF is larger than {} MB; not opening it", MOST_PDF_BYTES / (1024 * 1024)));
+    }
     let doc = lopdf::Document::load(path).map_err(|e| format!("couldn't read PDF: {e}"))?;
     let pages = doc.get_pages();
     Ok(pages

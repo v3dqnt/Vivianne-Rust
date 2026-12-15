@@ -105,7 +105,31 @@ pub async fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// [`write_atomic`] for a caller already off the async threads.
 pub fn write_atomic_blocking(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_atomic_inside(path, bytes, None)
+}
+
+/// [`write_atomic`] that writes only while `path`'s folder really is inside `root`: checked again just before the
+/// temporary file is made and just before the rename, so a folder swapped for a link to somewhere else while the
+/// tool ran is caught.
+pub async fn write_atomic_within(root: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let (root, path, bytes) = (root.to_path_buf(), path.to_path_buf(), bytes.to_vec());
+    tokio::task::spawn_blocking(move || write_atomic_inside(&path, &bytes, Some(&root))).await.map_err(std::io::Error::other)?
+}
+
+/// Whether `path`'s folder, with every link followed, is inside `root`.
+fn folder_inside(root: &Path, path: &Path) -> bool {
+    let (Ok(root), Some(Ok(folder))) = (std::fs::canonicalize(root), path.parent().map(std::fs::canonicalize)) else {
+        return false;
+    };
+    folder.starts_with(root) && std::fs::symlink_metadata(path).map_or(true, |m| !m.file_type().is_symlink())
+}
+
+fn write_atomic_inside(path: &Path, bytes: &[u8], root: Option<&Path>) -> std::io::Result<()> {
     use std::io::Write;
+    let escaped = || std::io::Error::other(format!("{} is no longer inside the project", path.display()));
+    if root.is_some_and(|r| !folder_inside(r, path)) {
+        return Err(escaped());
+    }
     let tmp = temp_beside(path);
     let result = (|| {
         let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
@@ -114,6 +138,9 @@ pub fn write_atomic_blocking(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         drop(f);
         if let Ok(old) = std::fs::metadata(path) {
             let _ = std::fs::set_permissions(&tmp, old.permissions());
+        }
+        if root.is_some_and(|r| !folder_inside(r, path)) {
+            return Err(escaped());
         }
         std::fs::rename(&tmp, path)
     })();

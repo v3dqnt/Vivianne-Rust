@@ -47,7 +47,7 @@ fn ref_for(scope: &str, ordinal: u32) -> String {
 }
 
 fn temp_index(dir: &Path) -> Result<PathBuf, String> {
-    let git_dir = vivianne_tools::proc::quiet_std("git")
+    let git_dir = vivianne_tools::proc::git_std(true)
         .args(["rev-parse", "--absolute-git-dir"])
         .current_dir(dir)
         .output()
@@ -101,6 +101,7 @@ pub async fn capture(dir: &Path, scope: &str) -> Result<Snapshot, String> {
     result
 }
 
+#[allow(clippy::map_unwrap_or)]
 async fn next_ordinal(dir: &Path, scope: &str) -> Result<u32, String> {
     Ok(list(dir, scope)
         .await?
@@ -143,6 +144,7 @@ pub async fn prune(dir: &Path, scope: &str, keep: usize) -> Result<usize, String
 }
 
 /// Split pathspecs into groups that each fit one command line.
+#[allow(clippy::must_use_candidate)]
 pub fn batch_paths(paths: &[String]) -> Vec<Vec<String>> {
     let mut groups: Vec<Vec<String>> = vec![];
     let mut size = 0;
@@ -197,7 +199,15 @@ pub async fn diff(dir: &Path, from: &str, to: &str) -> Result<(String, bool), St
         .collect();
     let mut text = String::new();
     for group in batch_paths(&files) {
-        let mut args = vec!["diff", "--no-color", "--no-renames", from, to, "--"];
+        let mut args = vec![
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-renames",
+            from,
+            to,
+            "--",
+        ];
         args.extend(group.iter().map(String::as_str));
         text.push_str(&git(dir, &[], &args).await?);
         text.push('\n');
@@ -220,6 +230,7 @@ fn leases() -> &'static Mutex<HashSet<String>> {
 
 struct Lease(String);
 impl Lease {
+    #[allow(clippy::redundant_closure_for_method_calls)]
     fn take(dir: &Path) -> Result<Self, String> {
         let key = dir.to_string_lossy().to_string();
         if !leases()
@@ -233,6 +244,7 @@ impl Lease {
     }
 }
 impl Drop for Lease {
+    #[allow(clippy::redundant_closure_for_method_calls)]
     fn drop(&mut self) {
         leases()
             .lock()
@@ -276,7 +288,7 @@ pub async fn rollback(dir: &Path, scope: &str, ordinal: u32) -> Result<RollbackR
             if let Some(parent) = full.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            let body = vivianne_tools::proc::quiet("git")
+            let body = vivianne_tools::proc::git(true)
                 .args(["show", &format!("{}:{}", target.commit, path)])
                 .current_dir(dir)
                 .output()
@@ -359,7 +371,7 @@ mod tests {
     use super::*;
 
     fn run(dir: &Path, args: &[&str]) -> String {
-        let out = vivianne_tools::proc::quiet_std("git")
+        let out = vivianne_tools::proc::git_std(true)
             .args(args)
             .current_dir(dir)
             .output()

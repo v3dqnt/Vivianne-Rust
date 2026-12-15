@@ -4,6 +4,7 @@
 pub mod activity;
 pub mod agents;
 pub mod format;
+pub mod live;
 pub mod report;
 pub mod series;
 pub mod tables;

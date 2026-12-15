@@ -1,6 +1,6 @@
 # vivianne-memory
 
-Project memory, ported from the old app: facts kept per project (`<project>/.viv/memory/memory.db`, SQLite with a
+Project memory, ported from the old app: facts kept per project (`~/.viv/projects/<name>-<hash>/memory/memory.db`, outside the project, SQLite with a
 keyword index and optional embeddings) and per user (`~/.viv/user-memory`).
 
 - `src/lib.rs`: the facade: `remember`, `forget`, `recall` (keyword and vector lists merged, gated, optionally
@@ -23,5 +23,5 @@ Not ported: the benchmark harness.
 ## Boundary and checks
 
 - **May depend on** (R1.1, `scripts/check-boundaries.sh`): `ai`, `core`, `tools`.
-- **State it owns** (R1.6): per-project memory in `<project>/.viv/memory/memory.db` and the user's memory under `~/.viv/user-memory`.
+- **State it owns** (R1.6): per-project memory in `~/.viv/projects/<name>-<hash>/memory/` (never inside the project, so a repository can't ship memory the app reads, and nothing remembered is committed) and the user's memory under `~/.viv/user-memory`.
 - **Check it:** `cargo test -p vivianne-memory` and `cargo clippy -p vivianne-memory --all-targets`. Tests read no real `~/.viv` and need no network (R7.3).

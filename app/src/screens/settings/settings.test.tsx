@@ -19,7 +19,10 @@ function standIn() {
       saveKey: async (provider, key) => note('saveKey', provider, key.length),
       custom: async () => [],
       formats: () => [{ id: 'openai', label: 'OpenAI' }],
-      routing: async () => ({ enabled: false, auto: false, slots: [] }),
+      routing: async () => ({ enabled: false, auto: false, slots: [], sorter: 'rules', conditions: [], autoThinking: false }),
+      routingSorters: async () => ({ jevSaved: false, jevElsewhere: false, laya: { installed: false, enabled: false, running: false, installing: false, progress: null, failed: null } }),
+      media: async () => [],
+      mediaPicks: async () => ({ image: null, video: null, audio: null }),
     },
     codingAgents: { ...backend.codingAgents, list: async () => [{ id: 'sample', name: 'Sample agent', description: '', launcher: 'sample', available: true, ready: true, signedIn: true, status: 'Ready' }], progress: () => null },
     connections: { ...backend.connections, apps: async () => [], servers: async () => [] },
@@ -91,7 +94,7 @@ test('a scheduled task is written in the box and listed', async () => {
   screen.unmount()
 }, 120_000)
 
-test('a wide window lays a page out as a grid of tiles', async () => {
+test("a wide window sets each section's name beside its card", async () => {
   const folder = mkdtempSync(join(tmpdir(), 'viv-settings-wide-'))
   const { api } = standIn()
   const screen = await mount(<Settings folder={folder} api={api} />, 1600, 900)

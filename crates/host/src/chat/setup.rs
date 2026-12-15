@@ -80,13 +80,31 @@ pub fn agent_for(
     } else {
         env::provider_for(provider)?
     };
-    Ok(build_agent(
+    let agent = build_agent(
         provider,
         model,
         workspace,
         fallback_targets(&chosen),
         team,
         access,
+    );
+    agent.set_helper(quick_target(&chosen));
+    Ok(agent)
+}
+
+/// The quick model from Routing, for titles and summaries: when routing is on, one is chosen, it has a key, and it is
+/// not the model already chosen.
+fn quick_target(chosen: &Selection) -> Option<Target> {
+    let config = vivianne_ai::inference::routing::parse_config(
+        vivianne_ai::host::settings_blocking().get("routing"),
+    );
+    let quick = config.quick.filter(|_| config.enabled)?;
+    if quick.provider == chosen.provider && quick.id == chosen.model {
+        return None;
+    }
+    Some(Target::new(
+        env::provider_for(&quick.provider).ok()?,
+        &quick.id,
     ))
 }
 
@@ -117,6 +135,9 @@ fn build_agent(
     access: Option<Confinement>,
 ) -> Agent {
     let mut tools = Toolbox::coding_under(workspace, access.clone().unwrap_or_default());
+    let stored = vivianne_ai::host::settings_blocking();
+    vivianne_runtime::watch::set_enabled(env::watch_in(&stored));
+    vivianne_runtime::watch::ledger::set_enabled(env::watch_ledger_in(&stored));
     if env::tool_tuning() {
         tools = tools.with_tuning(vivianne_tools::tuning::Tuning::load());
     }
@@ -124,6 +145,9 @@ fn build_agent(
     tools.add(vivianne_runtime::automation::ListAutomations);
     tools.add(vivianne_runtime::automation::DeleteAutomation);
     tools.add(vivianne_runtime::automation::SetAutomationEnabled);
+    if vivianne_runtime::media_tool::GenerateMedia::available() {
+        tools.add(vivianne_runtime::media_tool::GenerateMedia);
+    }
     let root = workspace.display().to_string();
     // The project's memory: tools the model can use, and the standing facts that are in every prompt.
     let thinking_with = ModelRef {
@@ -205,11 +229,21 @@ fn build_agent(
     let agent = match council_members(workspace) {
         Some(members) => agent.with_council(members),
         None => {
-            let advisor = env::advisor()
-                .and_then(|a| Some(Target::new(env::provider_for(&a.provider).ok()?, &a.model)));
-            match advisor {
-                Some(advisor) => agent.with_advisor(advisor),
-                None => agent,
+            // A coding agent may advise too, run read-only in this project's folder like a council seat.
+            let picked = env::advisor_in(&vivianne_ai::host::settings_blocking());
+            match picked {
+                Some(a) if a.provider == vivianne_providers::acp::PROVIDER => agent
+                    .with_advisor_counsel(Arc::new(AcpCounsel {
+                        agent: a.model,
+                        folder: workspace.to_path_buf(),
+                        agents: Arc::new(Installed),
+                    })),
+                _ => match env::advisor()
+                    .and_then(|a| Some(Target::new(env::provider_for(&a.provider).ok()?, &a.model)))
+                {
+                    Some(advisor) => agent.with_advisor(advisor),
+                    None => agent,
+                },
             }
         }
     };

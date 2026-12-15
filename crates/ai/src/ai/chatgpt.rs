@@ -169,15 +169,18 @@ fn url_decode(s: &str) -> String {
     url::form_urlencoded::parse(format!("x={s}").as_bytes()).next().map(|(_, v)| v.into_owned()).unwrap_or_default()
 }
 
-/// Wait for the browser's redirect and return its query parameters.
-async fn wait_for_callback(listener: TcpListener) -> Result<std::collections::HashMap<String, String>, String> {
+/// Wait for the browser's redirect and return its query parameters. Only a callback carrying this sign-in's `state`
+/// ends the wait: anything else that reaches the port (another program, a page that guesses it) is answered and
+/// ignored, and a connection that sends nothing is dropped after a few seconds instead of holding the sign-in up.
+async fn wait_for_callback(listener: TcpListener, expected_state: &str) -> Result<std::collections::HashMap<String, String>, String> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(300);
     loop {
-        let (mut stream, _) = tokio::time::timeout(Duration::from_secs(300), listener.accept())
+        let (mut stream, _) = tokio::time::timeout_at(deadline, listener.accept())
             .await
             .map_err(|_| "Sign-in timed out — nothing came back from the browser in 5 minutes.".to_string())?
             .map_err(|e| format!("callback listener failed: {e}"))?;
         let mut buf = vec![0u8; 8192];
-        let n = stream.read(&mut buf).await.unwrap_or(0);
+        let n = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buf)).await.ok().and_then(Result::ok).unwrap_or(0);
         let request = String::from_utf8_lossy(&buf[..n]);
         let target = request.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("");
         // Browsers also ask for /favicon.ico; only the callback counts.
@@ -189,6 +192,10 @@ async fn wait_for_callback(listener: TcpListener) -> Result<std::collections::Ha
             .split('&')
             .filter_map(|kv| kv.split_once('=').map(|(k, v)| (url_decode(k), url_decode(v))))
             .collect();
+        if params.get("state").map(String::as_str) != Some(expected_state) {
+            let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+            continue;
+        }
         let ok = params.contains_key("code");
         let body = format!(
             "<!doctype html><html><head><meta charset=utf-8><title>Vivianne</title></head><body style=\"font-family:system-ui;background:#0b0b0c;color:#f4f4f5;display:grid;place-items:center;height:100vh;margin:0\"><div style=\"text-align:center\"><h2 style=\"font-weight:600\">{}</h2><p style=\"color:#a1a1aa\">You can close this tab and go back to Vivianne.</p></div></body></html>",
@@ -308,7 +315,7 @@ pub async fn sign_in(app: &Events) -> Result<ChatGptStatus, String> {
     }
     open_in_browser(url.as_str())?;
 
-    let params = wait_for_callback(listener).await?;
+    let params = wait_for_callback(listener, &state).await?;
     if params.get("state").map(String::as_str) != Some(state.as_str()) {
         return Err("Sign-in was rejected: the browser returned a different session (state mismatch). Try again.".into());
     }
@@ -453,6 +460,7 @@ fn parse_models(body: &serde_json::Value) -> Vec<(String, String)> {
 }
 
 #[cfg(test)]
+#[allow(clippy::items_after_test_module)]
 mod tests {
     use super::*;
 

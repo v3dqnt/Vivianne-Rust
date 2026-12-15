@@ -23,12 +23,15 @@ use crate::{CAP_WANTED, socket};
 
 /// How long the server gets to start listening after it is started.
 const SERVER_START_TIMEOUT: Duration = Duration::from_secs(5);
+#[allow(clippy::duration_suboptimal_units)]
 /// With `--idle-timeout-v1`, a bridge without traffic for this long exits.
 pub const BRIDGE_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+#[allow(clippy::duration_suboptimal_units)]
 const REMOTE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
 const LOCAL_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const MARKER_TIMEOUT: Duration = Duration::from_secs(20);
 
+#[allow(clippy::items_after_statements)]
 /// Starts this session's server, detached, if none answers. Returns once it does.
 pub async fn ensure_server(session: &str) -> Result<(), String> {
     if socket::is_listening(session).await {
@@ -57,9 +60,10 @@ pub async fn ensure_server(session: &str) -> Result<(), String> {
         // A new process group, so closing the launching shell does not signal it.
         cmd.process_group(0);
     }
-    if cmd.spawn().is_err() {
+    if let Err(first) = cmd.spawn() {
         #[cfg(windows)]
         {
+            let _ = first;
             use std::os::windows::process::CommandExt as _;
             cmd.creation_flags(0x0000_0008 | 0x0000_0200 | 0x0800_0000);
             return finish_spawn(cmd.spawn(), session).await;
@@ -169,7 +173,7 @@ impl std::fmt::Debug for Connection {
 }
 
 /// The local `viv` that the loopback target runs: next to this program, else on the PATH.
-fn local_viv() -> Result<std::path::PathBuf, String> {
+pub(crate) fn local_viv() -> Result<std::path::PathBuf, String> {
     let name = if cfg!(windows) { "viv.exe" } else { "viv" };
     if let Ok(exe) = std::env::current_exe() {
         if exe.file_name().is_some_and(|n| n == name) {

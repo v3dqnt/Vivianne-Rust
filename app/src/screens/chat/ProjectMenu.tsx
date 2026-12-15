@@ -31,7 +31,7 @@ export function ProjectMenu({ place, branch }: { place: Place; branch: string | 
   ]
   return (
     <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 }}>
-      <Menu side="top" entries={entries} trigger={(press, open) => <MenuButton testId="project" icon="home" label={place.name} tip={place.path} open={open} press={press} />} />
+      <Menu shrink side="top" entries={entries} trigger={(press, open) => <MenuButton testId="project" icon="home" label={place.name} tip={place.path} open={open} press={press} />} />
       {branch && (
         <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', minWidth: 0 }}>
           <Button testId="composer-branch" aria-label={`Branch ${branch}. Open Git`} onClick={place.git} style={{ display: 'flex', minWidth: 0, cursor: 'pointer', borderRadius: 5, hover: { backgroundColor: colors.surface2 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}>

@@ -17,6 +17,7 @@ pub fn folder() -> Result<PathBuf, String> {
     Ok(vivianne_ai::paths::viv_agent_dir()?.join("hivemind"))
 }
 
+#[allow(missing_debug_implementations)]
 pub struct Index {
     db: Connection,
     dir: PathBuf,
@@ -75,6 +76,7 @@ impl Index {
     }
 
     /// A hash of what the record says, so the same work seen twice is kept once.
+    #[allow(clippy::format_collect)]
     fn digest(record: &Record) -> String {
         use sha2::{Digest as _, Sha256};
         let first = record
@@ -137,6 +139,7 @@ impl Index {
 
     /// How many records are kept, and how many bytes they take on disk.
     #[must_use]
+    #[allow(clippy::map_unwrap_or)]
     pub fn totals(&self) -> (u64, u64) {
         let records = self
             .db

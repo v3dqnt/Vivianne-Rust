@@ -23,6 +23,7 @@ use crate::sections::order;
 use crate::source_control::settings::ReviewThread;
 
 /// The longest a review may take.
+#[allow(clippy::duration_suboptimal_units)]
 const LIMIT: Duration = Duration::from_secs(900);
 const MOST_STEPS: usize = 30;
 
@@ -291,6 +292,7 @@ pub async fn start(request: Request) -> Result<(), String> {
                 provider: None,
                 confinement: sandbox,
                 team: false,
+                foreman: false,
             },
         },
     )?;

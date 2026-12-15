@@ -22,10 +22,14 @@ pub const MAX_ACTIVE: usize = crate::config::stored::DEFAULT_MAX_ACTIVE_SUBAGENT
 static ACTIVE_LIMIT: AtomicUsize = AtomicUsize::new(MAX_ACTIVE);
 const MAX_ACTIVE_RANGE: (usize, usize) = crate::config::stored::MAX_ACTIVE_RANGE;
 /// Longest an answer is that goes back into a parent's context.
+#[allow(dead_code)]
 const MAX_OUTPUT_CHARS: usize = 30_000;
 /// How many finished subagents the registry keeps (the most recent): each holds its answer, which can be 30,000
 /// characters, so without a limit a long session grows with every subagent it ever started.
 const KEEP_FINISHED: usize = 50;
+/// The most subagents one machine has working or waiting their turn: past the live limit they queue, up to this.
+const MAX_WAITING: usize = 512;
+static SLOT_FREED: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Status {
@@ -57,6 +61,8 @@ pub struct Handle {
     finished: watch::Sender<bool>,
     pub(super) cancel: CancellationToken,
     tool_calls: AtomicU32,
+    /// It holds one of the live slots (it is not waiting its turn).
+    live: std::sync::atomic::AtomicBool,
 }
 
 impl Handle {
@@ -80,6 +86,43 @@ impl Handle {
     fn finish(&self, status: Status) {
         *self.status.lock().unwrap_or_else(PoisonError::into_inner) = status;
         self.finished.send_replace(true);
+        if self.live.swap(false, Ordering::Relaxed) {
+            SLOT_FREED.notify_waiters();
+        }
+    }
+
+    /// Waits for one of the live slots, unless it is stopped first. `false` if it was stopped while waiting.
+    async fn take_slot(&self) -> bool {
+        loop {
+            let freed = SLOT_FREED.notified();
+            tokio::pin!(freed);
+            freed.as_mut().enable();
+            {
+                let all = Registry::global()
+                    .all
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if all
+                    .iter()
+                    .filter(|h| h.live.load(Ordering::Relaxed))
+                    .count()
+                    < max_active()
+                {
+                    self.live.store(true, Ordering::Relaxed);
+                    return true;
+                }
+            }
+            tokio::select! {
+                () = freed => {}
+                () = self.cancel.cancelled() => return false,
+            }
+        }
+    }
+
+    /// Started, but waiting for one of the live slots.
+    #[must_use]
+    pub fn waiting(&self) -> bool {
+        !self.is_done() && !self.live.load(Ordering::Relaxed) && !super::hive::is_foreman(&self.id)
     }
 
     /// Tool calls so far, and seconds since it started.
@@ -124,6 +167,7 @@ impl Handle {
     #[must_use]
     pub fn summary(&self) -> String {
         let state = match self.status() {
+            Status::Running if self.waiting() => "waiting its turn".to_owned(),
             Status::Running => "running".to_owned(),
             Status::Completed(_) => "completed".to_owned(),
             Status::Failed(e) => format!("failed: {e}"),
@@ -204,6 +248,7 @@ impl Registry {
 
     /// The next free `agent-N` for `thread`.
     #[must_use]
+    #[allow(clippy::maybe_infinite_iter)]
     pub fn next_name(&self, thread: &str) -> String {
         let used = self.of(thread);
         (1..)
@@ -231,6 +276,7 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 /// What to start.
+#[allow(missing_debug_implementations)]
 pub struct Start {
     pub name: String,
     pub description: String,
@@ -272,7 +318,7 @@ fn room_left(active: usize, limit: usize) -> Result<(), String> {
         return Ok(());
     }
     Err(format!(
-        "{limit} subagents are already working. Wait for some to finish (task_output, wait_tasks) or stop one (kill_task) first."
+        "{limit} subagents are already working or waiting. Wait for some to finish (task_output, wait_tasks) or stop one (kill_task) first."
     ))
 }
 
@@ -286,7 +332,7 @@ fn register(
     let registry = Registry::global();
     let mut all = registry.all.lock().unwrap_or_else(PoisonError::into_inner);
     prune(&mut all, KEEP_FINISHED);
-    room_left(all.iter().filter(|h| !h.is_done()).count(), max_active())?;
+    room_left(all.iter().filter(|h| !h.is_done()).count(), MAX_WAITING)?;
     let (finished, _) = watch::channel(false);
     let handle = Arc::new(Handle {
         id: uuid::Uuid::new_v4().to_string(),
@@ -299,6 +345,7 @@ fn register(
         finished,
         cancel: CancellationToken::new(),
         tool_calls: AtomicU32::new(0),
+        live: std::sync::atomic::AtomicBool::new(false),
     });
     all.push(handle.clone());
     Ok(handle)
@@ -326,7 +373,15 @@ pub fn start(
         ..caller.clone()
     };
     let driver = handle.clone();
-    tokio::spawn(super::scope(child, drive(agent, request.prompt, driver)));
+    let foreman = request.spec.foreman;
+    tokio::spawn(super::scope(child, async move {
+        // A foreman mostly waits on its squad, so it does not take a slot its workers need.
+        if foreman || driver.take_slot().await {
+            drive(agent, request.prompt, driver).await;
+        } else {
+            driver.settle(Status::Cancelled(None));
+        }
+    }));
     Ok(handle)
 }
 
@@ -351,7 +406,11 @@ pub fn start_coding(
             Some(edits) => Some(edits.turn(None, &[]).await),
             None => None,
         };
-        coding::drive(agents, job, driver).await;
+        if driver.take_slot().await {
+            coding::drive(agents, job, driver).await;
+        } else {
+            driver.settle(Status::Cancelled(None));
+        }
         if let Some(turn) = turn {
             turn.finish().await;
         }
@@ -407,23 +466,28 @@ async fn drive(agent: Agent, prompt: String, handle: Arc<Handle>) {
     let status = match result {
         None => Status::Cancelled(None),
         Some(Err(e)) => Status::Failed(e.to_string()),
-        Some(Ok(())) => Status::Completed(last_answer(&history)),
+        Some(Ok(())) => Status::Completed(super::comb::hand_back(
+            &handle.thread,
+            &handle.id,
+            &last_answer(&history),
+            &history,
+        )),
     };
     handle.settle(status);
 }
 
-/// What the subagent last said, cut to what a parent's context can take.
+/// What the subagent last said, whole; [`super::comb::hand_back`] decides how much of it goes back at once.
 fn last_answer(history: &[Message]) -> String {
-    let text = history
+    history
         .iter()
         .rev()
         .find(|m| m.role == Role::Assistant && !m.text.trim().is_empty())
         .map(|m| m.text.trim().to_owned())
-        .unwrap_or_default();
-    cut(&text)
+        .unwrap_or_default()
 }
 
 /// `text`, no longer than a parent's context can take.
+#[allow(dead_code)]
 pub(super) fn cut(text: &str) -> String {
     if text.chars().count() <= MAX_OUTPUT_CHARS {
         return text.to_owned();
@@ -464,6 +528,7 @@ mod tests {
             finished: watch::channel(false).0,
             cancel: CancellationToken::new(),
             tool_calls: AtomicU32::new(0),
+            live: std::sync::atomic::AtomicBool::new(false),
         });
         if done {
             handle.finish(Status::Completed("answer".to_owned()));

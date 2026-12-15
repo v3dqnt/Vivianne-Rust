@@ -24,6 +24,10 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(25);
 /// A write that takes longer than this means the partner has stopped reading: drop the connection.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(20);
 const OUTBOUND_QUEUE: usize = 256;
+/// How long an unknown machine has to show an invitation.
+const INVITE_WAIT: Duration = Duration::from_secs(10);
+/// Unknown machines heard out at once; more are turned away.
+const MOST_TENTATIVE: usize = 4;
 
 /// A project that is paired with a partner.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +45,14 @@ pub struct Paired {
 pub trait Projects: Send + Sync {
     fn for_peer(&self, peer_id: &str) -> Option<Paired>;
     fn for_folder(&self, folder: &Path) -> Option<Paired>;
+    /// Whether an invitation is waiting, so an unknown machine may be let in to show one.
+    fn inviting(&self) -> bool {
+        false
+    }
+    /// Uses up the invitation `token` names and pairs its project with `peer_id`; false when it is not good.
+    fn redeem(&self, _token: &str, _peer_id: &str) -> bool {
+        false
+    }
     /// What this side spent on the project, by day, to tell the partner.
     fn usage(&self, _project: &Paired) -> std::collections::BTreeMap<String, DayUsage> {
         std::collections::BTreeMap::new()
@@ -92,6 +104,10 @@ pub struct Multiplayer {
     /// Runs in progress, so a partner's commits merge at once only when no agent is working.
     runs: AtomicUsize,
     events: broadcast::Sender<Event>,
+    /// The invitation secret to send in the next hello, when joining by a link.
+    invite: std::sync::Mutex<Option<String>>,
+    /// Unknown machines being heard out for an invitation right now.
+    tentative: AtomicUsize,
 }
 
 fn default_display_name() -> Option<String> {
@@ -171,6 +187,8 @@ impl Multiplayer {
             generation: AtomicU64::new(0),
             runs: AtomicUsize::new(0),
             events,
+            invite: std::sync::Mutex::new(None),
+            tentative: AtomicUsize::new(0),
         });
         *GLOBAL.lock().unwrap_or_else(PoisonError::into_inner) = Some(this.clone());
         tokio::spawn(this.clone().accept_loop());
@@ -215,13 +233,72 @@ impl Multiplayer {
             tokio::spawn(async move {
                 let Ok(conn) = incoming.await else { return };
                 let peer = conn.remote_id().to_string();
-                if this.projects.for_peer(&peer).is_none() {
+                if this.projects.for_peer(&peer).is_some() {
+                    this.adopt(conn, false).await;
+                    return;
+                }
+                // Not a partner: let it in only to show an invitation, and only while one is waiting.
+                if !this.projects.inviting() {
                     conn.close(1_u32.into(), b"not a partner of any paired project");
                     return;
                 }
-                this.adopt(conn, false).await;
+                if this.tentative.fetch_add(1, Ordering::SeqCst) >= MOST_TENTATIVE {
+                    this.tentative.fetch_sub(1, Ordering::SeqCst);
+                    conn.close(1_u32.into(), b"busy");
+                    return;
+                }
+                let heard = this.hear_invite(&conn, &peer).await;
+                this.tentative.fetch_sub(1, Ordering::SeqCst);
+                match heard {
+                    Some((send, recv, name)) => {
+                        this.adopt_streams(conn, send, recv, Some(name)).await;
+                    }
+                    None => conn.close(1_u32.into(), b"not a partner of any paired project"),
+                }
             });
         }
+    }
+
+    /// Waits briefly for an unknown machine's hello and pairs it if it carries a good invitation. Nothing about any
+    /// project is sent first. The streams and the partner's name, when it was let in.
+    async fn hear_invite(
+        &self,
+        conn: &Connection,
+        peer: &str,
+    ) -> Option<(SendStream, RecvStream, Option<String>)> {
+        let (send, mut recv) = tokio::time::timeout(INVITE_WAIT, conn.accept_bi())
+            .await
+            .ok()?
+            .ok()?;
+        let hello = tokio::time::timeout(INVITE_WAIT, protocol::read_frame(&mut recv))
+            .await
+            .ok()?
+            .ok()??;
+        let WireMessage::Hello {
+            protocol_version,
+            display_name,
+            invite: Some(token),
+        } = hello
+        else {
+            return None;
+        };
+        if protocol_version != PROTOCOL_VERSION || !self.projects.redeem(&token, peer) {
+            return None;
+        }
+        Some((
+            send,
+            recv,
+            cap_name(display_name).map(|n| collab::peer_text(&n, MAX_DISPLAY_NAME_CHARS)),
+        ))
+    }
+
+    /// Joins by an invitation link: dials the inviter and shows the secret in the hello.
+    ///
+    /// # Errors
+    /// The code is not one, or the inviter could not be reached.
+    pub async fn join(self: &Arc<Self>, code: &str, token: &str) -> Result<(), String> {
+        *self.invite.lock().unwrap_or_else(PoisonError::into_inner) = Some(token.to_owned());
+        self.connect(code).await
     }
 
     /// Dials a partner by their pairing code.
@@ -262,28 +339,56 @@ impl Multiplayer {
     /// Both sides, once a connection exists: the dialler opens the one stream, the accepter waits for it, both say
     /// hello, then reading and a dedicated writer start.
     async fn adopt(self: Arc<Self>, conn: Connection, dialler: bool) {
-        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
-        let peer = conn.remote_id().to_string();
         let streams = if dialler {
             conn.open_bi().await
         } else {
             conn.accept_bi().await
         };
-        let Ok((mut send, mut recv)) = streams else {
-            self.lost(generation).await;
+        let Ok((send, recv)) = streams else {
             return;
         };
+        self.adopt_streams(conn, send, recv, None).await;
+    }
+
+    /// Both sides' hello, then the loops. `heard` is the partner's name when its hello was already read (a joiner
+    /// let in by an invitation).
+    // `heard` is None when the hello is still to be read; inside, the name it carried, if any.
+    #[allow(clippy::option_option)]
+    async fn adopt_streams(
+        self: Arc<Self>,
+        conn: Connection,
+        mut send: SendStream,
+        mut recv: RecvStream,
+        heard: Option<Option<String>>,
+    ) {
+        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let peer = conn.remote_id().to_string();
+        let invite = self
+            .invite
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         let hello = WireMessage::Hello {
             protocol_version: PROTOCOL_VERSION,
             display_name: self.display_name().await,
+            invite,
         };
         if protocol::write_frame(&mut send, &hello).await.is_err() {
             return;
         }
-        let partner_name = match protocol::read_frame(&mut recv).await {
+        let read = match heard {
+            Some(name) => Ok(Some(WireMessage::Hello {
+                protocol_version: PROTOCOL_VERSION,
+                display_name: name,
+                invite: None,
+            })),
+            None => protocol::read_frame(&mut recv).await,
+        };
+        let partner_name = match read {
             Ok(Some(WireMessage::Hello {
                 protocol_version,
                 display_name,
+                ..
             })) => {
                 if protocol_version != PROTOCOL_VERSION {
                     if self.current(generation) {
@@ -427,6 +532,7 @@ impl Multiplayer {
 
     /// Sends the partner everything they are owed: undelivered activity, the commits they lack (when there is no
     /// shared remote), and our usage.
+    #[allow(clippy::semicolon_if_nothing_returned)]
     async fn flush(&self, project: &Paired) {
         let (unsent, peer_head) = collab::with_store(&project.id, |s| {
             let ids: std::collections::HashSet<String> = s.unsent.drain(..).collect();
@@ -514,6 +620,7 @@ impl Multiplayer {
     }
 
     /// The partner's commits arrived: fetch them, and merge now if no agent is working, else before the next run.
+    #[allow(clippy::semicolon_if_nothing_returned)]
     async fn take_bundle(&self, project: &Paired, data: &str) {
         let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data) else {
             return;
@@ -543,15 +650,37 @@ impl Multiplayer {
         self.emit(Event::Collab(project.id.clone()));
     }
 
+    /// The person looked at the partner's held commits and allows them: the commit at `refs/viv/partner` now, and only
+    /// that one, is merged.
+    pub async fn allow_partner_merge(&self, project: &Paired) {
+        let tip = collab::partner_tip(&project.folder).await;
+        collab::with_store(&project.id, |s| {
+            s.approved_merge = tip;
+            s.pending_merge = true;
+        });
+        if self.runs.load(Ordering::SeqCst) == 0 {
+            self.merge_pending(project).await;
+        }
+        self.emit(Event::Collab(project.id.clone()));
+    }
+
+    #[allow(clippy::semicolon_if_nothing_returned)]
     async fn merge_pending(&self, project: &Paired) {
         if !collab::read(&project.id).pending_merge {
             return;
         }
         let author = self.my_name().await;
-        let result = collab::merge_partner(&project.folder, &author).await;
+        let approved = collab::read(&project.id).approved_merge;
+        let result = collab::merge_partner(&project.folder, &author, approved.as_deref()).await;
         let head = collab::head(&project.folder).await;
         collab::with_store(&project.id, |s| {
             s.pending_merge = false;
+            s.held_merge = result
+                .as_ref()
+                .is_err_and(|e| e.contains("so they were not merged"));
+            if result.is_ok() {
+                s.approved_merge = None;
+            }
             match &result {
                 Ok(()) => {
                     s.last_sync = Some(format!(
@@ -626,6 +755,7 @@ impl Multiplayer {
     }
 
     /// After a run in `folder`: records and sends what it did, commits and syncs the code, sends usage.
+    #[allow(clippy::semicolon_if_nothing_returned)]
     pub async fn after_run(&self, folder: &Path, request: &str, new_messages: &[Message]) {
         let Some(project) = self.projects.for_folder(folder) else {
             return;
@@ -714,6 +844,7 @@ mod live_tests {
                 &WireMessage::Hello {
                     protocol_version: PROTOCOL_VERSION,
                     display_name: Some("B".into()),
+                    invite: None,
                 },
             )
             .await
@@ -732,6 +863,7 @@ mod live_tests {
             &WireMessage::Hello {
                 protocol_version: PROTOCOL_VERSION,
                 display_name: Some("A".into()),
+                invite: None,
             },
         )
         .await

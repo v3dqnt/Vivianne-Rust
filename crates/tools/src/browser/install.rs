@@ -120,6 +120,7 @@ pub async fn find_release() -> Result<Release, String> {
 ///
 /// # Errors
 /// The download failed or does not match its published checksum (nothing is kept then).
+#[allow(clippy::duration_suboptimal_units)]
 pub async fn download(release: &Release) -> Result<PathBuf, String> {
     if !release.url.starts_with(DOWNLOAD_PREFIX) || release.size > MAX_BYTES {
         return Err(

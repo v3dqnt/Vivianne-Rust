@@ -134,6 +134,7 @@ fn an_exported_thread_is_written_where_asked_and_the_thread_says_so() {
     assert!(last.contains("secrets removed"), "{last}");
 }
 
+#[allow(clippy::cloned_ref_to_slice_refs)]
 #[test]
 fn a_task_cut_off_by_closing_is_offered_once() {
     if !in_own_home() {

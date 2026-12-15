@@ -9,6 +9,7 @@
 pub mod acp;
 pub mod bridge;
 pub mod catalog;
+pub mod check;
 pub mod client;
 pub mod detect;
 pub mod health;
@@ -22,6 +23,7 @@ pub mod protocol;
 pub mod server;
 pub mod socket;
 pub mod ssh;
+pub mod ssh_config;
 pub mod supervisor;
 
 /// What the client asks of a server in its hello.

@@ -277,18 +277,21 @@ async fn stream_inner(
     let base = base_url
         .as_deref()
         .unwrap_or("https://generativelanguage.googleapis.com");
+    // The key goes in a header, never the address: an address ends up in error text, logs and proxies.
     let url = format!(
-        "{}/v1beta/models/{}:streamGenerateContent?alt=sse&key={}",
+        "{}/v1beta/models/{}:streamGenerateContent?alt=sse",
         base.trim_end_matches('/'),
         urlencoding_encode(&model.id),
-        urlencoding_encode(&api_key)
     );
 
     let body = build_request_body(&model.id, &model.provider, &model.api, model.reasoning, &context, &options);
     let body_json = serde_json::to_string(&body).map_err(|e| e.to_string())?;
 
     let client = crate::ai::http::client();
-    let mut req = client.post(&url).header("content-type", "application/json");
+    let mut req = client
+        .post(&url)
+        .header("content-type", "application/json")
+        .header("x-goog-api-key", api_key.as_str());
 
     if let Some(ref hdrs) = options.headers {
         for (k, v) in hdrs {
@@ -300,7 +303,7 @@ async fn stream_inner(
         req = req.timeout(std::time::Duration::from_millis(ms));
     }
 
-    let resp = req.body(body_json).send().await.map_err(|e| e.to_string())?;
+    let resp = req.body(body_json).send().await.map_err(|e| e.without_url().to_string())?;
 
     if !resp.status().is_success() {
         let status = resp.status();

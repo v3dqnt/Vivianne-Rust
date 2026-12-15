@@ -97,6 +97,17 @@ fn resolve_server(language_id: &str, workspace: &str) -> (Option<ServerDef>, ser
     (found, c)
 }
 
+/// The server as it may run in this project: none until the person trusts it. Every server worth having runs some of
+/// the project's own code or tools (rust-analyzer runs `cargo`, which follows the repository's `.cargo/config.toml`
+/// and `rust-toolchain.toml`; the TypeScript server loads the project's `typescript`; eslint, tailwind, vue and svelte
+/// servers load its config files), so, as in an editor's restricted mode, an untrusted project starts none.
+fn untrusted_safe(def: ServerDef, _language_id: &str, trusted: bool) -> Option<ServerDef> {
+    trusted.then_some(def)
+}
+
+/// What the tools say when a server was not started because the project is not trusted.
+pub const NOT_TRUSTED: &str = "skipped: this project is not trusted, so its language server was not started (it would run the project's own code). The person can trust it in the project's settings or with `viv trust`.";
+
 /// Get or lazily start the client for whichever language `path` belongs to.
 async fn client_for(path: &str, workspace: &str) -> Result<Option<Arc<LspClient>>, String> {
     let Some(ext) = extension_of(path) else { return Ok(None) };
@@ -106,6 +117,9 @@ async fn client_for(path: &str, workspace: &str) -> Result<Option<Arc<LspClient>
         log::warn!("lsp: {p}");
     }
     let Some(def) = def else { return Ok(None) };
+    let Some(def) = untrusted_safe(def, language_id, crate::host::project_trusted(workspace)) else {
+        return Err(NOT_TRUSTED.to_owned());
+    };
     let root = servers::find_root(Path::new(path), workspace, &def.root_markers);
     let key = format!("{language_id}|{}|{}|{:016x}", path_key(&root), def.line(), config_digest(&def));
 
@@ -745,5 +759,17 @@ mod clean_tests {
         assert!(clean_block("a.rs").contains("checked by the language server: no errors"));
         // Nothing wrong and nothing earlier to count: the ledger has nothing to say, which the caller turns into the line above.
         assert_eq!(block_for("never-reported.rs", &[]), None);
+    }
+}
+
+#[cfg(test)]
+mod trust_tests {
+    use super::*;
+
+    #[test]
+    fn an_untrusted_project_starts_no_language_server() {
+        let def = ServerDef { command: "rust-analyzer".to_owned(), args: Vec::new(), root_markers: Vec::new(), init_options: serde_json::Value::Null, settings: serde_json::Value::Null, source: servers::Source::Builtin };
+        assert!(untrusted_safe(def.clone(), "rust", false).is_none());
+        assert!(untrusted_safe(def, "rust", true).is_some());
     }
 }

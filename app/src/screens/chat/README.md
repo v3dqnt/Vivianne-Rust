@@ -34,3 +34,4 @@ A thread.
 `@` and `/` are offered for the end of the text: the library does not say where the caret is.
 
 Exporting is on the thread's row in the sidebar. A tool's view opens and closes at once: the old app's folding movement is not reproduced.
+| `Media.tsx` | what generate_media made: pictures in place, clips and sounds as a card that opens in the system player |

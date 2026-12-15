@@ -9,6 +9,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tokio::sync::mpsc::UnboundedSender;
 use vivianne_multiplayer::collab::{self, Store};
+use vivianne_multiplayer::invites::{self, Book, Offer, Pending};
 use vivianne_multiplayer::{ChatEntry, Multiplayer, Status};
 use vivianne_runtime::projects::{self, Project};
 
@@ -23,9 +24,23 @@ pub struct Said {
     pub text: String,
 }
 
+/// One person on the project, and whether they are here now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    pub name: String,
+    pub you: bool,
+    /// `online`, `connecting` or `offline`.
+    pub presence: &'static str,
+    /// A word on it: "Online", "Connecting…", "Offline · last synced …".
+    pub detail: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pairing {
+    /// You first, then the partner, when the project is paired.
+    pub members: Vec<Member>,
     pub paired: bool,
     /// The code to give your partner; `None` while the connection is starting.
     pub my_code: Option<String>,
@@ -34,11 +49,19 @@ pub struct Pairing {
     pub tone: &'static str,
     pub connected: bool,
     pub notes: Vec<String>,
+    /// The partner's latest commits change files that run code and wait for the person to allow them.
+    pub held_merge: bool,
     pub chat: Vec<Said>,
     pub activity: Vec<String>,
     pub last_sync: Option<String>,
     pub usage: String,
     pub problem: Option<String>,
+    /// Invitations waiting to be used, never their secrets.
+    pub invites: Vec<Pending>,
+    /// The link just made, shown once so it can be copied.
+    pub link: Option<String>,
+    /// The folder's name, what an invitation calls the project.
+    pub project: String,
 }
 
 fn status_line(status: &Status) -> (String, &'static str) {
@@ -98,13 +121,57 @@ fn of(
         .and_then(|p| p.peer_display_name)
         .unwrap_or_else(|| "your partner".to_owned());
     let (line, tone) = status_line(status);
+    let mut members = vec![Member {
+        name: "You".to_owned(),
+        you: true,
+        presence: if my_code.is_some() {
+            "online"
+        } else {
+            "offline"
+        },
+        detail: if my_code.is_some() {
+            "Online".to_owned()
+        } else {
+            "Offline: no network".to_owned()
+        },
+    }];
+    if let Some(pairing) = project.and_then(Project::pairing) {
+        let (presence, detail) = match status {
+            Status::Connected { peer_id, .. } if *peer_id == pairing.peer_id => {
+                ("online", "Online".to_owned())
+            }
+            Status::Connecting => ("connecting", "Connecting…".to_owned()),
+            _ => (
+                "offline",
+                store.last_sync.as_ref().map_or_else(
+                    || "Offline".to_owned(),
+                    |at| format!("Offline · last synced {at}"),
+                ),
+            ),
+        };
+        let name = match status {
+            Status::Connected {
+                peer_display_name: Some(n),
+                ..
+            } => n.clone(),
+            _ => partner.clone(),
+        };
+        members.push(Member {
+            name,
+            you: false,
+            presence,
+            detail,
+        });
+    }
     Pairing {
+        members,
         paired: project.is_some(),
         my_code,
         status: line,
         tone,
         connected: matches!(status, Status::Connected { .. }),
         notes: store.notes.iter().map(|n| n.text.clone()).collect(),
+        held_merge: store.held_merge,
         chat: chat
             .into_iter()
             .map(|e| Said {
@@ -120,6 +187,9 @@ fn of(
         last_sync: store.last_sync.clone(),
         usage: usage_line(store),
         problem,
+        invites: Vec::new(),
+        link: None,
+        project: String::new(),
     }
 }
 
@@ -133,6 +203,7 @@ pub struct PairPage {
     folder: PathBuf,
     /// What is wrong with the last thing tried, in words.
     problem: Mutex<Option<String>>,
+    link: Mutex<Option<String>>,
 }
 
 impl PairPage {
@@ -141,7 +212,98 @@ impl PairPage {
         Self {
             folder,
             problem: Mutex::new(None),
+            link: Mutex::new(None),
         }
+    }
+
+    fn label(&self) -> String {
+        self.folder.file_name().map_or_else(
+            || "this project".to_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        )
+    }
+
+    /// Makes an invitation link for this folder's project; it is shown on the page until the page is left.
+    pub async fn invite(&self, name: &str) {
+        let result = async {
+            let mp =
+                connection().ok_or("Multiplayer isn't running: it needs a network connection.")?;
+            if !name.trim().is_empty() {
+                mp.set_display_name(Some(name.trim().to_owned())).await;
+            }
+            let who = mp.display_name().await.unwrap_or_default();
+            // Only a remote with no password in it goes into a link.
+            let remote = vivianne_tools::git::remote(&self.folder.display().to_string())
+                .await
+                .map(|r| invites::without_password(&r.url))
+                .filter(|r| invites::valid_remote(r));
+            let token = Book::default().create(
+                &self.folder,
+                &self.label(),
+                chrono::Utc::now().timestamp(),
+            )?;
+            Ok::<_, String>(invites::web_link(&invites::link(
+                &mp.my_id,
+                &token,
+                &who,
+                &self.label(),
+                remote.as_deref(),
+            )))
+        }
+        .await;
+        match result {
+            Ok(link) => {
+                *self.link.lock().unwrap_or_else(PoisonError::into_inner) = Some(link);
+                self.said(Ok(()));
+            }
+            Err(why) => self.said(Err(why)),
+        }
+    }
+
+    pub fn revoke(&self, id: &str) {
+        let result = Book::default().revoke(id, chrono::Utc::now().timestamp());
+        *self.link.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self.said(result);
+    }
+
+    /// What a pasted link offers, to show before joining.
+    ///
+    /// # Errors
+    /// It is not a good invitation link.
+    pub fn preview(link: &str) -> Result<Offer, String> {
+        invites::parse(link)
+    }
+
+    /// Joins the project a link invites to: pairs this folder with the inviter, then dials them with the secret.
+    pub async fn join(&self, name: &str, link: &str) {
+        let offer = match invites::parse(link) {
+            Ok(offer) => offer,
+            Err(why) => return self.said(Err(why)),
+        };
+        let (folder, code, who, remote) = (
+            self.folder.clone(),
+            offer.code.clone(),
+            offer.name.clone(),
+            offer.remote.clone(),
+        );
+        let paired = tokio::task::spawn_blocking(move || {
+            projects::pair(&folder, &code, Some(&who), remote.as_deref()).map(drop)
+        })
+        .await
+        .unwrap_or_else(|_| Err("Joining didn't finish.".to_owned()));
+        if let Err(why) = paired {
+            return self.said(Err(why));
+        }
+        let result = async {
+            let mp =
+                connection().ok_or("Multiplayer isn't running: it needs a network connection.")?;
+            if !name.trim().is_empty() {
+                mp.set_display_name(Some(name.trim().to_owned())).await;
+            }
+            mp.join(&offer.code, &offer.token).await
+        }
+        .await;
+        self.said(result);
     }
 
     fn said(&self, result: Result<(), String>) {
@@ -172,7 +334,16 @@ impl PairPage {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        of(project.as_ref(), code, &status, chat, &store, problem)
+        let mut page = of(project.as_ref(), code, &status, chat, &store, problem);
+        page.invites = Book::default().pending(chrono::Utc::now().timestamp());
+        page.link = self
+            .link
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .filter(|_| !page.invites.is_empty());
+        page.project = self.label();
+        page
     }
 
     /// Pairs the folder's project with the partner whose code was typed, then connects.
@@ -235,6 +406,15 @@ impl PairPage {
         }
         .await;
         self.said(result);
+    }
+
+    /// The person looked at the partner's held commits and lets them in.
+    pub async fn allow_merge(&self) {
+        let (Some(mp), Some(paired)) = (connection(), self.project().and_then(super::paired))
+        else {
+            return;
+        };
+        mp.allow_partner_merge(&paired).await;
     }
 
     pub fn dismiss_notes(&self) {

@@ -80,6 +80,7 @@ fn route_label(path: &str) -> String {
         out.push(match after {
             Some("projects") => ":id",
             Some("members" | "join-requests") if at >= 3 => ":user",
+            Some("friends") => ":user",
             _ => segment,
         });
     }
@@ -98,9 +99,15 @@ fn makes_something(method: &str, path: &str) -> bool {
     method == "POST"
         && matches!(
             segments.as_slice(),
-            ["v1", "projects"]
-                | ["v1", "projects", _, "invitations" | "join-requests"]
+            ["v1", "projects" | "friends"]
+                | [
+                    "v1",
+                    "projects",
+                    _,
+                    "invitations" | "join-requests" | "publish"
+                ]
                 | ["v1", "projects", _, "owner", "offer"]
+                | ["v1", "projects", _, "page", "upload" | "media" | "changes"]
         )
 }
 
@@ -139,10 +146,33 @@ fn log(event: &str, request: &Incoming, status: u16, request_id: &str) {
     eprintln!("viv-hub: {line}");
 }
 
+/// The address limits count by: an IPv6 address by its /64 (one home or server usually holds a whole /64, so counting
+/// each address alone would let one machine use millions of them), anything else as it is.
+fn counted_address(client: &str) -> String {
+    match client.trim().parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V6(v6)) if v6.to_ipv4_mapped().is_none() => {
+            let s = v6.segments();
+            format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+        }
+        Ok(std::net::IpAddr::V6(v6)) => v6
+            .to_ipv4_mapped()
+            .map_or_else(|| client.to_owned(), |v4| v4.to_string()),
+        _ => client.to_owned(),
+    }
+}
+
+/// Whether a bearer has the shape of a token this service hands out (`vivs_` and 64 hex digits). Only those get a
+/// count of their own; anything else counts under its address, so made-up tokens can't fill the table.
+fn issued_shape(token: &str) -> bool {
+    token
+        .strip_prefix("vivs_")
+        .is_some_and(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 /// What the limits say about this request, before anything else is done with it.
 fn limited(sign_ins: &SignIns, now: u64, request: &Incoming) -> Option<Response> {
     let limits = sign_ins.limits();
-    let address = request.client.as_deref().unwrap_or("unknown");
+    let address = counted_address(request.client.as_deref().unwrap_or("unknown"));
     if let Some(done) = refuse(limits.hit(&format!("a:{address}"), PER_ADDRESS, MINUTE, now)) {
         return Some(done);
     }
@@ -176,7 +206,11 @@ fn limited(sign_ins: &SignIns, now: u64, request: &Incoming) -> Option<Response>
         return Some(done);
     }
     if let Some(token) = bearer {
-        let session = short(&hex(&token_hash(token)));
+        let session = if issued_shape(token) {
+            short(&hex(&token_hash(token)))
+        } else {
+            format!("other:{address}")
+        };
         if let Some(done) = refuse(limits.hit(&format!("s:{session}"), PER_SESSION, MINUTE, now)) {
             return Some(done);
         }
@@ -267,6 +301,14 @@ async fn dispatch<B: Backend + 'static>(
         return sign_ins
             .picture_ticket(now, &request.method, who, &request.body)
             .await;
+    }
+    // A project page reads GitHub, and its upload address asks the file storage: both wait on the network.
+    if let Some(done) = crate::page_answer::answer(&db, sign_ins, now, &request).await {
+        return done;
+    }
+    // Publishing reads the repository from GitHub before the check decides.
+    if let Some(done) = crate::review_answer::answer(&db, sign_ins, now, &request).await {
+        return done;
     }
     // Storage is synchronous, so it works on a thread that may block.
     let handled = tokio::task::spawn_blocking(move || {
@@ -360,3 +402,21 @@ pub async fn answer<B: Backend + 'static>(
 #[cfg(test)]
 #[path = "answer_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod limit_key_tests {
+    #[test]
+    fn one_ipv6_network_counts_as_one_address_and_made_up_tokens_count_under_it() {
+        assert_eq!(
+            super::counted_address("2001:db8:1:2:aaaa::1"),
+            super::counted_address("2001:db8:1:2:bbbb::9")
+        );
+        assert_ne!(
+            super::counted_address("2001:db8:1:2::1"),
+            super::counted_address("2001:db8:1:3::1")
+        );
+        assert_eq!(super::counted_address("203.0.113.5"), "203.0.113.5");
+        assert!(super::issued_shape(&format!("vivs_{}", "a".repeat(64))));
+        assert!(!super::issued_shape("vivs_short") && !super::issued_shape("anything"));
+    }
+}

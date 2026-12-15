@@ -22,7 +22,7 @@ export function Git({ repository: repo, suggest }: {
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('overview')
   return (
-    <Scroll id={tab} width={860}>
+    <Scroll id={tab} span={8}>
       <div style={{ display: 'flex', flexDirection: 'row', gap: 4 }}>
         {TABS.map(([id, label]) => (
           <PressButton key={id} testId={`git-${id}`} kind="quiet" selected={tab === id} onPress={() => setTab(id)}>{label}</PressButton>

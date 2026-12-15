@@ -6,6 +6,27 @@ import { Line, Read, Scroll, Section } from '../../ui/page'
 import { useResource } from '../../ui/resource'
 import { Text } from '../../ui/text'
 
+/** Subagents as a hive: each foreman with its squad under it, then the ones in no squad. */
+export function hiveOf(lines: WorkLine[]): { lead: WorkLine | null; squad: WorkLine[] }[] {
+  const foremen = lines.filter(line => line.foreman)
+  const groups = foremen.map(lead => ({ lead: lead as WorkLine | null, squad: lines.filter(line => line.squad === lead.id) }))
+  const placed = new Set([...foremen.map(line => line.id), ...groups.flatMap(group => group.squad.map(line => line.id))])
+  const rest = lines.filter(line => !placed.has(line.id))
+  return rest.length ? [...groups, { lead: null, squad: rest }] : groups
+}
+
+/** "3 running, 2 waiting, 5 done" for a squad, from each line's state. */
+export function tally(lines: WorkLine[]): string {
+  const count = (test: (under: string) => boolean) => lines.filter(line => test(line.under)).length
+  const parts = [
+    [count(u => u.startsWith('running')), 'running'],
+    [count(u => u.startsWith('waiting')), 'waiting'],
+    [count(u => u.startsWith('completed')), 'done'],
+    [count(u => u.startsWith('failed')), 'failed'],
+  ] as const
+  return parts.filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`).join(', ')
+}
+
 export type ActivityCalls = Pick<NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>, 'work' | 'jobOutput' | 'stopJob' | 'stopSubagent'>
 
 function Running({ chat }: { chat: ActivityCalls }) {
@@ -37,7 +58,15 @@ function Running({ chat }: { chat: ActivityCalls }) {
                 <Text size="xs" tone="muted">{output.text.slice(-5000) || 'No output yet.'}</Text>
               </div>
             )}
-            {rows('Subagents', work.subagents, chat.stopSubagent)}
+            {work.subagents.some(line => line.foreman)
+              ? hiveOf(work.subagents).map(group => (
+                  <div key={group.lead?.id ?? 'rest'} style={{ display: 'flex', flexDirection: 'column' }}>
+                    {rows(group.lead ? `Foreman: ${group.lead.title}` : 'Other subagents', group.lead ? [group.lead] : [], chat.stopSubagent)}
+                    {group.squad.length > 0 && <Text size="xs" tone="muted">{`Squad of ${group.squad.length}: ${tally(group.squad)}`}</Text>}
+                    {group.squad.length > 0 && rows(group.lead ? 'Workers' : 'Subagents', group.squad, chat.stopSubagent)}
+                  </div>
+                ))
+              : rows('Subagents', work.subagents, chat.stopSubagent)}
             {rows('Tasks', work.tasks)}
             {run && (
               <Section title={run.title}>

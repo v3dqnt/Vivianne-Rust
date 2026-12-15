@@ -1,5 +1,5 @@
 // A line of text in the theme's type scale. GPUIX does not inherit colour, so every `<text>` is given one.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useWindowSize } from '@gpuix/react'
 import { Appear, tips } from './motion'
 import { floating } from './raised'
@@ -111,14 +111,14 @@ export function Clipped(props: Omit<TextProps, 'oneLine'>) {
 }
 
 /** A few words floating under the thing the pointer is on: put it beside that thing, inside what is hovered. */
-export function Tip({ children, testId, side = 'bottom' }: { children: string; testId?: string; side?: 'top' | 'bottom' }) {
+export function Tip({ children, testId, side = 'bottom', card }: { children?: string | string[]; testId?: string; side?: 'top' | 'bottom'; card?: ReactNode }) {
   const { colors, dark } = useLook()
   const [quick] = useState(tips.quick)
   return (
     <anchored side={side} align="start" gap={6} fit="snap" snapMargin={8} deferred priority={2} style={{ backgroundColor: '#00000000', borderRadius: radius.control }}>
       <Appear as="tip" now={quick}>
-        <div style={{ display: 'flex', maxWidth: 480, paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4, borderRadius: radius.control, backgroundColor: colors.surface2, boxShadow: floating(dark) }}>
-          <Text testId={testId} size="xs">{children}</Text>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 480, paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4, borderRadius: radius.control, backgroundColor: colors.surface2, boxShadow: floating(dark) }}>
+          {card ?? (typeof children === 'string' ? <Text testId={testId} size="xs">{children}</Text> : children.map((line, at) => <Text key={at} testId={at === 0 ? testId : undefined} size="xs" tone={at === 0 ? 'ink' : 'muted'}>{line}</Text>))}
         </div>
       </Appear>
     </anchored>

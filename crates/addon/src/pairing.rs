@@ -44,6 +44,44 @@ impl NativePairing {
         })
     }
 
+    /// Makes an invitation link; the page then shows it until it is used, revoked or left.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn invite(&self, name: String) -> AsyncTask<Job> {
+        let page = self.page.clone();
+        read(move || async move {
+            page.invite(&name).await;
+            Ok(page.read().await)
+        })
+    }
+
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn revoke(&self, id: String) -> AsyncTask<Job> {
+        let page = self.page.clone();
+        read(move || async move {
+            page.revoke(&id);
+            Ok(page.read().await)
+        })
+    }
+
+    #[allow(clippy::needless_pass_by_value, clippy::unused_self)]
+    /// What a pasted invitation link offers, as JSON, or why it is not one. Never the secret.
+    #[napi]
+    pub fn preview(&self, link: String) -> String {
+        match PairPage::preview(&link) {
+            Ok(offer) => serde_json::json!({ "ok": offer }).to_string(),
+            Err(why) => serde_json::json!({ "problem": why }).to_string(),
+        }
+    }
+
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn join(&self, name: String, link: String) -> AsyncTask<Job> {
+        let page = self.page.clone();
+        read(move || async move {
+            page.join(&name, &link).await;
+            Ok(page.read().await)
+        })
+    }
+
     #[napi(ts_return_type = "Promise<string>")]
     pub fn connect(&self) -> AsyncTask<Job> {
         let page = self.page.clone();
@@ -72,6 +110,15 @@ impl NativePairing {
     }
 
     #[napi(ts_return_type = "Promise<string>")]
+    pub fn allow_merge(&self) -> AsyncTask<Job> {
+        let page = self.page.clone();
+        read(move || async move {
+            page.allow_merge().await;
+            Ok(page.read().await)
+        })
+    }
+
+    #[napi(ts_return_type = "Promise<string>")]
     pub fn dismiss_notes(&self) -> AsyncTask<Job> {
         let page = self.page.clone();
         read(move || async move {
@@ -81,6 +128,7 @@ impl NativePairing {
     }
 }
 
+#[allow(dead_code)]
 /// Calls back each time a Pair page should be read again.
 #[napi(catch_unwind, ts_args_type = "onChanges: (json: string) => void")]
 pub fn watch_pairing(env: Env, on_changes: JsFunction) -> Result<()> {

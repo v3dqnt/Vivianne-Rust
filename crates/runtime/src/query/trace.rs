@@ -33,6 +33,7 @@ pub struct Lineage {
 
 /// The lineage of `target` among `all`, which must hold every thread.
 #[must_use]
+#[allow(clippy::single_match_else)]
 pub fn lineage(target: &ThreadRecord, all: &[ThreadRecord]) -> Lineage {
     let by_id: BTreeMap<&str, &ThreadRecord> = all.iter().map(|t| (t.id.as_str(), t)).collect();
     let mut ancestors = Vec::new();

@@ -11,7 +11,9 @@ Several machines, one window: a port of herdr's multi-machine system. Each machi
 - `bridge.rs`: both ends of the bridge (`viv remote-client-bridge` on the machine; opening a connection from the client).
 - `supervisor.rs` and `health.rs`: the retry/backoff and the ping/expiry rules as pure state, with herdr's numbers.
 - `client.rs`: one link per machine plus the `Hub` the app reads (`Hub::views`); a down machine keeps its last list, shown dimmed.
-- `install.rs`: putting `viv` on a machine, only after a question, checked by SHA-256.
+- `install.rs`: putting `viv` on a machine, only after a question, checked by SHA-256 (`prepare` looks and changes nothing; `install_prepared` needs `Confirmed`).
+- `check.rs`: logging in to an address and saying where it stands (ready, no viv, new or changed host key, sign-in, unreachable); a new key is trusted only on the person's say-so.
+- `ssh_config.rs`: the host names in `~/.ssh/config` (following `Include`), offered when adding a machine.
 - `detect.rs`: reading a coding agent's state (working / blocked / idle) from its terminal screen with TOML rules.
 
 The `viv-loopback` target runs the bridge on this computer instead of over SSH, for tests and for a second session on one machine.

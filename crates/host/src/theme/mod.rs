@@ -12,7 +12,7 @@ pub mod motion;
 pub use derive::{Palette, Seed, contrast_ratio, derive};
 
 /// The ground a light theme is derived from.
-const LIGHT_BACKGROUND: u32 = 0x00ff_ffff;
+const LIGHT_BACKGROUND: u32 = derive::SITE_LIGHT_BACKGROUND;
 
 /// The colours a choice asks for, given what the system is set to.
 #[must_use]
@@ -115,7 +115,7 @@ mod tests {
     fn a_look_carries_the_design_colours_as_text_and_follows_the_chosen_mode() {
         let dark = describe(Appearance::default(), false);
         assert!(dark.dark);
-        assert_eq!(dark.colors.canvas, "#121212");
+        assert_eq!(dark.colors.canvas, "#09090b");
         assert_ne!(dark.colors.sidebar, dark.colors.canvas);
         let light = describe(
             Appearance {
@@ -125,7 +125,7 @@ mod tests {
             true,
         );
         assert!(!light.dark);
-        assert_eq!(light.colors.canvas, "#ffffff");
+        assert_eq!(light.colors.canvas, "#cfd1d5");
         let system = Appearance {
             mode: Mode::System,
             ..Appearance::default()

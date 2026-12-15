@@ -71,6 +71,7 @@ impl Options {
 }
 
 /// What an empty search says: where it looked, so that "nothing" is not read as "nothing anywhere".
+#[allow(clippy::format_push_string)]
 fn no_match(pattern: &str, path: &str, glob: &str, ignore_case: bool) -> String {
     let mut said = format!("No match for `{pattern}` in `{path}`");
     if !glob.trim().is_empty() {

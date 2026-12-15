@@ -74,7 +74,7 @@ pub async fn undo_run(dir: &Path, scope: &str, before: u32) -> Result<Undone, St
                 Err(why) => done.failed.push((path, why.to_string())),
             }
         } else {
-            let body = vivianne_tools::proc::quiet("git")
+            let body = vivianne_tools::proc::git(true)
                 .args(["show", &format!("{}:{}", start.commit, path)])
                 .current_dir(dir)
                 .output()
@@ -96,6 +96,7 @@ pub async fn undo_run(dir: &Path, scope: &str, before: u32) -> Result<Undone, St
 impl Undone {
     /// What to tell the person.
     #[must_use]
+    #[allow(clippy::format_push_string)]
     pub fn said(&self) -> String {
         let mut said = format!(
             "Undid the last run: restored {} files, removed {}.",
@@ -125,7 +126,7 @@ mod tests {
     use super::*;
 
     fn run(dir: &Path, args: &[&str]) {
-        let out = vivianne_tools::proc::quiet_std("git")
+        let out = vivianne_tools::proc::git_std(true)
             .args(args)
             .current_dir(dir)
             .output()

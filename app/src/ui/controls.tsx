@@ -18,10 +18,10 @@ export function Switch({ on, onChange, label, testId }: { on: boolean; onChange:
       aria-label={`${label}: ${on ? 'on' : 'off'}`}
       aria-selected={on}
       onClick={() => onChange(!on)}
-      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: on ? 'end' : 'start', flexShrink: 0, width: 36 * scale, height: 20 * scale, paddingLeft: 2, paddingRight: 2, borderRadius: 10 * scale, cursor: 'pointer', backgroundColor: on ? colors.primary : colors.surface3, hover: { backgroundColor: on ? colors.primaryHover : colors.surface2 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: on ? 'end' : 'start', flexShrink: 0, width: 36 * scale, height: 20 * scale, paddingLeft: 2, paddingRight: 2, borderRadius: 10 * scale, cursor: 'pointer', backgroundColor: on ? colors.accent : colors.surface3, hover: { backgroundColor: on ? colors.accent : colors.surface2 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
     >
       {/* Drawn, not boxed: a box here would take the press meant for the switch. */}
-      <Icon name="knob" color={on ? colors.onPrimary : colors.ink} size={16 * scale} />
+      <Icon name="knob" color={on ? colors.onAccent : colors.ink} size={16 * scale} />
     </Button>
   )
 }
@@ -63,7 +63,7 @@ export function Choice<T extends string>({ options, value, onPick, testId }: {
               focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },
             }}
           >
-            <text style={{ color: on ? colors.ink : colors.inkMuted, fontSize: 13 * scale, fontWeight: on ? 500 : 400, whiteSpace: 'nowrap' }}>{label}</text>
+            <text style={{ color: on ? colors.accentText : colors.inkMuted, fontSize: 13 * scale, fontWeight: on ? 500 : 400, whiteSpace: 'nowrap' }}>{label}</text>
           </Button>
         )
       })}

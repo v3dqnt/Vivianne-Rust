@@ -45,6 +45,7 @@ pub struct Stripped {
 /// Takes the co-author trailers out of `message`: agents' are dropped and counted, people's are handed back to be put
 /// at the end. Footer lines of agents are dropped wherever they stand. Everything else stays as it was.
 #[must_use]
+#[allow(clippy::assigning_clones)]
 pub fn strip(message: &str) -> Stripped {
     let mut found = Stripped::default();
     let mut text = String::new();

@@ -1,8 +1,10 @@
 // The model's reasoning: its latest lines while it thinks, then one line that opens to all of it. A credential in it is
 // never drawn.
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@gpuix/react'
 import { shownMessage } from '../../bridge'
 import { Icon } from '../../ui/icon'
+import { Breathing, PixelGrid, spent } from '../../ui/loader'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import type { ThreadStore } from './store'
@@ -16,7 +18,14 @@ export function Thought({ text, index, live, open, store }: { text: string; inde
   const { colors } = useLook()
   const masked = open || live ? shownMessage(text, false).copy : ''
   const said = open ? masked : live ? tail(masked) : null
-  const name = live ? 'Thinking' : 'Reasoning'
+  // How long it thought, when this row saw it start and stop; a thread opened later just says Reasoning.
+  const started = useRef<number | null>(live ? Date.now() : null)
+  const [took, setTook] = useState<number | null>(null)
+  useEffect(() => {
+    if (live && started.current === null) started.current = Date.now()
+    if (!live && started.current !== null && took === null) setTook(Date.now() - started.current)
+  }, [live, took])
+  const name = live ? 'Thinking' : took !== null ? `Thought for ${spent(took)}` : 'Reasoning'
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
       <div style={{ display: 'flex', flexDirection: 'row' }}>
@@ -25,10 +34,17 @@ export function Thought({ text, index, live, open, store }: { text: string; inde
           aria-label={name}
           aria-expanded={open}
           onClick={() => store.unfold(`thought-${index}`)}
-          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 16, paddingLeft: 11, paddingRight: 10, paddingTop: 4, paddingBottom: 4, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface1 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8, paddingRight: 10, paddingTop: 4, paddingBottom: 4, borderRadius: radius.control, cursor: 'pointer', hover: { backgroundColor: colors.surface1 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
         >
-          <Icon name={open ? 'chevronDown' : 'chevronRight'} color={colors.inkMuted} size={13} />
-          <Text size="xs" tone="muted">{name}</Text>
+          {live ? <PixelGrid cell={3} gap={1} color={colors.inkMuted} /> : <Icon name="asterisk" color={colors.inkSubtle} size={13} />}
+          {live ? (
+            <Breathing>
+              <Text size="xs" tone="muted" weight={500}>{name}</Text>
+            </Breathing>
+          ) : (
+            <Text size="xs" tone="muted">{name}</Text>
+          )}
+          <Icon name={open ? 'chevronDown' : 'chevronRight'} color={colors.inkSubtle} size={12} />
         </Button>
       </div>
       {said !== null && (

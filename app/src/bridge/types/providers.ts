@@ -31,10 +31,32 @@ export interface ProviderForm {
   models?: { id: string; contextWindow?: number }[]
 }
 
+export type Sorter = 'rules' | 'laya' | 'jev'
+export type Effort = 'off' | 'low' | 'medium' | 'high'
+
 export interface Routing {
   enabled: boolean
   auto: boolean
   slots: { id: string; label: string; value: string | null }[]
+  sorter: Sorter
+  /** The person's own conditions, tried in order before the tiers. */
+  conditions: { when: string; model: string; thinking: Effort | null }[]
+  /** Each message's thinking set by how critical it is. */
+  autoThinking: boolean
+}
+
+export interface Sorters {
+  jevSaved: boolean
+  /** A Jev key from TYPESAFE_API_KEY or an older setting. */
+  jevElsewhere: boolean
+  laya: { installed: boolean; enabled: boolean; running: boolean; installing: boolean; progress: string | null; failed: string | null }
+}
+
+export interface TriedRequest {
+  level: 'easy' | 'medium' | 'hard'
+  by: string
+  condition: number | null
+  slot: 'easy' | 'medium' | 'hard' | 'custom'
 }
 
 export interface AdvisorsPage {
@@ -46,6 +68,13 @@ export interface AdvisorsPage {
   agents: { id: string; name: string; ready: boolean }[]
   min: number
   max: number
+}
+
+export interface AgentSession {
+  id: string
+  title: string
+  cwd: string
+  updatedAt: string
 }
 
 export interface CodingAgent {
@@ -72,3 +101,18 @@ export interface AgentReport {
   reply: string
   trace: string[]
 }
+
+/** A media service (fal.ai, Higgsfield): makes images, video and sound for the agent; not a chat provider. */
+export interface MediaService {
+  id: 'fal' | 'higgsfield'
+  name: string
+  makes: string
+  keyHint: string
+  saved: boolean
+  fromEnv: boolean
+}
+
+export type MediaKind = 'image' | 'video' | 'audio'
+/** The model picked for a media kind; null means that kind is off (there are no defaults). */
+export interface MediaPick { service: 'fal' | 'higgsfield'; model: string }
+export type MediaPicks = Record<MediaKind, MediaPick | null>

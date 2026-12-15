@@ -33,6 +33,7 @@ pub mod hivemind;
 pub mod lease;
 pub mod ledger;
 pub mod log;
+pub mod media_tool;
 pub mod mentions;
 pub mod orchestration;
 pub mod pack;
@@ -56,6 +57,7 @@ pub mod surface;
 pub mod thread_refs;
 pub mod thread_tools;
 pub mod title;
+pub mod watch;
 pub mod workspace_context;
 mod write_cap;
 

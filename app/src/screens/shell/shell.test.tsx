@@ -33,6 +33,8 @@ test('the sidebar names the project, opens a thread, closes it and goes to a pag
   await shown(thread!.title)
   expect(await window.getByTestId('composer').count()).toBe(1)
 
+  // The title can show over the page before the sidebar has read its new row.
+  for (const end = Date.now() + 20_000; Date.now() < end && (await window.getByTestId(`close-${thread!.id}`).count()) === 0; await Bun.sleep(30)) renderer.flush()
   await window.getByTestId(`close-${thread!.id}`).click()
   await shown('No threads in this project yet.')
   expect(await window.getByTestId('home-library').count()).toBe(1)

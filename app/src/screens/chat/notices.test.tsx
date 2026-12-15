@@ -31,6 +31,20 @@ test('an approval says it needs one, over the command, and afterwards what was a
   screen.unmount()
 }, 120_000)
 
+test('an approval can be allowed with the thread switched to Auto, so the next ones are not asked', async () => {
+  const stand = standIn()
+  const store = createThreadStore(stand.chat, async () => {})
+  const screen = await mount(
+    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1 }}>
+      <Chat store={store} />
+    </div>,
+  )
+  store.apply([{ kind: 'reset', value: [{ kind: 'approval', value: { id: 'a', title: 'ls -la', answer: null } }] }])
+  await screen.press('allow-auto-a')
+  expect(stand.asked.filter(call => call[0] === 'setMode' || call[0] === 'answer')).toEqual([['setMode', 'auto'], ['answer', 'a', true]])
+  screen.unmount()
+}, 120_000)
+
 test('a short calm note is a marker in the thread; anything longer, or a problem, is boxed with its severity', async () => {
   const long = 'This coding agent cannot be steered while it works; send it again when it has finished.'
   const screen = await open([

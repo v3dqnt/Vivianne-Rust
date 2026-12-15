@@ -15,6 +15,7 @@ use vivianne_projects::join::JoinRequest;
 use vivianne_projects::membership::{Membership, Status};
 use vivianne_projects::model::{Lifecycle, Project, ProjectId, Visibility};
 use vivianne_projects::permission::Role;
+use vivianne_projects::review::{Decision, PublishRequest, Review};
 use vivianne_projects::wire::{
     Audit, Create, Directory, EditListing, Me, Members, Mine, OwnRequest, PictureRequest,
     PictureTicket, RealtimeToken, Requests, Seen, SetProfile, SignIn, SignInSettings, SignedIn,
@@ -22,6 +23,9 @@ use vivianne_projects::wire::{
 };
 
 pub use http::Http;
+
+/// The most projects one profile sync sends (the service keeps no more).
+pub const MOST_PROFILE_PROJECTS: usize = 200;
 
 /// One call to the service.
 #[derive(Debug, Clone)]
@@ -49,6 +53,13 @@ impl Request {
         Self {
             method: "PUT",
             ..Self::post(path, body)
+        }
+    }
+
+    fn delete(path: String) -> Self {
+        Self {
+            method: "DELETE",
+            ..Self::get(path)
         }
     }
 
@@ -244,6 +255,18 @@ impl<T: Transport> Client<T> {
             .await
     }
 
+    /// Adds or updates this computer's projects on your profile; each stays private until you show it there.
+    pub async fn sync_profile_projects(&self, projects: &[Value]) -> Result<Value, Error> {
+        self.call(
+            Request::put(
+                "/v1/me/projects".to_owned(),
+                json!({ "projects": projects }),
+            ),
+            true,
+        )
+        .await
+    }
+
     /// Where to send one picture (`avatar` or `banner`, of the file kind `ext`). `NotFound` when the service keeps no
     /// pictures.
     pub async fn picture_ticket(&self, kind: &str, ext: &str) -> Result<PictureTicket, Error> {
@@ -254,6 +277,41 @@ impl<T: Transport> Client<T> {
         .map_err(|_| Error::BadReply)?;
         self.call(Request::post("/v1/me/picture".to_owned(), body), true)
             .await
+    }
+
+    /// Friends, and requests either way.
+    pub async fn friends(&self) -> Result<vivianne_projects::wire::Friends, Error> {
+        self.call(Request::get("/v1/friends".to_owned()), true)
+            .await
+    }
+
+    /// Asks `handle` to be friends, or accepts if they asked first. `Conflict` when the caller has no handle yet.
+    pub async fn ask_friend(
+        &self,
+        handle: &str,
+    ) -> Result<vivianne_projects::wire::Friends, Error> {
+        self.call(
+            Request::post("/v1/friends".to_owned(), json!({ "handle": handle })),
+            true,
+        )
+        .await
+    }
+
+    pub async fn accept_friend(
+        &self,
+        handle: &str,
+    ) -> Result<vivianne_projects::wire::Friends, Error> {
+        let path = format!("/v1/friends/{}/accept", segment(handle));
+        self.call(Request::post(path, json!({})), true).await
+    }
+
+    /// Declines, withdraws or unfriends: whatever there is between the caller and `handle` goes.
+    pub async fn drop_friend(
+        &self,
+        handle: &str,
+    ) -> Result<vivianne_projects::wire::Friends, Error> {
+        let path = format!("/v1/friends/{}", segment(handle));
+        self.call(Request::delete(path), true).await
     }
 
     pub async fn mine(&self) -> Result<Mine, Error> {
@@ -336,6 +394,107 @@ impl<T: Transport> Client<T> {
         let body = json!({ "lifecycle": to });
         self.call(Request::put(Self::at(id, "/lifecycle"), body), true)
             .await
+    }
+
+    /// The project's page: pictures, videos, changelog, contributors and releases.
+    pub async fn page(&self, id: &ProjectId) -> Result<vivianne_projects::page::Page, Error> {
+        self.call(Request::get(Self::at(id, "/page")), true).await
+    }
+
+    /// Where to send one picture for the page (`icon` or `screenshot`, of the file kind `ext`).
+    pub async fn page_ticket(
+        &self,
+        id: &ProjectId,
+        kind: &str,
+        ext: &str,
+    ) -> Result<PictureTicket, Error> {
+        let body = json!({ "kind": kind, "ext": ext });
+        self.call(Request::post(Self::at(id, "/page/upload"), body), true)
+            .await
+    }
+
+    /// Adds an uploaded picture (`file`) or a video link (`url`) to the page.
+    pub async fn add_media(
+        &self,
+        id: &ProjectId,
+        add: &vivianne_projects::page::AddMedia,
+    ) -> Result<vivianne_projects::page::Media, Error> {
+        let body = serde_json::to_value(add).map_err(|_| Error::BadReply)?;
+        self.call(Request::post(Self::at(id, "/page/media"), body), true)
+            .await
+    }
+
+    pub async fn remove_media(&self, id: &ProjectId, media: &str) -> Result<(), Error> {
+        let path = Self::at(id, &format!("/page/media/{}", segment(media)));
+        let _: Value = self.call(Request::delete(path), true).await?;
+        Ok(())
+    }
+
+    /// Writes a new changelog entry, or rewrites `change` when it is given.
+    pub async fn write_change(
+        &self,
+        id: &ProjectId,
+        change: Option<&str>,
+        entry: &vivianne_projects::page::WriteChange,
+    ) -> Result<(), Error> {
+        let body = serde_json::to_value(entry).map_err(|_| Error::BadReply)?;
+        let _: Value = match change {
+            Some(change) => {
+                let path = Self::at(id, &format!("/page/changes/{}", segment(change)));
+                self.call(Request::put(path, body), true).await?
+            }
+            None => {
+                self.call(Request::post(Self::at(id, "/page/changes"), body), true)
+                    .await?
+            }
+        };
+        Ok(())
+    }
+
+    pub async fn remove_change(&self, id: &ProjectId, change: &str) -> Result<(), Error> {
+        let path = Self::at(id, &format!("/page/changes/{}", segment(change)));
+        let _: Value = self.call(Request::delete(path), true).await?;
+        Ok(())
+    }
+
+    /// Asks for the project to be checked and, if nothing needs a reviewer, listed. `asked.sha` is the pushed commit
+    /// the app scanned (empty: the service reads the default branch), `asked.findings` what it found there.
+    pub async fn publish(
+        &self,
+        id: &ProjectId,
+        asked: &PublishRequest,
+    ) -> Result<Published, Error> {
+        let body = serde_json::to_value(asked).map_err(|_| Error::BadReply)?;
+        self.call(Request::post(Self::at(id, "/publish"), body), true)
+            .await
+    }
+
+    /// The project's latest check, for those who may publish it.
+    pub async fn review(&self, id: &ProjectId) -> Result<Option<Review>, Error> {
+        let said: LatestReview = self
+            .call(Request::get(Self::at(id, "/review")), true)
+            .await?;
+        Ok(said.review)
+    }
+
+    /// The projects waiting for a reviewer. Refused (`Denied`) for anyone who is not one.
+    pub async fn held(&self) -> Result<Vec<HeldProject>, Error> {
+        let said: Held = self
+            .call(Request::get("/v1/reviews".to_owned()), true)
+            .await?;
+        Ok(said.held)
+    }
+
+    /// A reviewer's answer for a held project.
+    pub async fn decide_review(
+        &self,
+        id: &ProjectId,
+        decision: &Decision,
+    ) -> Result<Review, Error> {
+        let body = serde_json::to_value(decision).map_err(|_| Error::BadReply)?;
+        let path = format!("/v1/reviews/{}", segment(&id.0));
+        let said: LatestReview = self.call(Request::post(path, body), true).await?;
+        said.review.ok_or(Error::BadReply)
     }
 
     /// The first page of members, by user id.
@@ -428,3 +587,29 @@ impl<T: Transport> Client<T> {
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+/// What publishing answered: the check, and the project as it now is.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Published {
+    pub review: Review,
+    pub project: Project,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+struct LatestReview {
+    review: Option<Review>,
+}
+
+/// A project waiting for a reviewer, with its repository (which a listing leaves out).
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct HeldProject {
+    pub project: vivianne_projects::wire::Listing,
+    #[serde(default)]
+    pub repository: Option<String>,
+    pub review: Review,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+struct Held {
+    held: Vec<HeldProject>,
+}

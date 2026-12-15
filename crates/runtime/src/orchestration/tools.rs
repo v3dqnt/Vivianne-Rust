@@ -40,6 +40,7 @@ pub struct Task;
 
 #[async_trait]
 impl Tool for Task {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "task"
     }
@@ -47,7 +48,7 @@ impl Tool for Task {
     fn definition(&self) -> Option<Value> {
         Some(json!({
             "name": "task",
-            "description": "Hand a piece of work to a subagent: another agent with its own conversation, working in this project. Use it to search or review in parallel, or to keep a big job's detail out of this conversation. It starts in the background by default: carry on, then collect the answer with task_output or wait_tasks. A subagent changes files only when you are in Auto mode; otherwise it can only look. Subagents cannot start subagents.",
+            "description": "Hand a piece of work to a subagent: another agent with its own conversation, working in this project. Use it to search or review in parallel, or to keep a big job's detail out of this conversation. It starts in the background by default: carry on, then collect the answer with task_output or wait_tasks. A subagent changes files only when you are in Auto mode; otherwise it can only look. Past the limit of those working at once, new ones wait their turn. For a job of many parts, start foremen (role) who each run a squad.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -57,7 +58,8 @@ impl Tool for Task {
                     "name": { "type": "string", "description": "A name to call it by: lower-case letters, digits and dashes. Default agent-1, agent-2..." },
                     "context": { "type": "string", "description": "Extra facts added to the prompt." },
                     "agent": { "type": "string", "description": "Have a coding agent installed on this machine do the work instead: its id in the Agent Client Protocol registry, such as claude-acp or codex-acp. Only in Auto mode, and not while a sandbox mode is set." },
-                    "run_in_background": { "type": "boolean", "description": "Default true. False waits here for the answer." }
+                    "run_in_background": { "type": "boolean", "description": "Default true. False waits here for the answer." },
+                    "role": { "type": "string", "enum": ["worker", "foreman"], "description": "For big jobs: a foreman owns one area and runs its own squad of up to 16 workers, then answers with one digest. Default worker. Only the conversation's own agent starts foremen." }
                 },
                 "required": ["description"]
             }
@@ -68,9 +70,11 @@ impl Tool for Task {
         let Some(caller) = caller() else {
             return ToolResult::failure("task works inside a conversation's own agent.");
         };
-        if caller.depth >= 1 {
-            return ToolResult::failure("you are a subagent already: do the work yourself.");
+        let role = text(args, "role").unwrap_or("worker");
+        if let Err(why) = super::hive::may_start(&caller, role) {
+            return ToolResult::failure(why);
         }
+        let foreman = role == "foreman";
         let Some(description) = text(args, "description") else {
             return ToolResult::failure("'description' is required.");
         };
@@ -91,6 +95,7 @@ impl Tool for Task {
             ));
         };
         let prompt = context.map_or_else(|| base.to_owned(), |c| format!("{base}\n\nContext: {c}"));
+        let prompt = super::hive::brief(&caller, foreman, description, &prompt);
         let registry = Registry::global();
         let name = match text(args, "name") {
             Some(n) if !subagents::valid_name(n) => {
@@ -158,6 +163,7 @@ impl Tool for Task {
             provider: caller.provider.clone(),
             confinement: caller.confinement.clone(),
             team: caller.team,
+            foreman,
         };
         let request = Start {
             name,
@@ -170,6 +176,7 @@ impl Tool for Task {
             Ok(handle) => handle,
             Err(why) => return ToolResult::failure(why),
         };
+        super::hive::joined(&caller, &handle, foreman);
         let reading = if mode == Mode::Plan {
             "read-only"
         } else {
@@ -214,6 +221,7 @@ pub struct TaskOutput;
 
 #[async_trait]
 impl Tool for TaskOutput {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "task_output"
     }
@@ -257,6 +265,7 @@ pub struct WaitTasks;
 
 #[async_trait]
 impl Tool for WaitTasks {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "wait_tasks"
     }
@@ -331,6 +340,7 @@ pub struct KillTask;
 
 #[async_trait]
 impl Tool for KillTask {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "kill_task"
     }
@@ -374,6 +384,7 @@ pub struct ListSubagentProfiles;
 
 #[async_trait]
 impl Tool for ListSubagentProfiles {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "list_subagent_profiles"
     }

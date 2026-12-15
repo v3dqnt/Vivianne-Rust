@@ -240,6 +240,7 @@ impl Chat {
                 let window = Self::window(&state);
                 state.session.want_team(on);
                 state.session.switch_agent(agent, window);
+                state.routed = None;
                 Self::remember(&state);
                 self.tell_controls(&state);
             }

@@ -1,6 +1,5 @@
-//! The models that may act as an advisor (docs/plans/advisor.md). A fixed table of exact ids, written by a person
-//! and reviewed like code. Nothing infers a model's strength from its name, and a model not listed here is never
-//! offered, whatever else is plugged in.
+//! Suggested advisors (docs/plans/advisor.md): a short table of exact ids, written by a person and reviewed like code.
+//! Nothing infers a model's strength from its name. The person may still pick any model they have a key for.
 
 /// One model that may advise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

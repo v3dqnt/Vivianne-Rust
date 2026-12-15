@@ -124,6 +124,95 @@ pub fn remove(id: &str) -> Result<(), String> {
     linked(remove_in(&catalog::path(), id))
 }
 
+/// # Errors
+/// An unknown machine or an empty name.
+pub fn rename_in(file: &Path, id: &str, label: &str) -> Result<(), String> {
+    let label = label.trim();
+    if label.is_empty() {
+        return Err("A name can't be empty.".to_owned());
+    }
+    let mut saved = Catalog::load_from(file)?;
+    saved.rename(id, label)?;
+    saved.save_to(file)
+}
+
+/// # Errors
+/// As `rename_in`.
+pub fn rename(id: &str, label: &str) -> Result<(), String> {
+    linked(rename_in(&catalog::path(), id, label))
+}
+
+/// The hosts in the person's `~/.ssh/config`, to pick from.
+#[must_use]
+pub fn config_hosts() -> Vec<vivianne_remote::ssh_config::ConfigHost> {
+    vivianne_remote::ssh_config::hosts()
+}
+
+/// Logs in to `target` and says where it stands. `trust_new_key` only after the person has seen the fingerprints.
+pub async fn check(target: &str, trust_new_key: bool) -> vivianne_remote::check::Step {
+    vivianne_remote::check::check(target.trim(), trust_new_key).await
+}
+
+/// What is asked before installing, and what would be copied.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallPlan {
+    pub question: String,
+    pub already: Vec<String>,
+    pub sha256: String,
+    pub source: String,
+}
+
+static READY: std::sync::Mutex<Vec<(String, vivianne_remote::install::Prepared)>> =
+    std::sync::Mutex::new(Vec::new());
+
+fn machine_for(target: &str) -> catalog::SavedMachine {
+    catalog::SavedMachine {
+        id: String::new(),
+        label: target.to_owned(),
+        target: target.to_owned(),
+        session: "default".to_owned(),
+        enabled: true,
+    }
+}
+
+/// Looks at `target` and gets viv ready to install, changing nothing there.
+pub async fn install_plan(target: &str) -> Result<InstallPlan, String> {
+    let target = target.trim();
+    let prepared = vivianne_remote::install::prepare(&machine_for(target)).await?;
+    let plan = InstallPlan {
+        question: prepared.question.clone(),
+        already: prepared.already.clone(),
+        sha256: prepared.sha256.clone(),
+        source: prepared.source.clone(),
+    };
+    let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
+    ready.retain(|(t, _)| t != target);
+    if plan.already.is_empty() {
+        ready.push((target.to_owned(), prepared));
+    }
+    Ok(plan)
+}
+
+/// Installs what [`install_plan`] showed, once the person has said yes to its question.
+pub async fn install_run(target: &str) -> Result<String, String> {
+    let target = target.trim();
+    let prepared = {
+        let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
+        let at = ready
+            .iter()
+            .position(|(t, _)| t == target)
+            .ok_or("Nothing was prepared for that machine: look at it first.")?;
+        ready.remove(at).1
+    };
+    vivianne_remote::install::install_prepared(
+        &machine_for(target),
+        &prepared,
+        vivianne_remote::install::Confirmed::after_asking(),
+    )
+    .await
+}
+
 pub fn reconnect(id: &str) {
     Hub::global().retry_now(id);
 }
@@ -160,5 +249,11 @@ mod tests {
         assert!(Catalog::load_from(&file).expect("read").find(&id).is_none());
         assert!(remove_in(&file, &id).is_err());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn nothing_is_installed_that_was_not_looked_at_first() {
+        let said = install_run("nobody@nowhere.invalid").await.unwrap_err();
+        assert!(said.contains("look at it first"), "{said}");
     }
 }

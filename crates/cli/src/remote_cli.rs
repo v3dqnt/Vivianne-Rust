@@ -215,6 +215,7 @@ async fn reconnect(catalog: &Catalog, name: &str) -> Result<(), String> {
     }
 }
 
+#[allow(unused_variables)]
 /// Asks, then installs `viv` on the machine.
 async fn install_on(catalog: &Catalog, name: &str, yes: bool) -> Result<(), String> {
     let m = find(catalog, name)?;
@@ -348,6 +349,7 @@ pub async fn bridge_host(session: &str, args: &[String]) -> Result<(), String> {
     bridge::run_host(session, args.iter().any(|a| a == "--idle-timeout-v1")).await
 }
 
+#[allow(clippy::match_same_arms, clippy::semicolon_if_nothing_returned)]
 /// `viv --machine <label> [--auto|--plan] [--workspace DIR] <prompt>`: runs the prompt on that machine and prints
 /// what happens. The model key for the run is sent for this connection only and never stored there.
 pub async fn run_on_machine(label: &str, mut args: Vec<String>) -> Result<(), String> {

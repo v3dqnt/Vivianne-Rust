@@ -133,6 +133,7 @@ pub async fn find_release() -> Result<Release, String> {
 ///
 /// # Errors
 /// The download failed, the checksum does not match (nothing is kept then), or the archive could not be opened.
+#[allow(clippy::duration_suboptimal_units)]
 pub async fn download(release: &Release) -> Result<PathBuf, String> {
     if !release.url.starts_with(DOWNLOAD_PREFIX) || release.size > MAX_BYTES {
         return Err(
@@ -166,6 +167,7 @@ pub async fn download(release: &Release) -> Result<PathBuf, String> {
 }
 
 /// The checksum of what arrived against the one it was published with.
+#[allow(clippy::format_collect)]
 pub(crate) fn verify(bytes: &[u8], expected: &str) -> Result<(), String> {
     let got: String = Sha256::digest(bytes)
         .iter()
@@ -322,6 +324,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::format_collect)]
     fn a_download_that_does_not_match_its_checksum_is_refused() {
         let good: String = Sha256::digest(b"program")
             .iter()

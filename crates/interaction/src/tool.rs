@@ -110,6 +110,7 @@ pub struct AskTool(pub Broker);
 
 #[async_trait]
 impl Tool for AskTool {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "ask"
     }

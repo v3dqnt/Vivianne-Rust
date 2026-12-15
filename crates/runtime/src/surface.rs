@@ -20,6 +20,7 @@ pub fn prepare(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolved) -> 
     toolbox.add(orchestration::Task);
     toolbox.add(orchestration::TaskOutput);
     toolbox.add(orchestration::WaitTasks);
+    toolbox.add(orchestration::CombRead);
     toolbox.add(orchestration::KillTask);
     toolbox.add(orchestration::ListSubagentProfiles);
     orchestration::set_max_active(settings.max_active_subagents.value);
@@ -53,6 +54,7 @@ pub fn prepare_child(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolve
 }
 
 #[cfg(test)]
+#[allow(clippy::doc_markdown)]
 mod tests {
     use super::*;
 
@@ -60,6 +62,7 @@ mod tests {
 
     /// The snake_case words in `text`: the way a tool or a parameter is named in prose. A name of one word (`read`,
     /// `grep`) cannot be told from English, so it is not checked.
+    #[allow(clippy::doc_markdown)]
     fn snake_words(text: &str) -> Vec<String> {
         text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
             .filter(|w| {

@@ -5,12 +5,11 @@ pub mod commits;
 pub mod diff;
 pub mod file;
 pub mod github;
+pub mod jj;
 pub mod time;
 pub mod worktree;
 
 use std::path::Path;
-
-use crate::proc::quiet;
 
 /// Runs git in `dir`: its output, or what it said on stderr as the error.
 ///
@@ -29,8 +28,8 @@ pub async fn git_with(
     env: &[(&str, &std::path::Path)],
     args: &[&str],
 ) -> Result<String, String> {
-    let out = quiet("git")
-        .args(args)
+    let out = crate::proc::git(false)
+        .args(crate::proc::no_ext_diff(args))
         .current_dir(dir)
         .envs(env.iter().copied())
         .stdin(std::process::Stdio::null())
@@ -134,6 +133,11 @@ pub async fn summary(dir: &str) -> Option<Summary> {
         .await
         .ok()?;
     let mut s = parse_status(&text);
+    if jj::is_jj(dir)
+        && let Some(branch) = jj::branch(dir).await
+    {
+        s.branch = branch;
+    }
     s.default_branch = git(
         dir,
         &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
@@ -303,6 +307,7 @@ pub async fn diff_stat(dir: &str, staged: bool) -> Vec<FileChange> {
 
 /// The diff of one file. A file git has no diff for (new) is shown whole as additions. `context` is the
 /// lines around each change; `ignore_whitespace` leaves out whitespace-only changes.
+#[allow(clippy::similar_names)]
 pub async fn diff_file(
     dir: &str,
     file: &str,
@@ -351,6 +356,9 @@ pub async fn commit(dir: &str, message: &str, files: Option<&[String]>) -> Resul
     if message.is_empty() {
         return Err("A commit needs a message.".to_owned());
     }
+    if jj::is_jj(dir) {
+        return jj::commit(dir, message, files).await;
+    }
     match files {
         Some(files) if !files.is_empty() => {
             let mut args = vec!["add", "--"];
@@ -378,6 +386,11 @@ pub enum Direction {
 /// # Errors
 /// Conflicts, a diverged branch, or git's own refusal.
 pub async fn sync(dir: &str, action: Direction) -> Result<String, String> {
+    if jj::is_jj(dir) {
+        let pull = matches!(action, Direction::Pull | Direction::Both);
+        let push = matches!(action, Direction::Push | Direction::Both);
+        return jj::sync(dir, pull, push).await;
+    }
     let s = summary(dir)
         .await
         .ok_or("This folder isn't a git repository.")?;
@@ -436,6 +449,9 @@ pub async fn checkout(dir: &str, branch: &str, pr: Option<u64>) -> Result<String
     if branch.is_empty() || branch.starts_with('-') {
         return Err("No branch to check out.".to_owned());
     }
+    if jj::is_jj(dir) {
+        return jj::checkout(dir, branch, pr).await;
+    }
     if let Some(found) = worktree_of(dir, branch).await {
         return Ok(found);
     }
@@ -479,6 +495,9 @@ pub async fn checkout(dir: &str, branch: &str, pr: Option<u64>) -> Result<String
 /// # Errors
 /// An invalid or taken name.
 pub async fn create_branch(dir: &str, name: &str) -> Result<(), String> {
+    if jj::is_jj(dir) {
+        return jj::create_branch(dir, name).await;
+    }
     git(dir, &["checkout", "-b", name.trim()]).await.map(|_| ())
 }
 

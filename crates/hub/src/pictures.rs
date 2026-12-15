@@ -15,6 +15,8 @@ use crate::people::{Picture, plain_picture};
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_REPLY: usize = 8 * 1024;
 const BUCKET: &str = "profiles";
+/// Where project pages keep their icon and screenshots (`supabase/migrations/0007_project_pages.sql`).
+pub const MEDIA_BUCKET: &str = "project-media";
 
 /// The file kinds the bucket takes.
 #[must_use]
@@ -90,8 +92,25 @@ impl Uploads {
     /// # Errors
     /// The storage did not answer, refused, or answered with something that is not an address for this file.
     pub async fn ticket(&self, path: &str) -> Result<PictureTicket, String> {
+        self.ticket_in(BUCKET, path).await
+    }
+
+    /// Where anyone reads the files of `bucket`: `<this>/<path>`.
+    #[must_use]
+    pub fn public_base(&self, bucket: &str) -> String {
+        format!(
+            "{}/storage/v1/object/public/{bucket}",
+            self.base.as_str().trim_end_matches('/')
+        )
+    }
+
+    /// [`Self::ticket`] for a file in `bucket`.
+    ///
+    /// # Errors
+    /// As [`Self::ticket`].
+    pub async fn ticket_in(&self, bucket: &str, path: &str) -> Result<PictureTicket, String> {
         let sign = format!(
-            "{}/storage/v1/object/upload/sign/{BUCKET}/{path}",
+            "{}/storage/v1/object/upload/sign/{bucket}/{path}",
             self.base.as_str().trim_end_matches('/')
         );
         let mut request = self
@@ -133,7 +152,7 @@ impl Uploads {
         let relative = said["url"]
             .as_str()
             .ok_or("the file storage gave no address")?;
-        let url = self.upload_address(relative, path)?;
+        let url = self.upload_address(bucket, relative, path)?;
         Ok(PictureTicket {
             path: path.to_owned(),
             url,
@@ -141,8 +160,8 @@ impl Uploads {
     }
 
     /// The address the storage gave, as a full one, only when it is exactly the upload for `path` here.
-    fn upload_address(&self, relative: &str, path: &str) -> Result<String, String> {
-        let expected = format!("/object/upload/sign/{BUCKET}/{path}?token=");
+    fn upload_address(&self, bucket: &str, relative: &str, path: &str) -> Result<String, String> {
+        let expected = format!("/object/upload/sign/{bucket}/{path}?token=");
         if !relative.starts_with(&expected) || relative.len() > expected.len() + 4096 {
             return Err("the file storage gave an address for something else".to_owned());
         }
@@ -174,7 +193,7 @@ mod tests {
         let path = "user_ann/avatar-17.png";
         let good = format!("/object/upload/sign/profiles/{path}?token=abc.def");
         assert_eq!(
-            uploads.upload_address(&good, path).as_deref(),
+            uploads.upload_address(BUCKET, &good, path).as_deref(),
             Ok(format!("https://abc.supabase.co/storage/v1{good}").as_str())
         );
         for bad in [
@@ -183,7 +202,7 @@ mod tests {
             "/object/sign/profiles/user_ann/avatar-17.png?token=1",
             "",
         ] {
-            assert!(uploads.upload_address(bad, path).is_err(), "{bad}");
+            assert!(uploads.upload_address(BUCKET, bad, path).is_err(), "{bad}");
         }
         assert!(Uploads::new("http://abc.supabase.co", "key").is_err());
         assert!(Uploads::new("https://abc.supabase.co", " ").is_err());

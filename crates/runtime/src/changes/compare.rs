@@ -163,6 +163,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::format_collect)]
     fn far_apart_changes_are_separate_hunks() {
         let before: String = (0..40).map(|i| format!("line {i}\n")).collect();
         let after = before
@@ -175,6 +176,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::format_collect)]
     fn a_comparison_that_runs_out_of_time_replaces_the_whole_file() {
         let before: String = (0..20_000)
             .map(|i| format!("a {}\n", i * 7 % 1013))

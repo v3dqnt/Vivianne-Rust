@@ -28,9 +28,8 @@ use crate::workspace_context::{WorkspaceContext, touched_paths};
 const DEFAULT_MAX_STEPS: usize = 100;
 
 /// Tools that change files, and tools that check the work (run the tests or the build, read the language server).
-const EDITING: [&str; 3] = ["write", "edit", "lsp_edit"];
-const CHECKING: [&str; 2] = ["shell", "diagnostics"];
 
+#[allow(clippy::empty_line_after_doc_comments)]
 /// How many messages the conversation grows by before a condensing that failed is tried again.
 const RETRY_SUMMARY_AFTER: usize = 20;
 
@@ -62,6 +61,7 @@ pub enum AgentError {
 /// if it fails, the model is not asked and the tools do not run, so what happens in the world is never ahead of what
 /// was saved. Port of the original's session checkpoint policy.
 #[derive(Clone)]
+#[allow(clippy::type_complexity)]
 pub struct Checkpoint(Arc<dyn Fn(&[Message]) -> Result<(), String> + Send + Sync>);
 
 impl Checkpoint {
@@ -112,6 +112,9 @@ impl std::fmt::Debug for Target {
 pub struct Agent {
     /// The chosen model first, then fallbacks (other models, or the same model on another key).
     targets: Vec<Target>,
+    /// A cheaper model for the work nobody reads as it comes (a title, a summary of old history), tried before the
+    /// chosen one.
+    helper: std::sync::Mutex<Option<Target>>,
     chain: Chain,
     system: Option<String>,
     tools: Toolbox,
@@ -171,6 +174,7 @@ pub struct Agent {
 
 /// Changes a tool's result after it ran and before the model sees it (to redact, to cut, to annotate).
 #[derive(Clone)]
+#[allow(clippy::type_complexity)]
 pub struct ResultFilter(Arc<dyn Fn(&ToolCall, ToolResult) -> ToolResult + Send + Sync>);
 
 impl ResultFilter {
@@ -252,6 +256,7 @@ impl Agent {
         };
         Self {
             targets: vec![Target::new(provider, model)],
+            helper: std::sync::Mutex::new(None),
             chain: Chain::new(1),
             system,
             tools,
@@ -329,6 +334,25 @@ impl Agent {
 
     /// Tells the agent how large the model's context window is, so it can condense the conversation before the
     /// window fills. `None` when unknown: it then only condenses after a provider says a request was too large.
+    /// Sets the model titles and summaries try first, or none.
+    pub fn set_helper(&self, helper: Option<Target>) {
+        *self.helper.lock().unwrap_or_else(PoisonError::into_inner) = helper;
+    }
+
+    /// The models background work asks, in order: the helper, then the chosen model.
+    fn background_targets(&self) -> Vec<Target> {
+        let first = &self.targets[self.chain.order()[0]];
+        let helper = self
+            .helper
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        helper
+            .into_iter()
+            .chain(std::iter::once(first.clone()))
+            .collect()
+    }
+
     pub fn set_context_window(&self, tokens: Option<u32>) {
         self.window.store(tokens.unwrap_or(0), Ordering::Relaxed);
     }
@@ -350,24 +374,11 @@ impl Agent {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(call.id.clone(), tx);
-        // What the person is asked to allow: what it runs, touches or types.
-        let detail = [
-            "command",
-            "path",
-            "text",
-            "signal",
-            "sessionId",
-            "job_id",
-            "task_id",
-        ]
-        .iter()
-        .find_map(|k| call.args[k].as_str())
-        .unwrap_or_default();
         send(
             events,
             AgentEvent::Approval {
                 id: call.id.clone(),
-                title: format!("{} {detail}", call.name).trim().to_owned(),
+                title: approval_title(call),
             },
         );
         rx.await.unwrap_or(false)
@@ -417,6 +428,14 @@ impl Agent {
                     self.tools.working_directory().get().display(),
                     self.tools.working_directory().root().display()
                 ),
+            );
+        }
+        let root = self.tools.working_directory().root();
+        if vivianne_tools::git::jj::is_jj(&root.to_string_lossy()) {
+            sections.set(
+                "version-control",
+                order::CONTEXT + 45,
+                "This repository uses Jujutsu beside Git: commit, branch (bookmarks), rebase and push with `jj`, not `git`.",
             );
         }
         if let Some(policy) = self
@@ -606,8 +625,14 @@ impl Agent {
     /// Turns the advisor on: `consult_advisor` and `present_plan` are offered, and the advisor sees what this agent
     /// sees. `advisor` is only ever a model from `vivianne_core::advisors`; the caller checks that.
     #[must_use]
-    pub fn with_advisor(mut self, advisor: Target) -> Self {
-        let advisory = crate::advisor::Advisory::new(Arc::new(ProviderCounsel(advisor)));
+    pub fn with_advisor(self, advisor: Target) -> Self {
+        self.with_advisor_counsel(Arc::new(ProviderCounsel(advisor)))
+    }
+
+    /// [`Self::with_advisor`] with any counsel, such as a coding agent over `crate::council::AcpCounsel`.
+    #[must_use]
+    pub fn with_advisor_counsel(mut self, counsel: Arc<dyn crate::advisor::Counsel>) -> Self {
+        let advisory = crate::advisor::Advisory::new(counsel);
         self.tools
             .add(crate::advisor::ConsultAdvisor(advisory.clone()));
         self.tools
@@ -750,6 +775,7 @@ impl Agent {
         self
     }
 
+    #[allow(clippy::return_self_not_must_use)]
     pub fn with_max_steps(mut self, max_steps: usize) -> Self {
         self.max_steps = max_steps;
         self
@@ -857,6 +883,7 @@ impl Agent {
         outcome
     }
 
+    #[allow(clippy::collapsible_if, clippy::too_many_lines)]
     async fn run_loop(
         &self,
         history: &mut Vec<Message>,
@@ -875,8 +902,10 @@ impl Agent {
         let mut repeats = Repeats::default();
         let mut writes = crate::write_cap::Writes::default();
         let mut condensed_for_overflow = false;
-        // Whether files changed since anything checked them, and whether the model was already reminded once.
-        let (mut unchecked, mut reminded) = (false, false);
+        // The watch: unchecked edits, claims a failed check contradicts, weakened tests, a step failing again and again.
+        let mut watch = crate::watch::Watch::new();
+        // How often the keeper said the run drifted.
+        let mut drifts = 0;
         // Whether the plan went through `present_plan`, and whether the model was already told it must.
         let (mut presented, mut told_to_present) = (false, false);
         // Where the conversation had moved its working directory, read back from what it did (also after a resume).
@@ -963,12 +992,12 @@ impl Agent {
                 if self.has_steering() {
                     continue;
                 }
-                // Once per run: work that was changed and never checked is not finished until it is said so.
-                if unchecked && !reminded {
-                    reminded = true;
+                // Work changed and never checked, or a claim the last check contradicts, is not finished until it is said so.
+                let reply = history.last().map(|m| m.text.clone()).unwrap_or_default();
+                if let Some(nudge) = watch.at_finish(&reply).await {
                     history.push(
                         Message::context(
-                            "[You changed files and did not check them. Run the tests, the build or diagnostics now, or say plainly that you did not.]",
+                            nudge.text,
                             vivianne_core::context::ContextSource::Reminder,
                         )
                         .at(crate::workspace_context::now_ms()),
@@ -999,13 +1028,8 @@ impl Agent {
             // What the model asked for is durable before any of it happens.
             self.save_now(history)?;
             touched.extend(calls.iter().flat_map(|c| touched_paths(&c.args)));
-            for call in &calls {
-                if EDITING.contains(&call.name.as_str()) {
-                    unchecked = true;
-                } else if CHECKING.contains(&call.name.as_str()) {
-                    unchecked = false;
-                }
-            }
+            watch.saw_calls(&calls);
+            let before = history.len();
             let stopped = self
                 .run_tools(
                     &calls,
@@ -1023,6 +1047,28 @@ impl Agent {
                     .clear();
                 send(events, AgentEvent::Stopped);
                 return Ok(());
+            }
+            watch.saw_results(&calls, &history[before.min(history.len())..]);
+            if crate::watch::on()
+                && step % crate::watch::keeper::EVERY == 0
+                && drifts < crate::watch::keeper::MOST
+            {
+                if let Some(why) = self.keeper_look(history).await {
+                    drifts += 1;
+                    history.push(
+                        Message::context(
+                            crate::watch::keeper::nudge(&why),
+                            vivianne_core::context::ContextSource::Reminder,
+                        )
+                        .at(crate::workspace_context::now_ms()),
+                    );
+                }
+            }
+            if let Some(nudge) = watch.between_steps() {
+                history.push(
+                    Message::context(nudge.text, vivianne_core::context::ContextSource::Reminder)
+                        .at(crate::workspace_context::now_ms()),
+                );
             }
         }
         send(events, AgentEvent::StepLimit);
@@ -1240,6 +1286,11 @@ impl Agent {
 
     /// Condenses the older part of the conversation into one summary when it fills the window (or, with `force`,
     /// because the provider said it does not fit). `true` if it did. The newest part stays word for word.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss
+    )]
     async fn make_room(
         &self,
         history: &mut Vec<Message>,
@@ -1302,57 +1353,96 @@ impl Agent {
         part: &[Message],
         events: &UnboundedSender<AgentEvent>,
     ) -> Option<String> {
-        let target = &self.targets[self.chain.order()[0]];
-        for preview in compact::PREVIEW_CHARS {
-            let request = ChatRequest {
-                model: target.model.clone(),
-                system: Some(compact::INSTRUCTION.to_owned()),
-                messages: vec![Message::new(
-                    Role::User,
-                    compact::render_transcript(part, preview),
-                )],
-                tools: Vec::new(),
-                thinking: Thinking::Off,
-                images: Vec::new(),
-            };
-            // What the summariser says is not part of the conversation, so its text goes nowhere.
-            let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
-            let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
-            if let Ok(Ok((text, _, spent, _))) = tokio::time::timeout(SUMMARY_TIMEOUT, asked).await
-            {
-                if let Some(spent) = spent {
-                    send(events, usage_event(spent));
-                }
-                if !text.trim().is_empty() {
-                    return Some(text);
+        for target in &self.background_targets() {
+            for preview in compact::PREVIEW_CHARS {
+                let request = ChatRequest {
+                    model: target.model.clone(),
+                    system: Some(compact::INSTRUCTION.to_owned()),
+                    messages: vec![Message::new(
+                        Role::User,
+                        compact::render_transcript(part, preview),
+                    )],
+                    tools: Vec::new(),
+                    thinking: Thinking::Off,
+                    images: Vec::new(),
+                };
+                // What the summariser says is not part of the conversation, so its text goes nowhere.
+                let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
+                let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
+                if let Ok(Ok((text, _, spent, _))) =
+                    tokio::time::timeout(SUMMARY_TIMEOUT, asked).await
+                {
+                    if let Some(spent) = spent {
+                        send(events, usage_event(spent));
+                    }
+                    if !text.trim().is_empty() {
+                        return Some(text);
+                    }
                 }
             }
         }
         None
     }
 
-    /// A short title for a conversation that opens with `first_ask`, from the first model. `None` if it does not
-    /// answer in time or does not answer with a title; the caller keeps its own cleaned-up sentence then.
-    pub async fn title(&self, first_ask: &str) -> Option<String> {
-        let target = &self.targets[self.chain.order()[0]];
-        let (system, user) = crate::title::title_prompt(first_ask);
-        let request = ChatRequest {
+    /// The keeper's look at `history`: has the run drifted from what the person asked? Only the helper model is asked,
+    /// so a run with no helper is never watched for drift. `Some(why)` on a drift.
+    async fn keeper_look(&self, history: &[Message]) -> Option<String> {
+        use crate::watch::keeper;
+        let target = self
+            .helper
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()?;
+        let request = keeper::request(history)?;
+        let ask = ChatRequest {
             model: target.model.clone(),
-            system: Some(system),
-            messages: vec![Message::new(Role::User, user)],
+            system: Some(keeper::INSTRUCTION.to_owned()),
+            messages: vec![Message::new(Role::User, keeper::prompt(request, history))],
             tools: Vec::new(),
             thinking: Thinking::Off,
             images: Vec::new(),
         };
         let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
-        let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
-        let (text, ..) = tokio::time::timeout(TITLE_TIMEOUT, asked)
-            .await
-            .ok()?
-            .ok()?;
-        crate::title::parse_title(&text)
+        let asked = async { collect(open(&target, &ask, &sink).await?, &sink).await };
+        let Ok(Ok((text, ..))) = tokio::time::timeout(TITLE_TIMEOUT, asked).await else {
+            return None;
+        };
+        let (drifting, why) = keeper::parse(&text)?;
+        let verdict = crate::watch::judge::Verdict {
+            yes: drifting,
+            confidence: 1.0,
+            by: "helper",
+        };
+        crate::watch::ledger::keep("drift", &why, verdict, drifting);
+        drifting.then_some(why)
     }
 
+    /// A short title for a conversation that opens with `first_ask`, from the first model. `None` if it does not
+    /// answer in time or does not answer with a title; the caller keeps its own cleaned-up sentence then.
+    #[allow(clippy::collapsible_if)]
+    pub async fn title(&self, first_ask: &str) -> Option<String> {
+        let (system, user) = crate::title::title_prompt(first_ask);
+        for target in &self.background_targets() {
+            let request = ChatRequest {
+                model: target.model.clone(),
+                system: Some(system.clone()),
+                messages: vec![Message::new(Role::User, user.clone())],
+                tools: Vec::new(),
+                thinking: Thinking::Off,
+                images: Vec::new(),
+            };
+            let (sink, _unread) = tokio::sync::mpsc::unbounded_channel();
+            let asked = async { collect(open(target, &request, &sink).await?, &sink).await };
+            if let Ok(Ok((text, ..))) = tokio::time::timeout(TITLE_TIMEOUT, asked).await {
+                if let Some(title) = crate::title::parse_title(&text) {
+                    return Some(title);
+                }
+            }
+        }
+        None
+    }
+
+    #[allow(clippy::large_futures, clippy::too_many_lines)]
     async fn run_tool(
         &self,
         asked: &ToolCall,
@@ -2590,6 +2680,7 @@ mod tests {
 
     #[async_trait]
     impl Tool for Strict {
+        #[allow(clippy::unnecessary_literal_bound)]
         fn name(&self) -> &str {
             "strict"
         }
@@ -2709,6 +2800,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    #[allow(clippy::duration_suboptimal_units)]
     async fn a_call_that_outlasts_its_tools_own_limit_or_the_agents_is_stopped_with_an_error() {
         let mut tools = Toolbox::new(std::path::Path::new("."));
         tools.add(Sleepy(
@@ -2911,9 +3003,12 @@ mod tests {
     #[tokio::test]
     async fn a_message_sent_while_a_tool_runs_is_in_front_of_the_models_next_call() {
         let cell: Arc<std::sync::OnceLock<Arc<Agent>>> = Arc::new(std::sync::OnceLock::new());
+        #[allow(clippy::items_after_statements)]
         struct Steering(Arc<std::sync::OnceLock<Arc<Agent>>>);
         #[async_trait]
+        #[allow(clippy::items_after_statements)]
         impl Tool for Steering {
+            #[allow(clippy::unnecessary_literal_bound)]
             fn name(&self) -> &str {
                 "late"
             }
@@ -2958,6 +3053,7 @@ mod tests {
 
     #[async_trait]
     impl Provider for Interrupting {
+        #[allow(clippy::unnecessary_literal_bound)]
         fn id(&self) -> &str {
             "interrupting"
         }
@@ -3246,6 +3342,32 @@ mod tests {
             "{system}"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn in_a_jujutsu_repository_the_model_is_told_to_use_jj_and_elsewhere_nothing() {
+        for jj in [true, false] {
+            let root = std::env::temp_dir()
+                .join(format!("viv-jj-prompt-{}", uuid::Uuid::new_v4().simple()));
+            std::fs::create_dir_all(root.join(".git")).expect("dirs");
+            if jj {
+                std::fs::create_dir_all(root.join(".jj")).expect("dirs");
+            }
+            let provider = Scripted::new(vec![vec![ChatEvent::Text("ok".into()), ChatEvent::Done]]);
+            let agent = Agent::new(provider.clone(), "m", None, Toolbox::coding(&root));
+            let mut history = vec![Message::new(Role::User, "hi")];
+            let (tx, _rx) = unbounded_channel();
+            agent
+                .run(&mut history, &tx, Thinking::default())
+                .await
+                .expect("runs");
+            let system = provider.seen.lock().unwrap()[0]
+                .system
+                .clone()
+                .unwrap_or_default();
+            assert_eq!(system.contains("Jujutsu"), jj, "{system}");
+            let _ = std::fs::remove_dir_all(&root);
+        }
     }
 
     #[tokio::test]
@@ -3833,5 +3955,124 @@ three
             5
         );
         assert_eq!(answers.iter().filter(|a| a.contains("the most")).count(), 2);
+    }
+}
+
+/// What an approval card says: enough to decide on. A command that asks to leave the sandbox says so first and why; a
+/// task that will run later unattended shows when and what it will be told; a write says how much it writes.
+#[must_use]
+#[allow(clippy::unnecessary_to_owned)]
+pub fn approval_title(call: &ToolCall) -> String {
+    let text = |k: &str| call.args[k].as_str().unwrap_or("").trim().to_owned();
+    let short = |t: &str, n: usize| {
+        let mut cut: String = t.chars().take(n).collect();
+        if t.chars().count() > n {
+            cut.push('…');
+        }
+        cut.replace('\n', " ")
+    };
+    let escalation = text("sandbox_permissions");
+    let mut title = if escalation.is_empty() {
+        String::new()
+    } else {
+        let why = text("justification");
+        format!(
+            "Outside the sandbox ({escalation}){}: ",
+            if why.is_empty() {
+                String::new()
+            } else {
+                format!(", because {}", short(&why, 160))
+            }
+        )
+    };
+    let detail = match call.name.as_str() {
+        "create_automation" | "schedule_create" | "update_automation" | "schedule_update" => {
+            let when = [text("cron"), text("schedule"), text("when"), text("at")]
+                .into_iter()
+                .find(|t| !t.is_empty())
+                .unwrap_or_default();
+            let prompt = [text("prompt"), text("task"), text("message")]
+                .into_iter()
+                .find(|t| !t.is_empty())
+                .unwrap_or_default();
+            format!(
+                "{} (runs later without asking){}{}",
+                text("name"),
+                if when.is_empty() {
+                    String::new()
+                } else {
+                    format!(" at {when}")
+                },
+                if prompt.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {}", short(&prompt, 240))
+                }
+            )
+        }
+        "write" => {
+            let content = call.args["content"].as_str().unwrap_or("");
+            format!(
+                "{} ({} lines, {} bytes)",
+                text("path"),
+                content.lines().count(),
+                content.len()
+            )
+        }
+        _ => [
+            "command",
+            "path",
+            "text",
+            "signal",
+            "sessionId",
+            "job_id",
+            "task_id",
+        ]
+        .iter()
+        .find_map(|k| call.args[k].as_str())
+        .map(|t| short(t, 400))
+        .unwrap_or_default(),
+    };
+    title.push_str(&format!("{} {detail}", call.name).trim().to_owned());
+    title
+}
+
+#[cfg(test)]
+mod approval_title_tests {
+    use super::*;
+
+    fn call(name: &str, args: serde_json::Value) -> ToolCall {
+        ToolCall {
+            id: "1".into(),
+            name: name.into(),
+            args,
+        }
+    }
+
+    #[test]
+    fn an_approval_card_says_what_it_is_really_allowing() {
+        let shell = approval_title(&call(
+            "shell",
+            serde_json::json!({ "command": "rm -rf build", "sandbox_permissions": "danger-full-access", "justification": "clean" }),
+        ));
+        assert!(
+            shell.starts_with("Outside the sandbox (danger-full-access), because clean: "),
+            "{shell}"
+        );
+        let later = approval_title(&call(
+            "create_automation",
+            serde_json::json!({ "name": "nightly", "cron": "0 3 * * *", "prompt": "push to main" }),
+        ));
+        assert!(
+            later.contains("runs later without asking")
+                && later.contains("0 3 * * *")
+                && later.contains("push to main"),
+            "{later}"
+        );
+        let write = approval_title(&call(
+            "write",
+            serde_json::json!({ "path": "a.rs", "content": "x\ny\n" }),
+        ));
+        assert_eq!(write, "write a.rs (2 lines, 4 bytes)");
     }
 }

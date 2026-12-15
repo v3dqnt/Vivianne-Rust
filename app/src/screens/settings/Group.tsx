@@ -4,11 +4,11 @@ import { Children, createContext, Fragment, isValidElement, useContext, type Rea
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 
-/** Whether the page lays its cards out as a grid of tiles (a wide window) and not as one column. */
-export const Bento = createContext(false)
+/** Whether the page has room to set each card's name and purpose beside it, and not over it. */
+export const Split = createContext(false)
 
-/** Two equal columns: each tile takes just under half the row, and the gap between them is the rest. */
-export const TILE = '49.3%'
+/** How wide that column of names is, before scaling. */
+const HEAD = 200
 
 /** Every row a card holds, with fragments opened up, so each gets its own room. */
 function rows(children: ReactNode): ReactNode[] {
@@ -17,35 +17,53 @@ function rows(children: ReactNode): ReactNode[] {
   )
 }
 
-/** A flat card: its name and what it is for at its head, its rows under them, one even gap apart. */
-export function Group({ title, hint, wide, children }: { title?: string; hint?: string; wide?: boolean; children: ReactNode }) {
-  const look = useLook()
-  const { scale, colors } = look
-  const lines = rows(children)
-  const tile = useContext(Bento) ? { width: wide ? '100%' : TILE, minWidth: 0 } : {}
+/** A card's name and what it is for, beside it where there is room and over it where there is not. */
+export function Headed({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
+  const { scale } = useLook()
+  const split = useContext(Split)
   const head = (title || hint) && (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      {title && <Text size="xs" tone="subtle" weight={500}>{title}</Text>}
+    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4 }}>
+      {title && <Text size="base" weight={500}>{title}</Text>}
       {hint && <Text size="xs" tone="subtle">{hint}</Text>}
     </div>
   )
-  // `{a && <X />}` with an empty `a` leaves nothing to draw, and a card with nothing in it is not drawn.
-  if (lines.length === 0) return head ? <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, paddingLeft: 20 * scale }}>{head}</div> : null
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, ...tile, gap: 8 * scale }}>
-      {head}
-      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 12 * scale, padding: 14 * scale, borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
-      {lines.map((line, at) => (
-        <div
-          // A fragment's rows are keyed `.0`, `.1` by React just like the card's own, so the place is added to keep each apart.
-          key={`${at}:${isValidElement(line) && line.key != null ? line.key : ''}`}
-          style={{ display: 'flex', flexDirection: 'column', gap: 8 * scale }}
-        >
-          {line}
-        </div>
-      ))}
-      </div>
+    <div style={{ display: 'flex', flexDirection: split ? 'row' : 'column', alignItems: split ? 'start' : undefined, flexShrink: 0, width: '100%', gap: (split ? 24 : 10) * scale }}>
+      {/* With no name the column is still kept, so every card starts on the same edge. */}
+      {split ? <div style={{ display: 'flex', flexDirection: 'column', width: HEAD * scale, flexShrink: 0, paddingTop: 12 * scale }}>{head}</div> : head}
+      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, ...(split ? { flexGrow: 1, flexBasis: 0, minWidth: 0 } : {}) }}>{children}</div>
     </div>
+  )
+}
+
+/** A flat card under one column, its rows one even gap apart. */
+export function Group({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
+  const { scale, colors } = useLook()
+  const lines = rows(children)
+  // `{a && <X />}` with an empty `a` leaves nothing to draw, and a card with nothing in it is not drawn.
+  if (lines.length === 0) {
+    if (!title && !hint) return null
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4 }}>
+        {title && <Text size="base" weight={500}>{title}</Text>}
+        {hint && <Text size="xs" tone="subtle">{hint}</Text>}
+      </div>
+    )
+  }
+  return (
+    <Headed title={title} hint={hint}>
+      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 12 * scale, padding: 14 * scale, borderRadius: radius.surface, backgroundColor: colors.surface1 }}>
+        {lines.map((line, at) => (
+          <div
+            // A fragment's rows are keyed `.0`, `.1` by React just like the card's own, so the place is added to keep each apart.
+            key={`${at}:${isValidElement(line) && line.key != null ? line.key : ''}`}
+            style={{ display: 'flex', flexDirection: 'column', gap: 8 * scale }}
+          >
+            {line}
+          </div>
+        ))}
+      </div>
+    </Headed>
   )
 }
 

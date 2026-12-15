@@ -29,6 +29,7 @@ pub struct CreateAutomation;
 
 #[async_trait]
 impl Tool for CreateAutomation {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "create_automation"
     }
@@ -97,6 +98,7 @@ pub struct ListAutomations;
 
 #[async_trait]
 impl Tool for ListAutomations {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "list_automations"
     }
@@ -142,6 +144,7 @@ pub struct DeleteAutomation;
 
 #[async_trait]
 impl Tool for DeleteAutomation {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "delete_automation"
     }
@@ -171,6 +174,7 @@ pub struct SetAutomationEnabled;
 
 #[async_trait]
 impl Tool for SetAutomationEnabled {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "set_automation_enabled"
     }

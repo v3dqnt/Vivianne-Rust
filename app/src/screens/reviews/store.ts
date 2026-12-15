@@ -44,11 +44,16 @@ export function createReviewsStore(repo: ReviewsRepository, deliver: (thread: st
   const { get, change } = state
   let listAsked = 0
   let pickAsked = 0
+  // What was read before, shown at once the next time while it is read again.
+  const lists = new Map<boolean, NonNullable<ReviewsState['list']>>()
+  const details = new Map<number, PullDetail>()
 
   async function readList() {
     const mine = ++listAsked
     try {
-      const value = await repo.pulls(get().closed)
+      const closed = get().closed
+      const value = await repo.pulls(closed)
+      lists.set(closed, { value })
       if (mine === listAsked) change({ list: { value } })
     } catch (error) {
       if (mine === listAsked) change({ list: { problem: words(error) } })
@@ -66,7 +71,12 @@ export function createReviewsStore(repo: ReviewsRepository, deliver: (thread: st
     }
   }
 
-  const readDetail = (number: number) => forPick(() => repo.pull(number), detail => change({ detail }))
+  const readDetail = (number: number) =>
+    forPick(() => repo.pull(number), detail => {
+      if (detail && 'value' in detail) details.set(number, detail.value)
+      // A read that failed leaves what was shown before.
+      if (detail && 'value' in detail || !details.has(number)) change({ detail })
+    })
 
   function readPane() {
     const { picked, detail } = get()
@@ -106,12 +116,13 @@ export function createReviewsStore(repo: ReviewsRepository, deliver: (thread: st
     readPane,
     find: (search: string) => change({ search }),
     showClosed(closed: boolean) {
-      change({ closed, list: null })
+      change({ closed, list: lists.get(closed) ?? null })
       void readList()
     },
     pick(number: number) {
       pickAsked++
-      change({ ...unpicked, chosen: [], picked: number, tab: 'talk' })
+      const seen = details.get(number)
+      change({ ...unpicked, chosen: [], picked: number, tab: 'talk', detail: seen ? { value: seen } : null })
       void readDetail(number).then(readPane)
     },
     show(tab: Tab) {

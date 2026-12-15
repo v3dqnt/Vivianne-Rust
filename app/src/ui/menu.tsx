@@ -11,7 +11,7 @@ export type MenuEntry =
   | { heading: string }
   | 'separator'
 
-export function Menu({ entries, trigger, grow, side = 'bottom', align = 'start', wide }: {
+export function Menu({ entries, trigger, grow, shrink, side = 'bottom', align = 'start', wide }: {
   /** Where the list floats: over a button that sits at the bottom of the window. */
   side?: 'top' | 'bottom'
   /** Which edge of the button the list lines up with. */
@@ -21,6 +21,8 @@ export function Menu({ entries, trigger, grow, side = 'bottom', align = 'start',
   entries: MenuEntry[]
   /** Takes the room left beside it, and gives all of it to the button. */
   grow?: boolean
+  /** Gives way when the room is short: the button's words are cut with an ellipsis. */
+  shrink?: boolean
   /** The button that opens it: give it `press`. */
   trigger: (press: () => void, open: boolean) => ReactNode
 }) {
@@ -32,7 +34,7 @@ export function Menu({ entries, trigger, grow, side = 'bottom', align = 'start',
   const inset = 8 * scale + (marks ? 16 * scale : 0)
   const words = { color: colors.ink, fontSize: 13.5 * scale, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 } as const
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', alignItems: grow ? 'stretch' : 'start', flexGrow: grow ? 1 : 0, minWidth: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', alignItems: grow || shrink ? 'stretch' : 'start', flexGrow: grow ? 1 : 0, flexShrink: shrink ? 1 : undefined, minWidth: 0 }}>
       {trigger(opener.press, open)}
       {open && (
         <Floating role="menu" side={side} align={align} gap={2 * scale} minWidth={128 * scale} maxWidth={wide ? 640 : 360} onEscape={() => setOpen(false)} onOutside={opener.outside}>

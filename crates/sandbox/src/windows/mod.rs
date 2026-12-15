@@ -148,6 +148,12 @@ pub(crate) fn run(args: Vec<OsString>) -> Result<i32, String> {
         for folder in &folders {
             let sid = token::Sid::parse(&write_sid("workspace\0", folder))?;
             acl::grant_write(folder, &sid)?;
+            for name in crate::policy::PROTECTED {
+                let inside = folder.join(name);
+                if inside.symlink_metadata().is_ok() {
+                    acl::deny_write(&inside, &sid)?;
+                }
+            }
             sids.push(sid);
         }
         let private = PrivateTemp::new()?;

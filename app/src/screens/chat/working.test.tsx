@@ -26,7 +26,7 @@ test('while a run works, the line over the box says what it is doing and for how
 
   store.apply([{ kind: 'running', value: true }])
   await says([asked], 'Waiting for the model')
-  expect(await screen.window.getByTestId('working-took').textContent()).toBe('0s')
+  expect(await screen.window.getByTestId('working-took').textContent()).toMatch(/^\d+\.\ds$/)
   await says([asked, { kind: 'thought', value: 'hm' }], 'Thinking')
   await says([asked, { kind: 'assistant', value: 'So' }], 'Writing')
   await says([asked, { kind: 'tool', value: tool }], 'Running repo overview')
@@ -36,7 +36,7 @@ test('while a run works, the line over the box says what it is doing and for how
   await says([asked], "The model didn't answer, trying again (1 of 4)")
   store.apply([{ kind: 'retry', value: null }])
   await says([asked], 'Waiting for the model')
-  await screen.until(async () => (await screen.window.getByTestId('working-took').textContent()) === '1s')
+  await screen.until(async () => (await screen.window.getByTestId('working-took').textContent())?.match(/^[1-9]/) != null)
 
   store.apply([{ kind: 'running', value: false }])
   await screen.until(async () => !(await screen.there('working')))

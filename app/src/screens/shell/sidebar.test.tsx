@@ -66,7 +66,7 @@ test('the project menu lists the shared projects you belong to, and opens the on
     front: { tab: 'discover', search: '', category: '', categories: [], looking: false, listings: [], more: false, yours: [{ id: 'p1', name: 'Tide tables', chips: [], accept: null }], requests: [] },
     open: null, form: null, problem: null, notice: null,
   } satisfies ExplorePage
-  const shared: ExploreCalls = { page: () => page, run: async command => (asked.push(command), page), question: () => null }
+  const shared: ExploreCalls = { page: () => page, run: async command => (asked.push(command), page), question: () => null, crowd: () => ({ signedIn: false, handle: null, projects: [], friends: { handle: null, friends: [], asked_me: [], i_asked: [] }, friendsMissing: false, onlineMissing: false, problem: null }) }
   const screen = await mount(<App session={session()} shared={shared} />)
   await screen.until(() => asked.length > 0)
   expect(asked).toEqual([{ call: 'connectIfSignedIn' }])
@@ -80,5 +80,20 @@ test('the project menu lists the shared projects you belong to, and opens the on
   await screen.until(() => asked.some(command => (command as { call: string }).call === 'show'))
   expect(asked.slice(1)).toEqual([{ call: 'open' }, { call: 'show', id: 'p1' }])
   expect(await screen.there('home-library')).toBe(true)
+  screen.unmount()
+}, 120_000)
+
+test('a machine\'s threads are listed in the sidebar, dimmed when cached, and open the Machines tab', async () => {
+  const list = () => [
+    { id: 'm0', label: 'Build box', badge: '', status: 'Connected', cached: false, threads: [{ id: 't1', title: 'Fix the linker', state: 'running' }], runs: [], panes: [] },
+    { id: 'm1', label: 'Idle box', badge: '', status: 'Connected', cached: false, threads: [], runs: [], panes: [] },
+  ]
+  const screen = await mount(<App session={session()} remote={list} />)
+  await screen.until(() => screen.there('workspace'))
+  await screen.shows('Fix the linker')
+  expect(await screen.there('remote-thread-m0-t1')).toBe(true)
+  expect(await screen.there('remote-thread-m1-t1')).toBe(false)
+  await screen.press('remote-thread-m0-t1')
+  await screen.shows('Other computers you reach over SSH')
   screen.unmount()
 }, 120_000)

@@ -3,6 +3,7 @@
 pub mod agents;
 pub mod custom;
 pub mod keys;
+pub mod media;
 pub mod routing;
 
 use std::collections::HashMap;

@@ -3,12 +3,14 @@
 import { useEffect, useState } from 'react'
 import type { usage, UsageAsk, UsagePage } from '../../bridge'
 import { Choice } from '../../ui/controls'
+import { Icon } from '../../ui/icon'
 import { Scroll, Standing } from '../../ui/page'
 import { useResource } from '../../ui/resource'
 import { Text } from '../../ui/text'
+import { useLook } from '../../ui/theme'
 import { Agents } from './Agents'
 import { Charts } from './Charts'
-import { Card, Heading, Note, Stats } from './parts'
+import { Card, Heading, Note, Summary } from './parts'
 import { Tables } from './Tables'
 import { Year } from './Year'
 
@@ -18,22 +20,27 @@ const RANGES = [{ id: 'week', label: '7 days' }, { id: 'month', label: '30 days'
 
 /** How often the page looks for something new. */
 const LOOK_EVERY = 2000
+/** How often the agents' limits are read again while the page is open. */
+const LIMITS_EVERY = 60_000
 
-function Body({ page, ask, onAsk }: { page: UsagePage; ask: UsageAsk; onAsk: (ask: UsageAsk) => void }) {
+function Body({ page, ask, onAsk, onRefresh }: { page: UsagePage; ask: UsageAsk; onAsk: (ask: UsageAsk) => void; onRefresh: () => Promise<void> }) {
+  const { colors } = useLook()
   return (
     <>
-      {page.totals.map((figures, at) => <Stats key={at} figures={figures} />)}
-      <Note>{page.note}</Note>
+      <Summary rows={page.totals} note={page.note} />
       {page.agents.length > 0 && (
         <>
-          <Heading title="Coding agents" hint="What each agent last said about its limits. Opening this page starts none of them." />
-          <Agents agents={page.agents} />
+          <Heading title="Coding agents" hint="Limits read live from each agent's account, every minute while this page is open." />
+          <Agents agents={page.agents} onRefresh={onRefresh} />
         </>
       )}
-      <Heading title="Tokens and cost" hint="Day by day, in the range picked above." />
+      <Heading title="Tokens and cost" hint="Day by day." />
       {page.quiet ? (
         <Card>
-          <Text tone="muted">Nothing recorded in this range. Graphs and tables fill in as you chat.</Text>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, paddingTop: 20, paddingBottom: 20 }}>
+            <Icon name="chart" color={colors.inkSubtle} size={24} />
+            <Text tone="muted">Nothing recorded in this range. Graphs and tables fill in as you chat.</Text>
+          </div>
         </Card>
       ) : (
         <>
@@ -60,8 +67,17 @@ export function Usage({ calls }: { calls: UsageCalls }) {
     }, LOOK_EVERY)
     return () => clearInterval(timer)
   }, [calls, of.reload])
+  // Reading the page reads the limits at most once a minute; this keeps them moving while it stays open.
+  useEffect(() => {
+    const timer = setInterval(() => void of.reload(), LIMITS_EVERY)
+    return () => clearInterval(timer)
+  }, [of.reload])
+  const refresh = async () => {
+    await calls.refreshLimits()
+    await of.reload()
+  }
   return (
-    <Scroll width={1080} padding={28} gap={18}>
+    <Scroll span={10}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'end', gap: 16, flexShrink: 0, paddingBottom: 4 }}>
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 4 }}>
           <Text size="title" weight={600}>Usage</Text>
@@ -70,7 +86,7 @@ export function Usage({ calls }: { calls: UsageCalls }) {
         <Choice testId="range" options={RANGES} value={ask.range} onPick={range => setAsk({ ...ask, range })} />
       </div>
       <Standing of={of} />
-      {of.data !== undefined ? <Body page={of.data} ask={ask} onAsk={setAsk} /> : !of.problem && <Note>Reading your usage…</Note>}
+      {of.data !== undefined ? <Body page={of.data} ask={ask} onAsk={setAsk} onRefresh={refresh} /> : !of.problem && <Note>Reading your usage…</Note>}
     </Scroll>
   )
 }

@@ -111,6 +111,7 @@ impl Explore {
         let mut state = self.state();
         state.service = Some(service);
         state.generation += 1;
+        state.leave_rooms();
         state.address = Some(address.to_owned());
         state.user = None;
         state.name = None;
@@ -148,6 +149,7 @@ impl Explore {
             state.clear_messages();
             state.service = None;
             state.generation += 1;
+            state.leave_rooms();
         }
         let ready = async {
             config::save_address(&address).await?;

@@ -93,6 +93,9 @@ export const native = require('../../native/vivianne.node') as {
   setHivemindModel(text: string): Promise<string>
   exportHivemind(): string
   setToolTuning(on: boolean): Promise<string>
+  setWatch(on: boolean): Promise<string>
+  setWatchLedger(on: boolean): Promise<string>
+  setProfiler(on: boolean): Promise<string>
   setToolTuningModel(text: string): Promise<string>
   revertTunedTool(tool: string): Promise<string>
   addFallback(text: string): Promise<string>
@@ -172,6 +175,16 @@ export const native = require('../../native/vivianne.node') as {
   setMachineEnabled(id: string, on: boolean): void
   removeMachine(id: string): void
   reconnectMachine(id: string): void
+  renameMachine(id: string, label: string): void
+  sshConfigHosts(): string
+  checkMachine(target: string, trustNewKey: boolean): Promise<string>
+  installPlan(target: string): Promise<string>
+  installViv(target: string): Promise<string>
+  autoImport(workspace: string): Promise<string>
+  autoImportOn(): boolean
+  setAutoImport(on: boolean): void
+  agentSessions(agent: string, workspace: string): Promise<string>
+  importSession(agent: string, session: string, title: string, workspace: string): Promise<string>
   sharingPage(): Promise<string>
   skillsPage(workspace?: string | null): string
   setSkillEnabled(name: string, on: boolean): void
@@ -189,6 +202,7 @@ export const native = require('../../native/vivianne.node') as {
   keepPicture(which: string, path: string, zoom: number, x: number, y: number): Promise<string>
   fileTree(root: string, expanded: string[]): Promise<string>
   openFile(path: string): Promise<string>
+  openMedia(path: string, showInFolder: boolean): void
   fileState(path: string): Promise<string>
   openApps(): Promise<string>
   openInApp(path: string, app: string): void
@@ -236,6 +250,7 @@ export const native = require('../../native/vivianne.node') as {
   linearConnected(): Promise<string>
   linearAssigned(): Promise<string>
   usagePage(ask: string): Promise<string>
+  usageRefreshLimits(): Promise<string>
   charactersOffered(): string
   characterFrames(name: string, animation: string): Promise<string>
   watchPairing(onChanges: (json: string) => void): void
@@ -246,8 +261,13 @@ export const native = require('../../native/vivianne.node') as {
     disconnect(): Promise<string>
     send(text: string): Promise<string>
     dismissNotes(): Promise<string>
+    allowMerge(): Promise<string>
+    invite(name: string): Promise<string>
+    revoke(id: string): Promise<string>
+    preview(link: string): string
+    join(name: string, link: string): Promise<string>
   }
-  NativeExplore: new () => { page(): string; run(command: string): Promise<string>; question(action: string): string }
+  NativeExplore: new () => { page(): string; crowd(): string; run(command: string): Promise<string>; question(action: string): string }
   usageVersion(): number
   openTrace(thread: string): {
     refresh(running: boolean): Promise<string>
@@ -287,10 +307,23 @@ export const native = require('../../native/vivianne.node') as {
   addCustomModel(provider: string, model: string, context?: number): Promise<string>
   removeCustomModel(provider: string, model: string): Promise<string>
   removeCustomProvider(provider: string): Promise<string>
+  mediaServices(): Promise<string>
+  saveMediaKey(service: string, key: string): Promise<string>
+  deleteMediaKey(service: string): Promise<string>
+  mediaPicks(): Promise<string>
+  setMediaPick(kind: string, service: string, model: string): Promise<string>
   routingPage(): Promise<string>
   routingModels(): Promise<string>
   setRoutingSwitch(which: string, on: boolean): Promise<string>
   setRoutingModel(slot: string, model?: string): Promise<string>
+  setRoutingSorter(sorter: string): Promise<string>
+  setRoutingCondition(at: number | undefined, when: string, model: string, thinking?: string): Promise<string>
+  removeRoutingCondition(at: number): Promise<string>
+  routingSorters(): Promise<string>
+  setJevKey(key: string): Promise<string>
+  installLaya(): void
+  setLayaEnabled(on: boolean): Promise<string>
+  tryRouting(text: string): Promise<string>
   advisorsPage(): Promise<string>
   setAdvisor(model?: string): Promise<string>
   addCouncilMember(kind: string, value: string): Promise<string>
@@ -304,6 +337,7 @@ export const native = require('../../native/vivianne.node') as {
   agentLog(): string
   stopAgents(): number
   machinesList(): string
+  threadInfo(id: string): string | null
   machinesOnScreen(on: boolean): void
   machineRun(machine: string, workspace: string, prompt: string): string
   machineAnswer(machine: string, thread: string, id: string, allow: boolean): void

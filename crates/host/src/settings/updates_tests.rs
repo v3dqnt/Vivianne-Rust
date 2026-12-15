@@ -124,7 +124,7 @@ async fn serve(body: &'static [u8]) -> String {
             let _ = stream.write_all(body).await;
         }
     });
-    format!("http://127.0.0.1:{port}/Vivianne_9.9.9_setup.exe")
+    format!("http://127.0.0.1:{port}/test")
 }
 
 #[tokio::test]
@@ -138,7 +138,9 @@ async fn a_download_is_kept_only_when_its_signature_matches() {
     };
     let path = fetch_file(&good, &key(), &dir).await.unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), b"test");
-    assert_eq!(path.file_name().unwrap(), "Vivianne_9.9.9_setup.exe");
+    assert_eq!(path.file_name().unwrap(), "test");
+    // The same signed bytes offered under another release's name are refused: the signature names its file.
+    assert!(verify_named(b"test", &key(), &b64(TEST_SIG), "Vivianne_0.0.1_setup.exe").is_err());
 
     let other = serve(b"tampered").await;
     let bad = Offer {

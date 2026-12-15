@@ -169,6 +169,8 @@ fn of(data: &Data, said: &Said, ask: Ask, today_key: &str, now: u64) -> View {
 
 /// Reads the usage and works the page out.
 pub async fn view(ask: Ask) -> View {
+    // At most once a minute, unless asked: the agents' limits as they stand now.
+    super::live::refresh(false).await;
     let data = Data::read().await;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)

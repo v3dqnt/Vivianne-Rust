@@ -69,7 +69,7 @@ pub const APPROVE_PLAN_MESSAGE: &str = "Go ahead with the plan.";
 
 /// Tools that only look. Anything not named here (a new tool, an editing one such as `lsp_edit`) counts as one that
 /// changes things: a list of what is safe fails closed, a list of what is dangerous fails open.
-const LOOK_ONLY_TOOLS: [&str; 38] = [
+const LOOK_ONLY_TOOLS: [&str; 39] = [
     // Asking the person changes nothing; it is the one way Plan mode may reach them.
     "ask",
     "consult_advisor",
@@ -92,6 +92,7 @@ const LOOK_ONLY_TOOLS: [&str; 38] = [
     // A subagent is read-only unless the caller is in Auto mode, so starting and collecting them only looks.
     "task",
     "task_output",
+    "comb_read",
     "wait_tasks",
     "list_subagent_profiles",
     // The task board is the agents' own list: changing it changes no file of the project, and a read-only subagent

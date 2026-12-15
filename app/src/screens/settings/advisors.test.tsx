@@ -15,7 +15,7 @@ test('seats are added and removed, and a short council says why it is not in use
   await backend.providers.addCouncilMember('acp', 'zz-two')
   expect((await backend.providers.advisors()).problem).toContain('at least 3')
   await expect(backend.providers.addCouncilMember('acp', 'zz-one')).rejects.toBeDefined()
-  await expect(backend.providers.setAdvisor('openai/not-a-model')).rejects.toBeDefined()
+  await expect(backend.providers.setAdvisor('no-such-provider/some-model')).rejects.toBeDefined()
   await backend.providers.removeCouncilMember('acp', 'zz-one')
   await backend.providers.removeCouncilMember('acp', 'zz-two')
   expect((await backend.providers.advisors()).members).toEqual([])

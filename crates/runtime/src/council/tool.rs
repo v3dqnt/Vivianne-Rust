@@ -42,6 +42,7 @@ pub struct CouncilReview(pub Arc<Council>);
 
 #[async_trait]
 impl Tool for CouncilReview {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "council_review"
     }

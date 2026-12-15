@@ -121,6 +121,7 @@ fn mask_stale_snapshots(history: &mut [Message]) -> bool {
     changed
 }
 
+#[allow(clippy::format_push_string)]
 fn mask_by_size(history: &mut [Message]) -> bool {
     let results: Vec<usize> = (0..history.len())
         .filter(|&i| history[i].role == Role::Tool)

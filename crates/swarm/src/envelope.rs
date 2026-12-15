@@ -218,7 +218,25 @@ fn sanitised(body: Body) -> Result<Body, Reject> {
     })
 }
 
-/// Reads one message. Untrusted: size first, then structure, then each field.
+/// [`decode`] for a message that arrived as a Realtime broadcast named `event`. The database lets a member send only the
+/// events `ask`, `answer`, `note` and `handoff`, and it checks the event's name, not the message: a message whose own
+/// `kind` differs from the event it came under is refused, so the policy can't be stepped around (a claim sent as a
+/// `note`).
+///
+/// # Errors
+/// As [`decode`], or the kinds differ.
+pub fn decode_broadcast(event: &str, bytes: &[u8]) -> Result<Decoded, Reject> {
+    let kind = serde_json::from_slice::<Value>(bytes)
+        .ok()
+        .and_then(|v| v.get("kind").and_then(Value::as_str).map(str::to_owned));
+    if kind.as_deref() != Some(event) {
+        return Err(Reject::Malformed);
+    }
+    decode(bytes)
+}
+
+/// Reads one message. Untrusted: size first, then structure, then each field. `agent` (and a presence's `member`) is
+/// what the sender claims; show it only through the roster, and never take it as who sent it.
 ///
 /// # Errors
 /// Too large, not the shape of a message, or a field that is not allowed.
@@ -377,5 +395,14 @@ mod tests {
             unreachable!("decodes")
         };
         assert!(matches!(m.body, Body::MainMoved { ref commit, .. } if commit == "abc1234"));
+    }
+}
+
+#[cfg(test)]
+mod broadcast_tests {
+    #[test]
+    fn a_message_must_be_the_kind_of_event_it_was_sent_as() {
+        let note = br#"{"v":1,"id":"a","agent":"x","at":1,"kind":"claim","areas":[],"paths":[],"intent":"","seconds":1}"#;
+        assert!(super::decode_broadcast("note", note).is_err());
     }
 }

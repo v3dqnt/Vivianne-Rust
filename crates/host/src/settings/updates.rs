@@ -169,11 +169,32 @@ fn origin_of(url: &str) -> String {
     format!("{scheme}://{host}/")
 }
 
-/// Whether a feed or file may be fetched from `url`: https, or http to this machine for trying a feed out.
+/// Whether a feed or file may be fetched from `url`: https, or http to this machine for trying a feed out. The host
+/// is read whole, so `http://localhost.example.com` is not this machine.
 fn fetchable(url: &str) -> bool {
-    url.starts_with("https://")
-        || url.starts_with("http://127.0.0.1")
-        || url.starts_with("http://localhost")
+    if url.starts_with("https://") {
+        return true;
+    }
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') {
+        return false;
+    }
+    let host = if authority.starts_with('[') {
+        authority
+            .split(']')
+            .next()
+            .map(|h| format!("{h}]"))
+            .unwrap_or_default()
+    } else {
+        authority.split(':').next().unwrap_or("").to_owned()
+    };
+    matches!(
+        host.to_ascii_lowercase().as_str(),
+        "localhost" | "127.0.0.1" | "[::1]"
+    )
 }
 
 fn feed_url(settings: &serde_json::Value) -> String {
@@ -303,6 +324,32 @@ pub fn verify(data: &[u8], public_key_b64: &str, signature_b64: &str) -> Result<
         .map_err(|_| "The file does not match its signature.".to_owned())
 }
 
+/// [`verify`], and the signature was made for a file of this name: the signer writes `file:<name>` in its trusted
+/// comment, and a release's file name carries its version, so an older signed build can't be offered as a newer one.
+///
+/// # Errors
+/// As [`verify`], or the signature names another file.
+pub fn verify_named(
+    data: &[u8],
+    public_key_b64: &str,
+    signature_b64: &str,
+    name: &str,
+) -> Result<(), String> {
+    verify(data, public_key_b64, signature_b64)?;
+    let sig = Signature::decode(&decode_text(signature_b64)?).map_err(|e| e.to_string())?;
+    let comment = sig.trusted_comment();
+    match comment
+        .split('\t')
+        .chain(comment.split(' '))
+        .find_map(|part| part.trim().strip_prefix("file:"))
+    {
+        Some(signed) if signed != name => {
+            Err(format!("The signature is for {signed}, not {name}."))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn file_name(url: &str) -> Option<String> {
     let last = url.split(['?', '#']).next()?.rsplit('/').next()?;
     let clean: String = last
@@ -347,6 +394,7 @@ pub async fn download() {
 /// The key a download is checked against: the release key, unless a test sets another.
 static PUBLIC_KEY_IN_USE: Mutex<String> = Mutex::new(String::new());
 
+#[allow(dead_code)]
 #[cfg(test)]
 fn use_key_for_test(key: &str) {
     *PUBLIC_KEY_IN_USE.lock().unwrap() = key.to_owned();
@@ -385,7 +433,7 @@ async fn fetch_file(offer: &Offer, key: &str, dir: &std::path::Path) -> Result<P
         let have = data.len() as u64;
         with(|s| s.status.downloaded = have);
     }
-    verify(&data, key, &offer.signature)?;
+    verify_named(&data, key, &offer.signature, &name)?;
     std::fs::write(&part, &data).map_err(|e| e.to_string())?;
     let done = dir.join(&name);
     std::fs::rename(&part, &done).map_err(|e| e.to_string())?;
@@ -420,3 +468,28 @@ pub fn open_installer() -> Result<(), String> {
 #[cfg(test)]
 #[path = "updates_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod fetchable_tests {
+    #[test]
+    fn only_this_machine_may_be_reached_without_https() {
+        for ok in [
+            "https://x.example/feed.json",
+            "http://localhost/f",
+            "http://localhost:8080/f",
+            "http://127.0.0.1:1/f",
+            "http://[::1]:9/f",
+        ] {
+            assert!(super::fetchable(ok), "{ok}");
+        }
+        for bad in [
+            "http://localhost.evil.com/f",
+            "http://127.0.0.1.evil.com/f",
+            "http://localhost@evil.com/f",
+            "http://evil.com/f",
+            "ftp://localhost/f",
+        ] {
+            assert!(!super::fetchable(bad), "{bad}");
+        }
+    }
+}

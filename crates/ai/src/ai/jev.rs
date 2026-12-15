@@ -61,7 +61,12 @@ fn forced_off() -> bool {
 /// Same precedence the rest of the app uses: an explicitly configured key beats
 /// ambient environment state, so a user who sets one in Settings is not
 /// silently overridden by a stale shell variable.
+/// The Jev key: the one saved in the keychain from Settings, else an older one in `settings.json`, else
+/// `TYPESAFE_API_KEY`.
 pub async fn api_key() -> Option<String> {
+    if let Some(saved) = crate::host::stored_api_key(KEY_ID).filter(|k| !k.trim().is_empty()) {
+        return Some(saved);
+    }
     let from_settings = crate::host::read_settings_json()
         .await
         .get("jevApiKey")
@@ -70,6 +75,9 @@ pub async fn api_key() -> Option<String> {
         .filter(|k| !k.trim().is_empty());
     from_settings.or_else(|| std::env::var("TYPESAFE_API_KEY").ok().filter(|k| !k.trim().is_empty()))
 }
+
+/// Where the Jev key is kept among the saved keys.
+pub const KEY_ID: &str = "jev";
 
 /// Whether a Jev call is worth attempting right now.
 pub async fn available() -> bool {

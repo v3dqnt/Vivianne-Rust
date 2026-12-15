@@ -106,3 +106,32 @@ test('the council and the advisor read as a verdict, the question, and points un
   expect(screen.said()).not.toContain('Council verdict')
   screen.unmount()
 }, 60_000)
+
+test('a row says how it went: a ring while it runs, a quiet tick when it worked, Failed in words when it did not', async () => {
+  const screen = await open([
+    call('run', head('Ran'), null, null),
+    call('read', head('Read', ['2 lines', 'plain']), { kind: 'read', value: { rows: [[1, 'x']], notes: [] } }),
+    call('bad', head('Wrote', ['Failed', 'bad']), { kind: 'failed' }, 'no such folder', true),
+  ])
+  await screen.shows('no such folder')
+  expect(await screen.there('tool-status-run')).toBe(false)
+  expect(await screen.there('tool-running-run')).toBe(true)
+  expect(await screen.there('tool-badge-read')).toBe(true)
+  expect(screen.said()).not.toContain('Completed')
+  expect(await screen.there('tool-status-read')).toBe(true)
+  expect(await screen.there('tool-status-bad')).toBe(true)
+  expect(screen.said()).toContain('Failed')
+  screen.unmount()
+}, 120_000)
+
+test('a command that exits with a failure is Failed even though the call itself did not error, and a long command stays clear of the chip and pill', async () => {
+  const long = 'cd C:/Users/someone/Work/a-very-long-project-name/packages && find . -type f -name "*.ts" | xargs grep -n TODO | head -50'
+  const screen = await open([
+    { kind: 'tool', value: { id: 'sh', name: 'shell', args: {}, output: 'exit 1', is_error: false, details: null, header: { symbol: 'terminal', verb: 'Ran', target: long, chip: ['exit 1', 'bad'] }, body: null } },
+  ])
+  await screen.shows('exit 1')
+  expect(await screen.there('tool-status-sh')).toBe(true)
+  expect(screen.said()).toContain('Failed')
+  expect(screen.said()).not.toContain('Completed')
+  screen.unmount()
+}, 120_000)

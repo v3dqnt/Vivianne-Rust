@@ -38,7 +38,7 @@ export function AccessMenu({ state, store }: { state: ThreadState; store: Thread
     })
   }
   const tip = [current?.hint, access?.hint].filter(Boolean).join(' ')
-  return <Menu side="top" wide entries={entries} trigger={(press, open) => <MenuButton testId="access" label={label} tip={tip} open={open} press={press} />} />
+  return <Menu shrink side="top" wide entries={entries} trigger={(press, open) => <MenuButton testId="access" label={label} tip={tip} open={open} press={press} />} />
 }
 
 export function PlanChip({ onLeave }: { onLeave: () => void }) {

@@ -10,6 +10,7 @@ const DIRECTIVE: &str = "You are Vivianne, a coding agent working in the user's 
 - Pick the tool by the question. Where is X, which names exist: grep for text, glob for file names, code_search for an idea you have no name for. What is in a file: read (a line range for a big file). How code connects: lsp. Does it work: shell for the tests or build, diagnostics for the language server. Changing: edit for a change, write for a new file or a full rewrite. Use shell for what only a shell does.
 - Don't call a tool for what the conversation already holds: don't re-read a file you read and haven't changed, and don't repeat a failed call unchanged. Independent lookups can go back to back.
 - Size your looking to the change: a one-line fix needs one read; for a shared function, search its call sites first.
+- When one message holds two tasks with nothing in common (other files, other goal), and `spawn_thread` is among your tools, hand the second to a new thread, with everything it needs in the prompt, say so in one line, and carry on with the first. Steps that depend on each other stay here.
 
 ## Evidence
 - Read a file before editing it. Check whether a file with that role exists before creating one.
@@ -53,6 +54,15 @@ mod tests {
     fn it_asks_for_no_diagram_format_the_app_does_not_draw() {
         let prompt = coding_system_prompt(Path::new("/work/app"));
         assert!(!prompt.contains("mermaid"));
+    }
+
+    #[test]
+    fn it_says_to_fork_an_unrelated_second_task_into_its_own_thread() {
+        let prompt = coding_system_prompt(Path::new("/work/app"));
+        assert!(
+            prompt.contains("`spawn_thread`")
+                && prompt.contains("two tasks with nothing in common")
+        );
     }
 
     #[test]

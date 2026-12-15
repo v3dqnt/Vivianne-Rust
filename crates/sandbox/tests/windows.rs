@@ -237,3 +237,28 @@ async fn a_folder_that_may_not_be_granted_runs_nothing() {
     );
     assert!(!marker.exists());
 }
+
+#[tokio::test]
+async fn a_workspaces_git_folder_cannot_be_written_from_inside_the_sandbox() {
+    let scratch = Scratch::new("protect");
+    std::fs::create_dir_all(scratch.ws().join(".git")).expect("a .git folder");
+    let config = scratch.ws().join(".git").join("config");
+    let beside = scratch.ws().join("ok.txt");
+    let ran = run(
+        confined(
+            &powershell(&writes(&[&config, &beside])),
+            Mode::WorkspaceWrite,
+            &scratch.ws(),
+        )
+        .argv,
+        &scratch.ws(),
+    )
+    .await;
+    assert!(beside.exists(), "{}\n{}", ran.out, ran.err);
+    assert!(!config.exists(), "{}", ran.out);
+    assert!(
+        ran.out.contains(&format!("denied {}", config.display())),
+        "{}",
+        ran.out
+    );
+}

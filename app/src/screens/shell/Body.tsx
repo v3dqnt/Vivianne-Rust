@@ -19,7 +19,7 @@ import { fill } from '../../ui/layout'
 
 function FolderReviews({ folder, at, shell }: { folder: string; at?: number; shell: Shell }) {
   const [repo] = useState(() => repository(folder))
-  return <Reviews repository={repo} at={at} deliver={async (thread, text) => {
+  return <Reviews repository={repo} at={at} keep={folder} deliver={async (thread, text) => {
     await shell.session.app.handOver(thread, text)
     shell.openThread(thread, true)
   }} />
@@ -27,7 +27,7 @@ function FolderReviews({ folder, at, shell }: { folder: string; at?: number; she
 
 function FolderIssues({ folder }: { folder: string }) {
   const [repo] = useState(() => repository(folder))
-  return <Issues repository={repo} linear={linearIssues} />
+  return <Issues repository={repo} linear={linearIssues} keep={folder} />
 }
 
 function FolderGit({ folder }: { folder: string }) {
@@ -35,9 +35,9 @@ function FolderGit({ folder }: { folder: string }) {
   return <Git repository={repo} suggest={(base, branch) => suggestMessage(folder, true, base, branch)} />
 }
 
-function FolderPair({ folder, onBack }: { folder: string; onBack: () => void }) {
+function FolderPair({ folder, link, onBack, shared }: { folder: string; link?: string; onBack: () => void; shared?: ExploreCalls }) {
   const [calls] = useState(() => pairing(folder))
-  return <Pair calls={calls} watch={watchPairing} copy={copyText} onBack={onBack} />
+  return <Pair calls={calls} watch={watchPairing} copy={copyText} onBack={onBack} link={link} people={shared} />
 }
 
 export function Body({ shell, shared, onSettings }: { shell: Shell; shared?: ExploreCalls; onSettings?: () => void }) {
@@ -68,11 +68,11 @@ export function Body({ shell, shared, onSettings }: { shell: Shell; shared?: Exp
   if (!sidebar || !folder) return <Text tone="subtle">Reading…</Text>
   if (page.name === 'home' || page.name === 'explore') {
     const tab = page.name === 'explore' ? 'discover' : page.tab
-    return <Home key={`${tab ?? ''} ${page.project ?? ''}`} sidebar={sidebar} shared={shared} at={page.project} tab={tab} onNewThread={shell.newThread} onOpenThread={shell.openThread} onProject={shell.showFolder} />
+    return <Home key={`${tab ?? ''} ${page.project ?? ''}`} sidebar={sidebar} shared={shared} at={page.project} tab={tab} onNewThread={shell.newThread} onOpenThread={shell.openThread} onProject={shell.showFolder} onAddProject={() => void renderer.promptForPaths?.({ files: false, directories: true, prompt: 'Add' }).then(paths => paths?.[0] && shell.switchProject(paths[0]), error => shell.report(String(error?.message ?? error)))} />
   }
   if (page.name === 'changes') return <Changes key={folder} root={folder} onOpenPull={pull => shell.go({ name: 'reviews', pull })} />
   if (page.name === 'reviews') return <FolderReviews key={folder} folder={folder} at={page.pull} shell={shell} />
   if (page.name === 'issues') return <FolderIssues key={folder} folder={folder} />
   if (page.name === 'git') return <FolderGit key={folder} folder={folder} />
-  return <FolderPair key={folder} folder={folder} onBack={shell.back} />
+  return <FolderPair key={folder} folder={folder} link={page.name === 'pair' ? page.link : undefined} onBack={shell.back} shared={shared} />
 }

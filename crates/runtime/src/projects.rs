@@ -175,7 +175,7 @@ fn pair_in(
     std::fs::create_dir_all(folder)
         .map_err(|e| format!("Couldn't create the project folder: {e}"))?;
     let git = |args: &[&str]| {
-        vivianne_tools::proc::quiet_std("git")
+        vivianne_tools::proc::git_std(true)
             .args(args)
             .current_dir(folder)
             .output()

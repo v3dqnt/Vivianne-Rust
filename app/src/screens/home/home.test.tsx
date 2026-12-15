@@ -37,3 +37,15 @@ test('a thread is found by its title and opened, and an approval on another mach
   await inbox.shows('Nothing here yet')
   inbox.unmount()
 }, 120_000)
+
+test('a project is added from Your work', async () => {
+  const sidebar = {
+    workspace: '/work/sample', name: 'sample', banner: null, hue: 0.4, avatar: null, person: '', folders: [],
+    open: [], saved: [],
+  } as unknown as Sidebar
+  let added = 0
+  const screen = await mount(<Home sidebar={sidebar} tab="library" onNewThread={() => {}} onProject={() => {}} onOpenThread={() => {}} onAddProject={() => void added++} />)
+  await screen.press('library-add-project')
+  expect(added).toBe(1)
+  screen.unmount()
+}, 120_000)

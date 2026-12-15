@@ -73,6 +73,7 @@ fn by_path(moments: &[Moment], thread: &str, turn: u64) -> BTreeMap<String, Vec<
     found
 }
 
+#[allow(clippy::naive_bytecount)]
 fn lines(recording: &Recording, content: &Content) -> usize {
     match content {
         Content::Stored { .. } => recording
@@ -113,6 +114,7 @@ impl Recording {
     ///
     /// # Errors
     /// No history can be kept for the folder.
+    #[allow(clippy::expect_used)]
     pub fn plan_since(&self, thread: &str, turn: u64) -> Result<Vec<Planned>, String> {
         let Some(timeline) = self.moments_since(None, 1_000)? else {
             return Ok(Vec::new());

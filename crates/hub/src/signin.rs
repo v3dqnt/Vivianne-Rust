@@ -304,7 +304,10 @@ fn refused(failed: &Failed) -> Response {
 pub struct SignIns {
     provider: Option<Box<dyn IdentityProvider>>,
     realtime: Option<Minter>,
+    /// Where the channel is, said with each token: the Supabase address and its publishable key.
+    channel: Option<(String, String)>,
     pictures: Option<Uploads>,
+    github: Option<crate::github::Github>,
     sessions: Option<SessionVerifier>,
     slots: Semaphore,
     /// The request limits live here because this is the one piece of per-process state every host already holds.
@@ -327,7 +330,10 @@ impl SignIns {
         Self {
             provider,
             realtime: None,
+            channel: None,
             pictures: None,
+            // Public reads only; a host with a token gives it through `with_github`.
+            github: crate::github::Github::new(None).ok(),
             sessions: None,
             slots: Semaphore::new(AT_ONCE),
             limits: Limits::new(),
@@ -347,11 +353,34 @@ impl SignIns {
         self
     }
 
+    /// Says with each realtime token where the channel is: `address` is `https://<ref>.supabase.co`, `key` the
+    /// publishable one. Both are public.
+    #[must_use]
+    pub fn with_channel(mut self, address: &str, key: &str) -> Self {
+        self.channel = Some((address.trim_end_matches('/').to_owned(), key.to_owned()));
+        self
+    }
+
     /// Turns on `POST /v1/me/picture`: an upload address in the file storage for the caller's own photo or banner.
     #[must_use]
     pub fn with_pictures(mut self, uploads: Uploads) -> Self {
         self.pictures = Some(uploads);
         self
+    }
+
+    /// Reads project pages' contributors and releases from GitHub with the operator's `github` client.
+    #[must_use]
+    pub fn with_github(mut self, github: crate::github::Github) -> Self {
+        self.github = Some(github);
+        self
+    }
+
+    pub(crate) fn github(&self) -> Option<&crate::github::Github> {
+        self.github.as_ref()
+    }
+
+    pub(crate) fn uploads(&self) -> Option<&Uploads> {
+        self.pictures.as_ref()
     }
 
     /// Whether `POST /v1/me/picture` is set up, so a host can skip the storage lookup when it is not.
@@ -469,7 +498,12 @@ impl SignIns {
         };
         // No slot is taken: signing is local and quick, and a flood of sign-ins must not stop the channel refreshing.
         match minter.mint(&user.0, now) {
-            Ok((token, expires_at)) => answer(&RealtimeToken { token, expires_at }),
+            Ok((token, expires_at)) => answer(&RealtimeToken {
+                token,
+                expires_at,
+                url: self.channel.as_ref().map(|c| c.0.clone()),
+                key: self.channel.as_ref().map(|c| c.1.clone()),
+            }),
             Err(_) => said(503, "a token could not be made"),
         }
     }

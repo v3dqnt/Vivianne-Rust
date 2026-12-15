@@ -119,6 +119,10 @@ pub struct Project {
     /// `owner/name` on github.com, as [`crate::repository::parse`] gives it. For members only: never in a listing.
     #[serde(default)]
     pub repository: Option<String>,
+    /// Set only by the service, once the GitHub App installation shows it can reach [`Self::repository`]: until then
+    /// the repository's main-branch news is not delivered to this project (migration 10). Cleared when the name changes.
+    #[serde(default)]
+    pub repository_verified: bool,
     pub visibility: Visibility,
     pub lifecycle: Lifecycle,
     pub join_policy: JoinPolicy,
@@ -153,6 +157,24 @@ pub enum Invalid {
     Tags,
     #[error("a repository is owner/name on github.com, or its address")]
     Repository,
+    #[error("that is not a picture uploaded for this project")]
+    MediaFile,
+    #[error("a video is an https address of at most 500 characters")]
+    VideoLink,
+    #[error("a caption is at most 200 characters on one line")]
+    Caption,
+    #[error("a project shows one icon, up to 12 screenshots and up to 4 videos")]
+    MediaFull,
+    #[error("a version is 1 to 40 characters on one line")]
+    Version,
+    #[error("a release date is a day written as YYYY-MM-DD")]
+    ReleaseDate,
+    #[error("release notes are at most 20000 characters, with no control characters but new lines")]
+    Notes,
+    #[error("a project keeps at most 200 changelog entries")]
+    ChangelogFull,
+    #[error("a check sends at most 50 findings")]
+    Findings,
 }
 
 /// Checks the text a person typed before it becomes a public listing.

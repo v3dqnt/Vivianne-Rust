@@ -28,6 +28,10 @@ pub struct SubagentLine {
     pub state: String,
     pub tool_calls: u32,
     pub seconds: u64,
+    /// It leads a squad in a hive.
+    pub foreman: bool,
+    /// The foreman whose squad it works in, by id.
+    pub squad: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +89,7 @@ fn subagents(thread: &str) -> Vec<SubagentLine> {
             description: handle.description.clone(),
             running: !status.is_done(),
             state: match status {
+                Status::Running if handle.waiting() => "waiting its turn".to_owned(),
                 Status::Running => "running".to_owned(),
                 Status::Completed(_) => "completed".to_owned(),
                 Status::Failed(why) => format!("failed: {why}"),
@@ -92,6 +97,8 @@ fn subagents(thread: &str) -> Vec<SubagentLine> {
             },
             tool_calls,
             seconds,
+            foreman: crate::orchestration::hive::is_foreman(&handle.id),
+            squad: crate::orchestration::hive::squad_of(&handle.id),
         }
     };
     let all: Vec<SubagentLine> = Registry::global()

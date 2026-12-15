@@ -49,7 +49,7 @@ test('Settings opens as a box over the window, and closes back to the project', 
 test('the shortcuts show and hide the sidebar and the terminal, start a chat and switch project', async () => {
   const screen = await open()
   screen.keys('ctrl-b')
-  expect(await screen.there('workspace')).toBe(false)
+  await screen.until(async () => !(await screen.there('workspace')))
   screen.keys('ctrl-b')
   await screen.until(() => screen.there('workspace'))
 
@@ -90,7 +90,7 @@ test('a shortcut the person changed is the one that works', async () => {
   screen.keys('ctrl-b')
   expect(await screen.there('workspace')).toBe(true)
   screen.keys('ctrl-shift-y')
-  expect(await screen.there('workspace')).toBe(false)
+  await screen.until(async () => !(await screen.there('workspace')))
   screen.unmount()
 }, 120_000)
 

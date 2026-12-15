@@ -46,10 +46,12 @@ impl Transport for InMemory {
     }
 }
 
+#[allow(clippy::expect_used)]
 fn hub() -> InMemory {
     InMemory(Arc::new(Database::in_memory().expect("opens")))
 }
 
+#[allow(clippy::expect_used)]
 fn client(hub: &InMemory, user: Option<&str>) -> Service {
     let token = user.map(|u| hub.0.issue_token(&u.into(), 0, 1_000_000).expect("issued"));
     let transport: Arc<dyn Transport> = Arc::new(hub.clone());
@@ -72,6 +74,7 @@ fn listing() -> Value {
 
 #[async_trait]
 impl Transport for StandIn {
+    #[allow(clippy::unwrap_used)]
     async fn send(&self, request: &Request, bearer: Option<&str>) -> Result<(u16, Value), String> {
         self.asked.lock().unwrap().push(format!(
             "{} {} {}",
@@ -340,4 +343,49 @@ fn an_address_that_may_not_be_used_is_refused_before_anything_is_saved() {
             .expect("json")
             .contains("secret")
     );
+}
+
+#[test]
+fn changes_made_while_editing_wait_in_a_draft_until_published() {
+    let hub = hub();
+    let dir = std::env::temp_dir().join(format!("viv-drafts-{}", std::process::id()));
+    let owner = Explore::with_service(client(&hub, Some("owner"))).with_drafts_in(dir.clone());
+    block_on(owner.refresh());
+    owner.new_project();
+    block_on(owner.submit(named("Chart Maker")));
+    let videos = |e: &Explore| {
+        e.page()
+            .open
+            .expect("open")
+            .showcase
+            .expect("page")
+            .videos
+            .len()
+    };
+    assert_eq!(videos(&owner), 0);
+
+    owner.start_editing();
+    block_on(owner.add_video("https://youtu.be/abc".to_owned(), String::new()));
+    owner.edit_project();
+    block_on(owner.submit(named("Chart Maker 2")));
+    let page = owner.page().open.expect("open");
+    assert_eq!(page.name, "Chart Maker 2");
+    assert_eq!(page.showcase.expect("page").videos.len(), 1);
+    assert_eq!(page.draft.expect("a draft").changes, 2);
+
+    // The service still has the live page: the draft stays here.
+    let service = client(&hub, Some("owner"));
+    let id = vivianne_projects::model::ProjectId(page.id.clone());
+    let live = |s: &Service| {
+        let name = block_on(s.project(&id)).expect("read").listing().name;
+        (name, block_on(s.page(&id)).expect("page").media.len())
+    };
+    assert_eq!(live(&service), ("Chart Maker".to_owned(), 0));
+
+    block_on(owner.publish_draft());
+    let page = owner.page();
+    assert_eq!(page.problem, None);
+    assert!(page.open.expect("open").draft.is_none());
+    assert_eq!(live(&service), ("Chart Maker 2".to_owned(), 1));
+    let _ = std::fs::remove_dir_all(dir);
 }

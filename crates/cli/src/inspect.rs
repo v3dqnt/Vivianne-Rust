@@ -39,6 +39,7 @@ fn workspace() -> std::path::PathBuf {
     std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
 }
 
+#[allow(clippy::map_unwrap_or)]
 /// `viv status [--json]`
 pub fn status(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -71,6 +72,7 @@ fn check(name: &str, ok: bool, detail: impl Into<String>) -> Value {
     json!({"name": name, "ok": ok, "detail": detail.into()})
 }
 
+#[allow(clippy::format_push_string)]
 /// `viv doctor [--json]`: what is wrong, if anything. Exits 1 when a check fails.
 pub fn doctor(mut args: Vec<String>) -> Result<bool, Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -166,6 +168,7 @@ fn which_ssh() -> bool {
         .is_ok()
 }
 
+#[allow(clippy::format_push_string)]
 /// `viv config list [--show-origin] [--json]`
 pub fn config_cmd(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -209,6 +212,7 @@ pub fn config_cmd(mut args: Vec<String>) -> Result<(), Usage> {
     Ok(())
 }
 
+#[allow(clippy::format_push_string)]
 /// `viv sessions [--limit N] [--json]`: saved threads, newest first.
 pub fn sessions(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -245,6 +249,7 @@ pub fn sessions(mut args: Vec<String>) -> Result<(), Usage> {
     Ok(())
 }
 
+#[allow(clippy::format_push_string)]
 /// `viv session <id> [--tail N] [--json]`: one saved thread.
 pub fn session(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -288,6 +293,7 @@ pub fn session(mut args: Vec<String>) -> Result<(), Usage> {
     Ok(())
 }
 
+#[allow(clippy::format_push_string)]
 /// `viv profiles [--json]`
 pub fn profiles_cmd(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -318,6 +324,7 @@ pub fn profiles_cmd(mut args: Vec<String>) -> Result<(), Usage> {
     Ok(())
 }
 
+#[allow(clippy::format_collect, clippy::too_many_lines)]
 /// `viv thread list|events|fork|mention`: this project's saved conversations as numbered events, branched at a turn, or
 /// named in a message.
 ///
@@ -524,5 +531,52 @@ pub fn thread_cmd(mut args: Vec<String>) -> Result<(), Usage> {
             "thread needs `list`, `events`, `stats`, `outline`, `fork`, `search`, `trace`, `event`, `export`, `generations` or `mention`, got `{}`",
             other.unwrap_or("nothing")
         ))),
+    }
+}
+
+/// `viv trust [<folder>] [--remove] [--check]`: trusts a project folder (the current one by default), so its own
+/// programs may run: its language servers, `node_modules/.bin` and `.venv` tools, and its saved memory. `--check`
+/// only says whether it is trusted (exit 1 when not); `--remove` stops trusting it.
+pub fn trust_cmd(mut args: Vec<String>) -> Result<bool, Usage> {
+    let remove = take_switch(&mut args, "--remove");
+    let check = take_switch(&mut args, "--check");
+    if remove && check {
+        return Err(Usage("trust takes --remove or --check, not both".into()));
+    }
+    if args.len() > 1 {
+        return Err(Usage(format!(
+            "trust takes one folder, got `{}`",
+            args.join(" ")
+        )));
+    }
+    let folder = args
+        .first()
+        .map_or_else(workspace, std::path::PathBuf::from);
+    let shown = folder.display().to_string();
+    let spelled = folder.to_string_lossy().into_owned();
+    if check {
+        let trusted = vivianne_tools::host::project_trusted(&spelled);
+        println!(
+            "{shown}: {}",
+            if trusted { "trusted" } else { "not trusted" }
+        );
+        return Ok(trusted);
+    }
+    match vivianne_tools::host::set_project_trusted(&spelled, !remove) {
+        Ok(()) => {
+            println!(
+                "{shown}: {}",
+                if remove {
+                    "no longer trusted"
+                } else {
+                    "trusted: its own language servers, tools and memory may now run"
+                }
+            );
+            Ok(true)
+        }
+        Err(why) => {
+            eprintln!("viv: {why}");
+            Ok(false)
+        }
     }
 }

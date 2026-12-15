@@ -50,10 +50,9 @@ impl Runner {
         options: RunOptions<'_>,
     ) -> Result<RunResult, String> {
         let cap = options.max_bytes.unwrap_or(self.output_max_bytes);
-        let mut cmd = vivianne_tools::proc::quiet("git");
-        cmd.args(args)
+        let mut cmd = vivianne_tools::proc::git(true);
+        cmd.args(vivianne_tools::proc::no_ext_diff(args))
             .current_dir(options.cwd.unwrap_or(cwd))
-            .env("GIT_CONFIG_COUNT", "0")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("LC_ALL", "C")
@@ -428,7 +427,7 @@ pub async fn ignored_paths(
 /// Whether a git executable runs here. One that does not (the macOS developer-tools stub fails until the tools are
 /// installed) counts as absent, and the recorder then lists file-tool edits only.
 pub async fn available() -> bool {
-    let probe = vivianne_tools::proc::quiet("git")
+    let probe = vivianne_tools::proc::git(true)
         .arg("--version")
         .stdin(Stdio::null())
         .output();

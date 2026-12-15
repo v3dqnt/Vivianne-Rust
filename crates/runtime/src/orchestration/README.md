@@ -6,6 +6,8 @@ Subagents and threads working together: starting a subagent with a profile, coll
 - `coding.rs`: the driver for a coding agent over ACP.
 - `spawner.rs`: the agent a subagent of Vivianne's own runs as.
 - `tools.rs`: `task` and the tools that collect and stop.
+- `hive.rs`: foremen and their squads (at most 16 workers each); a worker is told its squad's area. Past the live limit, subagents wait their turn (up to 512).
+- `comb.rs`: where a subagent's whole answer and transcript are kept; a long answer goes back in parts, read with `comb_read`.
 - `threads.rs`: thread messaging; not offered yet.
 - `profiles.rs`: the kinds of subagent.
 - `team/`: the shared task board; see its README.

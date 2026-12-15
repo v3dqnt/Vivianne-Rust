@@ -21,6 +21,14 @@ export function ReliabilityPage({ api }: PageProps) {
         {page => (
           <>
             <FailureRules page={page} api={api} run={(what, work) => of.run(what, work)} />
+            <Group title="Watch" hint="Cheap models check the agent's work as it goes and nudge it.">
+              <Line label="Watch the agent" hint="Asks the agent to prove what it says is done, to stop repeating a failing step, to put back tests it weakened, and to get back to your request when it drifts. Drift checks use your helper model; the rest uses Jev or Laya when you have them, else simple rules. Takes effect in new conversations.">
+                <Switch testId="watch" label="Watch the agent" on={page.watch} onChange={on => void of.run('Saving', () => api.settings.setWatch(on))} />
+              </Line>
+              <Line label="Keep the watch's judgements" hint="Each one is saved on this machine, keys and tokens masked, as training data for a Vivianne model of its own. Nothing is uploaded.">
+                <Switch testId="watch-ledger" label="Keep the watch's judgements" on={page.watchLedger} onChange={on => void of.run('Saving', () => api.settings.setWatchLedger(on))} />
+              </Line>
+            </Group>
             <Group title="Old conversations" hint="A conversation untouched for 90 days shrinks to its name, a summary and a context file.">
               <Line label="Shrink old conversations" hint="Up to 5 a day while the app is idle. A summary is written by your current chat model from a masked excerpt, which may go to a different provider than the one the conversation used. The whole conversation is kept compressed for 30 days.">
                 <Switch testId="archive-old-threads" label="Shrink old conversations" on={page.archiveOldThreads} onChange={on => void of.run('Saving', () => api.settings.setArchiveOldThreads(on))} />

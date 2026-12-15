@@ -47,11 +47,8 @@ pub fn load_or_create_at(path: &Path) -> Result<SecretKey, String> {
         return Ok(SecretKey::from_bytes(&bytes));
     }
     let key = SecretKey::generate();
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| format!("couldn't create {}: {e}", dir.display()))?;
-    }
-    std::fs::write(path, to_hex(&key.to_bytes()))
+    // A private key: owner-only from the moment it is written.
+    vivianne_ai::paths::write_private(path, to_hex(&key.to_bytes()).as_bytes())
         .map_err(|e| format!("couldn't save the pairing identity: {e}"))?;
     Ok(key)
 }

@@ -66,6 +66,7 @@ pub fn shrinks(summary: &str, replaced_tokens: u32) -> bool {
 /// The conversation as text for the summariser: what was said in full, tool results cut to `preview` characters
 /// (a failure keeps twice that).
 #[must_use]
+#[allow(clippy::format_push_string, clippy::semicolon_if_nothing_returned)]
 pub fn render_transcript(messages: &[Message], preview: usize) -> String {
     let mut out = String::new();
     for message in messages {

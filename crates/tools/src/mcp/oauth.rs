@@ -19,12 +19,14 @@ pub struct OAuthTokens {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[allow(clippy::struct_field_names)]
 struct AuthServerMetadata {
     authorization_endpoint: String,
     token_endpoint: String,
     registration_endpoint: Option<String>,
 }
 
+#[allow(clippy::map_unwrap_or)]
 fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -51,12 +53,12 @@ async fn save_tokens_for(server_name: &str, tokens: &OAuthTokens) -> Result<(), 
             .await
             .map_err(|e| e.to_string())?;
     }
-    tokio::fs::write(
-        tokens_path(),
-        serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?,
-    )
-    .await
-    .map_err(|e| e.to_string())
+    let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
+    let path = tokens_path();
+    tokio::task::spawn_blocking(move || crate::host::write_private(&path, text.as_bytes()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 pub async fn load_tokens_for(server_name: &str) -> Option<OAuthTokens> {
@@ -113,6 +115,7 @@ async fn discover(resource_url: &str) -> Result<AuthServerMetadata, String> {
 /// `resource_url`: discover endpoints, open the authorization URL in the
 /// user's browser, wait for the redirect on a local one-shot listener,
 /// exchange the code for tokens, and persist them.
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub async fn authorize(
     server_name: &str,
     resource_url: &str,
@@ -187,6 +190,7 @@ pub async fn authorize(
 
 /// Accept exactly one HTTP GET on `listener`, parse `?code=&state=` off the
 /// request line, verify `state`, and respond with a small confirmation page.
+#[allow(clippy::duration_suboptimal_units)]
 async fn wait_for_callback(listener: TcpListener, expected_state: &str) -> Result<String, String> {
     let (mut stream, _) =
         tokio::time::timeout(std::time::Duration::from_secs(300), listener.accept())
@@ -226,6 +230,11 @@ async fn wait_for_callback(listener: TcpListener, expected_state: &str) -> Resul
         .ok_or_else(|| "no 'code' in OAuth redirect".to_string())
 }
 
+#[allow(
+    clippy::format_push_string,
+    clippy::semicolon_if_nothing_returned,
+    clippy::uninlined_format_args
+)]
 fn urlencoding_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {

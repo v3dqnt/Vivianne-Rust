@@ -13,6 +13,7 @@ use crate::chat::{failed, json};
 use crate::job::Job;
 use crate::settings::change;
 
+#[allow(dead_code)]
 fn kind(which: &str) -> std::result::Result<Kind, String> {
     match which {
         "avatar" => Ok(Kind::Avatar),
@@ -21,6 +22,7 @@ fn kind(which: &str) -> std::result::Result<Kind, String> {
     }
 }
 
+#[allow(dead_code)]
 #[napi(catch_unwind)]
 pub fn profile_page() -> Result<String> {
     let shown = profile::current();
@@ -30,21 +32,25 @@ pub fn profile_page() -> Result<String> {
     )
 }
 
+#[allow(clippy::needless_pass_by_value, dead_code)]
 #[napi(catch_unwind)]
 pub fn set_profile_name(name: String) -> Result<()> {
     profile::set_name(&name).map_err(failed)
 }
 
+#[allow(clippy::needless_pass_by_value, dead_code)]
 #[napi(catch_unwind)]
 pub fn set_profile_bio(bio: String) -> Result<()> {
     profile::set_bio(&bio).map_err(failed)
 }
 
+#[allow(dead_code)]
 #[napi(catch_unwind)]
 pub fn clear_profile_pictures() -> Result<()> {
     profile::clear_pictures().map_err(failed)
 }
 
+#[allow(clippy::needless_pass_by_value, dead_code)]
 /// The picture's size and the shape asked for, once it is one that can be used.
 #[napi(catch_unwind)]
 pub fn check_picture(which: String, path: String) -> Result<String> {
@@ -53,6 +59,7 @@ pub fn check_picture(which: String, path: String) -> Result<String> {
     json(&serde_json::json!({ "width": width, "height": height, "shape": shape }))
 }
 
+#[allow(dead_code)]
 /// Keeps the part of the picture under the frame: `zoom` times smaller than the biggest that fits, centred on
 /// `(x, y)` in the picture's pixels.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]

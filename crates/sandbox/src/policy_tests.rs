@@ -134,3 +134,31 @@ fn escalation_needs_both_arguments_and_only_goes_wider_with_approval() {
     });
     assert_eq!(same, Ok(Some(Mode::WorkspaceWrite)));
 }
+
+#[test]
+fn a_protected_name_made_during_a_command_is_moved_aside_not_deleted() {
+    let root = std::env::temp_dir().join(format!("viv-guard-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join(".git")).expect("made");
+    let policy = Policy::new(Mode::WorkspaceWrite, &root, &[]).expect("policy");
+    let guard = policy.guard().expect("guard");
+    assert!(
+        guard.release().is_empty(),
+        "what was already there is left alone"
+    );
+    std::fs::create_dir_all(root.join(".cargo")).expect("made");
+    std::fs::write(root.join(".cargo").join("config.toml"), "x").expect("written");
+    let moved = guard.release();
+    assert_eq!(moved.len(), 1);
+    assert!(!root.join(".cargo").exists() && moved[0].join("config.toml").exists());
+    assert!(root.join(".git").exists());
+    let later = policy.guard().expect("guard");
+    note_unconfined();
+    std::fs::create_dir_all(root.join(".vscode")).expect("made");
+    assert!(
+        later.release().is_empty(),
+        "a full-access run may have made it"
+    );
+    assert!(root.join(".vscode").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}

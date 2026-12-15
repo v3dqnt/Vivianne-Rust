@@ -27,6 +27,8 @@ export interface Reliability {
     maxWait: number
   }[]
   toolTuning: boolean
+  watch: boolean
+  watchLedger: boolean
   hivemind: boolean
   hivemindModel: string
   hivemindRecords: number

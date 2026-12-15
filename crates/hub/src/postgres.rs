@@ -42,6 +42,8 @@ pub struct Postgres {
     runtime: Runtime,
     /// Opened when first needed, and again if it has dropped.
     client: Mutex<Option<Client>>,
+    /// Who may decide held projects (`HUB_REVIEWERS`).
+    reviewers: Vec<UserId>,
 }
 
 impl std::fmt::Debug for Postgres {
@@ -315,6 +317,7 @@ impl Postgres {
             schema: schema.to_owned(),
             runtime,
             client: Mutex::new(None),
+            reviewers: crate::reviews::reviewers_from_env(),
         })
     }
 
@@ -584,8 +587,16 @@ impl Store for Postgres {
     }
 }
 
+#[path = "postgres_friends.rs"]
+mod friends_on_postgres;
+#[path = "postgres_pages.rs"]
+mod pages_on_postgres;
 #[path = "postgres_people.rs"]
 mod people_on_postgres;
+#[path = "postgres_reviews.rs"]
+mod reviews_on_postgres;
+#[path = "postgres_showcase.rs"]
+mod showcase;
 #[cfg(test)]
 #[path = "postgres_tests.rs"]
 mod tests;

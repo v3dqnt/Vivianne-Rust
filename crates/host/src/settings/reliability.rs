@@ -44,6 +44,8 @@ pub struct Reliability {
     /// What to do about each kind of failure: tries, waits, and where to go after.
     pub rules: Vec<super::failure_rules::RuleView>,
     pub tool_tuning: bool,
+    pub watch: bool,
+    pub watch_ledger: bool,
     pub archive_old_threads: bool,
     pub reflect_on_use: bool,
     pub hivemind: bool,
@@ -176,6 +178,8 @@ pub fn read_in(settings: &Value) -> Reliability {
     Reliability {
         rules: super::failure_rules::rules_in(settings),
         tool_tuning: env::tool_tuning_in(settings),
+        watch: env::watch_in(settings),
+        watch_ledger: env::watch_ledger_in(settings),
         archive_old_threads: env::archive_old_threads_in(settings),
         reflect_on_use: env::reflect_on_use_in(settings),
         hivemind: env::hivemind_in(settings),
@@ -207,6 +211,20 @@ pub fn read_in(settings: &Value) -> Reliability {
 #[must_use]
 pub fn read() -> Reliability {
     read_in(&super::stored())
+}
+
+/// # Errors
+/// When it could not be written.
+pub async fn set_watch(on: bool) -> Result<(), String> {
+    vivianne_runtime::watch::set_enabled(on);
+    super::save(move |s| env::set_watch_in(s, on)).await
+}
+
+/// # Errors
+/// When it could not be written.
+pub async fn set_watch_ledger(on: bool) -> Result<(), String> {
+    vivianne_runtime::watch::ledger::set_enabled(on);
+    super::save(move |s| env::set_watch_ledger_in(s, on)).await
 }
 
 /// # Errors

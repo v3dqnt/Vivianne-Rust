@@ -11,7 +11,7 @@ import { Settings } from './Settings'
 const folder = () => mkdtempSync(join(tmpdir(), 'viv-settings-'))
 
 const ORDER = [
-  'account', 'appearance', 'characters', 'layout',
+  'account', 'appearance', 'layout',
   'providers', 'reliability', 'memory', 'skills', 'automations',
   'computer', 'web', 'connections', 'source-control',
   'diagnostics', 'components', 'updates',
@@ -48,7 +48,7 @@ test('a page that cannot install says so, and Updates says the version', async (
 
 const service = (user: string | null) => {
   const page = { connected: true, address: 'x', defaultAddress: true, connecting: false, account: { user, shown: user, signInHost: null, waiting: null } } as never
-  return () => ({ page: () => page, run: async () => page, question: () => null })
+  return () => ({ page: () => page, run: async () => page, question: () => null, crowd: () => ({ signedIn: false, handle: null, projects: [], friends: { handle: null, friends: [], asked_me: [], i_asked: [] }, friendsMissing: false, onlineMissing: false, problem: null }) })
 }
 
 test('Account shows no profile until you have signed in, then shows it', async () => {

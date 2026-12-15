@@ -39,6 +39,26 @@ pub fn open_address(address: &str) -> Result<(), String> {
     open_apps::open_url(address)
 }
 
+/// Opens a file the agent made (under `~/.viv/agent/media/`) in the system's own player, or shows it in its folder.
+/// Only those files: a path from anywhere else is refused, so this never runs a program.
+///
+/// # Errors
+/// A path outside the media folder, a file that is not there, or nothing could open it.
+pub fn open_media(path: &Path, show_in_folder: bool) -> Result<(), String> {
+    let root = vivianne_ai::paths::viv_home_path(&["agent", "media"]);
+    let (Ok(root), Ok(file)) = (root.canonicalize(), path.canonicalize()) else {
+        return Err("That file is not there any more.".to_owned());
+    };
+    if !file.starts_with(&root) || !file.is_file() {
+        return Err("Only files the agent made are opened from the chat.".to_owned());
+    }
+    if show_in_folder {
+        open_apps::reveal(&file)
+    } else {
+        open_apps::open_default(&file)
+    }
+}
+
 fn openable(address: &str) -> bool {
     if address.starts_with("https://") {
         return true;

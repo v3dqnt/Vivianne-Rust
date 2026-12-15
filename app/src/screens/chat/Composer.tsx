@@ -10,9 +10,10 @@ import { ring } from '../../ui/raised'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Attachments } from './Attachments'
+import { ConsultButton, consulting } from './ConsultButton'
 import { ModelMenu } from './ModelMenu'
 import { Offered } from './Offered'
-import { ProjectMenu, type Place } from './ProjectMenu'
+import type { Place } from './ProjectMenu'
 import { QuoteCards } from './QuoteCards'
 import type { ThreadState, ThreadStore } from './store'
 
@@ -112,16 +113,23 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
         />
         </div>
         <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2, minWidth: 0 }}>
+          {/* When the box is narrow the left side gives way: its words shrink, the project's first, and what still does not
+              fit is cut at the group's edge, so nothing is drawn over the model or the send button. */}
+          <div testId="composer-left" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2, minWidth: 0, flexShrink: 1, overflow: 'hidden' }}>
             <IconButton testId="attach" icon="plus" label="Attach files" box={28 * scale} glyph={16 * scale} onPress={() => void attach()} />
-            <AccessMenu state={state} store={store} />
+            <div style={{ display: 'flex', minWidth: 0, flexShrink: 1 }}>
+              <AccessMenu state={state} store={store} />
+            </div>
             {state.controls.mode === 'plan' && <PlanChip onLeave={store.leavePlan} />}
-            {place && <ProjectMenu place={place} branch={state.figures?.branch ?? null} />}
           </div>
           <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 2 }}>
-            <ModelMenu state={state} store={store} onSettings={onSettings} />
+            <div style={{ display: 'flex', minWidth: 0, flexShrink: 1 }}>
+              <ModelMenu state={state} store={store} onSettings={onSettings} />
+            </div>
             <IconButton testId="voice" icon="mic" label="Voice input is not available yet" box={28 * scale} glyph={16 * scale} disabled onPress={() => {}} />
-            {state.running ? (
+            {state.running && consulting(state.items) ? (
+              <ConsultButton who={consulting(state.items)!} box={28 * scale} onStop={store.stop} />
+            ) : state.running ? (
               <IconButton testId="stop" icon="stop" label="Stop" primary round box={28 * scale} glyph={16 * scale} onPress={store.stop} />
             ) : (
               <IconButton testId="send" icon="arrowUp" label="Send" primary round box={28 * scale} glyph={16 * scale} disabled={!canSend} onPress={store.send} />

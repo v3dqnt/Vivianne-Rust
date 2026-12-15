@@ -88,6 +88,7 @@ pub fn glob_match(pattern: &str, name: &str) -> bool {
 
 /// Which of a folder's files are new or changed since `seen`, updating it. The first look only records. A file
 /// modified in the last few seconds waits for the next look, so one still being written is not picked up half done.
+#[allow(clippy::implicit_hasher)]
 pub fn changed_files(
     listing: &[(String, u64)],
     seen: &mut Option<HashMap<String, u64>>,
@@ -180,6 +181,7 @@ static LOCK: Mutex<()> = Mutex::new(());
 
 /// The list as `read` has it, but a file that is there and cannot be understood is moved aside first, so the next
 /// write does not replace the person's automations with an empty list.
+#[allow(clippy::single_match_else)]
 fn read_keeping_a_bad_file(path: &std::path::Path) -> Vec<Automation> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Vec::new();
@@ -556,6 +558,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::manual_string_new)]
     fn a_bad_automation_is_refused() {
         let file = scratch();
         assert!(

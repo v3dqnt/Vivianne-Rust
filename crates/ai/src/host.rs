@@ -279,6 +279,79 @@ pub fn reembed_everywhere(app: &Events) {
 pub mod download {
     //! Resumable model downloads with progress events.
 
+    /// The SHA-256 GitHub publishes for a release file (`"digest": "sha256:<hex>"`), or why there is none. A program
+    /// is never unpacked and run without one.
+    ///
+    /// # Errors
+    /// The release lists no digest for the file.
+    pub fn github_digest(asset: &serde_json::Value) -> Result<String, String> {
+        asset["digest"]
+            .as_str()
+            .and_then(|d| d.strip_prefix("sha256:"))
+            .filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()))
+            .map(str::to_ascii_lowercase)
+            .ok_or_else(|| {
+                "The release doesn't publish a checksum for this file, so it wasn't installed."
+                    .to_owned()
+            })
+    }
+
+    /// Whether the file at `path` has this SHA-256.
+    ///
+    /// # Errors
+    /// The file can't be read, or its checksum differs (it is then deleted).
+    pub fn check_sha256(path: &Path, expected: &str) -> Result<(), String> {
+        use sha2::{Digest as _, Sha256};
+        let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let mut hasher = Sha256::new();
+        std::io::copy(&mut file, &mut hasher).map_err(|e| e.to_string())?;
+        let got: String = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        if got == expected.to_ascii_lowercase() {
+            Ok(())
+        } else {
+            let _ = std::fs::remove_file(path);
+            Err("The download's checksum doesn't match what the release publishes, so it was deleted.".to_owned())
+        }
+    }
+
+    /// Unpacks a ZIP into `target` one entry at a time: a name that would land outside `target` (absolute, `..`) and
+    /// any symbolic link are skipped, and no permission bits are taken from the archive (setuid included).
+    ///
+    /// # Errors
+    /// The archive or a file in it can't be read or written.
+    pub fn unpack_zip(zip_path: &Path, target: &Path) -> Result<(), String> {
+        let file = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+        let mut archive = zip::ZipArchive::new(file)
+            .map_err(|e| format!("The download isn't a valid archive: {e}"))?;
+        for at in 0..archive.len() {
+            let mut entry = archive.by_index(at).map_err(|e| e.to_string())?;
+            let Some(name) = entry.enclosed_name() else {
+                continue;
+            };
+            let is_link = entry
+                .unix_mode()
+                .is_some_and(|m| m & 0o170_000 == 0o120_000);
+            if is_link {
+                continue;
+            }
+            let out = target.join(name);
+            if entry.is_dir() {
+                std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+                continue;
+            }
+            if let Some(parent) = out.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let mut written = std::fs::File::create(&out).map_err(|e| e.to_string())?;
+            std::io::copy(&mut entry, &mut written).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
     use super::{
         AsyncWriteExt, Events, HashSet, LazyLock, Mutex, Path, PathBuf, PoisonError, Serialize,
         StreamExt,
@@ -568,5 +641,47 @@ mod tests {
             written,
             json!({"sandbox": "read-only", "shellTimeoutSecs": 30})
         );
+    }
+}
+
+#[cfg(test)]
+mod download_safety_tests {
+    use super::download::{check_sha256, github_digest, unpack_zip};
+    use std::io::Write as _;
+
+    #[test]
+    fn an_archive_cannot_write_outside_its_folder_or_leave_a_link_and_a_bad_checksum_is_refused() {
+        let dir = std::env::temp_dir().join(format!("viv-unpack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("out")).expect("a folder");
+        let zip_path = dir.join("a.zip");
+        {
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&zip_path).expect("a file"));
+            let opts = zip::write::SimpleFileOptions::default();
+            w.start_file("bin/ok.txt", opts).expect("entry");
+            w.write_all(b"fine").expect("write");
+            w.start_file("../escaped.txt", opts).expect("entry");
+            w.write_all(b"bad").expect("write");
+            w.add_symlink("bin/link", "/etc/passwd", opts)
+                .expect("link");
+            w.finish().expect("finish");
+        }
+        unpack_zip(&zip_path, &dir.join("out")).expect("unpacks");
+        assert!(dir.join("out").join("bin").join("ok.txt").exists());
+        assert!(!dir.join("escaped.txt").exists());
+        assert!(dir
+            .join("out")
+            .join("bin")
+            .join("link")
+            .symlink_metadata()
+            .is_err());
+
+        assert!(github_digest(&serde_json::json!({})).is_err());
+        assert!(check_sha256(&zip_path, &"0".repeat(64)).is_err());
+        assert!(
+            !zip_path.exists(),
+            "a file that fails its checksum is deleted"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

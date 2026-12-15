@@ -4,7 +4,7 @@
  */
 
 export type ProjectRole = 'viewer' | 'contributor' | 'maintainer' | 'admin' | 'owner'
-export type ProjectSection = 'overview' | 'requests' | 'people' | 'settings' | 'activity'
+export type ProjectSection = 'overview' | 'changelog' | 'requests' | 'people' | 'settings' | 'activity'
 export type JoinPolicy = 'open' | 'approval' | 'invite_only' | 'closed'
 export type ProjectLifecycle = 'draft' | 'active' | 'archived' | 'suspended' | 'deletion_pending' | 'deleted'
 
@@ -30,18 +30,91 @@ export interface ProjectDraft {
   tags: string
   category: string
   joinPolicy: JoinPolicy
+  /** Picture files picked here, sent to the project's page once it is saved. */
+  icon?: string | null
+  screenshots?: string[]
+}
+
+/** One person on a friends list, by handle. */
+export interface Friend { handle: string; name: string | null; avatar: string | null; since: number }
+/** A shared project you belong to. */
+/** Someone in one of your shared projects now. */
+export interface Here { name: string; working: boolean }
+export interface Joined { id: string; name: string; summary: string; role: string; owner: boolean; online: Here[] }
+/** The Multiplayer page's people. `friendsMissing`: the service has no friends yet. */
+export interface Crowd {
+  signedIn: boolean
+  handle: string | null
+  projects: Joined[]
+  friends: { handle: string | null; friends: Friend[]; asked_me: Friend[]; i_asked: Friend[] }
+  friendsMissing: boolean
+  /** The service does not say where presence is: who is online cannot be shown. */
+  onlineMissing: boolean
+  problem: string | null
 }
 
 export type ExploreCommand =
+  | { call: 'crowd' }
+  | { call: 'askFriend' | 'acceptFriend' | 'dropFriend'; handle: string }
   | { call: 'open' | 'connectIfSignedIn' | 'refresh' | 'more' | 'toggleConnecting' | 'back' | 'useDefault' }
   | { call: 'beginSignIn' | 'finishSignIn' | 'cancelSignIn' | 'signOut' | 'pushProfile' | 'newProject' | 'editProject' | 'cancelForm' }
   | { call: 'search'; text: string; category: string }
-  | { call: 'front'; front: 'discover' | 'yours' }
+  | { call: 'front'; front: 'discover' | 'yours' | 'review' }
   | { call: 'show'; id: string }
   | { call: 'section'; section: ProjectSection }
   | { call: 'connect'; address: string; token: string }
   | { call: 'act'; action: ProjectAction; confirmed: boolean }
   | { call: 'submit'; draft: ProjectDraft }
+  | { call: 'uploadMedia'; kind: 'icon' | 'screenshot'; path: string; caption?: string }
+  | { call: 'addVideo'; url: string; caption?: string }
+  | { call: 'removeMedia'; id: string }
+  | { call: 'writeChange'; id?: string; version: string; releasedOn: string; notes: string }
+  | { call: 'removeChange'; id: string }
+  | { call: 'startEditing' }
+  | { call: 'stopEditing' }
+  | { call: 'discardDraft' }
+  | { call: 'publishDraft' }
+  | { call: 'prepareFolder'; path: string }
+  | { call: 'decide'; id: string; approve: boolean; note?: string }
+
+/** Something a check found: `block` is never listed, `review` waits for a reviewer. */
+export interface Finding {
+  severity: 'block' | 'review'
+  path: string
+  what: string
+}
+
+/** A folder on this computer, read before it is published. */
+export interface ScannedFolder {
+  folder: string
+  name: string
+  summary: string
+  description: string
+  repository: string | null
+  sha: string | null
+  pushed: boolean
+  marker: string | null
+  findings: Finding[]
+  problems: string[]
+}
+
+export interface ShowcasePicture {
+  id: string
+  url: string
+  caption: string
+}
+
+/** A project's icon, screenshots, videos, contributors and changelog, each checked before it is sent. */
+export interface Showcase {
+  icon: ShowcasePicture | null
+  screenshots: ShowcasePicture[]
+  videos: { id: string; url: string; caption: string; site: string }[]
+  contributors: { login: string; avatar: string | null; commits: number; profile: string }[]
+  changelog: { id: string | null; version: string; title: string; day: string; notes: string; link: string | null; fromGithub: boolean }[]
+  canEdit: boolean
+  roomForScreenshots: boolean
+  roomForVideos: boolean
+}
 
 export interface ProjectQuestion {
   title: string
@@ -94,6 +167,13 @@ export interface ProjectPage {
   canEdit: boolean
   canLink: boolean
   settings: ProjectSetting[]
+  showcase: Showcase | null
+  /** The service keeps no pictures, videos or changelog yet. */
+  pagesOff: boolean
+  /** Changes kept on this computer, not yet published: only the person who made them sees them. */
+  draft: { changes: number; editing: boolean; stale: boolean } | null
+  /** The latest check before listing; only those who may publish see it. */
+  review: { state: 'checked' | 'held' | 'approved' | 'refused'; said: string; findings: Finding[]; note: string } | null
 }
 
 export interface ExplorePage {
@@ -103,7 +183,7 @@ export interface ExplorePage {
   connecting: boolean
   account: { user: string | null; shown: string | null; signInHost: string | null; waiting: string | null }
   front: {
-    tab: 'discover' | 'yours'
+    tab: 'discover' | 'yours' | 'review'
     search: string
     category: string
     categories: string[]
@@ -125,7 +205,10 @@ export interface ExplorePage {
     categories: string[]
     joinPolicies: { policy: JoinPolicy; label: string; said: string }[]
     joinPolicy: JoinPolicy
+    local: ScannedFolder | null
   } | null
   problem: string | null
   notice: string | null
+  /** The projects waiting for a reviewer; only a reviewer has it. */
+  queue: { id: string; name: string; summary: string; repository: string | null; sha: string; findings: Finding[] }[] | null
 }

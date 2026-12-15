@@ -11,7 +11,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use vivianne_sandbox::confine;
-use vivianne_sandbox::policy::{self, Mode, Policy};
+use vivianne_sandbox::policy::{self, Guard, Mode, Policy};
 
 use crate::builtin::{Tool, ToolResult};
 use crate::confinement::Confinement;
@@ -316,7 +316,9 @@ impl SimpleTool for Shell {
             .map_err(ToolError::BadArgs)?
             .unwrap_or(standing);
         let argv = self.argv(command, mode)?;
+        let guard = guard(self.workspace.root(), mode)?;
         let call = background::Command {
+            guard,
             command,
             argv: argv.argv,
             start,
@@ -368,6 +370,28 @@ impl Shell {
             failure_signatures: confined.failure_signatures,
         })
     }
+}
+
+/// Watches the protected folders a confined command might create.
+pub(crate) fn guard(root: &Path, mode: Mode) -> Result<Arc<Guard>, ToolError> {
+    if mode == Mode::DangerFullAccess {
+        policy::note_unconfined();
+        return Ok(Arc::default());
+    }
+    let root = std::path::absolute(root).map_err(failed)?;
+    let wanted = Policy::new(mode, &root, &[]).map_err(failed)?;
+    Ok(Arc::new(wanted.guard().map_err(failed)?))
+}
+
+/// What the model is told when something it made was moved aside.
+pub(crate) fn moved_note(moved: &[PathBuf]) -> Option<String> {
+    (!moved.is_empty()).then(|| {
+        let names: Vec<String> = moved.iter().map(|p| p.display().to_string()).collect();
+        format!(
+            "[sandbox: a protected folder was created and has been moved aside to {}; to create it for real, ask to run the command with wider sandbox_permissions]",
+            names.join(", ")
+        )
+    })
 }
 
 struct ShellArgv {
@@ -424,7 +448,18 @@ mod shell_tests {
 
 /// Under `read-only` no file is changed. Writes are already kept inside the project, which is what
 /// `workspace-write` allows.
-fn writable(confinement: &Confinement) -> Result<(), ToolError> {
+fn writable(confinement: &Confinement, path: &Path) -> Result<(), ToolError> {
+    let protected = |part: Component<'_>| {
+        policy::PROTECTED
+            .iter()
+            .any(|name| part.as_os_str().eq_ignore_ascii_case(name))
+    };
+    if confinement.get() == Mode::WorkspaceWrite && path.components().any(protected) {
+        return Err(ToolError::Failed(format!(
+            "{} is protected while the sandbox is on. The user can change the sandbox setting.",
+            path.display()
+        )));
+    }
     if confinement.get() == Mode::ReadOnly {
         return Err(ToolError::Failed(format!(
             "{} The user can change the sandbox setting.",
@@ -442,7 +477,12 @@ async fn commit(
     summary: String,
     root: &Path,
 ) -> Result<String, ToolError> {
-    write_atomic(path, content).await?;
+    if let Some(dir) = path.parent() {
+        tokio::fs::create_dir_all(dir).await.map_err(failed)?;
+    }
+    crate::files::guard::write_atomic_within(root, path, content.as_bytes())
+        .await
+        .map_err(failed)?;
     let found = crate::lsp::manager::post_edit_block(
         &path.display().to_string(),
         &root.display().to_string(),
@@ -466,17 +506,6 @@ fn no_marker(text: &str) -> Result<(), ToolError> {
 
 fn failed(e: impl std::fmt::Display) -> ToolError {
     ToolError::Failed(e.to_string())
-}
-
-/// The shared writer: a temp file of its own name beside the file, flushed, given the old file's permissions, then one
-/// rename, and taken away again on any failure.
-async fn write_atomic(path: &Path, content: &str) -> Result<(), ToolError> {
-    if let Some(dir) = path.parent() {
-        tokio::fs::create_dir_all(dir).await.map_err(failed)?;
-    }
-    crate::files::guard::write_atomic(path, content.as_bytes())
-        .await
-        .map_err(failed)
 }
 
 #[derive(Debug)]
@@ -506,8 +535,9 @@ impl SimpleTool for WriteFile {
     }
 
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError> {
-        writable(&self.1)?;
         let path = self.0.resolve(string_arg(args, "path")?)?;
+        // Judged from the project down: the project itself may sit under a folder of one of these names.
+        writable(&self.1, path.strip_prefix(self.0.root()).unwrap_or(&path))?;
         let content = string_arg(args, "content")?;
         no_marker(content)?;
         let _held = crate::files::guard::lock(&path).await;
@@ -569,8 +599,9 @@ impl SimpleTool for EditFile {
     }
 
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError> {
-        writable(&self.1)?;
         let path = self.0.resolve(string_arg(args, "path")?)?;
+        // Judged from the project down: the project itself may sit under a folder of one of these names.
+        writable(&self.1, path.strip_prefix(self.0.root()).unwrap_or(&path))?;
         let pairs = patching::pairs_of(args)?;
         for (old, new) in &pairs {
             no_marker(old)?;

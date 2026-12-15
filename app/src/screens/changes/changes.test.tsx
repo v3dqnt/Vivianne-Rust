@@ -84,3 +84,16 @@ test('changes are read, discarded only after a yes, staged and committed', async
   expect(await window.getByTestId('problem').count()).toBe(0)
   unmount()
 }, 90_000)
+
+test('coming back to the page shows what it read before at once', async () => {
+  const { mount } = await import('../../ui/harness')
+  const { Changes } = await import('./Changes')
+  const root = repositoryWithAChange()
+  const first = await mount(<Changes root={root} onOpenPull={() => {}} />)
+  await first.shows('new.txt')
+  first.unmount()
+  // Git is not run before the first frame, so only what was kept can show here.
+  const again = await mount(<Changes root={root} onOpenPull={() => {}} />)
+  expect(again.said()).toContain('new.txt')
+  again.unmount()
+}, 120_000)

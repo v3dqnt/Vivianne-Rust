@@ -1,6 +1,6 @@
 # advisor
 
-The advisor of docs/plans/advisor.md: a second model from the fixed list in `vivianne_core::advisors`.
+The advisor of docs/plans/advisor.md: a second model the person picks (any with a key; `vivianne_core::advisors` lists suggestions).
 
 - `reply.rs`: the advisor's reply, read strictly (pure).
 - `rounds.rs`: how long a discussion may go on (pure).
