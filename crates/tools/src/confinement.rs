@@ -32,7 +32,7 @@ pub fn hint(mode: Mode) -> &'static str {
                 "Commands and edits write nothing and have no network. They can still read your files."
             }
         }
-        Mode::WorkspaceWrite => "Commands and edits write only inside the project, never its .git or .viv. They can still read your files and use the network.",
+        Mode::WorkspaceWrite => "Commands and edits write only inside the project, never its .git, .viv, .vscode, .envrc or .cargo. They can still read your files and use the network.",
         Mode::DangerFullAccess => "Commands and edits may write anywhere you can.",
     }
 }
@@ -164,6 +164,7 @@ pub fn run_sandbox_helper_if_asked() {
 
 /// Names the program that confines commands on Windows, for an app that is not its own runner (one hosted by another
 /// runtime). `false`, and nothing named, if there is no such file: confined commands are then refused.
+#[allow(clippy::must_use_candidate)]
 pub fn use_sandbox_helper(program: std::path::PathBuf) -> bool {
     let there = program.is_file();
     if there {

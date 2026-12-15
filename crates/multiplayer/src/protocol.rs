@@ -111,6 +111,7 @@ pub async fn read_frame<R: AsyncRead + Unpin>(
     if len > MAX_FRAME_BYTES {
         return Err(format!("the partner sent an oversized frame ({len} bytes)"));
     }
+    #[allow(clippy::items_after_statements)]
     const CHUNK: usize = 64 * 1024;
     let mut body = Vec::with_capacity(len.min(CHUNK));
     let mut chunk = vec![0_u8; CHUNK];

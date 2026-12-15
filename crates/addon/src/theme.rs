@@ -7,11 +7,13 @@ use vivianne_host::theme::{self, fonts};
 
 use crate::chat::json;
 
+#[allow(dead_code)]
 #[napi(catch_unwind)]
 pub fn theme_look(system_dark: bool) -> Result<String> {
     json(&theme::look(system_dark))
 }
 
+#[allow(dead_code)]
 /// The font files to register before drawing.
 #[napi(catch_unwind)]
 #[must_use]

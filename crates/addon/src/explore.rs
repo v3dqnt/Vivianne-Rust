@@ -57,6 +57,7 @@ impl NativeExplore {
         })
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// What to ask before a change, as JSON; `null` when nothing is asked.
     #[napi]
     pub fn question(&self, action: String) -> Result<String> {

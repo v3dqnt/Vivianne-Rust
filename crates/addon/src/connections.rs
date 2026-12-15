@@ -11,11 +11,13 @@ use crate::job::Job;
 use crate::providers::read;
 use crate::settings::change;
 
+#[allow(dead_code)]
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn connections_page() -> AsyncTask<Job> {
     read(connections::list)
 }
 
+#[allow(dead_code)]
 /// `fields` is a JSON object of what was pasted, empty for an app that signs in through the browser.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn connect_app(id: String, fields: String) -> AsyncTask<Job> {
@@ -26,16 +28,19 @@ pub fn connect_app(id: String, fields: String) -> AsyncTask<Job> {
     })
 }
 
+#[allow(dead_code)]
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn cancel_connect() -> AsyncTask<Job> {
     change(connections::cancel)
 }
 
+#[allow(dead_code)]
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn disconnect_app(id: String) -> AsyncTask<Job> {
     change(move || connections::disconnect(id))
 }
 
+#[allow(dead_code)]
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn app_icon(domain: String) -> AsyncTask<Job> {
     Job::task(move || {
@@ -45,16 +50,19 @@ pub fn app_icon(domain: String) -> AsyncTask<Job> {
     })
 }
 
+#[allow(dead_code)]
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn mcp_servers() -> AsyncTask<Job> {
     read(|| async { Ok(connections::servers().await) })
 }
 
+#[allow(dead_code)]
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn add_mcp_server(typed: String) -> AsyncTask<Job> {
     read(move || async move { connections::add_server(&typed).await })
 }
 
+#[allow(dead_code)]
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn remove_mcp_server(name: String) -> AsyncTask<Job> {
     change(move || async move { connections::remove_server(&name).await })

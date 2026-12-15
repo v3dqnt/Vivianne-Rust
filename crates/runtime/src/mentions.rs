@@ -481,6 +481,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::format_collect)]
     fn the_topics_of_a_message_are_read_in_order_without_repeats() {
         assert_eq!(
             memory_topics("fix it, /mem:\"release process\" and /mem:ports. also /mem:ports"),

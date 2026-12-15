@@ -10,6 +10,7 @@ use crate::job::Job;
 
 #[napi]
 impl ChatHandle {
+    #[allow(clippy::needless_pass_by_value)]
     /// Fills the chat from a saved thread.
     #[napi(catch_unwind)]
     pub fn open(&self, thread: String) -> Result<()> {
@@ -32,6 +33,7 @@ impl ChatHandle {
         })
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn set_agent_model(&self, id: String) {
         self.chat.set_agent_model(&id);
@@ -49,6 +51,7 @@ impl ChatHandle {
         Ok(())
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn set_sandbox(&self, mode: String) -> Result<()> {
         self.chat.set_sandbox_named(&mode).map_err(failed)
@@ -74,6 +77,7 @@ impl ChatHandle {
         self.chat.leave_plan();
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// Keeps what is typed in the box and its thinking level, for the next launch. `chose`: the level was picked.
     #[napi(catch_unwind)]
     pub fn remember_composer(&self, draft: String, thinking: String, chose: bool) -> Result<()> {
@@ -108,6 +112,7 @@ impl ChatHandle {
         json(&self.chat.models())
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn select_model(&self, provider: String, id: String, agent_model: Option<String>) {
         self.chat
@@ -120,12 +125,14 @@ impl ChatHandle {
         AsyncTask::new(Suggest::new(self.chat.clone(), text, cursor))
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// Does the named command; what is left for the interface comes back, or `null`.
     #[napi(catch_unwind)]
     pub fn command(&self, name: String) -> Result<String> {
         json(&self.chat.command(&name))
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// `steps` as JSON: `[{prompt, askFirst}]`.
     #[napi(catch_unwind)]
     pub fn run_automation(
@@ -142,6 +149,7 @@ impl ChatHandle {
         Ok(())
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn run_scheduled(
         &self,
@@ -179,6 +187,7 @@ impl ChatHandle {
         Job::task(move || chat.undo_diff(&kind, index as usize, &path).map_err(failed))
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// Puts back only the named files; for `rewind`, `cut` also cuts the conversation back to the message.
     #[napi(catch_unwind)]
     pub fn undo_apply(&self, kind: String, index: u32, paths: Vec<String>, cut: bool) {

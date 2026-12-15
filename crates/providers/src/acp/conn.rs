@@ -389,6 +389,7 @@ impl Conn {
     /// HTTP comes first because what is served over ACP here is the binding from before MCP 2026-07-28: the Codex
     /// and Claude adapters re-serve an `acp` server to their own tool client as a 2026-07-28 endpoint, which
     /// refused it with a 400. Over HTTP the client talks to Vivianne's server itself.
+    #[allow(clippy::semicolon_if_nothing_returned)]
     pub async fn own_mcp_server(&self) -> Option<Value> {
         if self.takes_http_mcp() {
             let mut http = self.mcp_http.lock().await;
@@ -637,6 +638,7 @@ pub(super) fn wire(
 
 /// Everything the agent writes on stdout: answers to our requests, its own requests, and `session/update`
 /// notifications.
+#[allow(clippy::semicolon_if_nothing_returned)]
 async fn read_loop(
     reader: Box<dyn AsyncBufRead + Unpin + Send>,
     conn: Weak<Conn>,

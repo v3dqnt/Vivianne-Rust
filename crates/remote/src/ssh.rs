@@ -77,6 +77,7 @@ pub fn args(opts: &SshOptions, target: &str, remote_command: Option<&str>) -> Ve
     a
 }
 
+#[allow(clippy::format_push_string)]
 /// What the managed config says: the user's own config first (so their keepalives win), then ours.
 #[must_use]
 pub fn managed_config_text(user_config: Option<&Path>) -> String {
@@ -107,6 +108,7 @@ pub fn write_managed_config() -> Result<PathBuf, String> {
     Ok(path)
 }
 
+#[allow(clippy::must_use_candidate)]
 /// The options for a connection from this machine. `managed` is the `[remote].manage_ssh_config` switch.
 pub fn options(noninteractive: bool, managed: bool) -> SshOptions {
     if !managed {
@@ -313,6 +315,7 @@ pub const KNOWN_REMOTE_PATHS: [&str; 7] = [
     "/run/current-system/sw/bin/viv",
 ];
 
+#[allow(clippy::format_push_string)]
 /// A script (read by `/bin/sh -s`) that prints each candidate `viv` it finds, one per line.
 #[must_use]
 pub fn find_candidates_script() -> String {

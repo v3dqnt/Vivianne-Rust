@@ -214,6 +214,7 @@ pub(super) async fn install(
 }
 
 /// Whether the file at `path` has this sha256; with none asked for, it passes.
+#[allow(clippy::format_collect)]
 async fn check_sum(path: &Path, sha256: Option<&str>) -> Result<(), String> {
     use sha2::{Digest, Sha256};
     let Some(want) = sha256 else { return Ok(()) };

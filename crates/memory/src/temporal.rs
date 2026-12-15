@@ -85,6 +85,7 @@ fn number(word: &str) -> Option<i64> {
         .filter(|n| (1..=1000).contains(n))
 }
 
+#[allow(clippy::many_single_char_names)]
 /// The window a query talks about, read relative to `today`, or `None` when it names no time.
 pub fn window_of(query: &str, today: NaiveDate) -> Option<Window> {
     let q: String = query

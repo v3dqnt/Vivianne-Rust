@@ -460,6 +460,7 @@ fn parse_models(body: &serde_json::Value) -> Vec<(String, String)> {
 }
 
 #[cfg(test)]
+#[allow(clippy::items_after_test_module)]
 mod tests {
     use super::*;
 

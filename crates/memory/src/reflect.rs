@@ -133,6 +133,7 @@ fn resolve<'a>(cite: &str, seen: &'a [Hit]) -> Option<&'a Hit> {
     seen.iter().find(|h| h.id == cite || short(&h.id) == cite)
 }
 
+#[allow(clippy::needless_continue)]
 /// Run the loop. `ask` is one model call; `fetch` runs a search or an expansion and returns what it found.
 pub async fn run(
     question: &str,

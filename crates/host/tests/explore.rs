@@ -46,10 +46,12 @@ impl Transport for InMemory {
     }
 }
 
+#[allow(clippy::expect_used)]
 fn hub() -> InMemory {
     InMemory(Arc::new(Database::in_memory().expect("opens")))
 }
 
+#[allow(clippy::expect_used)]
 fn client(hub: &InMemory, user: Option<&str>) -> Service {
     let token = user.map(|u| hub.0.issue_token(&u.into(), 0, 1_000_000).expect("issued"));
     let transport: Arc<dyn Transport> = Arc::new(hub.clone());
@@ -72,6 +74,7 @@ fn listing() -> Value {
 
 #[async_trait]
 impl Transport for StandIn {
+    #[allow(clippy::unwrap_used)]
     async fn send(&self, request: &Request, bearer: Option<&str>) -> Result<(u16, Value), String> {
         self.asked.lock().unwrap().push(format!(
             "{} {} {}",

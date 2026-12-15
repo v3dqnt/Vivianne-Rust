@@ -171,6 +171,7 @@ async fn diff_from_files(
 /// A unified diff, as `git diff` writes it, from the entries of a pull request's files list. A file with no `patch`
 /// (a binary, or a change too big for GitHub to show) is written as a binary one, so the reviewer is told it was left out.
 #[must_use]
+#[allow(clippy::format_push_string, clippy::semicolon_if_nothing_returned)]
 pub fn diff_of_files(files: &[Value]) -> String {
     let mut out = String::new();
     for file in files {
@@ -288,6 +289,21 @@ fn kept() -> &'static std::sync::Mutex<Kept> {
     KEPT.get_or_init(Default::default)
 }
 
+/// The address to ask. The request carries the person's token, so it only ever goes to GitHub's API.
+fn api_url(path: &str) -> Result<String, String> {
+    if path.starts_with('/') {
+        Ok(format!("{API}{path}"))
+    } else if path
+        .strip_prefix(API)
+        .is_some_and(|rest| rest.starts_with('/'))
+    {
+        Ok(path.to_owned())
+    } else {
+        Err(format!("not a GitHub API address: {path}"))
+    }
+}
+
+#[allow(clippy::collapsible_if)]
 async fn request_with_link(
     saved_token: Option<String>,
     cwd: &str,
@@ -307,11 +323,7 @@ async fn request_with_link(
     };
     let method = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes())
         .map_err(|e| e.to_string())?;
-    let url = if path.starts_with("http") {
-        path.clone()
-    } else {
-        format!("{API}{path}")
-    };
+    let url = api_url(&path)?;
     let read = method == reqwest::Method::GET;
     let key = Kept::key(&url, accept, &token);
     let tag = if read {
@@ -457,5 +469,17 @@ mod tests {
         }
         assert_eq!(parse_remote("https://gitlab.com/o/r.git"), None);
         assert_eq!(parse_remote("https://github.com/o"), None);
+    }
+}
+
+#[cfg(test)]
+mod address_tests {
+    #[test]
+    fn the_token_only_goes_to_the_api() {
+        assert!(super::api_url("/repos/a/b").is_ok());
+        assert!(super::api_url("https://api.github.com/repos/a/b?page=2").is_ok());
+        assert!(super::api_url("https://api.github.com.evil.test/x").is_err());
+        assert!(super::api_url("http://api.github.com/x").is_err());
+        assert!(super::api_url("@evil.test/x").is_err());
     }
 }

@@ -17,6 +17,7 @@ pub struct NativeTrace {
     trace: Arc<Trace>,
 }
 
+#[allow(clippy::needless_pass_by_value, dead_code)]
 #[napi(catch_unwind)]
 pub fn open_trace(thread: String) -> Result<NativeTrace> {
     Ok(NativeTrace {
@@ -33,6 +34,7 @@ impl NativeTrace {
         read(move || async move { Ok(trace.refresh(running).await) })
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// `ask` is a JSON object: `{folded, calls, search, selected}`.
     #[napi(catch_unwind)]
     pub fn view(&self, ask: String) -> Result<String> {

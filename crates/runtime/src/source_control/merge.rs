@@ -44,10 +44,12 @@ fn text(value: &Value, pointer: &str) -> String {
         .to_owned()
 }
 
+#[allow(clippy::ref_option)]
 async fn get(token: &Option<String>, cwd: &str, path: &str) -> Result<Value, String> {
     github::request(token.clone(), cwd, path, "GET", None, false).await
 }
 
+#[allow(clippy::ref_option)]
 async fn graphql(
     token: &Option<String>,
     cwd: &str,

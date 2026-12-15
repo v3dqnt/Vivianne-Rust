@@ -87,6 +87,7 @@ pub fn fallbacks() -> Vec<Selection> {
 }
 
 /// Whether passing failures are retried (`autoRetryEnabled`, on unless the user turned it off).
+#[allow(clippy::must_use_candidate)]
 pub fn auto_retry() -> bool {
     auto_retry_in(&settings_blocking())
 }
@@ -140,6 +141,7 @@ pub fn set_watch_ledger_in(settings: &mut Value, on: bool) {
 }
 
 /// Whether tools tune themselves from recorded failures (`toolTuningEnabled`, off unless the user turned it on).
+#[allow(clippy::must_use_candidate)]
 pub fn tool_tuning() -> bool {
     tool_tuning_in(&settings_blocking())
 }
@@ -337,6 +339,7 @@ pub fn is_usable(provider: &str) -> bool {
 }
 
 /// The key for a provider: the one saved in Vivianne, else the usual variable. A remote client sends it to a server.
+#[allow(clippy::must_use_candidate)]
 pub fn key_for(provider: &str) -> Option<String> {
     stored_api_key(provider).or_else(|| match provider {
         "vercel" => std::env::var("AI_GATEWAY_API_KEY").ok(),

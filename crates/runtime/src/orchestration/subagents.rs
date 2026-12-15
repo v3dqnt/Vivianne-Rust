@@ -22,6 +22,7 @@ pub const MAX_ACTIVE: usize = crate::config::stored::DEFAULT_MAX_ACTIVE_SUBAGENT
 static ACTIVE_LIMIT: AtomicUsize = AtomicUsize::new(MAX_ACTIVE);
 const MAX_ACTIVE_RANGE: (usize, usize) = crate::config::stored::MAX_ACTIVE_RANGE;
 /// Longest an answer is that goes back into a parent's context.
+#[allow(dead_code)]
 const MAX_OUTPUT_CHARS: usize = 30_000;
 /// How many finished subagents the registry keeps (the most recent): each holds its answer, which can be 30,000
 /// characters, so without a limit a long session grows with every subagent it ever started.
@@ -166,10 +167,7 @@ impl Handle {
     #[must_use]
     pub fn summary(&self) -> String {
         let state = match self.status() {
-            Status::Running if self.waiting() =>
-            {
-                "waiting its turn".to_owned()
-            }
+            Status::Running if self.waiting() => "waiting its turn".to_owned(),
             Status::Running => "running".to_owned(),
             Status::Completed(_) => "completed".to_owned(),
             Status::Failed(e) => format!("failed: {e}"),
@@ -250,6 +248,7 @@ impl Registry {
 
     /// The next free `agent-N` for `thread`.
     #[must_use]
+    #[allow(clippy::maybe_infinite_iter)]
     pub fn next_name(&self, thread: &str) -> String {
         let used = self.of(thread);
         (1..)
@@ -277,6 +276,7 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 /// What to start.
+#[allow(missing_debug_implementations)]
 pub struct Start {
     pub name: String,
     pub description: String,
@@ -487,6 +487,7 @@ fn last_answer(history: &[Message]) -> String {
 }
 
 /// `text`, no longer than a parent's context can take.
+#[allow(dead_code)]
 pub(super) fn cut(text: &str) -> String {
     if text.chars().count() <= MAX_OUTPUT_CHARS {
         return text.to_owned();

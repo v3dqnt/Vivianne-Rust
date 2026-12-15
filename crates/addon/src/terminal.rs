@@ -10,6 +10,7 @@ use vivianne_host::panels::terminal::{Terminal, keys::Press};
 
 use crate::chat::{failed, json, listener};
 
+#[allow(clippy::struct_field_names)]
 #[derive(Deserialize)]
 struct Key {
     key: String,
@@ -30,6 +31,7 @@ pub struct TerminalHandle {
     catch_unwind,
     ts_args_type = "dir: string, columns: number, lines: number, command: string | null, onUpdates: (json: string) => void"
 )]
+#[allow(clippy::needless_pass_by_value, dead_code)]
 pub fn open_terminal(
     env: Env,
     dir: String,
@@ -58,6 +60,7 @@ pub fn open_terminal(
 
 #[napi]
 impl TerminalHandle {
+    #[allow(clippy::needless_pass_by_value)]
     /// A key press as JSON: `{key, text, ctrl, alt, shift}`. `false` when it means nothing to a terminal.
     #[napi(catch_unwind)]
     pub fn press(&self, key: String) -> Result<bool> {

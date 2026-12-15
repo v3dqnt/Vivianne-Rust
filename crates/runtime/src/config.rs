@@ -65,6 +65,7 @@ pub struct ProjectConfig {
 /// Reads the text of a `.viv.json`. Unknown or unsafe fields are dropped with a warning; a file that is not a JSON
 /// object is ignored whole.
 #[must_use]
+#[allow(clippy::semicolon_if_nothing_returned)]
 pub fn parse_project(text: &str) -> ProjectConfig {
     let mut config = ProjectConfig::default();
     let Ok(Value::Object(map)) = serde_json::from_str::<Value>(text) else {
@@ -220,6 +221,7 @@ impl Resolved {
 
 /// Resolves the settings from the layers it is given (so a test can pass its own).
 #[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::too_many_lines)]
 pub fn resolve_with(
     workspace: &Path,
     flag_steps: Option<usize>,

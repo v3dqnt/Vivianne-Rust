@@ -40,6 +40,7 @@ pub struct Task;
 
 #[async_trait]
 impl Tool for Task {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "task"
     }
@@ -220,6 +221,7 @@ pub struct TaskOutput;
 
 #[async_trait]
 impl Tool for TaskOutput {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "task_output"
     }
@@ -263,6 +265,7 @@ pub struct WaitTasks;
 
 #[async_trait]
 impl Tool for WaitTasks {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "wait_tasks"
     }
@@ -337,6 +340,7 @@ pub struct KillTask;
 
 #[async_trait]
 impl Tool for KillTask {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "kill_task"
     }
@@ -380,6 +384,7 @@ pub struct ListSubagentProfiles;
 
 #[async_trait]
 impl Tool for ListSubagentProfiles {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "list_subagent_profiles"
     }

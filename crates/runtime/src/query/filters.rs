@@ -1,6 +1,7 @@
 //! The filter vocabulary. Filters are ANDed; the values inside one clause are ORed; an empty list matches nothing;
 //! ranges are inclusive. A range with `from` past `to`, a text clause with nothing in it and a malformed cursor are
 //! refused, never read as "everything".
+#![allow(clippy::doc_markdown)]
 
 use serde::{Deserialize, Serialize};
 

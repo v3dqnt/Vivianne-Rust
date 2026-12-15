@@ -560,7 +560,7 @@ pub fn start(app: vivianne_ai::events::Events, projects: Vec<String>) {
             }
             mark_dirty(USER_ROOT);
             loop {
-                tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+                tokio::time::sleep(std::time::Duration::from_mins(2)).await;
                 let Some(quiet) = quiet_for_ms() else {
                     continue;
                 };

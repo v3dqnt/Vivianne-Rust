@@ -197,6 +197,7 @@ pub struct InstallProgress {
 
 /// Installs an npm agent into `~/.viv/agents/<id>` with `npm install --prefix`, telling `progress` what npm
 /// is doing as it goes.
+#[allow(clippy::semicolon_if_nothing_returned)]
 pub(super) async fn install_managed(
     harness: &Harness,
     package: &str,

@@ -12,6 +12,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 
 /// Seconds since the epoch of `2026-11-20T10:00:00Z` or `2026-11-20T15:30:00+05:30`.
 #[must_use]
+#[allow(clippy::many_single_char_names)]
 pub fn epoch(iso: &str) -> Option<i64> {
     let (date, time) = iso.split_once('T')?;
     let mut d = date.split('-').map(|p| p.parse::<i64>().ok());
