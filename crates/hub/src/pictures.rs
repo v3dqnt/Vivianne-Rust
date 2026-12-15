@@ -208,3 +208,56 @@ mod tests {
         assert!(Uploads::new("https://abc.supabase.co", " ").is_err());
     }
 }
+
+/// Beside the bucket paths a person's answer holds (`avatar`, `banner`, and the same in each of a search's `people`),
+/// adds `avatarUrl` and `bannerUrl`: addresses anyone can load, so a page needs no setting of its own to draw them. The
+/// paths stay as they were for whoever already reads them. What is already an `https` address (a photo taken from the
+/// sign-in provider) is copied as it is.
+pub fn add_addresses(body: &mut serde_json::Value, base: &str) {
+    fn one(entry: &mut serde_json::Value, base: &str) {
+        for (key, address) in [("avatar", "avatarUrl"), ("banner", "bannerUrl")] {
+            if let Some(path) = entry.get(key).and_then(|v| v.as_str()) {
+                let full = if path.starts_with("https://") {
+                    path.to_owned()
+                } else {
+                    format!("{base}/{}", path.trim_start_matches('/'))
+                };
+                entry[address] = serde_json::Value::String(full);
+            }
+        }
+    }
+    one(body, base);
+    if let Some(list) = body.get_mut("people").and_then(|v| v.as_array_mut()) {
+        for entry in list {
+            one(entry, base);
+        }
+    }
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::add_addresses;
+    use serde_json::json;
+
+    #[test]
+    fn bucket_paths_get_an_address_beside_them_and_https_ones_are_copied() {
+        let base = "https://x.supabase.co/storage/v1/object/public/profiles";
+        let mut page = json!({ "avatar": "u/avatar-1.png", "banner": null, "people": [
+            { "handle": "a", "avatar": "a/avatar-2.jpg" },
+            { "handle": "b", "avatar": "https://avatars.example/b.png" },
+            { "handle": "c", "avatar": null } ] });
+        add_addresses(&mut page, base);
+        assert_eq!(page["avatar"], "u/avatar-1.png");
+        assert_eq!(page["avatarUrl"], format!("{base}/u/avatar-1.png"));
+        assert!(page.get("bannerUrl").is_none());
+        assert_eq!(
+            page["people"][0]["avatarUrl"],
+            format!("{base}/a/avatar-2.jpg")
+        );
+        assert_eq!(
+            page["people"][1]["avatarUrl"],
+            "https://avatars.example/b.png"
+        );
+        assert!(page["people"][2].get("avatarUrl").is_none());
+    }
+}

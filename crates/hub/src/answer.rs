@@ -311,6 +311,7 @@ async fn dispatch<B: Backend + 'static>(
         return done;
     }
     // Storage is synchronous, so it works on a thread that may block.
+    let path = request.path.clone();
     let handled = tokio::task::spawn_blocking(move || {
         api::handle(
             &*db,
@@ -328,9 +329,17 @@ async fn dispatch<B: Backend + 'static>(
             },
         )
     });
-    handled
+    let mut reply = handled
         .await
-        .unwrap_or_else(|_| api::failure(500, "the request could not be handled"))
+        .unwrap_or_else(|_| api::failure(500, "the request could not be handled"));
+    // A person's photo and banner are kept as paths in the file storage; whoever draws them is given an address too.
+    if reply.status == 200
+        && (path.starts_with("/v1/people") || path == "/v1/me")
+        && let Some(uploads) = sign_ins.uploads()
+    {
+        crate::pictures::add_addresses(&mut reply.body, &uploads.public_base("profiles"));
+    }
+    reply
 }
 
 pub async fn answer<B: Backend + 'static>(
