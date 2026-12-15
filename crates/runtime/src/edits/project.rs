@@ -1,11 +1,11 @@
 //! One project's history: which files may be recorded, what they held before, and the rule for what counts as a
 //! change. Everything here blocks (files and `git`); callers run it off their async threads.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use moka::sync::Cache;
 use sha2::{Digest as _, Sha256};
 
 use crate::ledger::now_ms;
@@ -24,6 +24,9 @@ const SWEEP_MOST: usize = 500;
 const UNSETTLED: Duration = Duration::from_secs(2);
 /// Beside the log of a folder without git: every file in it has been noted, so one unknown is a new one.
 const NOTED: &str = "noted";
+
+/// Files whose last-read stat is kept at once.
+const STATS_KEPT: u64 = 200_000;
 
 /// What git printed when it succeeded.
 fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
@@ -74,8 +77,9 @@ pub struct Project {
     /// Folders nothing is read from: the history, and the person's Vivianne folder.
     never: Vec<PathBuf>,
     sweep_most: usize,
-    /// Each file's size and time when it was last read, so one that has not changed is not read again.
-    stats: Mutex<HashMap<String, (u64, SystemTime)>>,
+    /// Each file's size and time when it was last read, so one that has not changed is not read again. Bounded: a
+    /// file past the limit is read once more, which only costs time.
+    stats: Cache<String, (u64, SystemTime)>,
     /// Without git, whether every file has been noted. Until then one the history does not know may have been there
     /// all along.
     all_noted: bool,
@@ -133,7 +137,7 @@ impl Project {
             store,
             never,
             sweep_most: SWEEP_MOST,
-            stats: Mutex::default(),
+            stats: Cache::new(STATS_KEPT),
             all_noted: false,
         };
         let mut project = project;
@@ -372,10 +376,9 @@ impl Project {
         let stat = std::fs::symlink_metadata(self.root.join(name))
             .ok()
             .and_then(|file| Some((file.len(), file.modified().ok()?)));
-        let stats = || self.stats.lock().unwrap_or_else(PoisonError::into_inner);
         // A tool's own file is always read.
         let unread = !matches!(seen, Seen::Tool | Seen::BeforeTool);
-        if unread && stat.is_some() && stats().get(name) == stat.as_ref() {
+        if unread && stat.is_some() && self.stats.get(name) == stat {
             return Ok(None);
         }
         let made = self.read_in(name, seen, turns, origin, as_committed)?;
@@ -383,9 +386,9 @@ impl Project {
         // since then changes it.
         match stat {
             Some((len, at)) if at.elapsed().is_ok_and(|old| old > UNSETTLED) => {
-                stats().insert(name.to_owned(), (len, at));
+                self.stats.insert(name.to_owned(), (len, at));
             }
-            _ => drop(stats().remove(name)),
+            _ => self.stats.invalidate(name),
         }
         Ok(made)
     }

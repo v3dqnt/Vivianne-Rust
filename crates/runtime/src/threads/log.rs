@@ -10,17 +10,17 @@
 //! - A file that ends in half a line (the process died mid-write) reads as everything before it; the next save rewrites it
 //!   clean. A damaged line anywhere else is an error, and the file is set aside, never read as if it were whole.
 
-use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError};
-use std::time::SystemTime;
+use std::sync::OnceLock;
+use std::time::{Duration, SystemTime};
 use vivianne_tools::files::guard::write_atomic_blocking;
 
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
+use moka::sync::Cache;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use vivianne_core::{Message, Mode};
@@ -99,23 +99,24 @@ struct Disk {
     clean: bool,
 }
 
-fn cache() -> &'static Mutex<HashMap<PathBuf, Disk>> {
-    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Disk>>> = OnceLock::new();
-    CACHE.get_or_init(Mutex::default)
+/// Bounded and self-expiring: a thread not opened for an hour, or one past the newest 128, is read from the disk
+/// again, so a long session no longer keeps every thread's line hashes for ever.
+fn cache() -> &'static Cache<PathBuf, Disk> {
+    static CACHE: OnceLock<Cache<PathBuf, Disk>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        Cache::builder()
+            .max_capacity(128)
+            .time_to_idle(Duration::from_hours(1))
+            .build()
+    })
 }
 
 fn remember(path: &Path, disk: Disk) {
-    cache()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(path.to_owned(), disk);
+    cache().insert(path.to_owned(), disk);
 }
 
 fn forget(path: &Path) {
-    cache()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(path);
+    cache().invalidate(path);
 }
 
 fn stamp_of(path: &Path) -> Option<(u64, Option<SystemTime>)> {
@@ -281,10 +282,7 @@ fn disk_state(path: &Path) -> Result<Option<Disk>, Unusable> {
         forget(path);
         return Ok(None);
     };
-    if let Some(known) = cache()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(path)
+    if let Some(known) = cache().get(path)
         && known.stamp == stamp
     {
         return Ok(Some(known.clone()));
