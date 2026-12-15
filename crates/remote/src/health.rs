@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
 pub const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(10);
+#[allow(clippy::duration_suboptimal_units)]
 pub const INITIAL_SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// What the connection should do now.
@@ -106,6 +107,7 @@ mod tests {
         assert_eq!(h.check(t0 + Duration::from_secs(20)), Action::None);
     }
 
+    #[allow(clippy::duration_suboptimal_units)]
     #[test]
     fn a_connection_that_never_sends_its_first_snapshot_is_given_up_on_after_a_minute() {
         let t0 = Instant::now();

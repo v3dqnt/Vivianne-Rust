@@ -58,9 +58,9 @@ impl InMemory {
         );
         assert_eq!(status, 200, "{made}");
         let id = made["id"].as_str().expect("id").to_owned();
-        let path = format!("/v1/projects/{id}/lifecycle");
-        let body = br#"{"lifecycle":"active"}"#;
-        assert_eq!(self.raw("PUT", &path, "", Some(owner), None, body).0, 200);
+        // Only the publishing check lists a project (R4.4).
+        let path = format!("/v1/projects/{id}/publish");
+        assert_eq!(self.raw("POST", &path, "", Some(owner), None, b"{}").0, 200);
         ProjectId(id)
     }
 }
@@ -373,9 +373,9 @@ async fn an_owner_runs_a_project_from_making_it_to_handing_it_on() {
     );
     let id = made.id.clone();
     owner
-        .set_lifecycle(&id, Lifecycle::Active)
+        .publish(&id, &PublishRequest::default())
         .await
-        .expect("active");
+        .expect("listed");
     let read = owner.project(&id).await.expect("read");
     let edit = EditListing {
         revision: read.revision().expect("a member reads the revision"),

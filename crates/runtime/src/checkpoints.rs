@@ -101,6 +101,7 @@ pub async fn capture(dir: &Path, scope: &str) -> Result<Snapshot, String> {
     result
 }
 
+#[allow(clippy::map_unwrap_or)]
 async fn next_ordinal(dir: &Path, scope: &str) -> Result<u32, String> {
     Ok(list(dir, scope)
         .await?
@@ -143,6 +144,7 @@ pub async fn prune(dir: &Path, scope: &str, keep: usize) -> Result<usize, String
 }
 
 /// Split pathspecs into groups that each fit one command line.
+#[allow(clippy::must_use_candidate)]
 pub fn batch_paths(paths: &[String]) -> Vec<Vec<String>> {
     let mut groups: Vec<Vec<String>> = vec![];
     let mut size = 0;
@@ -228,6 +230,7 @@ fn leases() -> &'static Mutex<HashSet<String>> {
 
 struct Lease(String);
 impl Lease {
+    #[allow(clippy::redundant_closure_for_method_calls)]
     fn take(dir: &Path) -> Result<Self, String> {
         let key = dir.to_string_lossy().to_string();
         if !leases()
@@ -241,6 +244,7 @@ impl Lease {
     }
 }
 impl Drop for Lease {
+    #[allow(clippy::redundant_closure_for_method_calls)]
     fn drop(&mut self) {
         leases()
             .lock()

@@ -307,6 +307,7 @@ pub async fn diff_stat(dir: &str, staged: bool) -> Vec<FileChange> {
 
 /// The diff of one file. A file git has no diff for (new) is shown whole as additions. `context` is the
 /// lines around each change; `ignore_whitespace` leaves out whitespace-only changes.
+#[allow(clippy::similar_names)]
 pub async fn diff_file(
     dir: &str,
     file: &str,

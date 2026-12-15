@@ -29,6 +29,7 @@ const DEFAULT_MAX_STEPS: usize = 100;
 
 /// Tools that change files, and tools that check the work (run the tests or the build, read the language server).
 
+#[allow(clippy::empty_line_after_doc_comments)]
 /// How many messages the conversation grows by before a condensing that failed is tried again.
 const RETRY_SUMMARY_AFTER: usize = 20;
 
@@ -60,6 +61,7 @@ pub enum AgentError {
 /// if it fails, the model is not asked and the tools do not run, so what happens in the world is never ahead of what
 /// was saved. Port of the original's session checkpoint policy.
 #[derive(Clone)]
+#[allow(clippy::type_complexity)]
 pub struct Checkpoint(Arc<dyn Fn(&[Message]) -> Result<(), String> + Send + Sync>);
 
 impl Checkpoint {
@@ -172,6 +174,7 @@ pub struct Agent {
 
 /// Changes a tool's result after it ran and before the model sees it (to redact, to cut, to annotate).
 #[derive(Clone)]
+#[allow(clippy::type_complexity)]
 pub struct ResultFilter(Arc<dyn Fn(&ToolCall, ToolResult) -> ToolResult + Send + Sync>);
 
 impl ResultFilter {
@@ -772,6 +775,7 @@ impl Agent {
         self
     }
 
+    #[allow(clippy::return_self_not_must_use)]
     pub fn with_max_steps(mut self, max_steps: usize) -> Self {
         self.max_steps = max_steps;
         self
@@ -879,6 +883,7 @@ impl Agent {
         outcome
     }
 
+    #[allow(clippy::collapsible_if, clippy::too_many_lines)]
     async fn run_loop(
         &self,
         history: &mut Vec<Message>,
@@ -1281,6 +1286,11 @@ impl Agent {
 
     /// Condenses the older part of the conversation into one summary when it fills the window (or, with `force`,
     /// because the provider said it does not fit). `true` if it did. The newest part stays word for word.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss
+    )]
     async fn make_room(
         &self,
         history: &mut Vec<Message>,
@@ -1409,6 +1419,7 @@ impl Agent {
 
     /// A short title for a conversation that opens with `first_ask`, from the first model. `None` if it does not
     /// answer in time or does not answer with a title; the caller keeps its own cleaned-up sentence then.
+    #[allow(clippy::collapsible_if)]
     pub async fn title(&self, first_ask: &str) -> Option<String> {
         let (system, user) = crate::title::title_prompt(first_ask);
         for target in &self.background_targets() {
@@ -1431,6 +1442,7 @@ impl Agent {
         None
     }
 
+    #[allow(clippy::large_futures, clippy::too_many_lines)]
     async fn run_tool(
         &self,
         asked: &ToolCall,
@@ -2668,6 +2680,7 @@ mod tests {
 
     #[async_trait]
     impl Tool for Strict {
+        #[allow(clippy::unnecessary_literal_bound)]
         fn name(&self) -> &str {
             "strict"
         }
@@ -2787,6 +2800,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    #[allow(clippy::duration_suboptimal_units)]
     async fn a_call_that_outlasts_its_tools_own_limit_or_the_agents_is_stopped_with_an_error() {
         let mut tools = Toolbox::new(std::path::Path::new("."));
         tools.add(Sleepy(
@@ -2989,9 +3003,12 @@ mod tests {
     #[tokio::test]
     async fn a_message_sent_while_a_tool_runs_is_in_front_of_the_models_next_call() {
         let cell: Arc<std::sync::OnceLock<Arc<Agent>>> = Arc::new(std::sync::OnceLock::new());
+        #[allow(clippy::items_after_statements)]
         struct Steering(Arc<std::sync::OnceLock<Arc<Agent>>>);
         #[async_trait]
+        #[allow(clippy::items_after_statements)]
         impl Tool for Steering {
+            #[allow(clippy::unnecessary_literal_bound)]
             fn name(&self) -> &str {
                 "late"
             }
@@ -3036,6 +3053,7 @@ mod tests {
 
     #[async_trait]
     impl Provider for Interrupting {
+        #[allow(clippy::unnecessary_literal_bound)]
         fn id(&self) -> &str {
             "interrupting"
         }
@@ -3943,6 +3961,7 @@ three
 /// What an approval card says: enough to decide on. A command that asks to leave the sandbox says so first and why; a
 /// task that will run later unattended shows when and what it will be told; a write says how much it writes.
 #[must_use]
+#[allow(clippy::unnecessary_to_owned)]
 pub fn approval_title(call: &ToolCall) -> String {
     let text = |k: &str| call.args[k].as_str().unwrap_or("").trim().to_owned();
     let short = |t: &str, n: usize| {

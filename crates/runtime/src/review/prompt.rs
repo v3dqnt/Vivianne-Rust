@@ -81,6 +81,7 @@ fn fence(text: &str) -> String {
 
 /// The pull request as data a model is shown, fenced so nothing in it can pass for an instruction.
 #[must_use]
+#[allow(clippy::format_push_string)]
 pub fn data(pull: &Pull, cut: &Cut) -> String {
     let body: String = pull.body.chars().take(4_000).collect();
     let quoted = format!("Title: {}\n\n{}", pull.title, body);
@@ -96,6 +97,7 @@ pub fn data(pull: &Pull, cut: &Cut) -> String {
 }
 
 #[must_use]
+#[allow(clippy::format_push_string)]
 pub fn build(pull: &Pull, cut: &Cut) -> String {
     let mut said = format!(
         "Review pull request #{}, at commit {}.\n\n{}",

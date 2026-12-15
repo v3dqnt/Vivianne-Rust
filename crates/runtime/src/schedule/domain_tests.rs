@@ -21,6 +21,7 @@ fn session() -> Target {
     }
 }
 
+#[allow(clippy::needless_pass_by_value)]
 fn make(timing: Timing, now: i64) -> Result<Task, ScheduleError> {
     create("id", "Title", "do it", &timing, session(), now)
 }

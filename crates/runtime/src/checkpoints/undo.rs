@@ -96,6 +96,7 @@ pub async fn undo_run(dir: &Path, scope: &str, before: u32) -> Result<Undone, St
 impl Undone {
     /// What to tell the person.
     #[must_use]
+    #[allow(clippy::format_push_string)]
     pub fn said(&self) -> String {
         let mut said = format!(
             "Undid the last run: restored {} files, removed {}.",

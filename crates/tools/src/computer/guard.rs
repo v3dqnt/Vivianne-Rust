@@ -11,6 +11,7 @@ use serde_json::Value;
 const MAX_RESULT_CHARS: usize = 40_000;
 
 /// Which argument holds the text for the tools that put text into an app or the clipboard.
+#[allow(clippy::match_same_arms)]
 fn text_argument(tool: &str) -> Option<&'static str> {
     match tool {
         "desktop_type" => Some("text"),

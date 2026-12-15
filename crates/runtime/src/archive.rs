@@ -58,6 +58,7 @@ impl Zip {
     }
 
     /// Adds a file. `time` is seconds since 1970, kept as the file's modified time (clamped to what ZIP can say).
+    #[allow(clippy::similar_names)]
     pub fn add(&mut self, name: &str, data: &[u8], time: u64) -> Result<(), ArchiveError> {
         if !safe_name(name) {
             return Err(ArchiveError::Name(name.to_owned()));

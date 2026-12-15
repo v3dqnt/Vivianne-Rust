@@ -139,6 +139,7 @@ fn generation_path(dir: &Path, id: &str, generation: u32) -> PathBuf {
     dir.join(format!("{id}.g{generation}.jsonl.gz"))
 }
 
+#[allow(clippy::needless_pass_by_value)]
 fn object_with(kind: &str, meta: &Meta, extra: Value) -> String {
     let mut value = serde_json::to_value(meta).unwrap_or_else(|_| json!({}));
     if let (Some(object), Some(more)) = (value.as_object_mut(), extra.as_object()) {
@@ -307,6 +308,7 @@ fn disk_state(path: &Path) -> Result<Option<Disk>, Unusable> {
     Ok(Some(disk))
 }
 
+#[allow(clippy::format_push_string)]
 fn rewrite(
     path: &Path,
     thread: &SavedThread,
@@ -336,6 +338,7 @@ fn rewrite(
     Ok(())
 }
 
+#[allow(clippy::format_push_string)]
 fn append(
     path: &Path,
     thread: &SavedThread,

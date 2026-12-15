@@ -23,6 +23,7 @@ pub enum Step {
     Unreachable { said: String },
 }
 
+#[allow(clippy::double_ended_iterator_last)]
 /// What ssh's exit, output and errors say about a login that ran `viv --version`.
 #[must_use]
 pub fn interpret(code: Option<i32>, stdout: &str, stderr: &str) -> Step {

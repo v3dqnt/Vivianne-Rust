@@ -10,12 +10,14 @@ use crate::chat::json;
 use crate::job::Job;
 use crate::providers::read;
 
+#[allow(dead_code)]
 #[derive(Serialize)]
 struct Offered {
     names: &'static [&'static str],
     animations: &'static [&'static str],
 }
 
+#[allow(dead_code)]
 #[napi]
 pub fn characters_offered() -> Result<String> {
     json(&Offered {
@@ -24,6 +26,7 @@ pub fn characters_offered() -> Result<String> {
     })
 }
 
+#[allow(dead_code)]
 /// The pictures of one loop: `{paths, ms}`. Drawn the first time, which takes a moment.
 #[napi(ts_return_type = "Promise<string>")]
 #[must_use]

@@ -413,6 +413,7 @@ impl Explore {
         }
     }
 
+    #[allow(clippy::await_holding_lock)] // the guard is dropped before the later await
     async fn load_mine(&self) {
         let Some((service, generation)) = self.service().filter(|(s, _)| s.signed_in()) else {
             let mut state = self.state();

@@ -171,6 +171,7 @@ async fn diff_from_files(
 /// A unified diff, as `git diff` writes it, from the entries of a pull request's files list. A file with no `patch`
 /// (a binary, or a change too big for GitHub to show) is written as a binary one, so the reviewer is told it was left out.
 #[must_use]
+#[allow(clippy::format_push_string, clippy::semicolon_if_nothing_returned)]
 pub fn diff_of_files(files: &[Value]) -> String {
     let mut out = String::new();
     for file in files {
@@ -302,6 +303,7 @@ fn api_url(path: &str) -> Result<String, String> {
     }
 }
 
+#[allow(clippy::collapsible_if)]
 async fn request_with_link(
     saved_token: Option<String>,
     cwd: &str,

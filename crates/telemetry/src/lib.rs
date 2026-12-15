@@ -44,6 +44,7 @@ fn version() -> &'static str {
 
 /// Records one event. Best-effort by design: telemetry must never fail a user action, so every error is
 /// swallowed after a debug log. `props` is cleaned first: only numbers, booleans and short identifiers stay.
+#[allow(clippy::needless_pass_by_value)]
 pub fn track(kind: &str, props: Value) {
     let result = Store::standard().and_then(|store| store.track(kind, &props));
     if let Err(e) = result {

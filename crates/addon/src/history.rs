@@ -63,6 +63,7 @@ impl NativeHistory {
         })
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn discard_question(&self, paths: Vec<String>) -> Result<String> {
         json(&self.history.discard_question(&paths))
@@ -84,6 +85,7 @@ impl NativeHistory {
     }
 }
 
+#[allow(dead_code)]
 /// A title and a body written from the changes, or with `pr` from the branch's commits into `base`.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn suggest_message(root: String, pr: bool, base: String, branch: String) -> AsyncTask<Job> {

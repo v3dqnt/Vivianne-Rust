@@ -164,6 +164,7 @@ pub fn run_sandbox_helper_if_asked() {
 
 /// Names the program that confines commands on Windows, for an app that is not its own runner (one hosted by another
 /// runtime). `false`, and nothing named, if there is no such file: confined commands are then refused.
+#[allow(clippy::must_use_candidate)]
 pub fn use_sandbox_helper(program: std::path::PathBuf) -> bool {
     let there = program.is_file();
     if there {

@@ -161,8 +161,28 @@ pub fn open_url(url: &str) -> Result<(), String> {
 /// Whether opening this file would run it rather than show it. The agent can write such a file and offer it.
 fn runs_when_opened(p: &Path) -> bool {
     const RUN: [&str; 22] = [
-        "exe", "com", "scr", "bat", "cmd", "msi", "vbs", "vbe", "js", "jse", "wsf", "wsh", "lnk",
-        "pif", "hta", "cpl", "reg", "jar", "msc", "msp", "application", "appref-ms",
+        "exe",
+        "com",
+        "scr",
+        "bat",
+        "cmd",
+        "msi",
+        "vbs",
+        "vbe",
+        "js",
+        "jse",
+        "wsf",
+        "wsh",
+        "lnk",
+        "pif",
+        "hta",
+        "cpl",
+        "reg",
+        "jar",
+        "msc",
+        "msp",
+        "application",
+        "appref-ms",
     ];
     cfg!(windows)
         && p.extension()

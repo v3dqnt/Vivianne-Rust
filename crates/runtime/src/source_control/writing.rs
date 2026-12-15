@@ -24,6 +24,7 @@ const TEMPLATES: [&str; 6] = [
 ///
 /// # Errors
 /// There is no model to use.
+#[allow(clippy::single_match_else)]
 pub fn model(settings: &Effective) -> Result<ModelRef, String> {
     let (provider, id) = match &settings.writer {
         Some(pick) => (pick.provider.clone(), pick.model.clone()),

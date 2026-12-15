@@ -40,6 +40,7 @@ pub struct ConsultAdvisor(pub Arc<Advisory>);
 
 #[async_trait]
 impl Tool for ConsultAdvisor {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "consult_advisor"
     }
@@ -112,6 +113,7 @@ pub struct PresentPlan(pub Arc<Advisory>);
 
 #[async_trait]
 impl Tool for PresentPlan {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "present_plan"
     }

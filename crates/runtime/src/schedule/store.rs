@@ -322,6 +322,7 @@ mod tests {
         (dir, store)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     fn task(id: &str, timing: Timing) -> Task {
         let target = Target::NewOnce {
             session_id: String::new(),
@@ -436,6 +437,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::single_element_loop)]
     fn history_is_capped_and_a_newer_or_damaged_file_is_left_alone() {
         let (dir, store) = store("files");
         store.add(task("r", every())).expect("added");

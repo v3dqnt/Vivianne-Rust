@@ -352,6 +352,7 @@ impl Recorder {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     async fn record(
         &self,
         inner: &mut Inner,

@@ -20,6 +20,7 @@ it may change, so no two edit the same file. Collect answers with wait_tasks; re
 Settle conflicts between workers yourself. Answer with one digest: what was done, how each part was checked, and what \
 is still open or unproven.";
 
+#[allow(dead_code)]
 struct Squad {
     thread: String,
     area: String,
@@ -105,6 +106,7 @@ End with what you did, how you checked it, and what is still open.\n\nYour task:
 }
 
 /// Records a subagent just started: a new foreman's squad, or a worker in its foreman's squad.
+#[allow(clippy::collapsible_if)]
 pub fn joined(caller: &Caller, handle: &Arc<Handle>, foreman: bool) {
     if foreman {
         squads().insert(
@@ -132,7 +134,10 @@ pub fn is_foreman(id: &str) -> bool {
 /// The foreman whose squad `id` works in, if any.
 #[must_use]
 pub fn squad_of(id: &str) -> Option<String> {
-    squads().iter().find(|(_, s)| s.members.iter().any(|h| h.id == id)).map(|(foreman, _)| foreman.clone())
+    squads()
+        .iter()
+        .find(|(_, s)| s.members.iter().any(|h| h.id == id))
+        .map(|(foreman, _)| foreman.clone())
 }
 
 #[cfg(test)]

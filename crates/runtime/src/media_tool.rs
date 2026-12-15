@@ -54,6 +54,7 @@ impl Tool for GenerateMedia {
         }))
     }
 
+    #[allow(clippy::duration_suboptimal_units)]
     fn timeout(&self) -> Option<std::time::Duration> {
         // The longest kind's deadline, plus room to cancel and download.
         Some(Kind::Video.deadline() + std::time::Duration::from_secs(3 * 60))

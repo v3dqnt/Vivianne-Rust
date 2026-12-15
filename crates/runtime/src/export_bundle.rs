@@ -53,6 +53,7 @@ fn fence(text: &str) -> String {
     "`".repeat((longest + 1).max(3))
 }
 
+#[allow(clippy::format_push_string)]
 fn block(out: &mut String, label: &str, text: &str) {
     let f = fence(text);
     out.push_str(&format!("{f}{label}\n{text}\n{f}\n\n"));
@@ -61,6 +62,7 @@ fn block(out: &mut String, label: &str, text: &str) {
 /// The transcript: one heading per message, replies and tool calls in order. App-added context and condensed history
 /// are named but not printed.
 #[must_use]
+#[allow(clippy::format_push_string)]
 pub fn markdown(thread: &SavedThread, options: Options) -> String {
     let mut out = format!(
         "# {}\n\n",
@@ -79,6 +81,7 @@ pub fn markdown(thread: &SavedThread, options: Options) -> String {
     out
 }
 
+#[allow(clippy::format_push_string)]
 fn message_markdown(seq: usize, message: &Message, options: Options) -> String {
     use crate::query::extract::kind_of;
     use crate::query::filters::Kind;
@@ -303,6 +306,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::cloned_ref_to_slice_refs)]
     fn the_archive_holds_the_log_the_transcript_the_branches_and_a_manifest() {
         let dir = dir("bundle");
         save_to(

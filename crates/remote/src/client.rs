@@ -99,6 +99,7 @@ struct Link {
     machine: SavedMachine,
 }
 
+#[allow(missing_debug_implementations)]
 /// All the links.
 #[derive(Default)]
 pub struct Hub {
@@ -221,6 +222,7 @@ fn spawn_link(machine: SavedMachine, handle: &tokio::runtime::Handle) -> Link {
     }
 }
 
+#[allow(clippy::duration_suboptimal_units)]
 async fn run_link(
     machine: SavedMachine,
     view: watch::Sender<View>,
@@ -335,6 +337,7 @@ enum Pumped {
 /// A gap this long between two ticks of a one-second timer means the computer was asleep, not busy.
 const SLEEP_GAP: Duration = Duration::from_secs(15);
 
+#[allow(clippy::too_many_lines)]
 /// Runs one connection until it ends. The first snapshot makes the machine usable.
 async fn pump(
     mut conn: Connection,
