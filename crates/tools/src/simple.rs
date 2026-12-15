@@ -203,38 +203,8 @@ fn normalize(path: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-mod workspace_tests {
-    use super::*;
-
-    fn ws() -> Workspace {
-        Workspace::new(&std::env::temp_dir().join("viv-ws"))
-    }
-
-    #[test]
-    fn relative_paths_stay_inside() {
-        assert!(ws().resolve("src/a.rs").unwrap().ends_with("src/a.rs"));
-        assert!(ws().resolve("./x/../y").unwrap().ends_with("y"));
-    }
-
-    #[test]
-    fn parent_escapes_are_refused() {
-        assert!(ws().resolve("../secret").is_err());
-        assert!(ws().resolve("a/../../secret").is_err());
-    }
-
-    #[test]
-    fn absolute_paths_outside_are_refused() {
-        let outside = std::env::temp_dir().join("elsewhere");
-        assert!(ws().resolve(outside.to_str().unwrap()).is_err());
-    }
-
-    #[test]
-    fn display_is_relative_with_forward_slashes() {
-        let w = ws();
-        assert_eq!(w.display(&w.root().join("src").join("a.rs")), "src/a.rs");
-        assert_eq!(w.display(w.root()), ".");
-    }
-}
+#[path = "simple_workspace_tests.rs"]
+mod workspace_tests;
 
 // ── shell ────────────────────────────────────────────────────────────────
 
@@ -413,36 +383,8 @@ fn truncate(mut text: String) -> String {
 }
 
 #[cfg(test)]
-mod shell_tests {
-    use super::*;
-    use crate::builtin::Tool;
-
-    fn shell() -> Shell {
-        Shell::new(Workspace::new(&std::env::temp_dir()))
-    }
-
-    #[tokio::test]
-    async fn runs_a_command_and_reports_exit_code() {
-        let out = shell().execute(&json!({"command": "echo hello"}), "").await;
-        assert!(!out.is_error);
-        assert!(out.content.starts_with("exit 0"), "{}", out.content);
-        assert!(out.content.contains("hello"), "{}", out.content);
-        assert_eq!(out.details.unwrap()["exit_code"], 0);
-    }
-
-    #[tokio::test]
-    async fn missing_command_is_an_error_result() {
-        assert!(shell().execute(&json!({}), "").await.is_error);
-    }
-
-    #[test]
-    fn long_output_keeps_the_tail() {
-        let text = format!("{}END", "x".repeat(MAX_OUTPUT_BYTES * 2));
-        let cut = truncate(text);
-        assert!(cut.ends_with("END"));
-        assert!(cut.len() < MAX_OUTPUT_BYTES + 100);
-    }
-}
+#[path = "simple_shell_tests.rs"]
+mod shell_tests;
 
 // ── write and edit ───────────────────────────────────────────────────────
 
