@@ -1,0 +1,347 @@
+use super::*;
+
+impl Agent {
+    /// The user's answer to an [`AgentEvent::Approval`]. `false` if nothing is waiting on `id` any more.
+    pub fn answer(&self, id: &str, allow: bool) -> bool {
+        let waiting = self
+            .asking
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(id);
+        waiting.is_some_and(|w| w.send(allow).is_ok())
+    }
+
+    /// Asks the user whether `call` may run, and waits. A dropped question (the run was stopped) counts as no.
+    pub(super) async fn approved(
+        &self,
+        call: &ToolCall,
+        events: &UnboundedSender<AgentEvent>,
+    ) -> bool {
+        let (tx, rx) = oneshot::channel();
+        self.asking
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(call.id.clone(), tx);
+        send(
+            events,
+            AgentEvent::Approval {
+                id: call.id.clone(),
+                title: approval_title(call),
+            },
+        );
+        rx.await.unwrap_or(false)
+    }
+
+    /// `invalid arguments: …` when the model's arguments do not fit the tool's parameter schema. A tool of a connected
+    /// MCP server is left to that server, and a tool this box does not know is answered as unknown later.
+    pub(super) fn invalid_arguments(&self, call: &ToolCall) -> Option<String> {
+        if call.name.starts_with("mcp__") {
+            return None;
+        }
+        let definition = self
+            .tools
+            .definitions()
+            .into_iter()
+            .find(|d| d.name == call.name)?;
+        vivianne_tools::validate::invalid_arguments(&definition.parameters, &call.args)
+    }
+
+    /// Runs the step's calls and adds each answer to `history` in the order the model gave them. A run of calls to
+    /// tools that only read overlaps (at most [`MAX_PARALLEL_TOOLS`] at once); anything else is a barrier that runs
+    /// alone once everything before it has settled. `true` if the run was stopped, in which case the calls that did
+    /// not finish are answered as cancelled.
+    pub(super) async fn run_tools(
+        &self,
+        calls: &[ToolCall],
+        history: &mut Vec<Message>,
+        events: &UnboundedSender<AgentEvent>,
+        cancel: &CancellationToken,
+        (attempts, repeats, writes, turn): (
+            &mut Attempts,
+            &mut Repeats,
+            &mut crate::write_cap::Writes,
+            Option<&crate::edits::Turn>,
+        ),
+    ) -> bool {
+        let mut stopped = false;
+        let mut next = 0;
+        while next < calls.len() {
+            let overlapping = vivianne_core::is_parallel_safe(&calls[next].name);
+            let end = if overlapping {
+                calls[next..]
+                    .iter()
+                    .take(MAX_PARALLEL_TOOLS)
+                    .take_while(|call| vivianne_core::is_parallel_safe(&call.name))
+                    .count()
+                    + next
+            } else {
+                next + 1
+            };
+            let group = &calls[next..end];
+            // Past the turn's limit on memory writes, the call is answered and not run.
+            let refused: Vec<Option<String>> =
+                group.iter().map(|call| writes.refuse(call)).collect();
+            let answers = if stopped {
+                vec![None; group.len()]
+            } else {
+                futures::future::join_all(group.iter().zip(&refused).map(
+                    |(call, refused)| async move {
+                        if let Some(why) = refused {
+                            return Some(Self::refuse_call(call, why, events));
+                        }
+                        tokio::select! {
+                            () = cancel.cancelled() => None,
+                            answer = self.run_tool(call, events, turn) => Some(answer),
+                        }
+                    },
+                ))
+                .await
+            };
+            for (call, answer) in group.iter().zip(answers) {
+                let finished = answer.is_some();
+                stopped |= !finished;
+                let mut answer = answer
+                    .unwrap_or_else(|| Message::tool_result(&call.id, CANCELLED_TOOL.to_owned()));
+                if finished {
+                    if let Some(error) = answer.text.strip_prefix("error: ") {
+                        if let Some(note) = attempts.failed(call, error) {
+                            answer.text.push_str(&note);
+                        }
+                    } else {
+                        attempts.succeeded(call);
+                    }
+                    if let Some(note) = repeats.observe(call) {
+                        answer.text.push_str(&note);
+                    }
+                }
+                // Stamped when it is added, so a conversation's tool time can be read back from it.
+                answer.at = Some(crate::workspace_context::now_ms());
+                history.push(answer);
+            }
+            next = end;
+        }
+        stopped
+    }
+
+    #[allow(clippy::large_futures, clippy::too_many_lines)]
+    pub(super) async fn run_tool(
+        &self,
+        asked: &ToolCall,
+        events: &UnboundedSender<AgentEvent>,
+        turn: Option<&crate::edits::Turn>,
+    ) -> Message {
+        send(
+            events,
+            AgentEvent::ToolStart {
+                id: asked.id.clone(),
+                name: asked.name.clone(),
+                args: asked.args.clone(),
+            },
+        );
+        // The tunable layer's aliases and conversions come first, so that the check, the approval card, the path
+        // guards and the tool all see the same arguments.
+        let tuned = ToolCall {
+            args: self.tools.tuned_arguments(&asked.name, &asked.args),
+            ..asked.clone()
+        };
+        let call = &tuned;
+        let mode = self.mode();
+        // Judged where the call will run from: a path is read against the folder the agent moved to, as it will be.
+        let asked = self.tools.confinement().asked_in(
+            self.tools.working_directory().root(),
+            &call.name,
+            &self
+                .tools
+                .working_directory()
+                .localize(&call.name, &call.args),
+        );
+        // Not offering a tool is not enough: a model can still ask for one it remembers from earlier in the
+        // conversation (or from before the mode changed), so the mode is enforced here too.
+        let result = if let Some(invalid) = self.invalid_arguments(call) {
+            // Before asking the user to approve a call that could not run anyway.
+            self.tools.note_call(&call.name, &call.args, true);
+            let hint = self
+                .tools
+                .tuning_hint(&call.name, &call.args)
+                .map(|hint| format!(" {hint}"))
+                .unwrap_or_default();
+            ToolResult {
+                content: format!("{invalid}{hint}"),
+                is_error: true,
+                details: None,
+            }
+        } else if !mode.allows(&call.name) {
+            ToolResult {
+                content: format!("`{}` is not available in {} mode", call.name, mode.label()),
+                is_error: true,
+                details: None,
+            }
+        } else if let Err(why) = &asked {
+            ToolResult {
+                content: why.clone(),
+                is_error: true,
+                details: None,
+            }
+        } else if (mode.needs_approval(&call.name) && !runs_without_asking(&call.name)
+            // Leaving the standing sandbox mode is asked for whatever the approval mode is.
+            || matches!(asked, Ok(Some(_))))
+            && !self.approved(call, events).await
+        {
+            ToolResult {
+                content: "the user did not allow this".to_owned(),
+                is_error: true,
+                details: None,
+            }
+        } else {
+            if let Some(recorder) = &self.changes {
+                // The file is copied before the tool changes it, so both sides of its comparison survive later edits.
+                for path in crate::changes::edited_paths(&call.name, &call.args) {
+                    recorder.capture(std::path::Path::new(&path)).await;
+                }
+            }
+            // A call that fit its schema and was let through counts toward judging a patch of that tool.
+            self.tools.note_call(&call.name, &call.args, false);
+            let caller = self.caller();
+            let run = async {
+                let run = self.tools.execute(&call.name, &call.args);
+                match caller {
+                    Some(caller) => crate::orchestration::scope(caller, run).await,
+                    None => run.await,
+                }
+            };
+            let limit = self.tools.timeout_of(&call.name).or(self.tool_timeout);
+            let timed = async {
+                match limit {
+                    Some(limit) => match tokio::time::timeout(limit, run).await {
+                        Ok(done) => done,
+                        Err(_) => Some(ToolResult {
+                            content: format!(
+                                "`{}` did not finish within {} seconds and was stopped",
+                                call.name,
+                                limit.as_secs().max(1)
+                            ),
+                            is_error: true,
+                            details: None,
+                        }),
+                    },
+                    None => run.await,
+                }
+            };
+            let ran = match turn {
+                Some(turn) => {
+                    // The arguments as the tool gets them, once the working directory has moved.
+                    let args = self
+                        .tools
+                        .working_directory()
+                        .localize(&call.name, &call.args);
+                    turn.around(&call.name, &args, timed).await
+                }
+                None => timed.await,
+            };
+            let result = ran.unwrap_or_else(|| ToolResult {
+                content: unknown_tool(
+                    &call.name,
+                    self.tool_specs(self.mode()).iter().map(|t| t.name.as_str()),
+                ),
+                is_error: true,
+                details: None,
+            });
+            match &self.result_filter {
+                Some(filter) => (filter.0)(call, result),
+                None => result,
+            }
+        };
+        if !result.is_error {
+            let thread = self
+                .thread
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            if let Some(thread) = thread {
+                // A pull request this call opened is linked to the thread, and reviewed if the developer asked.
+                crate::review::opened_by_tool(
+                    &thread,
+                    self.tools.working_directory().root().to_path_buf(),
+                    self.primary(),
+                    call,
+                    &result.content,
+                );
+            }
+        }
+        let output = if result.is_error {
+            format!("error: {}", result.content)
+        } else {
+            result.content
+        };
+        send(
+            events,
+            AgentEvent::ToolEnd {
+                id: call.id.clone(),
+                name: call.name.clone(),
+                output: output.clone(),
+                is_error: result.is_error,
+                details: result.details,
+                args: None,
+            },
+        );
+        Message::tool_result(&call.id, output).failing(result.is_error)
+    }
+
+    /// Answers a call without running it, as a tool row that failed with `why`.
+    pub(super) fn refuse_call(
+        call: &ToolCall,
+        why: &str,
+        events: &UnboundedSender<AgentEvent>,
+    ) -> Message {
+        send(
+            events,
+            AgentEvent::ToolStart {
+                id: call.id.clone(),
+                name: call.name.clone(),
+                args: call.args.clone(),
+            },
+        );
+        send(
+            events,
+            AgentEvent::ToolEnd {
+                id: call.id.clone(),
+                name: call.name.clone(),
+                output: why.to_owned(),
+                is_error: true,
+                details: None,
+                args: None,
+            },
+        );
+        Message::tool_result(&call.id, why.to_owned()).failing(true)
+    }
+}
+
+/// What the model is told when it calls a tool that is not in this step's list: the names that look like what it meant.
+pub(super) fn unknown_tool<'a>(asked: &str, names: impl Iterator<Item = &'a str>) -> String {
+    let asked_lower = asked.to_lowercase();
+    let near: Vec<&str> = names
+        .filter(|n| {
+            let n = n.to_lowercase();
+            n.contains(&asked_lower)
+                || asked_lower.contains(&n)
+                || n.get(..3) == asked_lower.get(..3)
+        })
+        .take(4)
+        .collect();
+    if near.is_empty() {
+        format!(
+            "unknown tool `{asked}`: it is not in this step's tool list. Use only the tools you were given."
+        )
+    } else {
+        format!(
+            "unknown tool `{asked}`: it is not in this step's tool list. Did you mean {}?",
+            near.join(", ")
+        )
+    }
+}
+
+/// Whether the user let the desktop or the browser act without asking (their own switches, apart from the mode).
+pub(super) fn runs_without_asking(name: &str) -> bool {
+    (vivianne_core::is_computer_tool(name) && vivianne_tools::computer::auto())
+        || vivianne_tools::browser::auto_approves(name)
+}
