@@ -165,8 +165,8 @@ async fn fetch_openai_style(
     api_kind: &str,
     extra_headers: &[(&str, &str)],
 ) -> Result<Vec<DiscoveredModel>, String> {
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
-    let mut req = client.get(format!("{base_url}/models")).bearer_auth(api_key);
+    let client = super::http::client();
+    let mut req = client.get(format!("{base_url}/models")).timeout(LIST_TIMEOUT).bearer_auth(api_key);
     for (k, v) in extra_headers {
         req = req.header(*k, *v);
     }
@@ -237,9 +237,10 @@ fn tool_support(entry: &serde_json::Value) -> Option<bool> {
 }
 
 async fn fetch_anthropic(api_key: &str) -> Result<Vec<DiscoveredModel>, String> {
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
+    let client = super::http::client();
     let resp = client
         .get("https://api.anthropic.com/v1/models")
+        .timeout(LIST_TIMEOUT)
         .header("x-api-key", api_key)
         .header("anthropic-version", "2023-06-01")
         .send()
@@ -274,11 +275,12 @@ async fn fetch_anthropic(api_key: &str) -> Result<Vec<DiscoveredModel>, String> 
 }
 
 async fn fetch_google(api_key: &str) -> Result<Vec<DiscoveredModel>, String> {
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
+    let client = super::http::client();
     let resp = client
         // The key goes in a header, not the query string: a URL ends up in
         // every error message and log line, and this one carried the key.
         .get("https://generativelanguage.googleapis.com/v1beta/models")
+        .timeout(LIST_TIMEOUT)
         .header("x-goog-api-key", api_key)
         .send()
         .await
@@ -319,6 +321,9 @@ async fn fetch_google(api_key: &str) -> Result<Vec<DiscoveredModel>, String> {
 
 /// How long one provider gets before it is given up on. A slow or dead
 /// endpoint costs the picker this much at most, not its own long timeout.
+/// Longest one provider's model-list request may take.
+const LIST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
 const PROVIDER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 
 /// Providers whose model lists are fetched live, and how.

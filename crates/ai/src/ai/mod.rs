@@ -1,6 +1,5 @@
 pub mod http;
 pub mod types;
-pub mod models;
 pub mod auth;
 pub mod utils;
 pub mod utils_ext;

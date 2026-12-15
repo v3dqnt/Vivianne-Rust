@@ -41,60 +41,7 @@ pub fn headers_to_record(headers: &HeaderMap) -> HashMap<String, String> {
     result
 }
 
-pub fn provider_headers_to_record(headers: Option<&HashMap<String, Option<String>>>) -> Option<HashMap<String, String>> {
-    let headers = headers?;
-    let mut result = HashMap::new();
-    for (k, v) in headers {
-        if let Some(val) = v {
-            result.insert(k.clone(), val.clone());
-        }
-    }
-    if result.is_empty() {
-        None
-    } else {
-        Some(result)
-    }
-}
-
 // --- hash.rs translation ---
-
-/// Fast deterministic hash to shorten long strings
-pub fn short_hash(str: &str) -> String {
-    let mut h1: u32 = 0xdeadbeef;
-    let mut h2: u32 = 0x41c6ce57;
-    
-    for ch in str.encode_utf16() {
-        h1 = (h1 ^ (ch as u32)).wrapping_mul(2654435761);
-        h2 = (h2 ^ (ch as u32)).wrapping_mul(1597334677);
-    }
-    
-    h1 = (h1 ^ (h1 >> 16))
-        .wrapping_mul(2246822507)
-        ^ (h2 ^ (h2 >> 13)).wrapping_mul(3266489909);
-    h2 = (h2 ^ (h2 >> 16))
-        .wrapping_mul(2246822507)
-        ^ (h1 ^ (h1 >> 13)).wrapping_mul(3266489909);
-        
-    format!("{}{}", radix_36(h2), radix_36(h1))
-}
-
-fn radix_36(mut n: u32) -> String {
-    if n == 0 {
-        return "0".to_string();
-    }
-    let mut result = String::new();
-    while n > 0 {
-        let rem = n % 36;
-        let ch = if rem < 10 {
-            (b'0' + rem as u8) as char
-        } else {
-            (b'a' + (rem - 10) as u8) as char
-        };
-        result.push(ch);
-        n /= 36;
-    }
-    result.chars().rev().collect::<String>()
-}
 
 // --- json-parse.rs translation ---
 
@@ -187,15 +134,6 @@ pub fn parse_json_with_repair<T: DeserializeOwned>(json: &str) -> Result<T, serd
             }
         }
     }
-}
-
-pub fn parse_streaming_json<T: DeserializeOwned + Default>(partial_json: Option<&str>) -> T {
-    let json = match partial_json {
-        Some(j) if !j.trim().is_empty() => j,
-        _ => return T::default(),
-    };
-
-    parse_json_with_repair(json).unwrap_or_default()
 }
 
 // --- error-body.rs translation ---

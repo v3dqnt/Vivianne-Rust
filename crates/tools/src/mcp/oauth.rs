@@ -26,6 +26,15 @@ struct AuthServerMetadata {
     registration_endpoint: Option<String>,
 }
 
+/// One bounded client for the sign-in requests: a server that never answers must not hang the sign-in.
+fn http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .unwrap_or_default()
+}
+
 #[allow(clippy::map_unwrap_or)]
 fn now_secs() -> u64 {
     std::time::SystemTime::now()
@@ -96,7 +105,7 @@ async fn discover(resource_url: &str) -> Result<AuthServerMetadata, String> {
         format!("{origin}/.well-known/oauth-authorization-server"),
         format!("{origin}/.well-known/openid-configuration"),
     ];
-    let client = reqwest::Client::new();
+    let client = http_client();
     for candidate in candidates {
         if let Ok(resp) = client.get(&candidate).send().await {
             if resp.status().is_success() {
@@ -144,7 +153,7 @@ pub async fn authorize(
 
     let code = wait_for_callback(listener, &state).await?;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let form_body = [
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),
