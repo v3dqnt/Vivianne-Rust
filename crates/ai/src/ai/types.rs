@@ -217,50 +217,6 @@ pub struct StreamTokenEvent {
     pub is_thinking: bool,
 }
 
-// ── Provider stream request (Phase 2: TS-side provider calls) ───────────────
-
-/// Emitted to the frontend to ask it to make the actual provider HTTP call
-/// (see `packages/gui-next/src/modules/ai/providers/`). Rust still resolves
-/// the API key, decides retry/fallback, and consumes the resulting
-/// `ai-stream-token` events exactly as it always has — only the network call
-/// and wire-format parsing move to TS. Only emitted for `apiKind`s the
-/// frontend actually has an implementation for; everything else stays on
-/// the Rust-side `ai::api::*` path unchanged.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderStreamRequest {
-    pub stream_id: String,
-    pub api_kind: String,
-    pub base_url: String,
-    pub model_id: String,
-    pub provider: String,
-    pub api_key: Option<String>,
-    pub max_tokens: u32,
-    pub context: Context,
-    pub thinking_enabled: bool,
-    pub thinking_budget_tokens: u32,
-    /// Pre-built request headers TS should send as-is, used when Rust must
-    /// compute something over the request that only it can (e.g. Bedrock's
-    /// AWS SigV4 signature, which needs the AWS secret key — that key must
-    /// never reach the webview, so Rust signs and hands over the resulting
-    /// headers instead of the credentials themselves).
-    pub extra_headers: Option<std::collections::HashMap<String, String>>,
-    /// Pre-serialized request body TS should send byte-for-byte as-is
-    /// instead of rebuilding it — required whenever `extra_headers` includes
-    /// a signature computed over the body bytes (SigV4), since re-serializing
-    /// in TS could produce different bytes and invalidate the signature.
-    pub raw_body: Option<String>,
-    /// The thinking level as chosen (`off`, `minimal`, `low`, `medium`,
-    /// `high`, `xhigh`), for providers that take an effort setting rather
-    /// than a token budget.
-    #[serde(default)]
-    pub thinking_level: String,
-    /// Stable per conversation: OpenAI routes requests with the same key to
-    /// the same cache, so a long conversation keeps hitting its prefix.
-    #[serde(default)]
-    pub cache_key: Option<String>,
-}
-
 // ── Legacy AiMessage (kept for backward compat) ──────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

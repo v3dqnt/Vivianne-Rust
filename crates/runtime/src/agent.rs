@@ -27,9 +27,6 @@ use crate::workspace_context::{WorkspaceContext, touched_paths};
 /// Same ceiling the old app used for chats.
 const DEFAULT_MAX_STEPS: usize = 100;
 
-/// Tools that change files, and tools that check the work (run the tests or the build, read the language server).
-
-#[allow(clippy::empty_line_after_doc_comments)]
 /// How many messages the conversation grows by before a condensing that failed is tried again.
 const RETRY_SUMMARY_AFTER: usize = 20;
 
@@ -42,10 +39,10 @@ const SUMMARY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
 /// Longest the call that writes a title may take: the reply never waits for it, but a slow one is not worth keeping.
 const TITLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
-/// What a tool that was cut short tells the model, so every call it made has an answer.
 /// Most tool calls of one step that run at the same time.
 const MAX_PARALLEL_TOOLS: usize = 10;
 
+/// What a tool that was cut short tells the model, so every call it made has an answer.
 const CANCELLED_TOOL: &str = "error: cancelled by the user before this finished";
 
 #[derive(Debug, thiserror::Error)]
@@ -332,8 +329,6 @@ impl Agent {
         (target.provider.id().to_owned(), target.model.clone())
     }
 
-    /// Tells the agent how large the model's context window is, so it can condense the conversation before the
-    /// window fills. `None` when unknown: it then only condenses after a provider says a request was too large.
     /// Sets the model titles and summaries try first, or none.
     pub fn set_helper(&self, helper: Option<Target>) {
         *self.helper.lock().unwrap_or_else(PoisonError::into_inner) = helper;
@@ -353,6 +348,8 @@ impl Agent {
             .collect()
     }
 
+    /// Tells the agent how large the model's context window is, so it can condense the conversation before the
+    /// window fills. `None` when unknown: it then only condenses after a provider says a request was too large.
     pub fn set_context_window(&self, tokens: Option<u32>) {
         self.window.store(tokens.unwrap_or(0), Ordering::Relaxed);
     }

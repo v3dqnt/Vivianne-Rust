@@ -259,35 +259,6 @@ pub fn choose_tier(
         .unwrap_or_else(|| default.clone())
 }
 
-/// The model for a task, by how hard it reads. With tiers off or unset this
-/// is the caller's model, so it is only ever a no-op.
-pub async fn route_task(text: &str, default: &ModelRef) -> (ModelRef, Option<Verdict>) {
-    // Called from inside a turn the model is already concrete; this is for
-    // callers that read the selection between turns.
-    if is_router(default) {
-        return match resolve_router(text).await {
-            Ok((m, v)) => (m, v),
-            Err(_) => (default.clone(), None),
-        };
-    }
-    let settings = crate::host::read_settings_json().await;
-    let cfg = parse_config(settings.get("routing"));
-    if !cfg.enabled || !cfg.auto || cfg.tiers.iter().all(|t| t.is_none()) {
-        return (default.clone(), None);
-    }
-    let verdict = super::difficulty::classify(text, cfg.sorter).await;
-    let mut keyed = std::collections::HashMap::new();
-    for m in cfg.tiers.iter().flatten().chain(cfg.quick.iter()) {
-        if !keyed.contains_key(&m.provider) {
-            keyed.insert(m.provider.clone(), provider_has_key(&m.provider).await);
-        }
-    }
-    let model = choose_tier(&cfg, verdict.level, default, |m| {
-        keyed.get(&m.provider).copied().unwrap_or(false)
-    });
-    (model, Some(verdict))
-}
-
 /// The routing decision, with no I/O: the quick model when routing is on,
 /// one is set and its provider has a key; otherwise what the caller had.
 pub fn choose(cfg: &Config, default: &ModelRef, quick_has_key: bool) -> ModelRef {
@@ -421,53 +392,6 @@ pub fn savings(quick: &DayUsage, would_usd: Option<f64>) -> Savings {
         would_usd,
         saved_usd: saved,
     }
-}
-
-/// Routing's effect over the last `days` days (or everything kept), for
-/// Settings → Providers → Cost-aware routing. `smart` is the chat model, to
-/// price the same tokens at its rate.
-pub async fn cmd_routing_savings(
-    smart: &ModelRef,
-    days: Option<u32>,
-) -> Result<serde_json::Value, String> {
-    let settings = crate::host::read_settings_json().await;
-    let cfg = parse_config(settings.get("routing"));
-    let Some(quick) = cfg.quick else {
-        return Ok(serde_json::json!({ "configured": false }));
-    };
-    let since = days.map(|d| {
-        (chrono::Local::now() - chrono::Duration::days(i64::from(d)))
-            .format("%Y-%m-%d")
-            .to_string()
-    });
-    let by_model = super::usage_store::read_usage_by_model(since.as_deref()).await;
-    let used = by_model
-        .get(&format!("{}/{}", quick.provider, quick.id))
-        .cloned()
-        .unwrap_or_default();
-
-    let clamp = |n: u64| n.min(u64::from(u32::MAX)) as u32;
-    let usage = crate::ai::types::Usage {
-        input: clamp(used.input),
-        output: clamp(used.output),
-        cache_read: clamp(used.cache_read),
-        cache_write: clamp(used.cache_write),
-        total_tokens: clamp(used.input + used.output),
-        cost: None,
-    };
-    let would = if used.requests == 0 {
-        None
-    } else {
-        crate::ai::pricing::compute_cost(&smart.provider, &smart.id, &usage)
-    };
-    let s = savings(&used, would);
-    Ok(serde_json::json!({
-        "configured": true,
-        "enabled": cfg.enabled,
-        "quick": { "name": quick.name, "provider": quick.provider },
-        "smart": { "name": smart.name, "provider": smart.provider },
-        "savings": s,
-    }))
 }
 
 #[cfg(test)]
