@@ -12,6 +12,7 @@
 pub mod builtin;
 pub mod browser;
 pub mod computer;
+pub mod economy;
 pub mod git;
 mod grep;
 pub mod jobs;
@@ -21,6 +22,7 @@ pub mod ptc;
 mod read_text;
 pub mod reflect;
 pub mod run_code;
+mod read_many;
 pub mod secrets;
 #[cfg(test)]
 mod testing;
@@ -90,6 +92,8 @@ pub struct Toolbox {
     /// and records nothing: only an agent that asks for it (`with_tuning`) takes part.
     tuning: Option<tuning::Tuning>,
 }
+    /// The experiment of fewer turns and smaller results (`economy`): off unless the person turned it on.
+    economy: economy::Switch,
 
 impl std::fmt::Debug for Toolbox {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -139,10 +143,29 @@ impl Toolbox {
         }
     }
 
+            economy: economy::Switch::default(),
     /// An empty box working in `root` that shares an existing working directory (the inner box of `run_code`).
     #[must_use]
     pub fn with_directory(root: &Path, workdir: workdir::WorkingDirectory) -> Self {
         let mut toolbox = Self::new(root);
+    /// Turns the experiment on or off (`economyTools`): the tools the model is shown and what they do change at once.
+    pub fn set_economy(&self, on: bool) {
+        self.economy.set(on);
+    }
+
+    /// The experiment's switch, to share with a box that is built from this one.
+    #[must_use]
+    pub fn economy(&self) -> &economy::Switch {
+        &self.economy
+    }
+
+    /// Takes `switch` as this box's own, so that two boxes follow one setting (the inner box of `run_code`).
+    #[must_use]
+    pub fn with_economy(mut self, switch: economy::Switch) -> Self {
+        self.economy = switch;
+        self
+    }
+
         toolbox.workdir = workdir;
         toolbox.mcp = false;
         toolbox
@@ -202,7 +225,8 @@ impl Toolbox {
         toolbox.confinement = standing;
         let cwd = toolbox.cwd.clone();
         let workspace = simple::Workspace::new(root);
-        toolbox.add(builtin::ReadTool::new(cwd.clone()));
+        let economy = toolbox.economy.clone();
+        toolbox.add(builtin::ReadTool::new(cwd.clone()).with_economy(economy.clone()));
         toolbox.add(builtin::LsTool::new(cwd.clone()));
         toolbox.add(builtin::GrepTool::new(cwd.clone()));
         toolbox.add(builtin::CodeSearchTool::new(cwd.clone()));
@@ -222,10 +246,20 @@ impl Toolbox {
         );
         toolbox.add(jobs::JobOutput(toolbox.jobs.clone()));
         toolbox.add(jobs::JobList(toolbox.jobs.clone()));
+                .with_economy(economy.clone())
         toolbox.add(jobs::JobKill(toolbox.jobs.clone()));
         toolbox
             .add(simple::WriteFile::new(workspace.clone()).confined(toolbox.confinement.clone()));
-        toolbox.add(simple::EditFile::new(workspace).confined(toolbox.confinement.clone()));
+        toolbox.add(
+            simple::EditFile::new(workspace.clone())
+                .confined(toolbox.confinement.clone())
+                .with_verify(
+                    simple::Shell::new(workspace)
+                        .with_default_timeout(toolbox.shell_timeout.clone())
+                        .confined(toolbox.confinement.clone()),
+                    economy,
+                ),
+        );
         toolbox.add(results::ReadToolResult);
         toolbox.add(skill_tool::SkillTool::new(root));
         toolbox.add(present::Present::new(root));
@@ -238,6 +272,7 @@ impl Toolbox {
             terminal::Terminals::new(root, toolbox.confinement.clone(), toolbox.jobs.clone());
         for kind in terminal::Kind::ALL {
             toolbox.add(terminal::TerminalTool(kind, terminals.clone()));
+            toolbox.economy.clone(),
         }
         // Only where a LibreOffice is installed: a tool that cannot work is not offered.
         if files::office_pdf::tool::available() {
@@ -316,6 +351,7 @@ impl Toolbox {
             parameters: found["parameters"].clone(),
         })
     }
+        let found = economy::gate(found, self.economy.is_on());
 
     /// The arguments as the tool should be asked: the tunable layer's aliases and conversions applied. Judged and
     /// approved as these, so what a person is shown is what runs.
@@ -432,6 +468,7 @@ impl Toolbox {
                     tuning.apply(tool.name(), &mut description, &mut parameters);
                 }
                 // Asking to go wider only makes sense while a mode is standing.
+                let found = economy::gate(found, self.economy.is_on());
                 if tool.name() == "shell" && self.confinement.is_confined() {
                     parameters["properties"]["sandbox_permissions"] = serde_json::json!({ "type": "string", "enum": ["workspace-write", "danger-full-access"], "description": "The narrowest wider sandbox mode for a one-shot retry of the exact command the sandbox just denied; the retry asks the user for approval." });
                     parameters["properties"]["justification"] = serde_json::json!({ "type": "string", "description": "Why, in one sentence. Only with sandbox_permissions." });

@@ -12,12 +12,15 @@ pub fn definitions() -> Vec<serde_json::Value> {
                 "type": "object",
                 "properties": {
                     "path": { "type": "string", "description": "Relative path of the file" },
+                    "paths": { "type": "array", "items": { "type": "string" }, "description": "Several files in one call instead of path (at most 30; each may end in :first-last for a line range); they share one size limit" },
+                    "outline": { "type": "boolean", "description": "The file's symbols with their line ranges instead of its text, for a source file you only need the shape of" },
+                    "symbol": { "type": "string", "description": "Only the text of these symbols (comma-separated, Class.method works) instead of the whole file" },
                     "offset": { "type": "number", "description": "Start reading at this line (1-indexed) — text files only" },
                     "limit": { "type": "number", "description": "Maximum lines to read — text files only" },
                     "pages": { "type": "string", "description": "PDF page range, e.g. \"1-5\" or \"3\" — PDF files only" },
                     "ocr": { "type": "boolean", "description": "Not available yet: asking for OCR only adds a note saying so. The image is still shown to you." }
                 },
-                "required": ["path"]
+                "required": []
             }
         }),
         serde_json::json!({

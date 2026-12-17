@@ -4057,3 +4057,16 @@ mod approval_title_tests {
         assert_eq!(write, "write a.rs (2 lines, 4 bytes)");
     }
 }
+        // The check an edit runs afterwards is a command: the card says so, as it would for `shell`.
+        "edit" if !text("verify").is_empty() => {
+            format!(
+                "{}, then runs: {}",
+                text("path"),
+                short(&text("verify"), 400)
+            )
+        }
+        let edit = approval_title(&call(
+            "edit",
+            serde_json::json!({ "path": "a.rs", "old_string": "x", "new_string": "y", "verify": "cargo test" }),
+        ));
+        assert_eq!(edit, "edit a.rs, then runs: cargo test");

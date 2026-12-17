@@ -566,8 +566,17 @@ fn build_ignore_regex(pattern: &str, anchored: bool) -> String {
 
 // ── read ─────────────────────────────────────────────────────────────────────
 
-pub struct ReadTool { cwd: String }
-impl ReadTool { pub fn new(cwd: String) -> Self { Self { cwd } } }
+pub struct ReadTool { cwd: String, economy: crate::economy::Switch }
+impl ReadTool {
+    pub fn new(cwd: String) -> Self { Self { cwd, economy: crate::economy::Switch::default() } }
+
+    /// Follows the experiment's switch: several files, outlines and symbols are read only while it is on.
+    #[must_use]
+    pub fn with_economy(mut self, switch: crate::economy::Switch) -> Self {
+        self.economy = switch;
+        self
+    }
+}
 
 const MAX_READ_LINES: usize = 2000;
 const MAX_READ_BYTES: usize = 50_000;
@@ -581,6 +590,11 @@ impl Tool for ReadTool {
     }
 
     async fn execute(&self, args: &serde_json::Value, _cwd: &str) -> ToolResult {
+        if self.economy.is_on()
+            && let Some(done) = crate::read_many::handle(self, &self.cwd, args).await
+        {
+            return done;
+        }
         let path = args["path"].as_str().unwrap_or("").to_string();
         let full = resolve_path(&self.cwd, &path);
 

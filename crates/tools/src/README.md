@@ -8,6 +8,7 @@ What the agent's tools are made of, by domain.
 - `builtin.rs`: the `Tool` trait, `ToolResult` (`ok`, `error`, `failure`), and the read-and-search tools. `schemas.rs`: the model-facing definitions of those. `validate.rs`: arguments are checked against a tool's schema before it runs.
 - `simple.rs`: `shell`, `write` and `edit`, kept inside the project folder. `simple/patching.rs`: what `edit` and `write` do to the text (several edits at once, replace all, the account of what changed, keeping line endings).
 - `results.rs`: a result too big for the model is kept aside and read back in pieces. `secrets.rs`: the shapes of private keys and well-known tokens are hidden from every result first.
+- `economy/`: fewer turns and smaller results: compact command output, source around a failure, outlines, a shared byte budget; see its README. `read_many.rs`: `read` with several files, an outline or symbols. `simple/verify.rs` and `simple/near.rs`: `edit`'s `verify` check and its "where is the text really" errors.
 - `terminal/`: persistent shells and the `terminal_*` tools; see its README.
 - `jobs/`: background jobs and the `job_*` tools; see its README.
 - `confinement.rs`: the standing sandbox mode `shell`, `write` and `edit` are held to.
@@ -26,3 +27,4 @@ What the agent's tools are made of, by domain.
 - `tuning/`: tools that tune their own wording and argument names from recorded mistakes, inside a fence; see its README.
 - `reflect/`: notes on how the computer and browser tools were used, the advice a model drew from them, and the browser's merged skill file; see its README.
 - `pack.rs`: compressed (zstd) files, written atomically; shared by the notes, the archived threads and the training records.
+- `pictures.rs`: where a tool leaves a picture it saw (the screen) for the agent loop to show the model; a tool result is text only.

@@ -90,11 +90,11 @@ async fn a_call_is_checked_against_the_tools_schema_and_only_read_only_tools_exi
     let dir = project();
     let missing = run_in(
         &dir,
-        "try { await tools.read({}); } catch (e) { return e.message; }",
+        "try { await tools.grep({}); } catch (e) { return e.message; }",
     )
     .await;
     assert!(
-        missing.content.contains("invalid arguments") && missing.content.contains("path"),
+        missing.content.contains("invalid arguments") && missing.content.contains("pattern"),
         "{}",
         missing.content
     );
@@ -228,10 +228,13 @@ async fn a_program_cannot_reach_the_tools_of_a_connected_server() {
 #[test]
 fn the_description_tells_how_to_write_a_program_and_lists_the_tools_with_their_arguments() {
     let dir = project();
-    let definition = RunCode::new(&dir).definition().expect("definition");
+    let tool = RunCode::new(&dir);
+    tool.economy().set(true);
+    let definition = tool.definition().expect("definition");
     let text = definition["description"].as_str().expect("description");
     assert!(
-        text.contains("await tools.read({ path,")
+        text.contains("await tools.read({")
+            && text.contains("paths?")
             && text.contains("limit?")
             && text.contains("await tools.grep({ pattern,")
             && text.contains("count_only?")

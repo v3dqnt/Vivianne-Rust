@@ -185,6 +185,9 @@ pub struct Resolved {
     pub sandbox: Setting<Option<String>>,
     /// The shared task board for an agent and its subagents; never settable by a repository.
     pub team: Setting<bool>,
+    /// The experiment of fewer turns and smaller results in the tools (`edit` with `verify`, `read` of several files and
+    /// outlines, compact command output). Off unless turned on; never settable by a repository.
+    pub economy_tools: Setting<bool>,
     /// What the per-run change recorder may spend; none of these can be set by a repository's `.viv.json`.
     pub changes: ChangeSettings,
     /// The shell command's default timeout and the subagent limit: set in `settings.json` only (see `stored`).
@@ -305,6 +308,27 @@ pub fn resolve_with(
             origin: Origin::Default,
         }
     };
+    let economy_tools = if let Some(value) = env("VIV_ECONOMY_TOOLS") {
+        Setting {
+            value: on(&value),
+            origin: Origin::Env("VIV_ECONOMY_TOOLS".to_owned()),
+        }
+    } else if let Some(value) = settings["workspaces"][&ws]["economyTools"].as_bool() {
+        Setting {
+            value,
+            origin: Origin::WorkspaceSettings,
+        }
+    } else if let Some(value) = settings["economyTools"].as_bool() {
+        Setting {
+            value,
+            origin: Origin::Settings,
+        }
+    } else {
+        Setting {
+            value: false,
+            origin: Origin::Default,
+        }
+    };
     let sandbox = if let Some(value) = env("VIV_SANDBOX") {
         Setting {
             value: Some(value),
@@ -329,6 +353,7 @@ pub fn resolve_with(
     Resolved {
         sandbox,
         team,
+        economy_tools,
         changes,
         shell_timeout_secs: Setting {
             value: stored::shell_timeout_in(settings),
@@ -374,6 +399,11 @@ pub fn list(resolved: &Resolved) -> Vec<(&'static str, String, String)> {
             "team",
             resolved.team.value.to_string(),
             resolved.team.origin.to_string(),
+        ),
+        (
+            "economy_tools",
+            resolved.economy_tools.value.to_string(),
+            resolved.economy_tools.origin.to_string(),
         ),
         (
             "sandbox",
@@ -553,7 +583,7 @@ mod tests {
         );
         assert_eq!(low.max_tool_result_bytes.value, MIN_RESULT_BYTES);
         let listed = list(&low);
-        assert_eq!(listed.len(), 9);
+        assert_eq!(listed.len(), 10);
         assert!(listed.iter().any(|(k, ..)| *k == "sandbox"));
         assert!(
             listed.iter().any(|(k, _, o)| *k == "max_tool_result_bytes"
