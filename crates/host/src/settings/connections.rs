@@ -5,6 +5,8 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 use vivianne_tools::connections as apps;
+/// Signing in to GitHub with its device flow, for the addon.
+pub use vivianne_tools::connections::github_login;
 use vivianne_tools::mcp::{self, McpServerConfig, McpTransportConfig};
 
 pub use apps::{AppView, Connected};

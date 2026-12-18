@@ -196,7 +196,8 @@ export const native = require('../../native/vivianne.node') as {
   githubConfigured(): boolean
   githubAccount(): Promise<string>
   githubBegin(): Promise<string>
-  githubFinish(device: string): Promise<string>
+  githubFinish(): Promise<string>
+  githubCancel(): void
   githubSignOut(): Promise<string>
   setOnboarded(done: boolean): void
   setAutoImport(on: boolean): void

@@ -26,9 +26,13 @@ fn client() -> &'static reqwest::Client {
 /// The `gh` login, asked once per process.
 static GH: tokio::sync::OnceCell<Option<String>> = tokio::sync::OnceCell::const_new();
 
-/// A token: `saved` (from Settings) if there is one, else the environment, else what `gh auth token` says.
+/// A token: `saved` (from Settings) if there is one, else the one from signing in to GitHub with a code, else the
+/// environment, else what `gh auth token` says.
 pub async fn token(saved: Option<String>) -> Option<String> {
     if let Some(t) = saved.filter(|t| !t.trim().is_empty()) {
+        return Some(t);
+    }
+    if let Some(t) = crate::connections::github_login::access_token().await {
         return Some(t);
     }
     for var in ["GITHUB_TOKEN", "GH_TOKEN"] {
@@ -73,7 +77,14 @@ pub fn parse_remote(url: &str) -> Option<String> {
     .find_map(|prefix| url.strip_prefix(prefix))?;
     let mut parts = rest.split('/');
     let (owner, name) = (parts.next()?.trim(), parts.next()?.trim());
-    (!owner.is_empty() && !name.is_empty()).then(|| format!("{owner}/{name}"))
+    let fine = |s: &str| {
+        !s.is_empty()
+            && s != "."
+            && s != ".."
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
+    };
+    (fine(owner) && fine(name)).then(|| format!("{owner}/{name}"))
 }
 
 /// The repository `origin` names in `cwd`.
@@ -307,11 +318,11 @@ async fn request_with_link(
     };
     let method = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes())
         .map_err(|e| e.to_string())?;
-    let url = if path.starts_with("http") {
-        path.clone()
-    } else {
-        format!("{API}{path}")
-    };
+    // The token goes to the GitHub API and nowhere else: a path is an API path, never an address.
+    if !path.starts_with('/') {
+        return Err("A GitHub request needs an API path.".to_owned());
+    }
+    let url = format!("{API}{path}");
     let read = method == reqwest::Method::GET;
     let key = Kept::key(&url, accept, &token);
     let tag = if read {
@@ -442,6 +453,14 @@ mod tests {
             "",
         ];
         assert_eq!(diff_of_files(&files), want.join("\n"));
+    }
+
+    #[test]
+    fn an_owner_or_name_that_climbs_out_of_the_repos_path_is_refused() {
+        assert_eq!(parse_remote("https://github.com/../user"), None);
+        assert_eq!(parse_remote("https://github.com/o/.."), None);
+        assert_eq!(parse_remote("https://github.com/o/r%2f"), None);
+        assert_eq!(parse_remote("https://github.com/o/r"), Some("o/r".into()));
     }
 
     #[test]

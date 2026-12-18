@@ -1,5 +1,11 @@
 // What the Settings pages show. Kept by hand beside `crates/host/src/settings`.
 
+/** The code GitHub's device sign-in has the person enter. */
+export interface GithubDevice {
+  user_code: string
+  verification_uri: string
+}
+
 export interface UpdateStatus {
   state: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'failed'
   current: string

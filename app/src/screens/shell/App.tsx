@@ -28,6 +28,8 @@ import { useShell } from './useShell'
 import { useShortcuts } from './useShortcuts'
 import { fill } from '../../ui/layout'
 import { Fold, PageFade } from '../../ui/motion'
+import { Onboarding } from '../onboarding/Onboarding'
+import type { OnboardingCalls } from '../onboarding/calls'
 
 interface Props {
   session: Session
@@ -43,6 +45,8 @@ interface Props {
   shared?: ExploreCalls
   /** The other machines and their threads, for the sidebar. */
   remote?: () => Machine[]
+  /** The first-run walk-through, shown in place of the window until it is over. Without it, never. */
+  onboarding?: { calls: OnboardingCalls; folder: string }
 }
 
 function Window({ session, at, pickFolder, pickPicture, shared, remote, devServer = bridgeDevServer, openAddress = bridgeOpenAddress }: Props) {
@@ -140,9 +144,17 @@ function pageKey(page: Page): string {
 }
 
 export function App(props: Props) {
+  const { onboarding } = props
+  const [walking, setWalking] = useState(() => !!onboarding && !onboarding.calls.done())
   return (
     <ThemeProvider>
-      <Window {...props} />
+      {walking && onboarding ? (
+        <Surface>
+          <Onboarding calls={onboarding.calls} folder={onboarding.folder} shared={props.shared} browse={props.openAddress ?? bridgeOpenAddress} onDone={() => setWalking(false)} />
+        </Surface>
+      ) : (
+        <Window {...props} />
+      )}
     </ThemeProvider>
   )
 }

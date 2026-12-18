@@ -1,5 +1,5 @@
 // The settings pages.
-import type { Appearance, FileAccess, LayoutPage, Reliability, UpdateStatus } from './types/settings'
+import type { Appearance, FileAccess, GithubDevice, LayoutPage, Reliability, UpdateStatus } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { SkillRow } from './types/skills'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
@@ -87,6 +87,28 @@ export const providers = {
   installLaya: () => native.installLaya(),
   setLayaEnabled: async (on: boolean) => void (await native.setLayaEnabled(on)),
   tryRouting: async (text: string): Promise<TriedRequest> => JSON.parse(await native.tryRouting(text)),
+}
+
+/** Signing in to GitHub with a code entered on github.com (the device flow). Nothing secret reaches this side. */
+export const github = {
+  /** Whether this build has a GitHub App to sign in through. */
+  configured: (): boolean => native.githubConfigured(),
+  /** The login name signed in, or null. */
+  account: async (): Promise<string | null> => JSON.parse(await native.githubAccount()),
+  /** Asks GitHub for the code to show. */
+  begin: async (): Promise<GithubDevice> => JSON.parse(await native.githubBegin()),
+  /** Waits for the code to be approved on github.com; the login name. */
+  /** Waits for the code `begin` gave to be approved on github.com; the login name. */
+  finish: async (): Promise<string> => JSON.parse(await native.githubFinish()),
+  /** Stops waiting. */
+  cancel: (): void => native.githubCancel(),
+  signOut: async (): Promise<void> => void (await native.githubSignOut()),
+}
+
+/** The first-run walk-through: whether it is over, and ending it (finished or skipped). */
+export const onboarding = {
+  done: (): boolean => native.onboarded(),
+  finish: (): void => native.setOnboarded(true),
 }
 
 export const codingAgents = {
