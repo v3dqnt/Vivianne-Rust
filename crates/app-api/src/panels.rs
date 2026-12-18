@@ -30,10 +30,15 @@ fn valid(app: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// Characters that draw nothing or change the direction of text (a title could pose as another app).
+fn hidden(c: char) -> bool {
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
 /// Control characters other than newline and tab are dropped, so a panel cannot move the cursor or hide text.
 fn plain(text: &str, max: usize) -> String {
     text.chars()
-        .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
+        .filter(|c| (!c.is_control() && !hidden(*c)) || *c == '\n' || *c == '\t')
         .take(max)
         .collect()
 }
@@ -100,4 +105,19 @@ mod tests {
         assert!(list(&h).is_empty());
         let _ = std::fs::remove_dir_all(&h);
     }
+}
+
+#[test]
+fn a_title_cannot_hide_or_flip_text() {
+    let h = std::env::temp_dir().join(format!("viv-panel-bidi-{}", std::process::id()));
+    set(
+        &h,
+        "kit",
+        "ok\u{202E}devorppa\u{200B}",
+        "x\u{2028}y\u{FEFF}",
+    )
+    .unwrap();
+    let p = &list(&h)[0];
+    assert_eq!((p.title.as_str(), p.text.as_str()), ("okdevorppa", "xy"));
+    let _ = std::fs::remove_dir_all(&h);
 }

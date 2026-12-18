@@ -280,28 +280,38 @@ pub(super) fn host(
 }
 
 /// Whether `workspace` (the folder the asking agent works in) lies inside a folder `app` was approved for. Without a
-/// workspace (an older host) every approved app counts. Paths are compared as real paths, so `..` and links do not help.
+/// workspace nothing is offered: it fails closed. Paths are compared as real paths, so `..` and links do not help.
 pub(super) fn in_scope(grants: &Grants, app: &str, workspace: Option<&str>) -> bool {
-    let Some(workspace) = workspace else {
-        return true;
+    let work = workspace.map(real_path);
+    in_scope_real(grants, app, work.as_deref())
+}
+
+fn real_path(p: &str) -> PathBuf {
+    std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p))
+}
+
+/// [`in_scope`] with the workspace already made a real path (once per list, not once per tool).
+fn in_scope_real(grants: &Grants, app: &str, work: Option<&std::path::Path>) -> bool {
+    // No folder known: nothing is offered (R4.2, fail closed).
+    let Some(work) = work else {
+        return false;
     };
-    let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| std::path::PathBuf::from(p));
-    let work = real(workspace);
     grants
         .apps
         .get(app)
-        .is_some_and(|a| a.projects.iter().any(|p| work.starts_with(real(p))))
+        .is_some_and(|a| a.projects.iter().any(|p| work.starts_with(real_path(p))))
 }
 
 /// The tools of apps still approved with `tools`, named `<app>__<tool>`, each description saying whose it is.
 fn tool_list(shared: &Shared, workspace: Option<&str>) -> Vec<Value> {
+    let work = workspace.map(real_path);
     let grants = Grants::load(&shared.home).unwrap_or_default();
     shared
         .broker
         .list()
         .into_iter()
         .filter(|(app, _)| grants.allows(app, Capability::Tools))
-        .filter(|(app, _)| in_scope(&grants, app, workspace))
+        .filter(|(app, _)| in_scope_real(&grants, app, work.as_deref()))
         .map(|(app, t)| {
             let who = grants
                 .apps

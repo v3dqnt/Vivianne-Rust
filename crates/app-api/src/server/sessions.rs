@@ -3,6 +3,10 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Mutex;
+
+/// One writer at a time: two session starts must not lose each other's record.
+static WRITE: Mutex<()> = Mutex::new(());
 
 fn file(home: &Path) -> std::path::PathBuf {
     home.join("apps").join("sessions.json")
@@ -17,6 +21,9 @@ fn load(home: &Path) -> BTreeMap<String, String> {
 
 /// Records that `app` owns `session`.
 pub fn remember(home: &Path, session: &str, app: &str) {
+    let _one = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut all = load(home);
     all.insert(session.to_owned(), app.to_owned());
     let _ = std::fs::create_dir_all(home.join("apps"));
@@ -33,6 +40,9 @@ pub fn owned_by(home: &Path, session: &str, app: &str) -> bool {
 
 /// Forgets what `app` owns (it was revoked).
 pub fn forget_app(home: &Path, app: &str) {
+    let _one = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut all = load(home);
     all.retain(|_, a| a != app);
     if let Ok(text) = serde_json::to_string(&all) {

@@ -252,7 +252,23 @@ fn names_outside(root: &std::path::Path, args: &serde_json::Value) -> bool {
             }
             let path = Path::new(t);
             let joined = root.join(path);
-            match std::fs::canonicalize(&joined) {
+            // A file that is not there yet: judged by its nearest existing parent, so a link out of the project
+            // does not make a new file inside it look inside.
+            let mut near = joined.as_path();
+            while !near.exists() {
+                match near.parent() {
+                    Some(up) => near = up,
+                    None => break,
+                }
+            }
+            match std::fs::canonicalize(near) {
+                Ok(real) if near != joined.as_path() && real.starts_with(root) => {
+                    path.is_absolute()
+                        || path.has_root()
+                        || path
+                            .components()
+                            .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)))
+                }
                 Ok(real) => !real.starts_with(root),
                 // Nothing there to follow: judged by its words.
                 Err(_) => {
@@ -272,7 +288,10 @@ fn names_outside(root: &std::path::Path, args: &serde_json::Value) -> bool {
 
 /// A tool that can change things anywhere on the machine, whatever its arguments say.
 fn changes_anywhere(name: &str) -> bool {
-    name == "shell" || name.starts_with("terminal") || name.starts_with("job_")
+    name == "shell"
+        || name == "debug_run"
+        || name.starts_with("terminal")
+        || name.starts_with("job_")
 }
 
 /// What the app is told of an agent event. Approvals are put to the person before this (see `start`); one that reaches
@@ -335,6 +354,33 @@ mod tests {
             &json!({ "path": "~/.viv/credentials.json" })
         ));
         assert!(names_outside(&root, &json!({ "path": "/etc/passwd" })));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod escape_tests {
+    use super::{changes_anywhere, names_outside};
+    use serde_json::json;
+
+    #[test]
+    fn a_new_file_behind_a_link_out_of_the_project_counts_as_outside() {
+        let base = std::env::temp_dir().join(format!("viv-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("project");
+        let out = base.join("elsewhere");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&out).unwrap();
+        let root = std::fs::canonicalize(&root).unwrap();
+        // A link may not be creatable (Windows without rights): the check below then just is not exercised.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&out, root.join("linkdir")).unwrap();
+            assert!(names_outside(&root, &json!({ "path": "linkdir/new.txt" })));
+        }
+        assert!(!names_outside(&root, &json!({ "path": "src/new.txt" })));
+        assert!(names_outside(&root, &json!({ "path": "../new.txt" })));
+        assert!(changes_anywhere("debug_run") && changes_anywhere("shell"));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

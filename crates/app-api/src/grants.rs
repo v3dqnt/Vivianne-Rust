@@ -441,7 +441,8 @@ impl Grants {
         if !usd.is_finite() || usd <= 0.0 {
             return Err("--daily-usd must be above zero".to_owned());
         }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // Above zero and finite, checked.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        // Above zero and finite, checked.
         let tokens = (usd * 1_000_000.0 / WORST_USD_PER_MTOK) as u64;
         let a = self
             .apps

@@ -158,6 +158,7 @@ impl Toolbox {
             .iter()
             .map(|t| t.name().to_owned())
             .filter(|n| {
+                // A command or a program can reach the network too, so a run without it has neither.
                 n == "repo_clone"
                     || ["browser", "web", "fetch", "computer", "desktop", "download"]
                         .iter()

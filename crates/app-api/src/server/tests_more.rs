@@ -389,7 +389,7 @@ fn tools_are_offered_only_where_the_app_was_approved() {
     )
     .unwrap();
     let ok = |w: Option<&str>| super::more::in_scope(&g, "kit", w);
-    assert!(ok(None));
+    assert!(!ok(None), "no folder known offers nothing");
     assert!(ok(Some(inside.to_str().unwrap())));
     assert!(ok(Some(inside.join("sub").to_str().unwrap())));
     assert!(!ok(Some(outside.to_str().unwrap())));

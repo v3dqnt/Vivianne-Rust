@@ -28,6 +28,7 @@ export async function connect(manifest, { home, onPending = defaultPending(manif
   const waiting = new Map()
   const handlers = new Map()
   const listeners = new Map()
+  const sessions = new Map() // session_id -> { onEvent, resolve } or a buffer of early events
   ws.onmessage = async ({ data }) => {
     const m = JSON.parse(data)
     if (m.method === 'tool.call') {
@@ -40,12 +41,25 @@ export async function connect(manifest, { home, onPending = defaultPending(manif
         reply = { result: { text: String(e.message ?? e), is_error: true } }
       }
       ws.send(JSON.stringify({ jsonrpc: '2.0', id: m.id, ...reply }))
+    } else if (m.method === 'session.event') {
+      const { session_id: id, event } = m.params
+      const s = sessions.get(id)
+      if (Array.isArray(s)) s.push(event) // arrived before session() registered it
+      else if (s) deliver(id, s, event)
+      for (const fn of listeners.get(m.method) ?? []) fn(m.params)
     } else if (m.method) {
       for (const fn of listeners.get(m.method) ?? []) fn(m.params)
     } else if (waiting.has(m.id)) {
       const { resolve, reject } = waiting.get(m.id)
       waiting.delete(m.id)
       m.error ? reject(new ApiError(m.error.code, m.error.message)) : resolve(m.result)
+    }
+  }
+  const deliver = (id, s, event) => {
+    s.onEvent(event)
+    if (['done', 'stopped', 'failed'].includes(event.type)) {
+      sessions.delete(id)
+      s.resolve({ session_id: id, end: event })
     }
   }
   const call = (method, params = {}) =>
@@ -55,9 +69,10 @@ export async function connect(manifest, { home, onPending = defaultPending(manif
       ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
     })
 
-  const saved = existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : undefined
-  let hello = await call('hello', { api_version: 1, manifest, token: saved })
+  let token = existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : undefined
+  let hello = await call('hello', { api_version: 1, manifest, token })
   if (hello.token) {
+    token = hello.token
     mkdirSync(join(home, 'apps'), { recursive: true })
     writeFileSync(tokenFile, hello.token, { mode: 0o600 })
   }
@@ -66,7 +81,7 @@ export async function connect(manifest, { home, onPending = defaultPending(manif
     if (hello.status === 'disabled') throw new Error('the person switched this app off')
     if (!told) (told = true), onPending(hello.pairing_code)
     await new Promise(r => setTimeout(r, pollMs))
-    hello = await call('hello', { api_version: 1, manifest, token: saved ?? readFileSync(tokenFile, 'utf8').trim() })
+    hello = await call('hello', { api_version: 1, manifest, token })
   }
 
   const tools = []
@@ -87,13 +102,12 @@ export async function connect(manifest, { home, onPending = defaultPending(manif
     /** Starts an agent run; resolves with the final event type when it ends. `onEvent` sees each event. */
     async session(p, onEvent = () => {}) {
       const { session_id } = await call('session.start', p)
-      return new Promise(resolve =>
-        this.on('session.event', ({ session_id: id, event }) => {
-          if (id !== session_id) return
-          onEvent(event)
-          if (['done', 'stopped', 'failed'].includes(event.type)) resolve({ session_id, end: event })
-        }),
-      )
+      const early = sessions.get(session_id) ?? []
+      return new Promise(resolve => {
+        const s = { onEvent, resolve }
+        sessions.set(session_id, s)
+        for (const event of early) deliver(session_id, s, event)
+      })
     },
     cancel: session_id => call('session.cancel', { session_id }),
     close: () => ws.close(),
