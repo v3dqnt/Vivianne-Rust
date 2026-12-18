@@ -49,6 +49,8 @@ pub struct Reliability {
     pub archive_old_threads: bool,
     pub reflect_on_use: bool,
     pub hivemind: bool,
+    /// The experiment of fewer turns and smaller results in the tools (`economyTools`, off until turned on).
+    pub economy_tools: bool,
     pub hivemind_model: String,
     pub hivemind_records: u64,
     pub hivemind_bytes: u64,
@@ -184,6 +186,7 @@ pub fn read_in(settings: &Value) -> Reliability {
         reflect_on_use: env::reflect_on_use_in(settings),
         hivemind: env::hivemind_in(settings),
         hivemind_model: env::hivemind_model_in(settings)
+        economy_tools: settings["economyTools"].as_bool().unwrap_or(false),
             .map(|m| format!("{}/{}", m.provider, m.model))
             .unwrap_or_default(),
         hivemind_records,
@@ -248,6 +251,17 @@ pub async fn set_reflect_on_use(on: bool) -> Result<(), String> {
 
 /// # Errors
 /// When it could not be written.
+/// # Errors
+/// When it could not be written.
+pub async fn set_economy_tools(on: bool) -> Result<(), String> {
+    super::save(move |s| {
+        if let Some(object) = s.as_object_mut() {
+            object.insert("economyTools".to_owned(), serde_json::Value::Bool(on));
+        }
+    })
+    .await
+}
+
 pub async fn set_hivemind(on: bool) -> Result<(), String> {
     super::save(move |s| env::set_hivemind_in(s, on)).await
 }

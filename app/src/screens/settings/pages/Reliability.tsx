@@ -43,6 +43,11 @@ export function ReliabilityPage({ api }: PageProps) {
             <Group title="Learning from computer and browser use" hint="The agent learns do's and don'ts from past runs.">
               <Line label="Learn from how the agent uses them" hint="Notes record which tool ran, whether it worked, a kind of failure and a site's host, never typed text or page content. A model you have chosen reads a summary of them, so those names go to its provider. After a failed desktop call a picture of the whole screen is kept on this machine for 14 days; no model sees it and it is never exported.">
                 <Switch testId="reflect-on-use" label="Learn from how the agent uses them" on={page.reflectOnUse} onChange={on => void of.run('Saving', () => api.settings.setReflectOnUse(on))} />
+            <Group title="Experimental" hint="Off by default.">
+              <Line label="Economy tools" hint="Fewer turns and smaller results: edit can run a check, read can take several files or an outline, command output can be shortened. Takes effect on the next run.">
+                <Switch testId="economy-tools" label="Economy tools" on={page.economyTools} onChange={on => void of.run('Saving', () => api.settings.setEconomyTools(on))} />
+              </Line>
+            </Group>
               </Line>
             </Group>
             <Group title="Hivemind" hint="Turns your finished sessions into training records.">

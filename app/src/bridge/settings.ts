@@ -19,6 +19,7 @@ export const settings = {
   resetFailureRules: async () => void (await native.resetFailureRules()),
   setArchiveOldThreads: async (on: boolean) => void (await native.setArchiveOldThreads(on)),
   restoreArchivedThread: async (id: string) => void (await native.restoreArchivedThread(id)),
+  setEconomyTools: async (on: boolean) => void (await native.setEconomyTools(on)),
   setReflectOnUse: async (on: boolean) => void (await native.setReflectOnUse(on)),
   setHivemind: async (on: boolean) => void (await native.setHivemind(on)),
   setHivemindModel: async (text: string) => void (await native.setHivemindModel(text)),

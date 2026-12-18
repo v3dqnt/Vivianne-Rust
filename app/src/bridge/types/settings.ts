@@ -35,6 +35,7 @@ export interface Reliability {
   hivemindBytes: number
   reflectOnUse: boolean
   archiveOldThreads: boolean
+  economyTools: boolean
   archived: { id: string; title: string; daysLeft: number }[]
   tuningModel: string
   tuned: { tool: string; version: number }[]

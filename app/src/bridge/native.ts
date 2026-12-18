@@ -94,6 +94,7 @@ export const native = require('../../native/vivianne.node') as {
   exportHivemind(): string
   setToolTuning(on: boolean): Promise<string>
   setWatch(on: boolean): Promise<string>
+  setEconomyTools(on: boolean): Promise<string>
   setWatchLedger(on: boolean): Promise<string>
   setProfiler(on: boolean): Promise<string>
   setToolTuningModel(text: string): Promise<string>

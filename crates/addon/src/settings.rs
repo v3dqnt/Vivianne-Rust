@@ -84,6 +84,11 @@ pub fn restore_archived_thread(id: String) -> AsyncTask<Job> {
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_economy_tools(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_economy_tools(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn set_reflect_on_use(on: bool) -> AsyncTask<Job> {
     change(move || reliability::set_reflect_on_use(on))
 }
