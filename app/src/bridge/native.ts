@@ -80,6 +80,7 @@ export const native = require('../../native/vivianne.node') as {
   shutdown(): void
   watchWindow(): void
   showWindow(): boolean
+  recordCrash(message: string, location: string, backtrace: string): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
   openApp(workspace: string, onUpdates: (json: string) => void): NativeApp
   updateStatus(): string
@@ -189,6 +190,14 @@ export const native = require('../../native/vivianne.node') as {
   installViv(target: string): Promise<string>
   autoImport(workspace: string): Promise<string>
   autoImportOn(): boolean
+  /** Whether the first-run walk-through is over. */
+  onboarded(): boolean
+  githubConfigured(): boolean
+  githubAccount(): Promise<string>
+  githubBegin(): Promise<string>
+  githubFinish(device: string): Promise<string>
+  githubSignOut(): Promise<string>
+  setOnboarded(done: boolean): void
   setAutoImport(on: boolean): void
   agentSessions(agent: string, workspace: string): Promise<string>
   importSession(agent: string, session: string, title: string, workspace: string): Promise<string>

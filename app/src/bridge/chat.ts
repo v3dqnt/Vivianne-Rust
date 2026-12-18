@@ -10,6 +10,7 @@ export const shutdown = native.shutdown
 /** Has notifications follow which window is in front. For the app, never for tests. */
 export const watchWindow = native.watchWindow
 export const showWindow = native.showWindow
+export const recordCrash = native.recordCrash
 
 export const shownMessage = (text: string, revealed: boolean): Shown => JSON.parse(native.shownMessage(text, revealed))
 

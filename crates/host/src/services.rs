@@ -179,3 +179,14 @@ mod tests {
         );
     }
 }
+
+/// Has every panic written to `~/.viv/agent/crashes/` before the process goes on, so a crash leaves evidence. Once.
+pub fn install_crash_hook() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| vivianne_telemetry::install_panic_hook(env!("CARGO_PKG_VERSION")));
+}
+
+/// Writes down a failure the interface caught (an uncaught error, an unhandled rejection, a failing exit).
+pub fn record_crash(message: &str, location: &str, backtrace: &str) {
+    vivianne_telemetry::record_crash(message, location, backtrace);
+}

@@ -16,7 +16,7 @@ struct Offered {
     animations: &'static [&'static str],
 }
 
-#[napi]
+#[napi(catch_unwind)]
 pub fn characters_offered() -> Result<String> {
     json(&Offered {
         names: characters::NAMES,

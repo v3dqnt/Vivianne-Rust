@@ -64,7 +64,7 @@ impl NativePairing {
     }
 
     /// What a pasted invitation link offers, as JSON, or why it is not one. Never the secret.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn preview(&self, link: String) -> String {
         match PairPage::preview(&link) {
             Ok(offer) => serde_json::json!({ "ok": offer }).to_string(),

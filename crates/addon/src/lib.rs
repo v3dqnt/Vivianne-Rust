@@ -55,12 +55,19 @@ fn runtime() -> Result<Arc<Runtime>> {
 /// confined commands are refused on Windows.
 #[napi(catch_unwind)]
 pub fn start(helper_path: String) -> Result<()> {
+    vivianne_host::services::install_crash_hook();
     let runtime = runtime()?;
     vivianne_host::services::use_sandbox_helper(PathBuf::from(helper_path));
     vivianne_host::services::init(&runtime);
     vivianne_host::saved::appearance::restore();
     vivianne_host::saved::layout_prefs::restore();
     Ok(())
+}
+
+/// Writes down a failure the interface caught instead of dying of it, so it can be read later in `~/.viv/agent/crashes/`.
+#[napi(catch_unwind)]
+pub fn record_crash(message: String, location: String, backtrace: String) {
+    vivianne_host::services::record_crash(&message, &location, &backtrace);
 }
 
 /// Closes the services before the program ends. It waits for them.

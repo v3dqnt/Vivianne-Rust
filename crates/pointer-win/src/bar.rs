@@ -136,12 +136,7 @@ fn asking(ui: &Ui, on: bool) {
     }
 }
 
-unsafe extern "system" fn edit_proc(
-    window: HWND,
-    message: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
+unsafe fn edit_inner(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // SAFETY: the old procedure was saved from this very window; the parent and its data are ours.
     unsafe {
         let parent = GetParent(window).unwrap_or_default();
@@ -172,12 +167,7 @@ unsafe extern "system" fn edit_proc(
     }
 }
 
-unsafe extern "system" fn window_proc(
-    window: HWND,
-    message: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
+unsafe fn window_inner(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // SAFETY: messages for a window this thread made; boxed payloads below were made by the matching `Surface` call.
     unsafe {
         match message {
@@ -248,6 +238,30 @@ unsafe extern "system" fn window_proc(
             _ => DefWindowProcW(window, message, wparam, lparam),
         }
     }
+}
+
+/// A panic must not unwind out of a window procedure: the system would end the whole program. Whatever went wrong, the
+/// message is left to the default handling and the program goes on.
+unsafe extern "system" fn edit_proc(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    // SAFETY: the same call with the same arguments the system gave.
+    std::panic::catch_unwind(|| unsafe { edit_inner(window, message, wparam, lparam) })
+        .unwrap_or(LRESULT(0))
+}
+
+unsafe extern "system" fn window_proc(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    // SAFETY: the same call with the same arguments the system gave.
+    std::panic::catch_unwind(|| unsafe { window_inner(window, message, wparam, lparam) })
+        .unwrap_or(LRESULT(0))
 }
 
 /// The window thread: makes the window, takes the shortcut, and runs messages until the window is destroyed.
