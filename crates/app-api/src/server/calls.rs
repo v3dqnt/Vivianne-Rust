@@ -280,6 +280,7 @@ pub(super) fn need(grants: &Grants, me: &str, cap: Capability) -> Result<(), (i6
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn start(
     shared: &Arc<Shared>,
     grants: &Grants,
@@ -320,10 +321,12 @@ fn start(
                 Some(s) if s.app == me => {
                     return Err((code::SESSION, "that session is still running".to_owned()));
                 }
+                None if super::sessions::owned_by(&shared.home, &id, me) => id,
                 _ => return Err((code::SESSION, "not one of this app's sessions".to_owned())),
             },
             None => format!("app-{}", new_secret(12)),
         };
+        super::sessions::remember(&shared.home, &id, me);
         sessions.insert(
             id.clone(),
             Session {
@@ -340,6 +343,9 @@ fn start(
         provider: p.provider,
         model: p.model,
         prompt: p.prompt,
+        home: shared.home.clone(),
+        network: grants.allows(me, Capability::Network),
+        write_outside: grants.allows(me, Capability::WriteOutsideProject),
     };
     let (events, mut rx) = mpsc::unbounded_channel();
     let stop_run = cancel.clone();

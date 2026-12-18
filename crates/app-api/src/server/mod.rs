@@ -32,6 +32,7 @@ use crate::wire::{Complete, Completion, SessionEvent, Status};
 
 mod calls;
 mod more;
+pub mod sessions;
 use calls::handle;
 
 /// One run of a micro-app session.
@@ -45,6 +46,12 @@ pub struct RunSpec {
     pub provider: String,
     pub model: String,
     pub prompt: String,
+    /// The state folder (`~/.viv`), where questions for the person are put.
+    pub home: PathBuf,
+    /// Whether the app was granted `network`: without it the run has no tool that reaches the network.
+    pub network: bool,
+    /// Whether the app was granted `write_outside_project`: without it a change outside the folder is refused, not asked.
+    pub write_outside: bool,
 }
 
 /// Runs agents for the server. Implemented where the runtime is (`vivianne_remote::apps`).
@@ -147,7 +154,7 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn new_secret(bytes: usize) -> String {
+pub(crate) fn new_secret(bytes: usize) -> String {
     use rand::RngCore as _;
     let mut buf = vec![0u8; bytes];
     rand::rng().fill_bytes(&mut buf);

@@ -183,7 +183,8 @@ async fn an_app_uses_models_memory_and_offers_tools_the_agent_calls_through_mcp(
             tokio::io::BufReader::new(&b""[..]),
             Vec::new(),
             &url,
-            "wrong"
+            "wrong",
+            None
         )
         .await
         .is_err()
@@ -208,6 +209,7 @@ async fn an_app_uses_models_memory_and_offers_tools_the_agent_calls_through_mcp(
         &mut output,
         &url,
         host.trim(),
+        Some(folder.clone()),
     )
     .await
     .unwrap();
@@ -241,6 +243,7 @@ async fn an_app_uses_models_memory_and_offers_tools_the_agent_calls_through_mcp(
         &mut output,
         &url,
         host.trim(),
+        Some(folder.clone()),
     )
     .await
     .unwrap();
@@ -327,6 +330,7 @@ async fn a_tool_that_never_answers_holds_up_nothing_else() {
         &mut output,
         &format!("ws://{addr}"),
         host.trim(),
+        None,
     )
     .await
     .unwrap();
@@ -356,5 +360,174 @@ async fn one_server_per_home_and_each_cleans_only_its_own_files() {
     run.await.unwrap();
     assert!(!endpoint_path(&home).exists());
     assert!(host_token_path(&home).exists());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn tools_are_offered_only_where_the_app_was_approved() {
+    let home = temp_home("scope");
+    let inside = home.join("proj");
+    let outside = home.join("other");
+    std::fs::create_dir_all(inside.join("sub")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    let mut g = Grants::default();
+    let folder = crate::grants::plain_path(std::fs::canonicalize(&inside).unwrap())
+        .display()
+        .to_string();
+    let manifest = crate::Manifest {
+        id: "kit".into(),
+        name: "Kit".into(),
+        version: "1".into(),
+        capabilities: vec![crate::Capability::Tools],
+    };
+    g.hello(&manifest, None, "tok");
+    g.approve(
+        "kit",
+        &[],
+        std::slice::from_ref(&folder),
+        Some(&crate::grants::code_of(&g, "kit")),
+    )
+    .unwrap();
+    let ok = |w: Option<&str>| super::more::in_scope(&g, "kit", w);
+    assert!(ok(None));
+    assert!(ok(Some(inside.to_str().unwrap())));
+    assert!(ok(Some(inside.join("sub").to_str().unwrap())));
+    assert!(!ok(Some(outside.to_str().unwrap())));
+    assert!(!ok(Some(inside.join("..").join("other").to_str().unwrap())));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[derive(Default)]
+struct Quick;
+
+impl Runner for Quick {
+    fn start(
+        &self,
+        spec: RunSpec,
+        events: mpsc::UnboundedSender<SessionEvent>,
+        _: CancellationToken,
+    ) -> Result<(), String> {
+        // What the server tells the run is what the person granted: nothing wider.
+        assert!(!spec.network && !spec.write_outside);
+        let _ = events.send(SessionEvent::Done);
+        Ok(())
+    }
+    fn complete(
+        &self,
+        _: Complete,
+        _: mpsc::UnboundedSender<String>,
+        _: CancellationToken,
+    ) -> Later<Completion> {
+        Box::pin(async { Err("no".into()) })
+    }
+    fn remember(&self, _: PathBuf, _: String, _: String) -> Later<()> {
+        Box::pin(async { Ok(()) })
+    }
+    fn recall(&self, _: PathBuf, _: String, _: usize) -> Later<Vec<String>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+#[tokio::test]
+async fn a_panel_needs_its_capability_and_a_session_can_be_continued_after_a_restart() {
+    let home = temp_home("panel");
+    let project = home.join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let folder = crate::grants::plain_path(std::fs::canonicalize(&project).unwrap())
+        .display()
+        .to_string();
+    let bound = bind(&home, Arc::new(Quick), 0).await.unwrap();
+    let addr = bound.addr();
+    let stop = CancellationToken::new();
+    tokio::spawn(bound.run(stop.clone()));
+    let manifest = |caps: Value| {
+        json!({ "api_version": crate::API_VERSION, "token": null,
+            "manifest": { "id": "kit", "name": "Kit", "version": "1", "capabilities": caps } })
+    };
+    let mut ws = open(addr).await;
+    let token = rpc(
+        &mut ws,
+        1,
+        "hello",
+        manifest(json!(["panels", "agent_sessions", "model_routing"])),
+    )
+    .await["result"]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    Grants::update(&home, |g| {
+        g.approve(
+            "kit",
+            &[crate::Capability::ModelRouting],
+            std::slice::from_ref(&folder),
+            Some(&crate::grants::code_of(g, "kit")),
+        )
+        .map(|()| ((), true))
+    })
+    .unwrap();
+    let again = |token: &str| {
+        let mut m = manifest(json!(["panels", "agent_sessions", "model_routing"]));
+        m["token"] = json!(token);
+        m
+    };
+    let mut ws = open(addr).await;
+    rpc(&mut ws, 1, "hello", again(&token)).await;
+    let set = rpc(
+        &mut ws,
+        2,
+        "panel.set",
+        json!({ "title": "Build", "text": "green" }),
+    )
+    .await;
+    assert!(set["error"].is_null(), "{set}");
+    let panels = crate::panels::list(&home);
+    assert_eq!(
+        (panels[0].app.as_str(), panels[0].text.as_str()),
+        ("kit", "green")
+    );
+    rpc(&mut ws, 3, "panel.clear", json!({})).await;
+    assert!(crate::panels::list(&home).is_empty());
+
+    let started = rpc(
+        &mut ws,
+        4,
+        "session.start",
+        json!({ "workspace": folder, "provider": "p", "model": "m", "prompt": "hi" }),
+    )
+    .await;
+    let sid = started["result"]["session_id"].as_str().unwrap().to_owned();
+    assert!(crate::server::sessions::owned_by(&home, &sid, "kit"));
+    stop.cancel();
+    for _ in 0..100 {
+        if !crate::server::endpoint_path(&home).exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+
+    // A new server (a restart) still knows the session is this app's.
+    let bound = bind(&home, Arc::new(Quick), 0).await.unwrap();
+    let addr = bound.addr();
+    let stop = CancellationToken::new();
+    tokio::spawn(bound.run(stop.clone()));
+    let mut ws = open(addr).await;
+    rpc(&mut ws, 1, "hello", again(&token)).await;
+    let more = rpc(
+        &mut ws,
+        2,
+        "session.start",
+        json!({ "workspace": folder, "provider": "p", "model": "m", "prompt": "more", "session_id": sid }),
+    )
+    .await;
+    assert_eq!(more["result"]["session_id"], json!(sid), "{more}");
+    let stranger = rpc(
+        &mut ws,
+        3,
+        "session.start",
+        json!({ "workspace": folder, "provider": "p", "model": "m", "prompt": "x", "session_id": "app-nope" }),
+    )
+    .await;
+    assert_eq!(stranger["error"]["code"], wire::code::SESSION);
+    stop.cancel();
     let _ = std::fs::remove_dir_all(&home);
 }

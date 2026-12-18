@@ -181,3 +181,23 @@ fn grants_round_trip_through_a_folder() {
     assert_eq!(Grants::load(&home).unwrap(), g);
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn a_money_cap_is_a_token_ceiling_no_model_can_cost_more_than_and_never_raises_a_lower_one() {
+    let mut g = Grants::default();
+    let m = crate::Manifest {
+        id: "kit".into(),
+        name: "Kit".into(),
+        version: "1".into(),
+        capabilities: vec![],
+    };
+    g.hello(&m, None, "tok");
+    g.set_daily_usd("kit", 1.5).unwrap();
+    // $1.50 at the worst $75 per million tokens.
+    assert_eq!(g.apps["kit"].daily_tokens, Some(20_000));
+    g.set_daily_usd("kit", 100.0).unwrap();
+    assert_eq!(g.apps["kit"].daily_tokens, Some(20_000));
+    assert!(g.set_daily_usd("kit", 0.0).is_err());
+    assert!(g.set_daily_usd("kit", f64::NAN).is_err());
+    assert!(g.set_daily_usd("nobody", 1.0).is_err());
+}

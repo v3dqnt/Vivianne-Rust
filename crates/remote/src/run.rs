@@ -38,8 +38,23 @@ pub fn build_with(
     model: &str,
     filter: Option<vivianne_runtime::ResultFilter>,
 ) -> Built {
+    build_with_network(workdir, provider, provider_name, model, filter, true)
+}
+
+/// [`build_with`], and `network: false` takes away every tool that reaches the network.
+pub fn build_with_network(
+    workdir: &Path,
+    provider: Arc<dyn Provider>,
+    provider_name: &str,
+    model: &str,
+    filter: Option<vivianne_runtime::ResultFilter>,
+    network: bool,
+) -> Built {
     let settings = vivianne_runtime::config::resolve(workdir, None);
     let mut toolbox = Toolbox::coding(workdir);
+    if !network {
+        toolbox.without_network();
+    }
     if let Some(warning) = vivianne_runtime::surface::prepare(&mut toolbox, workdir, &settings) {
         eprintln!("viv: {warning}");
     }

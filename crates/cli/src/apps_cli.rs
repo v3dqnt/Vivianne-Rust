@@ -14,7 +14,7 @@ use vivianne_app_api::grants::Grants;
 fn usage(why: &str) -> ! {
     eprintln!("viv apps: {why}");
     eprintln!(
-        "usage: viv apps serve [--port N] | list [--json] | approve <id> --project <dir>... [--grant <cap>]... [--daily-tokens N] [--code CODE] | mcp | disable <id> | revoke <id>"
+        "usage: viv apps serve [--port N] | list [--json] | approve <id> --project <dir>... [--grant <cap>]... [--daily-tokens N] [--daily-usd D] [--code CODE] | mcp | approvals | allow <key> | deny <key> | panels | disable <id> | revoke <id>"
     );
     std::process::exit(2);
 }
@@ -119,6 +119,14 @@ pub async fn apps(mut args: Vec<String>) -> Result<(), String> {
                 ),
                 _ => usage("one --daily-tokens"),
             };
+            let daily_usd = match take_all(&mut args, "--daily-usd").as_slice() {
+                [] => None,
+                [n] => Some(
+                    n.parse::<f64>()
+                        .unwrap_or_else(|_| usage("--daily-usd takes a number")),
+                ),
+                _ => usage("one --daily-usd"),
+            };
             let [id] = args.as_slice() else {
                 usage("approve takes one app id")
             };
@@ -150,9 +158,47 @@ pub async fn apps(mut args: Vec<String>) -> Result<(), String> {
                 if let Some(n) = daily {
                     g.set_daily_tokens(id, n)?;
                 }
+                if let Some(usd) = daily_usd {
+                    g.set_daily_usd(id, usd)?;
+                }
                 Ok(((), true))
             })?;
             println!("Approved {id}.");
+            Ok(())
+        }
+        "approvals" => {
+            let waiting = vivianne_app_api::approvals::list(&home);
+            if waiting.is_empty() {
+                println!("Nothing waits for you.");
+            }
+            for p in waiting {
+                println!("{}  {}  {}", p.key, p.app, p.title);
+            }
+            Ok(())
+        }
+        "allow" | "deny" => {
+            let [key] = args.as_slice() else {
+                usage("one approval key (see `viv apps approvals`)")
+            };
+            vivianne_app_api::approvals::decide(&home, key, command == "allow")?;
+            println!(
+                "{}.",
+                if command == "allow" {
+                    "Allowed"
+                } else {
+                    "Refused"
+                }
+            );
+            Ok(())
+        }
+        "panels" => {
+            let all = vivianne_app_api::panels::list(&home);
+            if all.is_empty() {
+                println!("No app has a panel.");
+            }
+            for p in all {
+                println!("== {} ({})\n{}\n", p.title, p.app, p.text);
+            }
             Ok(())
         }
         "disable" | "revoke" => {
@@ -167,6 +213,10 @@ pub async fn apps(mut args: Vec<String>) -> Result<(), String> {
                 }
                 .map(|()| ((), true))
             })?;
+            if command == "revoke" {
+                vivianne_app_api::server::sessions::forget_app(&home, id);
+                vivianne_app_api::panels::clear(&home, id);
+            }
             println!(
                 "{} {id}. Its runs stop and its connections close.",
                 if command == "disable" {

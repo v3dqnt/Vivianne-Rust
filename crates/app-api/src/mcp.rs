@@ -29,7 +29,7 @@ pub async fn serve_stdio(home: &Path) -> Result<(), String> {
     let token = std::fs::read_to_string(host_token_path(home))
         .map_err(|_| "apps/host.token is missing; restart `viv apps serve`")?;
     let input = tokio::io::BufReader::new(tokio::io::stdin());
-    bridge(input, tokio::io::stdout(), url, token.trim()).await
+    bridge(input, tokio::io::stdout(), url, token.trim(), here()).await
 }
 
 /// Answers from the server, by request id.
@@ -62,7 +62,13 @@ impl Client {
 
 /// Relays MCP lines from `input` to the server at `url`, answering on `output`. Each request is answered on its own,
 /// so a tool that is slow to answer holds up nothing else.
-pub async fn bridge<R, W>(input: R, mut output: W, url: &str, token: &str) -> Result<(), String>
+pub async fn bridge<R, W>(
+    input: R,
+    mut output: W,
+    url: &str,
+    token: &str,
+    workspace: Option<String>,
+) -> Result<(), String>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -127,9 +133,9 @@ where
                 // Notifications (no id) need no answer.
                 let Some(id) = msg.get("id").cloned() else { continue };
                 open += 1;
-                let (client, replies) = (client.clone(), replies.clone());
+                let (client, replies, workspace) = (client.clone(), replies.clone(), workspace.clone());
                 tokio::spawn(async move {
-                    let reply = match answer(&client, &msg).await {
+                    let reply = match answer(&client, &msg, workspace.as_deref()).await {
                         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
                         Err((code, message)) => {
                             json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
@@ -147,7 +153,18 @@ where
     }
     Ok(())
 }
-async fn answer(client: &Client, msg: &Value) -> Result<Value, (i64, String)> {
+/// The folder this server was started in: the agent that launches it works there, so only apps approved for it are offered.
+fn here() -> Option<String> {
+    std::env::current_dir()
+        .ok()
+        .map(|p| p.display().to_string())
+}
+
+async fn answer(
+    client: &Client,
+    msg: &Value,
+    workspace: Option<&str>,
+) -> Result<Value, (i64, String)> {
     let params = &msg["params"];
     match msg["method"].as_str().unwrap_or_default() {
         "initialize" => Ok(json!({
@@ -158,7 +175,7 @@ async fn answer(client: &Client, msg: &Value) -> Result<Value, (i64, String)> {
         "ping" => Ok(json!({})),
         "tools/list" => {
             let listed = client
-                .rpc("tools.list", json!({}))
+                .rpc("tools.list", json!({ "workspace": workspace }))
                 .await
                 .map_err(|e| (-32603, e))?;
             let tools: Vec<Value> = listed["tools"]
@@ -173,7 +190,7 @@ async fn answer(client: &Client, msg: &Value) -> Result<Value, (i64, String)> {
             Ok(json!({ "tools": tools }))
         }
         "tools/call" => {
-            let call = json!({ "name": params["name"], "arguments": params["arguments"] });
+            let call = json!({ "name": params["name"], "arguments": params["arguments"], "workspace": workspace });
             Ok(match client.rpc("tools.call", call).await {
                 Ok(v) => {
                     let text = match (&v["text"], &v) {

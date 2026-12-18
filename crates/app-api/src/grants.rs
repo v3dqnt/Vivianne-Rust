@@ -35,6 +35,9 @@ pub struct AppGrant {
     pub spent_tokens: u64,
 }
 
+/// The most a million tokens (in or out) cost on any model Vivianne offers, in US dollars: the rate a money cap uses.
+pub const WORST_USD_PER_MTOK: f64 = 75.0;
+
 /// What an app may spend a day when the person set nothing.
 pub const DEFAULT_DAILY_TOKENS: u64 = 100_000;
 
@@ -429,6 +432,23 @@ impl Grants {
         {
             a.spent_tokens = a.spent_tokens.saturating_sub(reserved).saturating_add(used);
         }
+    }
+
+    /// Sets what `id` may spend a day in money: a token ceiling that no model can cost more than `usd` at
+    /// ([`WORST_USD_PER_MTOK`] a million tokens, the dearest output price), so the dollars are never exceeded. Never
+    /// raises an allowance that is already lower.
+    pub fn set_daily_usd(&mut self, id: &str, usd: f64) -> Result<(), String> {
+        if !usd.is_finite() || usd <= 0.0 {
+            return Err("--daily-usd must be above zero".to_owned());
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // Above zero and finite, checked.
+        let tokens = (usd * 1_000_000.0 / WORST_USD_PER_MTOK) as u64;
+        let a = self
+            .apps
+            .get_mut(id)
+            .ok_or_else(|| format!("no app called {id}"))?;
+        a.daily_tokens = Some(a.daily_tokens.map_or(tokens, |t| t.min(tokens)));
+        Ok(())
     }
 
     /// Sets what `id` may spend a day.

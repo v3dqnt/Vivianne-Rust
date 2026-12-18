@@ -141,6 +141,10 @@ pub enum SessionEvent {
     ApprovalRefused {
         title: String,
     },
+    /// A tool needs the person's approval and the question was put to them (`viv apps approvals`); the run waits.
+    ApprovalAsked {
+        title: String,
+    },
     Done,
     Stopped,
     Failed {

@@ -148,6 +148,27 @@ impl Toolbox {
         }
     }
 
+    /// Takes away every tool that reaches the network, and the connected MCP servers' tools: for a run that was not
+    /// granted the network. A tool taken away is neither offered nor callable.
+    pub fn without_network(&mut self) {
+        self.mcp = false;
+        let never: Condition = std::sync::Arc::new(|_| false);
+        let names: Vec<String> = self
+            .tools
+            .iter()
+            .map(|t| t.name().to_owned())
+            .filter(|n| {
+                n == "repo_clone"
+                    || ["browser", "web", "fetch", "computer", "desktop", "download"]
+                        .iter()
+                        .any(|w| n.contains(w))
+            })
+            .collect();
+        for name in names {
+            self.conditions.insert(name, never.clone());
+        }
+    }
+
     /// Turns the experiment on or off (`economyTools`): the tools the model is shown and what they do change at once.
     pub fn set_economy(&self, on: bool) {
         self.economy.set(on);

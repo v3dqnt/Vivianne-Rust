@@ -10,7 +10,7 @@ A micro-app is a separate program that connects to Vivianne over a local WebSock
 - Status starts `pending`. Nothing but `hello` and `ping` works until the person runs `viv apps approve <id> --project <dir> --code <pairing_code>`.
 - Capabilities you declare are only a request. The person grants them. Never assume one.
 - Limits: message 1 MiB; at most 32 tools; tool name `[A-Za-z0-9_-]`, no `__`, at most 48 chars; description one line, cut at 512; input schema at most 8 KiB; tool result cut at 64 KiB; tool call answered within 120 s; at most 4 sessions at once; `model.complete` `max_tokens` capped at 8192; `memory.write` text at most 2000 chars; `memory.search` at most 20 results.
-- Sessions you start always run in Ask mode and can only look: every approval is refused, the app cannot answer it.
+- Sessions you start run in Ask mode: every change is a question for the person (see section 5), never for the app.
 
 ## 1. Connect and pair
 
@@ -53,6 +53,8 @@ Result: `{api_version, status, token?, granted, not_granted, projects, pairing_c
 | `model.complete` | `model_routing`, tokens left | `{provider, model, system?, messages:[{role:"user"\|"assistant", text}], max_tokens?}` | `{text, input_tokens, output_tokens, cut}` |
 | `memory.write` | `memory` | `{workspace, text}` | `{}` |
 | `memory.search` | `memory` | `{workspace, query, limit?}` | `{memories}` |
+| `panel.set` | `panels` | `{title, text}` | `{}` |
+| `panel.clear` | `panels` | none | `{}` |
 
 `workspace` must be one of the folders the person approved for the app (`projects` in the `hello` result). A model call uses the machine's own provider keys and counts against the app's daily token allowance (default 100000, set by `--daily-tokens`).
 
@@ -81,7 +83,7 @@ Answer with the same `id`: `{"result":{"text":"3"}}` or `{"result":{"text":"bad 
 {"jsonrpc":"2.0","method":"session.event","params":{"session_id":"...","event":{"type":"text","text":"..."}}}
 ```
 
-`event.type` is one of `text`, `tool_start` (`name`, `summary`), `tool_end` (`name`, `is_error`), `usage` (`input`, `output`), `approval_refused` (`title`), `done`, `stopped`, `failed` (`message`). Pass `session_id` to `session.start` again to continue a conversation this app started (not while it is running; only while the same server runs). Runs stop when the connection closes. They are never learned into memory.
+`event.type` is one of `text`, `tool_start` (`name`, `summary`), `tool_end` (`name`, `is_error`), `usage` (`input`, `output`), `approval_asked` (`title`), `approval_refused` (`title`), `done`, `stopped`, `failed` (`message`). Pass `session_id` to `session.start` again to continue a conversation this app started (not while it is running; only while the same server runs). Runs stop when the connection closes. They are never learned into memory.
 
 ### Memory
 
@@ -110,17 +112,33 @@ A note is kept in that project's memory as kind `app`, marked with your app id; 
 - Local only; browser pages cannot connect.
 - The person approves each app and each folder; nothing is granted by asking (R4.3).
 - Every call is logged to `~/.viv/apps/audit.jsonl` before it acts.
-- Sessions you start are read-only in practice and may name only paths inside the approved folder.
+- Sessions you start may look only inside the approved folder; changes need the person's yes.
 - `viv apps disable <id>` stops everything within half a second; `viv apps revoke <id>` forgets the app.
 
-## 5. Known gaps
+## 5. Approvals, network and money
 
-- `network` and `write_outside_project` are recorded but not enforced: a session's read-only tools run under the person's own sandbox setting.
-- No panels yet (the capability name exists, no methods).
-- Approvals cannot be routed to the person from an app session; they are refused.
-- Tools are offered in every approved folder, not only the folders you were approved for.
-- The spend cap counts tokens, not money.
-- No SDK yet: use the JSON-RPC shapes above directly.
+- **Approvals go to the person, never to you.** When a session's agent wants to change something, a question is put to the person (`viv apps approvals`, then `viv apps allow <key>` or `deny <key>`). You get `approval_asked` while it waits and `approval_refused` if the answer is no or none comes in 5 minutes. The run waits meanwhile.
+- **`write_outside_project`**: without it, any change outside the approved folder and every shell command is refused at once. With it, the person is asked.
+- **`network`**: without it the session has no tool that reaches the network and no connected servers.
+- **Money**: `viv apps approve ... --daily-usd 2` caps spending as a token ceiling no model can cost more than (75 dollars a million tokens), so the dollars are never exceeded. Tokens left are counted per day (UTC).
+- **Folders**: the agent is offered your tools only in folders the app was approved for.
+- **Sessions** can be continued with `session_id` even after Vivianne restarted.
+
+## 5b. Panels
+
+With `panels` granted: `panel.set {title, text}` shows a titled block of plain text to the person (one per app, at most 20000 characters; `viv apps panels` prints it and the desktop app shows it); `panel.clear` removes it.
+
+## 5c. SDK
+
+`sdk.mjs` (same folder; Node 22, no dependencies) does the connecting, pairing, token storage and request plumbing:
+
+```js
+import { connect } from './sdk.mjs'
+const app = await connect({ id: 'my-app', name: 'My app', version: '0.1.0', capabilities: ['tools', 'panels'] })
+await app.tool({ name: 'hi', description: 'Say hi.' }, async () => ({ text: 'hi' }))
+await app.call('panel.set', { title: 'Status', text: 'ready' })
+// with model_routing and agent_sessions: await app.session({ workspace, provider, model, prompt }, e => console.log(e))
+```
 
 ## 6. Check your app
 

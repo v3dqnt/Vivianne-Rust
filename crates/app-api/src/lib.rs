@@ -6,10 +6,12 @@
 //! - [`server`]: the WebSocket server on 127.0.0.1. It runs agents through a [`server::Runner`] it is handed, so this
 //!   crate depends on no other workspace crate.
 
+pub mod approvals;
 pub mod audit;
 pub mod broker;
 pub mod grants;
 pub mod mcp;
+pub mod panels;
 pub mod server;
 pub mod wire;
 

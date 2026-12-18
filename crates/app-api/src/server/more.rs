@@ -26,8 +26,20 @@ use crate::wire::{
 pub(super) fn is_later(method: &str) -> bool {
     matches!(
         method,
-        "model.complete" | "memory.write" | "memory.search" | "tools.register"
+        "model.complete"
+            | "memory.write"
+            | "memory.search"
+            | "tools.register"
+            | "panel.set"
+            | "panel.clear"
     )
+}
+
+#[derive(serde::Deserialize)]
+struct PanelSet {
+    title: String,
+    #[serde(default)]
+    text: String,
 }
 
 fn params<T: serde::de::DeserializeOwned>(req: &wire::Request) -> Result<T, (i64, String)> {
@@ -197,6 +209,18 @@ fn prepare(
                 Ok((json!({ "memories": found }), String::new()))
             }))
         }
+        "panel.set" => {
+            need(&grants, &me, Capability::Panels)?;
+            let p: PanelSet = params(req)?;
+            crate::panels::set(&shared.home, &me, &p.title, &p.text)
+                .map_err(|e| (code::PARAMS, e))?;
+            Ok(Box::pin(async move { Ok((json!({}), String::new())) }))
+        }
+        "panel.clear" => {
+            need(&grants, &me, Capability::Panels)?;
+            crate::panels::clear(&shared.home, &me);
+            Ok(Box::pin(async move { Ok((json!({}), String::new())) }))
+        }
         "tools.register" => {
             need(&grants, &me, Capability::Tools)?;
             let r: ToolsRegister = params(req)?;
@@ -231,7 +255,10 @@ pub(super) fn host(
             Err(e) => Err(e),
         },
         (true, "ping") => Ok(json!("pong")),
-        (true, "tools.list") => Ok(json!({ "tools": tool_list(shared) })),
+        (true, "tools.list") => {
+            let workspace = req.params["workspace"].as_str().map(str::to_owned);
+            Ok(json!({ "tools": tool_list(shared, workspace.as_deref()) }))
+        }
         (true, "tools.call") => {
             let shared = shared.clone();
             let (out, req) = (conn.out.clone(), req.clone());
@@ -252,14 +279,29 @@ pub(super) fn host(
     })
 }
 
+/// Whether `workspace` (the folder the asking agent works in) lies inside a folder `app` was approved for. Without a
+/// workspace (an older host) every approved app counts. Paths are compared as real paths, so `..` and links do not help.
+pub(super) fn in_scope(grants: &Grants, app: &str, workspace: Option<&str>) -> bool {
+    let Some(workspace) = workspace else {
+        return true;
+    };
+    let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| std::path::PathBuf::from(p));
+    let work = real(workspace);
+    grants
+        .apps
+        .get(app)
+        .is_some_and(|a| a.projects.iter().any(|p| work.starts_with(real(p))))
+}
+
 /// The tools of apps still approved with `tools`, named `<app>__<tool>`, each description saying whose it is.
-fn tool_list(shared: &Shared) -> Vec<Value> {
+fn tool_list(shared: &Shared, workspace: Option<&str>) -> Vec<Value> {
     let grants = Grants::load(&shared.home).unwrap_or_default();
     shared
         .broker
         .list()
         .into_iter()
         .filter(|(app, _)| grants.allows(app, Capability::Tools))
+        .filter(|(app, _)| in_scope(&grants, app, workspace))
         .map(|(app, t)| {
             let who = grants
                 .apps
@@ -283,6 +325,12 @@ async fn call_tool(shared: &Arc<Shared>, req: &wire::Request) -> Answer {
     // Checked again at the call: an app switched off since the list was read gets nothing.
     let grants = approved(shared, app, None)?;
     need(&grants, app, Capability::Tools)?;
+    if !in_scope(&grants, app, req.params["workspace"].as_str()) {
+        return Err((
+            code::WORKSPACE,
+            "that app was not approved for this folder".to_owned(),
+        ));
+    }
     let what = format!("tool:{tool}");
     if shared
         .audit

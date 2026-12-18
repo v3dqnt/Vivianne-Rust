@@ -1,8 +1,9 @@
 //! The micro-app API's runner: a micro-app session is an ordinary saved conversation, run like a remote run
 //! ([`crate::run`]), always in Ask mode with this machine's own provider keys.
 //!
-//! A question for the person (an approval, a question tool) is refused on the spot: the app never answers it, and
-//! the person cannot be asked from here yet, so the check fails closed (R4.1, R4.2).
+//! An approval is put to the person (`viv apps approvals`, `allow`, `deny`), never to the app; no answer in time is a
+//! refusal (R4.1, R4.2). A change outside the project folder, or a command, is refused unless the app was granted
+//! `write_outside_project`; without `network` the run has no tool that reaches the network.
 
 use std::sync::Arc;
 
@@ -42,19 +43,69 @@ impl Runner for AppRunner {
         cancel: CancellationToken,
     ) -> Result<(), String> {
         let provider = vivianne_providers::env::provider_for(&spec.provider)?;
-        let built = Arc::new(crate::run::build_with(
+        let built = Arc::new(crate::run::build_with_network(
             &spec.workspace,
             provider,
             &spec.provider,
             &spec.model,
             Some(confine_reads(spec.workspace.clone())),
+            spec.network,
         ));
         tokio::spawn(async move {
             let (tx, mut rx) = mpsc::unbounded_channel();
             let relay = {
                 let (built, events) = (built.clone(), events.clone());
+                let (spec, cancel) = (spec.clone(), cancel.clone());
                 tokio::spawn(async move {
+                    let root = std::fs::canonicalize(&spec.workspace)
+                        .unwrap_or_else(|_| spec.workspace.clone());
+                    let mut started = std::collections::HashMap::new();
                     while let Some(event) = rx.recv().await {
+                        match &event {
+                            AgentEvent::ToolStart { id, name, args } => {
+                                started.insert(id.clone(), (name.clone(), args.clone()));
+                            }
+                            AgentEvent::Approval { id, title } => {
+                                let outside = started.get(id).is_none_or(|(name, args)| {
+                                    changes_anywhere(name) || names_outside(&root, args)
+                                });
+                                if outside && !spec.write_outside {
+                                    built.agent.answer(id, false);
+                                    let _ = events.send(SessionEvent::ApprovalRefused {
+                                        title: title.clone(),
+                                    });
+                                    continue;
+                                }
+                                let _ = events.send(SessionEvent::ApprovalAsked {
+                                    title: title.clone(),
+                                });
+                                let (agent, events, spec, cancel) = (
+                                    built.agent.clone(),
+                                    events.clone(),
+                                    spec.clone(),
+                                    cancel.clone(),
+                                );
+                                let (id, title) = (id.clone(), title.clone());
+                                tokio::spawn(async move {
+                                    let allowed = vivianne_app_api::approvals::ask(
+                                        &spec.home,
+                                        &spec.app,
+                                        &spec.session_id,
+                                        &title,
+                                        vivianne_app_api::approvals::WAIT,
+                                        &cancel,
+                                    )
+                                    .await;
+                                    agent.answer(&id, allowed);
+                                    if !allowed {
+                                        let _ =
+                                            events.send(SessionEvent::ApprovalRefused { title });
+                                    }
+                                });
+                                continue;
+                            }
+                            _ => {}
+                        }
                         if let Some(e) = translate(&built.agent, &event) {
                             let _ = events.send(e);
                         }
@@ -219,7 +270,13 @@ fn names_outside(root: &std::path::Path, args: &serde_json::Value) -> bool {
     }
 }
 
-/// What the app is told of an agent event. Approvals are refused here, before the app hears of them.
+/// A tool that can change things anywhere on the machine, whatever its arguments say.
+fn changes_anywhere(name: &str) -> bool {
+    name == "shell" || name.starts_with("terminal") || name.starts_with("job_")
+}
+
+/// What the app is told of an agent event. Approvals are put to the person before this (see `start`); one that reaches
+/// here anyway is refused.
 fn translate(agent: &vivianne_runtime::Agent, event: &AgentEvent) -> Option<SessionEvent> {
     match event {
         AgentEvent::Text(text) => Some(SessionEvent::Text { text: text.clone() }),
