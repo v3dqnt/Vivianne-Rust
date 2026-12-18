@@ -108,10 +108,23 @@ export interface AskAnswer {
   answers: AskAnswerItem[]
 }
 
+/** A live voice call kept in the thread (`vivianne-host`, `chat/calls.rs`). */
+export interface CallRecord {
+  id: string
+  at: string
+  seconds: number
+  after_users: number
+  lines: { who: 'you' | 'vivianne'; text: string }[]
+  tasks: { name: string; summary: string; result: string | null }[]
+  /** The recording's full path, when there is one. */
+  audio: string | null
+}
+
 export type Item =
   | { kind: 'user' | 'assistant' | 'thought' | 'notice'; value: string }
   | { kind: 'tool'; value: ToolItem }
   | { kind: 'alert'; value: [NoticeKind, string] }
+  | { kind: 'call'; value: CallRecord }
   | { kind: 'approval'; value: { id: string; title: string; answer: boolean | null } }
   | { kind: 'question'; value: { id: string; questions: AskQuestion[]; answer: AskAnswer | null } }
 

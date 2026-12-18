@@ -2,7 +2,7 @@
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { BackgroundWork } from './types/panels'
-import type { AgentModels, AskAnswer, Asked, AttachedFile, Taken, ChatUpdate, Choices, Controls, Item, Mode, ModelChoice, ReplyPart, Sent, Shown, Step, Suggestion, Thinking, UndoKind, UndoPlan } from './types/chat'
+import type { AgentModels, AskAnswer, Asked, AttachedFile, CallRecord, Taken, ChatUpdate, Choices, Controls, Item, Mode, ModelChoice, ReplyPart, Sent, Shown, Step, Suggestion, Thinking, UndoKind, UndoPlan } from './types/chat'
 import { native, type NativeChat } from './native'
 
 export const start = native.start
@@ -46,6 +46,7 @@ function chatCalls(chat: NativeChat) {
     teamOffNeedsOk: () => chat.teamOffNeedsOk(),
     planReady: () => chat.planReady(),
     leavePlan: () => chat.leavePlan(),
+    saveCall: (call: CallRecord): CallRecord => JSON.parse(chat.saveCall(JSON.stringify(call))),
     approvePlan: (thinking: Thinking) => chat.approvePlan(thinking),
     lookUpModels: () => chat.lookUpModels(),
     models: (): ModelChoice[] => JSON.parse(chat.models()),

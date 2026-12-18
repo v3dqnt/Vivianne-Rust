@@ -12,6 +12,9 @@ use tokio::sync::mpsc;
 use crate::mix::OutputMix;
 use crate::session::Format;
 
+/// How many blocks may wait to be read: about ten seconds, so nothing said while the call connects is lost.
+const HEARD: usize = 1_024;
+
 /// A running device. Dropping it stops the stream and ends its thread.
 #[derive(Debug)]
 pub struct Running {
@@ -86,7 +89,7 @@ where
 /// # Errors
 /// There is no microphone, it is in use or blocked, or its format is not one this reads.
 pub fn microphone() -> Result<(Running, Format, mpsc::Receiver<Vec<f32>>), String> {
-    let (tx, rx) = mpsc::channel(64);
+    let (tx, rx) = mpsc::channel(HEARD);
     let (running, format) = spawn_device(move || {
         let device = cpal::default_host()
             .default_input_device()

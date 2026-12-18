@@ -87,6 +87,8 @@ pub enum Item {
         title: String,
         answer: Option<bool>,
     },
+    /// A live voice call made in this thread: what was said, what it handed to the agent, and its recording.
+    Call(super::calls::Call),
     /// The agent asks the person questions. `answer` is `None` until they answer.
     Question {
         id: String,

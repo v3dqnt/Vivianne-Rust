@@ -3,5 +3,9 @@
 
 pub mod devices;
 pub mod mix;
+pub mod recorder;
 pub mod session;
 pub mod socket;
+pub mod talk;
+#[cfg(test)]
+mod testing;

@@ -13,6 +13,18 @@ test('the reply comes back once the run that began ends', async () => {
   expect(await reply).toBe('There are three files.')
 })
 
+test('a question asked while a run is under way is not answered with that run', async () => {
+  const { chat, taken } = standIn()
+  const store = createThreadStore(chat, async () => {})
+  store.apply([{ kind: 'running', value: true }])
+  taken.next = 'words'
+  const reply = store.ask('and then?')
+  store.apply([{ kind: 'appended', value: { kind: 'assistant', value: 'Old answer.' } }, { kind: 'running', value: false }])
+  store.apply([{ kind: 'running', value: true }])
+  store.apply([{ kind: 'appended', value: { kind: 'assistant', value: 'Fresh answer.' } }, { kind: 'running', value: false }])
+  expect(await reply).toBe('Fresh answer.')
+})
+
 test('a message the agent would not take is answered at once, and says so', async () => {
   const { chat, taken } = standIn()
   taken.next = 'nothing'

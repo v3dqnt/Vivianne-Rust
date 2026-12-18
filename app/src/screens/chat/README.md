@@ -36,4 +36,7 @@ A thread.
 
 Exporting is on the thread's row in the sidebar. A tool's view opens and closes at once: the old app's folding movement is not reproduced.
 | `Media.tsx` | what generate_media made: pictures in place, clips and sounds as a card that opens in the system player |
-- `voice.ts`: the message box's voice: dictation puts words in the draft; live hands the voice's tasks to the agent as ordinary messages (`store.ask`) and gives the reply back.
+- `voice.ts`: the message box's voice: dictation puts words in the draft; live hands the voice's tasks to the agent as ordinary messages (`store.ask`) and gives the reply back. How loud the call is has a store of its own, so a new level redraws nothing.
+- `voiceTools.ts` and `voiceHelpers.ts`: what the live voice can do besides asking the agent (model, mode, reasoning, teamwork, advisor, council, plan, stop); each answers from what the store or the settings show afterwards. `callLog.ts` and `CallCard.tsx`: the words and tasks of a call, kept with the thread, and the card that shows them with a Play button for the recording.
+- `LiveCall.tsx`: what the message box shows during a call: what it is doing, the last words of each side, the end button, and the mode, model and thinking level.
+- `Waveform.tsx`, `wave.ts`: the light out of the top of the box during a call. `wave.ts` is pure (moods, heights, colours, pixels); `Waveform.tsx` sends the pixels to an `<img>` 60 times a second without React, or one still picture per mood under reduced motion.

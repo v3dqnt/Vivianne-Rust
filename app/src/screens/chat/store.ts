@@ -1,6 +1,6 @@
 // One open thread as the screen sees it. Rust sends what changed; this keeps it, so a thread that is not on screen
 // misses nothing.
-import type { openApp, QueuedMessage, AgentModels, AskAnswer, Asked, Taken, AttachedFile, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
+import type { openApp, QueuedMessage, AgentModels, AskAnswer, Asked, Taken, AttachedFile, CallRecord, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
 import { createState } from '../../ui/state'
 import { DEBUG_COMMAND, debugItems } from './debugThread'
 
@@ -12,7 +12,7 @@ const ASK_STARTS = 10_000
 
 export type Calls = Pick<
   Bridged,
-  'items' | 'controls' | 'send' | 'cancel' | 'readNow' | 'unqueue' | 'answer' | 'answerQuestions' | 'setMode' | 'setSandbox' | 'setTeam' | 'teamOffNeedsOk' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'undoPreview' | 'undoDiff' | 'undoApply' | 'planReady' | 'approvePlan' | 'leavePlan' | 'choices' | 'attached' | 'agentModels' | 'setAgentModel' | 'forgetMemory' | 'rememberComposer' | 'restoreComposer'
+  'items' | 'controls' | 'send' | 'cancel' | 'readNow' | 'unqueue' | 'answer' | 'answerQuestions' | 'setMode' | 'setSandbox' | 'setTeam' | 'teamOffNeedsOk' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'undoPreview' | 'undoDiff' | 'undoApply' | 'planReady' | 'approvePlan' | 'leavePlan' | 'saveCall' | 'choices' | 'attached' | 'agentModels' | 'setAgentModel' | 'forgetMemory' | 'rememberComposer' | 'restoreComposer'
 >
 
 export interface CardState {
@@ -279,30 +279,46 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
     stop: () => attempt(() => chat.cancel()),
     /** Shows a problem in the box. */
     fail: (message: string) => change({ problem: message }),
-    /** Says `text` to the agent as a message and gives back its last reply once the run ends: how a voice asks for work. */
+    /** Says `text` to the agent as a message and gives back what it answered to that message once its run ends: how a voice asks for work. A message that waits for a run under way waits for the run after it too. */
     ask(text: string): Promise<string> {
       return new Promise(resolve => {
+        const wasRunning = get().running
+        const from = get().items.length
         let taken = 'nothing' as Taken
         attempt(() => void (taken = chat.send({ text, quotes: [], attachments: [], thinking: get().thinking })))
-        if (taken === 'nothing') return resolve('Vivianne could not take that request.')
-        const last = () => [...get().items].reverse().find(item => item.kind === 'assistant')?.value as string | undefined
-        let began = get().running
+        if (taken === 'nothing') return resolve(get().problem ?? 'Vivianne could not take that request.')
+        // 0: the run under way must end first; 1: its own run has not begun; 2: it runs.
+        let phase = wasRunning && taken === 'words' ? 0 : 1
+        const answer = () => {
+          const items = get().items.slice(from)
+          const last = [...items].reverse().find(item => item.kind === 'assistant')?.value as string | undefined
+          const alerts = items.filter(item => item.kind === 'alert').map(item => (item.value as [string, string])[1])
+          const waiting = items.some(item => (item.kind === 'approval' && item.value.answer === null) || (item.kind === 'question' && item.value.answer === null))
+          const note = waiting ? ' It is waiting for the person to answer a question or approve something on screen.' : ''
+          return `${last ?? alerts.at(-1) ?? 'The agent finished without saying anything.'}${note}`
+        }
         const off = state.subscribe(() => {
-          if (get().running) began = true
-          else if (began) {
+          const running = get().running
+          if (phase === 0 && !running) phase = 1
+          else if (phase === 1 && running) phase = 2
+          else if (phase === 2 && !running) {
             off()
             clearTimeout(giveUp)
-            resolve(last() ?? 'The agent finished without saying anything.')
+            resolve(answer())
           }
         })
         // A run that never starts (the message was refused after being taken) must not leave the voice waiting.
         const giveUp = setTimeout(() => {
-          if (began) return
+          if (phase === 2 || phase === 0) return
           off()
-          resolve(last() ?? 'The agent did not start on that request.')
+          resolve(answer() || 'The agent did not start on that request.')
         }, ASK_STARTS)
       })
     },
+    /** The models that can be picked now. */
+    models: (): ModelChoice[] => chat.models(),
+    /** Asks the providers for their models; they arrive in `models`. */
+    lookUp: () => attempt(() => chat.lookUpModels()),
     /** Says a waiting message to the agent now, instead of when the turn ends. */
     readNow: (id: number) => attempt(() => void chat.readNow(id)),
     /** Takes a waiting message back. */
@@ -318,6 +334,8 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
       else attempt(() => chat.setSandbox(mode))
     },
     leavePlan: () => attempt(() => chat.leavePlan()),
+    /** Keeps a finished live call in the thread; it shows up as an entry. */
+    saveCall: (call: CallRecord) => attempt(() => void chat.saveCall(call)),
     pickAgentModel(id: string) {
       const agent = get().agent
       const picked = agent?.models.find(model => model.id === id)

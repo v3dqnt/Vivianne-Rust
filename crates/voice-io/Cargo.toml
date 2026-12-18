@@ -13,6 +13,9 @@ tokio = { workspace = true, features = ["net"] }
 futures.workspace = true
 cpal = "0.18"
 vivianne-voice = { path = "../voice" }
+# Records a live call as MP3 (R6.1): the one pure-Rust MP3 encoder (no C, no runtime dependencies, Apache-2.0), pinned.
+# It is run on its own thread behind `catch_unwind`, so a fault in it ends the recording, not the call.
+rusty_mp3 = "=1.3.1"
 # The same WebSocket client and TLS backend the realtime crate uses; nothing new for the socket (R6.1).
 tokio-websockets = { version = "0.13", features = ["client", "rustls-webpki-roots", "ring", "getrandom"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }

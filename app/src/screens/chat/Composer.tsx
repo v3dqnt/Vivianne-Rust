@@ -19,7 +19,9 @@ import { Queued } from './Queued'
 import { QuoteCards } from './QuoteCards'
 import type { ThreadState, ThreadStore } from './store'
 import { LiveCall } from './LiveCall'
+import { REACH, Waveform } from './Waveform'
 import { createVoice } from './voice'
+import { helpers } from './voiceHelpers'
 
 const PLACEHOLDER = 'Message Vivianne…'
 /** A thread nothing has been said in says what the box can do beyond words. */
@@ -44,7 +46,7 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
   // A line around the box while the caret is in it, so it is plain where typing goes.
   const [typing, setTyping] = useState(false)
   // Speaking: dictation fills the draft, live is a spoken conversation that works through this thread.
-  const voice = useMemo(() => createVoice(store, speech), [store])
+  const voice = useMemo(() => createVoice(store, speech, helpers), [store])
   const speaking = useSyncExternalStore(voice.subscribe, voice.snapshot)
   useEffect(() => () => void (voice.snapshot().mode !== 'off' && speech.stop()), [voice])
 
@@ -89,7 +91,10 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingTop: speaking.mode === 'live' ? (REACH - 18) * scale : 0 }}>
+      <div style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
+      {/* During a live call light comes up out of the top of the box. */}
+      {speaking.mode === 'live' && <Waveform ready={speaking.ready} working={state.running} loudness={voice.loudness} />}
       {/* Flat: a step of tone off the page and a hairline drawn by the shadow, brighter while it is typed into. */}
       <div
         testId="composer-card"
@@ -102,7 +107,22 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
         {state.offered.length > 0 && <Offered state={state} onTake={take} />}
         {state.queued.length > 0 && <Queued messages={state.queued} onReadNow={store.readNow} onRemove={store.unqueue} />}
         {speaking.mode === 'live' ? (
-          <LiveCall call={speaking} working={state.running} onEnd={voice.toggleLive} />
+          <LiveCall
+            call={speaking}
+            working={state.running}
+            onEnd={voice.toggleLive}
+            controls={
+              <>
+                <div style={{ display: 'flex', minWidth: 0, flexShrink: 1 }}>
+                  <AccessMenu state={state} store={store} />
+                </div>
+                {state.controls.mode === 'plan' && <PlanChip onLeave={store.leavePlan} />}
+                <div style={{ display: 'flex', minWidth: 0, flexShrink: 1 }}>
+                  <ModelMenu state={state} store={store} onSettings={onSettings} />
+                </div>
+              </>
+            }
+          />
         ) : (
           <>
         {/* The text starts over the words of the row under it. */}
@@ -144,7 +164,7 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
               <ModelMenu state={state} store={store} onSettings={onSettings} />
             </div>
             <IconButton testId="voice" icon="mic" label={speaking.mode === 'dictating' ? 'Stop dictating' : 'Dictate'} selected={speaking.mode === 'dictating'} box={28 * scale} glyph={16 * scale} disabled={speaking.mode === 'live' || speaking.mode === 'stopping'} onPress={voice.toggleDictation} />
-            <IconButton testId="live" icon="chatBubble" label={speaking.mode === 'live' ? 'End the conversation' : 'Talk with Vivianne'} selected={speaking.mode === 'live'} box={28 * scale} glyph={16 * scale} disabled={speaking.mode === 'dictating' || speaking.mode === 'stopping'} onPress={voice.toggleLive} />
+            <IconButton testId="live" icon="audioLines" label={speaking.mode === 'live' ? 'End the conversation' : 'Talk with Vivianne'} selected={speaking.mode === 'live'} box={28 * scale} glyph={16 * scale} disabled={speaking.mode === 'dictating' || speaking.mode === 'stopping'} onPress={voice.toggleLive} />
             {state.running && consulting(state.items) ? (
               <ConsultButton who={consulting(state.items)!} box={28 * scale} onStop={store.stop} />
             ) : state.running ? (
@@ -156,6 +176,7 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
         </div>
           </>
         )}
+      </div>
       </div>
       {under?.(fill)}
     </div>

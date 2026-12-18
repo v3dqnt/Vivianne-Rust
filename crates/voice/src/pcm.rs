@@ -125,16 +125,23 @@ impl Capture {
 
     /// Interleaved device samples in; every whole 100 ms frame that is now ready out.
     pub fn push(&mut self, interleaved: &[f32]) -> Vec<String> {
+        self.blocks(interleaved, FRAME_SAMPLES)
+            .iter()
+            .map(|block| encode(block))
+            .collect()
+    }
+
+    /// Interleaved device samples in; every whole block of `size` samples that is now ready out.
+    pub fn blocks(&mut self, interleaved: &[f32], size: usize) -> Vec<Vec<i16>> {
         let mono = downmix(interleaved, self.channels);
         let at_rate = self.resampler.process(&mono);
         self.pending.extend(to_pcm16(&at_rate));
-        let mut frames = Vec::new();
-        while self.pending.len() >= FRAME_SAMPLES {
-            let rest = self.pending.split_off(FRAME_SAMPLES);
-            frames.push(encode(&self.pending));
-            self.pending = rest;
+        let mut blocks = Vec::new();
+        while size > 0 && self.pending.len() >= size {
+            let rest = self.pending.split_off(size);
+            blocks.push(std::mem::replace(&mut self.pending, rest));
         }
-        frames
+        blocks
     }
 
     /// What is left when the person stops, if anything.

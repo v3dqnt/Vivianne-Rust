@@ -36,7 +36,7 @@ pub fn stop_voice() {
     voice::stop();
 }
 
-/// The agent's reply to a live `task` event.
+/// What a tool answered, for a live `call` event.
 #[napi(catch_unwind)]
 pub fn answer_voice(call_id: String, text: String) {
     voice::answer(&call_id, &text);
@@ -46,4 +46,10 @@ pub fn answer_voice(call_id: String, text: String) {
 #[napi(catch_unwind)]
 pub fn voice_running() -> bool {
     voice::running()
+}
+
+/// News of work started earlier, for the live voice to say.
+#[napi(catch_unwind)]
+pub fn report_voice(text: String) {
+    voice::report(&text);
 }

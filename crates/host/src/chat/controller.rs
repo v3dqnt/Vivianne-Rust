@@ -29,6 +29,7 @@ const BATCH: Duration = Duration::from_millis(40);
 
 mod agent_models;
 mod alerts;
+mod calls;
 mod commands;
 mod composer;
 mod controls;
@@ -632,6 +633,7 @@ impl Chat {
         }
         let (provider, model) = (saved.provider.clone(), saved.model.clone());
         state.items = items::from_history(&saved.history);
+        crate::chat::calls::merge(&mut state.items, crate::chat::calls::load(&saved.id));
         state.session.restore(saved.id, saved.history);
         state.session.set_mode(saved.mode);
         state.mode = saved.mode;

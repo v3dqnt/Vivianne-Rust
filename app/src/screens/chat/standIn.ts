@@ -57,6 +57,7 @@ export function standIn() {
     planReady: () => false,
     approvePlan: thinking => void asked.push(['approvePlan', thinking]),
     leavePlan: () => void asked.push(['leavePlan']),
+    saveCall: call => (asked.push(['saveCall', call]), call),
     agentModels: async () => agent.models,
     rememberComposer: (draft, thinking, chose) => void kept.push(['rememberComposer', draft, thinking, chose]),
     restoreComposer: () => ({ draft: '', thinking: null }),

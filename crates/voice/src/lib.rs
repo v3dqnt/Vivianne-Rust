@@ -6,3 +6,4 @@ pub mod bargein;
 pub mod dictation;
 pub mod live;
 pub mod pcm;
+pub mod tools;

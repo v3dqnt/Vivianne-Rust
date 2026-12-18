@@ -173,7 +173,19 @@ pub fn load(id: &str) -> Option<SavedThread> {
 }
 
 pub fn delete(id: &str) -> Result<(), String> {
-    delete_in(&default_dir()?, id)
+    delete_in(&default_dir()?, id)?;
+    // The recordings of live calls made in the thread go with it. A name that is not a plain id is no folder of ours.
+    if !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && id != "inbox"
+    {
+        let _ = std::fs::remove_dir_all(vivianne_ai::paths::viv_home_path(&[
+            "agent", "media", "calls", id,
+        ]));
+    }
+    Ok(())
 }
 
 /// Starts a new thread from `id` as it was before its turn `before_turn` (1 is the whole conversation left out), to take

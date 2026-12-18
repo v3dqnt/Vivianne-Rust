@@ -27,6 +27,7 @@ export interface NativeChat {
   planReady(): boolean
   leavePlan(): void
   approvePlan(thinking: string): void
+  saveCall(call: string): string
   lookUpModels(): void
   models(): string
   selectModel(provider: string, id: string, agentModel?: string): void
@@ -365,3 +366,4 @@ export const native = require('../../native/vivianne.node') as {
   answerVoice(callId: string, text: string): void
   voiceRunning(): boolean
 }
+  reportVoice(text: string): void

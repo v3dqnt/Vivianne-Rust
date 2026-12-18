@@ -1,18 +1,13 @@
-//! The two voice sessions, driven over a [`Link`]: dictation (words for the composer while the person speaks) and live
-//! (a spoken conversation that hands work to the agent). Audio comes in as device samples on a channel and speech goes
-//! out through an [`OutputMix`], so both run in tests with no sound hardware; `devices.rs` fills the same slots with
-//! a real microphone and speaker.
+//! Dictation over a [`Link`]: words for the composer while the person speaks. Audio comes in as device samples on a
+//! channel, so it runs in tests with no sound hardware; `devices.rs` fills the same slot with a real microphone. Also
+//! the loudness both sessions show.
 
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::mpsc;
-use vivianne_voice::bargein::{Edge, Voice};
 use vivianne_voice::dictation::{self, Dictation};
-use vivianne_voice::live::{self, Action, Live};
-use vivianne_voice::pcm::{self, Capture};
+use vivianne_voice::pcm::Capture;
 
-use crate::mix::OutputMix;
 use crate::socket::Link;
 
 /// How long dictation waits for the service to finish the last words after the person stops.
@@ -110,174 +105,49 @@ pub async fn dictate(
     }
 }
 
-/// What a live session tells the app.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LiveEvent {
-    Started,
-    /// Words of what the person said.
-    You(String),
-    /// Words of what the model is saying.
-    Said(String),
-    /// The model handed work over: run the agent on `task`, then answer with the same `call_id`.
-    Task {
-        call_id: String,
-        task: String,
-    },
-    /// Seconds used so far.
-    Usage(u64),
-    Closed(String),
-    Failed(String),
+/// A root mean square (0 to 1) on a 0 to 100 scale, lifted so ordinary speech reaches the top.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub(crate) fn scale(rms: f32) -> u8 {
+    ((rms * 4.0).clamp(0.0, 1.0) * 100.0) as u8
 }
 
-/// Run a live conversation until `mic` closes or the service ends it. `answers` carries the agent's replies as
-/// `(call_id, text)`. Speech goes to `mix`; the person speaking over it drops what is queued.
-pub async fn converse(
-    mut link: Link,
-    mut mic: mpsc::Receiver<Vec<f32>>,
-    format: Format,
-    settings: live::Settings,
-    mix: Arc<Mutex<OutputMix>>,
-    mut answers: mpsc::Receiver<(String, String)>,
-    mut out: impl FnMut(LiveEvent) + Send,
-) {
-    let mut state = Live::new();
-    let mut capture = Capture::new(format.rate, format.channels);
-    let mut voice = Voice::new();
-    let mut started = false;
-    if link
-        .send
-        .send(live::session_start(&settings))
-        .await
-        .is_err()
-    {
-        out(LiveEvent::Failed("the connection closed".into()));
-        return;
+/// Loudness of a block of samples, 0 to 100.
+#[must_use]
+#[allow(clippy::cast_precision_loss)]
+pub fn level(samples: &[i16]) -> u8 {
+    if samples.is_empty() {
+        return 0;
     }
-    loop {
-        tokio::select! {
-            samples = mic.recv() => {
-                let Some(samples) = samples else {
-                    let _ = link.send.send(live::close()).await;
-                    out(LiveEvent::Closed("stopped".into()));
-                    return;
-                };
-                for frame in capture.push(&samples) {
-                    if let Ok(block) = pcm::decode(&frame) {
-                        let playing = mix.lock().unwrap_or_else(PoisonError::into_inner).playing();
-                        if voice.hear(&block, playing) == Some(Edge::Started) && playing {
-                            mix.lock().unwrap_or_else(PoisonError::into_inner).flush();
-                        }
-                    }
-                    if started && link.send.send(live::append_audio(&frame)).await.is_err() {
-                        out(LiveEvent::Closed("the connection closed".into()));
-                        return;
-                    }
-                }
-            },
-            text = link.heard.recv() => {
-                let Some(text) = text else {
-                    out(LiveEvent::Closed("the connection ended".into()));
-                    return;
-                };
-                let Ok(heard) = live::parse(&text) else { continue };
-                match &heard {
-                    live::Heard::Started { .. } => {
-                        started = true;
-                        out(LiveEvent::Started);
-                    }
-                    live::Heard::You { text } => out(LiveEvent::You(text.clone())),
-                    live::Heard::Said { text } => out(LiveEvent::Said(text.clone())),
-                    live::Heard::Audio { samples } => {
-                        mix.lock().unwrap_or_else(PoisonError::into_inner).push(samples);
-                    }
-                    live::Heard::Usage { seconds } => out(LiveEvent::Usage(*seconds)),
-                    live::Heard::Closed { reason } => {
-                        out(LiveEvent::Closed(reason.clone()));
-                        return;
-                    }
-                    live::Heard::Failed { message, .. } => {
-                        out(LiveEvent::Failed(message.clone()));
-                        return;
-                    }
-                    live::Heard::Call { .. } | live::Heard::Other => {}
-                }
-                for action in state.hear(&heard) {
-                    match action {
-                        Action::Send(event) => {
-                            let _ = link.send.send(event).await;
-                        }
-                        Action::RunAgent { call_id, task } => out(LiveEvent::Task { call_id, task }),
-                    }
-                }
-            },
-            answer = answers.recv() => {
-                if let Some((call_id, text)) = answer {
-                    for event in state.answer(&call_id, &text) {
-                        let _ = link.send.send(event).await;
-                    }
-                }
-            }
-        }
-    }
+    let sum: f32 = samples
+        .iter()
+        .map(|&s| (f32::from(s) / 32_768.0).powi(2))
+        .sum();
+    scale((sum / samples.len() as f32).sqrt())
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn loudness_runs_from_silence_to_full_and_stays_in_range() {
+        assert_eq!(level(&[]), 0);
+        assert_eq!(level(&[0; 480]), 0);
+        assert_eq!(level(&[i16::MAX; 480]), 100);
+        let speech = level(&[3000, -3000, 2500, -2500]);
+        assert!((10..90).contains(&speech), "{speech}");
+    }
+
     use super::*;
-    use futures::{SinkExt, StreamExt};
-    use serde_json::{Value, json};
-    use tokio::net::TcpListener;
-    use tokio_websockets::{Message, ServerBuilder};
+    use std::sync::{Arc, Mutex};
+
+    use serde_json::json;
+
+    use crate::testing::{kinds, serve};
 
     const FORMAT: Format = Format {
         rate: 24_000,
         channels: 1,
     };
-
-    async fn serve() -> (
-        String,
-        tokio::task::JoinHandle<Vec<Value>>,
-        mpsc::Sender<Value>,
-    ) {
-        // A fake service: it records every event it gets and sends whatever the test pushes.
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let url = format!("ws://{}", listener.local_addr().expect("addr"));
-        let (push, mut pushed) = mpsc::channel::<Value>(16);
-        let task = tokio::spawn(async move {
-            let (stream, _) = listener.accept().await.expect("accept");
-            let (_, mut ws) = ServerBuilder::new()
-                .accept(stream)
-                .await
-                .expect("handshake");
-            let mut got = Vec::new();
-            loop {
-                tokio::select! {
-                    frame = ws.next() => match frame {
-                        Some(Ok(m)) if m.is_text() => {
-                            got.push(serde_json::from_str(m.as_text().unwrap_or("{}")).unwrap_or(Value::Null));
-                        }
-                        Some(Ok(m)) if m.is_close() => break,
-                        Some(Ok(_)) => {}
-                        _ => break,
-                    },
-                    event = pushed.recv() => {
-                        if let Some(event) = event {
-                            let _ = ws.send(Message::text(event.to_string())).await;
-                        }
-                    },
-                }
-            }
-            got
-        });
-        (url, task, push)
-    }
-
-    fn kinds(events: &[Value]) -> Vec<String> {
-        events
-            .iter()
-            .map(|e| e["type"].as_str().unwrap_or("?").to_owned())
-            .collect()
-    }
 
     #[tokio::test]
     async fn dictation_streams_words_then_commits_and_finishes_with_the_final_text() {
@@ -349,120 +219,5 @@ mod tests {
             seen.lock().expect("lock").last(),
             Some(&Dictated::Failed("bad key".into()))
         );
-    }
-
-    #[tokio::test]
-    async fn live_starts_plays_speech_hands_a_task_over_and_returns_the_answer() {
-        let (url, server, push) = serve().await;
-        let link = crate::socket::open(&url, "k").await.expect("opens");
-        let (mic_tx, mic_rx) = mpsc::channel(8);
-        let (answer_tx, answer_rx) = mpsc::channel(4);
-        let mix = Arc::new(Mutex::new(OutputMix::new(24_000)));
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let sink = seen.clone();
-        let run = tokio::spawn(converse(
-            link,
-            mic_rx,
-            FORMAT,
-            live::Settings::default(),
-            mix.clone(),
-            answer_rx,
-            move |e| {
-                sink.lock().expect("lock").push(e);
-            },
-        ));
-        push.send(json!({"type": "session.started", "session": {"id": "s1"}}))
-            .await
-            .expect("push");
-        tokio::time::sleep(Duration::from_millis(150)).await;
-        mic_tx.send(vec![0.0; 7_200]).await.expect("mic");
-        push.send(
-            json!({"type": "session.output_audio.delta", "delta": pcm::encode(&[1000; 480])}),
-        )
-        .await
-        .expect("push");
-        push.send(json!({"type": "response.event", "event": {"type": "response.output_item.done", "item": {"type": "function_call", "call_id": "c1", "name": "ask_vivianne", "arguments": "{\"task\":\"list files\"}"}}})).await.expect("push");
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        assert!(
-            mix.lock().expect("lock").playing(),
-            "the speech is waiting to play"
-        );
-        answer_tx
-            .send(("c1".into(), "three files".into()))
-            .await
-            .expect("answer");
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        push.send(json!({"type": "session.closed", "reason": "done"}))
-            .await
-            .expect("push");
-        tokio::time::timeout(Duration::from_secs(5), run)
-            .await
-            .expect("finishes")
-            .expect("task");
-        let seen = seen.lock().expect("lock").clone();
-        assert!(seen.contains(&LiveEvent::Started), "{seen:?}");
-        assert!(
-            seen.contains(&LiveEvent::Task {
-                call_id: "c1".into(),
-                task: "list files".into()
-            }),
-            "{seen:?}"
-        );
-        assert_eq!(seen.last(), Some(&LiveEvent::Closed("done".into())));
-        drop(mic_tx);
-        drop(push);
-        let got = tokio::time::timeout(Duration::from_secs(5), server)
-            .await
-            .expect("server done")
-            .expect("server");
-        let kinds = kinds(&got);
-        assert_eq!(kinds.first().map(String::as_str), Some("session.start"));
-        assert!(
-            kinds.contains(&"session.input_audio.append".to_owned()),
-            "audio flows once started: {kinds:?}"
-        );
-        let output = got
-            .iter()
-            .find(|e| e["type"] == "response.item.create")
-            .expect("the answer is sent");
-        assert_eq!(output["item"]["output"], "three files");
-        assert_eq!(kinds.last().map(String::as_str), Some("response.create"));
-    }
-
-    #[tokio::test]
-    async fn the_person_speaking_over_playback_drops_what_is_queued() {
-        let (url, _server, push) = serve().await;
-        let link = crate::socket::open(&url, "k").await.expect("opens");
-        let (mic_tx, mic_rx) = mpsc::channel(8);
-        let (_answer_tx, answer_rx) = mpsc::channel(4);
-        let mix = Arc::new(Mutex::new(OutputMix::new(24_000)));
-        let run = tokio::spawn(converse(
-            link,
-            mic_rx,
-            FORMAT,
-            live::Settings::default(),
-            mix.clone(),
-            answer_rx,
-            |_| {},
-        ));
-        push.send(json!({"type": "session.started", "session": {"id": "s"}}))
-            .await
-            .expect("push");
-        push.send(
-            json!({"type": "session.output_audio.delta", "delta": pcm::encode(&vec![500; 48_000])}),
-        )
-        .await
-        .expect("push");
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        assert!(mix.lock().expect("lock").playing());
-        // A loud voice: 0.5 of full scale for a quarter second.
-        mic_tx.send(vec![0.5; 6_000]).await.expect("mic");
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        assert!(
-            !mix.lock().expect("lock").playing(),
-            "the queue was dropped"
-        );
-        drop(mic_tx);
-        let _ = tokio::time::timeout(Duration::from_secs(5), run).await;
     }
 }

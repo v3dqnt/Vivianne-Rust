@@ -22,11 +22,24 @@ pub async fn open(url: &str, bearer: &str) -> Result<Link, String> {
     let connector = Connector::new().map_err(|_| "no secure connection available".to_owned())?;
     let value = http::HeaderValue::from_str(&format!("Bearer {bearer}"))
         .map_err(|_| "the key is not a valid header".to_owned())?;
-    let builder = ClientBuilder::from_uri(uri)
-        .connector(&connector)
+    let builder = ClientBuilder::from_uri(uri.clone())
         .add_header(http::header::AUTHORIZATION, value)
         .map_err(|_| "bad header".to_owned())?;
-    let (mut ws, _) = tokio::time::timeout(Duration::from_secs(15), builder.connect())
+    let host = uri.host().ok_or("bad address")?.to_owned();
+    let secure = uri.scheme_str() == Some("wss");
+    let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
+    let connect = async {
+        let stream = tokio::net::TcpStream::connect((host.as_str(), port)).await?;
+        // Speech goes out in many small messages: each leaves at once instead of waiting to be joined to the next.
+        stream.set_nodelay(true)?;
+        let stream = if secure {
+            connector.wrap(&host, stream).await?
+        } else {
+            Connector::Plain.wrap(&host, stream).await?
+        };
+        builder.connect_on(stream).await
+    };
+    let (mut ws, _) = tokio::time::timeout(Duration::from_secs(15), connect)
         .await
         .map_err(|_| "timed out".to_owned())?
         .map_err(|e| {
