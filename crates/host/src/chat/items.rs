@@ -359,7 +359,9 @@ pub fn apply(items: &mut Vec<Item>, event: &AgentEvent) -> Change {
             )));
             Change::Appended
         }
+        // Told to the app on its own, as a toast: a reminder the agent got is not part of the conversation.
         AgentEvent::Retrying { .. }
+        | AgentEvent::Nudge { .. }
         | AgentEvent::Usage { .. }
         | AgentEvent::Stopped
         | AgentEvent::Done => Change::Nothing,

@@ -29,13 +29,14 @@ export interface Reliability {
   toolTuning: boolean
   watch: boolean
   watchLedger: boolean
+  profiler: boolean
   hivemind: boolean
   hivemindModel: string
   hivemindRecords: number
   hivemindBytes: number
   reflectOnUse: boolean
-  archiveOldThreads: boolean
   economyTools: boolean
+  archiveOldThreads: boolean
   archived: { id: string; title: string; daysLeft: number }[]
   tuningModel: string
   tuned: { tool: string; version: number }[]

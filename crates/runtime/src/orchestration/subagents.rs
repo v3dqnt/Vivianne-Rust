@@ -166,10 +166,7 @@ impl Handle {
     #[must_use]
     pub fn summary(&self) -> String {
         let state = match self.status() {
-            Status::Running if self.waiting() =>
-            {
-                "waiting its turn".to_owned()
-            }
+            Status::Running if self.waiting() => "waiting its turn".to_owned(),
             Status::Running => "running".to_owned(),
             Status::Completed(_) => "completed".to_owned(),
             Status::Failed(e) => format!("failed: {e}"),

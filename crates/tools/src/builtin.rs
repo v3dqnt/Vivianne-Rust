@@ -1002,6 +1002,11 @@ impl Tool for LsTool {
         let depth = args["depth"].as_u64().unwrap_or(1).min(MAX_TREE_DEPTH as u64) as usize;
         let show_hidden = args["show_hidden"].as_bool().unwrap_or(false);
         let root = resolve_path(&self.cwd, &path);
+        // An empty listing for a path that is not there reads as "the folder is empty", and a model acts on that.
+        if !root.is_dir() {
+            let what = if root.exists() { "Not a folder" } else { "No such folder" };
+            return ToolResult::error(format!("{what}: {path} (resolved to {}, from {})", root.display(), self.cwd));
+        }
         let root_for_task = root.clone();
 
         let result = tokio::task::spawn_blocking(move || -> Result<(String, usize, usize, bool), String> {
@@ -1195,5 +1200,20 @@ mod read_ls_tests {
     fn parse_pages() {
         assert_eq!(parse_page_range("1-3", 10), vec![1, 2, 3]);
         assert_eq!(parse_page_range("2,4,6-7", 10), vec![2, 4, 6, 7]);
+    }
+
+    #[tokio::test]
+    async fn ls_says_when_the_folder_is_not_there() {
+        let dir = std::env::temp_dir().join(format!("viv-ls-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("real")).unwrap();
+        std::fs::write(dir.join("file.txt"), "x").unwrap();
+        let ls = LsTool::new(dir.display().to_string());
+        let missing = ls.execute(&json!({"path": "nested"}), "").await;
+        assert!(missing.is_error && missing.content.starts_with("No such folder: nested"), "{}", missing.content);
+        let file = ls.execute(&json!({"path": "file.txt"}), "").await;
+        assert!(file.is_error && file.content.starts_with("Not a folder"), "{}", file.content);
+        let real = ls.execute(&json!({"path": "."}), "").await;
+        assert!(!real.is_error && real.content.contains("real"), "{}", real.content);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

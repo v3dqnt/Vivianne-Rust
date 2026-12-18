@@ -1,4 +1,4 @@
-//! Friends on Postgres: the table `supabase/migrations/0011_friends.sql` makes. A child of `postgres`, so it uses that
+//! Friends on Postgres: the table `cloud/supabase/migrations/0011_friends.sql` makes. A child of `postgres`, so it uses that
 //! module's one connection.
 
 use vivianne_projects::model::UserId;

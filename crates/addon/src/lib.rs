@@ -31,6 +31,7 @@ mod terminal;
 mod theme;
 mod trace;
 mod usage;
+mod voice;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};

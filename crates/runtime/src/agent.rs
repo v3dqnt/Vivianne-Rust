@@ -113,6 +113,8 @@ pub struct Agent {
     /// A cheaper model for the work nobody reads as it comes (a title, a summary of old history), tried before the
     /// chosen one.
     helper: std::sync::Mutex<Option<Target>>,
+    /// What the profiler made of the run's request: its profile hides tools that cannot help.
+    profile: std::sync::Mutex<Option<crate::profiler::Profile>>,
     chain: Chain,
     system: Option<String>,
     tools: Toolbox,
@@ -254,6 +256,7 @@ impl Agent {
         Self {
             targets: vec![Target::new(provider, model)],
             helper: std::sync::Mutex::new(None),
+            profile: std::sync::Mutex::new(None),
             chain: Chain::new(1),
             system,
             tools,
@@ -683,10 +686,12 @@ impl Agent {
 
     /// The tools the model is offered in `mode`.
     fn tool_specs(&self, mode: Mode) -> Vec<ToolSpec> {
+        let profile = *self.profile.lock().unwrap_or_else(PoisonError::into_inner);
         self.tools
             .definitions()
             .into_iter()
             .filter(|d| mode.allows(&d.name))
+            .filter(|d| profile.is_none_or(|p| !crate::profiler::hides(&p, &d.name)))
             .map(|d| ToolSpec {
                 name: d.name,
                 description: d.description,
@@ -901,6 +906,31 @@ impl Agent {
         let mut watch = crate::watch::Watch::new();
         // How often the keeper said the run drifted.
         let mut drifts = 0;
+        // The profiler: what kind of request this is, the tools it needs, and the guidance that fits it.
+        let library = crate::profiler::library::shared();
+        let mut profiled = None;
+        if crate::profiler::on() {
+            if let Some(request) = crate::profiler::request(history).map(str::to_owned) {
+                let profile = crate::profiler::classify(&request).await;
+                *self.profile.lock().unwrap_or_else(PoisonError::into_inner) = Some(profile);
+                let tools = self
+                    .tool_specs(self.mode())
+                    .into_iter()
+                    .map(|d| d.name)
+                    .collect();
+                let mut run = crate::profiler::Run::new(profile, &request, tools);
+                run.linter = self
+                    .workspace
+                    .as_ref()
+                    .is_some_and(|w| crate::profiler::has_linter(w.cwd()));
+                if let Some(text) = run.guidance(&library, crate::profiler::Moment::Start, "", 0) {
+                    nudge(history, events, "profiler", text);
+                }
+                profiled = Some(run);
+            }
+        } else {
+            *self.profile.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        }
         // Whether the plan went through `present_plan`, and whether the model was already told it must.
         let (mut presented, mut told_to_present) = (false, false);
         // Where the conversation had moved its working directory, read back from what it did (also after a resume).
@@ -989,15 +1019,19 @@ impl Agent {
                 }
                 // Work changed and never checked, or a claim the last check contradicts, is not finished until it is said so.
                 let reply = history.last().map(|m| m.text.clone()).unwrap_or_default();
-                if let Some(nudge) = watch.at_finish(&reply).await {
-                    history.push(
-                        Message::context(
-                            nudge.text,
-                            vivianne_core::context::ContextSource::Reminder,
-                        )
-                        .at(crate::workspace_context::now_ms()),
-                    );
+                if let Some(said) = watch.at_finish(&reply, profiled.is_some()).await {
+                    nudge(history, events, "watch", said.text);
                     continue;
+                }
+                if let Some(run) = profiled.as_mut().filter(|run| !run.spent()) {
+                    // Whether the reply claims the work is done is a quality check's fact, asked only when there was work.
+                    run.claimed = run.worked() && crate::watch::claimed(&reply).await;
+                    if let Some(text) =
+                        run.guidance(&library, crate::profiler::Moment::Finish, &reply, 0)
+                    {
+                        nudge(history, events, "quality", text);
+                        continue;
+                    }
                 }
                 // With an advisor on, a plan is shown only through present_plan: once per run, it is told so.
                 if self.advisory.is_some()
@@ -1044,26 +1078,30 @@ impl Agent {
                 return Ok(());
             }
             watch.saw_results(&calls, &history[before.min(history.len())..]);
+            if let Some(run) = profiled.as_mut() {
+                run.saw(&calls, &history[before.min(history.len())..]);
+                for moment in [
+                    crate::profiler::Moment::Commit,
+                    crate::profiler::Moment::Fail,
+                    crate::profiler::Moment::Edit,
+                ] {
+                    if let Some(text) = run.guidance(&library, moment, "", calls.len()) {
+                        nudge(history, events, "quality", text);
+                        break;
+                    }
+                }
+            }
             if crate::watch::on()
                 && step % crate::watch::keeper::EVERY == 0
                 && drifts < crate::watch::keeper::MOST
             {
                 if let Some(why) = self.keeper_look(history).await {
                     drifts += 1;
-                    history.push(
-                        Message::context(
-                            crate::watch::keeper::nudge(&why),
-                            vivianne_core::context::ContextSource::Reminder,
-                        )
-                        .at(crate::workspace_context::now_ms()),
-                    );
+                    nudge(history, events, "keeper", crate::watch::keeper::nudge(&why));
                 }
             }
-            if let Some(nudge) = watch.between_steps() {
-                history.push(
-                    Message::context(nudge.text, vivianne_core::context::ContextSource::Reminder)
-                        .at(crate::workspace_context::now_ms()),
-                );
+            if let Some(said) = watch.between_steps() {
+                nudge(history, events, "watch", said.text);
             }
         }
         send(events, AgentEvent::StepLimit);
@@ -1088,6 +1126,7 @@ impl Agent {
         ),
     ) -> bool {
         let mut stopped = false;
+        let mut seen = Vec::new();
         let mut next = 0;
         while next < calls.len() {
             let overlapping = vivianne_core::is_parallel_safe(&calls[next].name);
@@ -1142,7 +1181,16 @@ impl Agent {
                 answer.at = Some(crate::workspace_context::now_ms());
                 history.push(answer);
             }
+            seen.extend(vivianne_tools::pictures::take());
             next = end;
+        }
+        // A picture a tool saw goes to the model after every result of this turn (a user message must not come between
+        // a call and its answer), as one message from the app.
+        if let (Some(store), false) = (&self.attachments, seen.is_empty()) {
+            if let Some(mut message) = crate::seen::message(store, seen) {
+                message.at = Some(crate::workspace_context::now_ms());
+                history.push(message);
+            }
         }
         stopped
     }
@@ -1291,7 +1339,9 @@ impl Agent {
         let window = compact::effective_window(reported);
         // What a request carries: the conversation, and the instructions and tool definitions that ride along with it.
         let total = self.breakdown(history).total();
-        if !force && (total as f32) < window as f32 * compact::THRESHOLD {
+        // When to condense, and how much stays word for word.
+        let numbers = vivianne_lab::harness().compaction;
+        if !force && (total as f32) < window as f32 * numbers.threshold {
             return false;
         }
         // A provider that said the request did not fit, with no window reported, shows the real one is under the
@@ -1303,8 +1353,8 @@ impl Agent {
         };
         let cut = history::pick_cut(
             history,
-            (basis as f32 * compact::KEEP) as u32,
-            compact::MIN_MESSAGES,
+            (basis as f32 * numbers.keep) as u32,
+            numbers.min_messages,
         );
         if cut == 0 {
             return false;
@@ -1751,6 +1801,7 @@ async fn collect(
     let timing = Timing {
         first_token_ms: millis_between(asked, answered),
         decode_ms: millis_between(answered, std::time::Instant::now()),
+        harness: vivianne_lab::harness().version(),
     };
     Ok((text, calls, spent, timing))
 }
@@ -1781,6 +1832,26 @@ fn unique_ids(mut calls: Vec<ToolCall>, position: usize) -> Vec<ToolCall> {
 }
 
 /// A closed channel means nobody is watching; the run still finishes.
+/// Tells the agent something from its own checks: a reminder in the history, and an event so a surface can show it.
+fn nudge(
+    history: &mut Vec<Message>,
+    events: &UnboundedSender<AgentEvent>,
+    from: &str,
+    text: String,
+) {
+    send(
+        events,
+        AgentEvent::Nudge {
+            from: from.to_owned(),
+            text: text.clone(),
+        },
+    );
+    history.push(
+        Message::context(text, vivianne_core::context::ContextSource::Reminder)
+            .at(crate::workspace_context::now_ms()),
+    );
+}
+
 fn send(events: &UnboundedSender<AgentEvent>, event: AgentEvent) {
     let _ = events.send(event);
 }
@@ -3991,6 +4062,14 @@ pub fn approval_title(call: &ToolCall) -> String {
                 }
             )
         }
+        // The check an edit runs afterwards is a command: the card says so, as it would for `shell`.
+        "edit" if !text("verify").is_empty() => {
+            format!(
+                "{}, then runs: {}",
+                text("path"),
+                short(&text("verify"), 400)
+            )
+        }
         "write" => {
             let content = call.args["content"].as_str().unwrap_or("");
             format!(
@@ -4055,18 +4134,10 @@ mod approval_title_tests {
             serde_json::json!({ "path": "a.rs", "content": "x\ny\n" }),
         ));
         assert_eq!(write, "write a.rs (2 lines, 4 bytes)");
-    }
-}
-        // The check an edit runs afterwards is a command: the card says so, as it would for `shell`.
-        "edit" if !text("verify").is_empty() => {
-            format!(
-                "{}, then runs: {}",
-                text("path"),
-                short(&text("verify"), 400)
-            )
-        }
         let edit = approval_title(&call(
             "edit",
             serde_json::json!({ "path": "a.rs", "old_string": "x", "new_string": "y", "verify": "cargo test" }),
         ));
         assert_eq!(edit, "edit a.rs, then runs: cargo test");
+    }
+}

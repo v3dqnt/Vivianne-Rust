@@ -26,6 +26,9 @@ sha2 = "0.10.9"
 tokio-util = "0.7"
 # Process ownership and file-mode confinement for the shell.
 vivianne-sandbox = { path = "../sandbox" }
+# Acting on the screen by position: the steps, their checks, and the Windows mouse and keyboard.
+vivianne-pointer = { path = "../pointer" }
+vivianne-pointer-win = { path = "../pointer-win" }
 # Pseudo terminals and the emulator that reads them, for the terminal_* tools (already in the tree: the app's terminal).
 alacritty_terminal = "0.25"
 # The model's run_code programs: a sandboxed JavaScript engine with no file, network or process access of its own (R6.1).

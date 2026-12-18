@@ -54,6 +54,6 @@ changes `settings.json` under one lock and writes it atomically.
 
 ## Boundary and checks
 
-- **May depend on** (R1.1, `scripts/check-boundaries.sh`): no other workspace crate.
+- **May depend on** (R1.1, `scripts/check-boundaries.sh`): `lab` only, to read the harness (whether tool-call JSON repair is on).
 - **State it owns** (R1.6): API keys and sign-ins (OS keychain, with a `~/.viv` file as the fallback), usage and routing data, custom providers, local model files, all under `~/.viv` (or `$VIV_HOME`).
 - **Check it:** `cargo test -p vivianne-ai` and `cargo clippy -p vivianne-ai --all-targets`. Tests read no real `~/.viv` and need no network (R7.3).

@@ -1,4 +1,4 @@
-//! Profiles and their projects on Postgres: what `supabase/migrations/0009_profile_projects.sql` adds. A child of
+//! Profiles and their projects on Postgres: what `cloud/supabase/migrations/0009_profile_projects.sql` adds. A child of
 //! `postgres` in spirit, using its one connection.
 
 use vivianne_projects::model::UserId;

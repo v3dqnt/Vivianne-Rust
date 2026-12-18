@@ -311,7 +311,7 @@ impl McpConnection {
         let text = result
             .get("content")
             .and_then(|c| c.as_array())
-            .map(|items| content_text(items))
+            .map(|items| super::media::content_text(items))
             .unwrap_or_default();
         if is_error {
             Err(if text.is_empty() {
@@ -375,71 +375,6 @@ fn extract_result(message: Value) -> Result<Value, String> {
         return Err(msg.to_string());
     }
     Ok(message.get("result").cloned().unwrap_or(Value::Null))
-}
-
-/// A tool result's content as text. Text blocks are kept; anything else (an image, audio, an embedded resource) is named with its type
-/// and size instead of disappearing, and an embedded resource's own text is included.
-pub(crate) fn content_text(items: &[Value]) -> String {
-    items
-        .iter()
-        .filter_map(|item| match item.get("type").and_then(|t| t.as_str()) {
-            Some("text") => item.get("text").and_then(|t| t.as_str()).map(String::from),
-            Some(kind @ ("image" | "audio")) => {
-                let mime = item
-                    .get("mimeType")
-                    .and_then(|m| m.as_str())
-                    .unwrap_or("unknown type");
-                let bytes = item
-                    .get("data")
-                    .and_then(|d| d.as_str())
-                    .map(|d| d.len() * 3 / 4)
-                    .unwrap_or(0);
-                Some(format!(
-                    "[{kind} ({mime}, about {bytes} bytes) returned by the tool; not shown]"
-                ))
-            }
-            Some("resource") => {
-                let r = item.get("resource");
-                let uri = r
-                    .and_then(|r| r.get("uri"))
-                    .and_then(|u| u.as_str())
-                    .unwrap_or("?");
-                Some(
-                    match r.and_then(|r| r.get("text")).and_then(|t| t.as_str()) {
-                        Some(t) => format!("[resource {uri}]\n{t}"),
-                        None => format!("[resource {uri}: binary, not shown]"),
-                    },
-                )
-            }
-            Some("resource_link") => item
-                .get("uri")
-                .and_then(|u| u.as_str())
-                .map(|u| format!("[resource link: {u}]")),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-#[cfg(test)]
-mod content_tests {
-    use super::content_text;
-    use serde_json::json;
-
-    #[test]
-    fn non_text_content_is_named_instead_of_dropped() {
-        let out = content_text(&[
-            json!({ "type": "text", "text": "done" }),
-            json!({ "type": "image", "mimeType": "image/png", "data": "AAAA" }),
-            json!({ "type": "resource", "resource": { "uri": "file:///a.txt", "text": "hello" } }),
-            json!({ "type": "resource", "resource": { "uri": "file:///b.bin", "blob": "AAAA" } }),
-            json!({ "type": "resource_link", "uri": "https://x" }),
-        ]);
-        assert_eq!(
-            out,
-            "done\n[image (image/png, about 3 bytes) returned by the tool; not shown]\n[resource file:///a.txt]\nhello\n[resource file:///b.bin: binary, not shown]\n[resource link: https://x]"
-        );
-    }
 }
 
 async fn stdio_read_loop(

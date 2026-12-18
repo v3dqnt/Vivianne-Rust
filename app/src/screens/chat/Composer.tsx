@@ -1,23 +1,31 @@
 // The message box: Enter sends or takes what is offered, Shift+Enter starts a line. Over it, what `@` and `/` offer and
 // the files that go along; under it, the approval mode, the model and Send.
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useGpuixRequired, type PublicInstance } from '@gpuix/react'
-import type { Asked } from '../../bridge'
+import { voice as speech, type Asked } from '../../bridge'
 import { IconButton } from '../../ui/button'
 import { AccessMenu, PlanChip } from './AccessMenu'
 import { MessageBoxContext } from '../../ui/messageBox'
 import { ring } from '../../ui/raised'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
+import { LEADING, TYPE } from '../../ui/typeset'
 import { Attachments } from './Attachments'
 import { ConsultButton, consulting } from './ConsultButton'
 import { ModelMenu } from './ModelMenu'
 import { Offered } from './Offered'
 import type { Place } from './ProjectMenu'
+import { Queued } from './Queued'
 import { QuoteCards } from './QuoteCards'
 import type { ThreadState, ThreadStore } from './store'
+import { LiveCall } from './LiveCall'
+import { createVoice } from './voice'
 
 const PLACEHOLDER = 'Message Vivianne…'
+/** A thread nothing has been said in says what the box can do beyond words. */
+const FIRST_PLACEHOLDER = 'Message Vivianne…  @ adds a file, / runs a command'
+/** While a run goes, what is sent waits for it to end. */
+const RUNNING_PLACEHOLDER = 'Queue a message for when the agent is done…'
 const PLAN_PLACEHOLDER = 'Describe your task to generate a plan'
 
 export function Composer({ state, store, onNewThread, onSettings, place, under }: {
@@ -35,6 +43,10 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
   const box = useContext(MessageBoxContext)?.current
   // A line around the box while the caret is in it, so it is plain where typing goes.
   const [typing, setTyping] = useState(false)
+  // Speaking: dictation fills the draft, live is a spoken conversation that works through this thread.
+  const voice = useMemo(() => createVoice(store, speech), [store])
+  const speaking = useSyncExternalStore(voice.subscribe, voice.snapshot)
+  useEffect(() => () => void (voice.snapshot().mode !== 'off' && speech.stop()), [voice])
 
   useEffect(() => {
     if (!box) return
@@ -88,6 +100,11 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
         {state.quotes.length > 0 && <QuoteCards quotes={state.quotes} onRemove={store.unquote} />}
         {state.attachments.length > 0 && <Attachments files={state.attachments.map(path => state.files[path]!)} onRemove={store.detach} />}
         {state.offered.length > 0 && <Offered state={state} onTake={take} />}
+        {state.queued.length > 0 && <Queued messages={state.queued} onReadNow={store.readNow} onRemove={store.unqueue} />}
+        {speaking.mode === 'live' ? (
+          <LiveCall call={speaking} working={state.running} onEnd={voice.toggleLive} />
+        ) : (
+          <>
         {/* The text starts over the words of the row under it. */}
         <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 8, paddingRight: 8, paddingTop: 6, paddingBottom: 10 }}>
         <textarea
@@ -95,7 +112,7 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
           testId="composer"
           aria-label="Message"
           value={state.draft}
-          placeholder={state.controls.mode === 'plan' ? PLAN_PLACEHOLDER : PLACEHOLDER}
+          placeholder={state.controls.mode === 'plan' ? PLAN_PLACEHOLDER : state.running ? RUNNING_PLACEHOLDER : state.items.length === 0 ? FIRST_PLACEHOLDER : PLACEHOLDER}
           minRows={1}
           maxRows={8}
           onFocus={() => setTyping(true)}
@@ -109,7 +126,7 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
             else if (event.key === 'escape') store.dismiss()
           }}
           theme={{ caret: colors.accentText, textMuted: colors.inkSubtle, textFaint: colors.inkSubtle, textDim: colors.inkSubtle }}
-          style={{ color: colors.ink, fontFamily: font, fontSize: 15 * scale, lineHeight: 22 * scale }}
+          style={{ color: colors.ink, fontFamily: font, fontSize: TYPE.body * scale, lineHeight: Math.round(TYPE.body * LEADING.body) * scale }}
         />
         </div>
         <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -126,7 +143,8 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
             <div style={{ display: 'flex', minWidth: 0, flexShrink: 1 }}>
               <ModelMenu state={state} store={store} onSettings={onSettings} />
             </div>
-            <IconButton testId="voice" icon="mic" label="Voice input is not available yet" box={28 * scale} glyph={16 * scale} disabled onPress={() => {}} />
+            <IconButton testId="voice" icon="mic" label={speaking.mode === 'dictating' ? 'Stop dictating' : 'Dictate'} selected={speaking.mode === 'dictating'} box={28 * scale} glyph={16 * scale} disabled={speaking.mode === 'live' || speaking.mode === 'stopping'} onPress={voice.toggleDictation} />
+            <IconButton testId="live" icon="chatBubble" label={speaking.mode === 'live' ? 'End the conversation' : 'Talk with Vivianne'} selected={speaking.mode === 'live'} box={28 * scale} glyph={16 * scale} disabled={speaking.mode === 'dictating' || speaking.mode === 'stopping'} onPress={voice.toggleLive} />
             {state.running && consulting(state.items) ? (
               <ConsultButton who={consulting(state.items)!} box={28 * scale} onStop={store.stop} />
             ) : state.running ? (
@@ -136,6 +154,8 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
             )}
           </div>
         </div>
+          </>
+        )}
       </div>
       {under?.(fill)}
     </div>

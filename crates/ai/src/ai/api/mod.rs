@@ -1,4 +1,5 @@
 /// Shared API helpers — translated from packages/ai/src/api/
+pub mod json_repair;
 pub mod transform_messages;
 pub mod cloudflare;
 pub mod openai_prompt_cache;

@@ -61,6 +61,9 @@ pub struct Setting {
     /// Desktop actions run without asking, whatever the thread's mode (Plan still refuses them).
     #[serde(default)]
     pub auto: bool,
+    /// The command bar's shortcut (like `Ctrl+Space`); unset means the default.
+    #[serde(default)]
+    pub shortcut: Option<String>,
 }
 
 fn setting_file() -> PathBuf {
@@ -90,11 +93,52 @@ pub fn set_auto(on: bool) {
     save();
 }
 
+fn shortcut_cache() -> &'static std::sync::Mutex<Option<String>> {
+    static KEYS: std::sync::OnceLock<std::sync::Mutex<Option<String>>> = std::sync::OnceLock::new();
+    KEYS.get_or_init(|| std::sync::Mutex::new(read_setting().shortcut))
+}
+
+/// The command bar's shortcut: the person's choice, or `Ctrl+Space`.
+#[must_use]
+pub fn shortcut() -> String {
+    shortcut_cache()
+        .lock()
+        .ok()
+        .and_then(|keys| keys.clone())
+        .unwrap_or_else(|| DEFAULT_SHORTCUT.to_owned())
+}
+
+/// The shortcut used unless the person chose another.
+pub const DEFAULT_SHORTCUT: &str = "Ctrl+Space";
+
+/// Remembers the command bar's shortcut. It takes effect the next time the bar starts.
+///
+/// # Errors
+/// It is not a shortcut (it needs a modifier and a key).
+pub fn set_shortcut(keys: &str) -> Result<(), String> {
+    let keys = keys.trim();
+    if keys.is_empty() {
+        if let Ok(mut held) = shortcut_cache().lock() {
+            *held = None;
+        }
+    } else {
+        vivianne_pointer_win::keys::hotkey(keys).ok_or_else(|| {
+            format!("'{keys}' is not a shortcut: it needs a modifier and a key, like Ctrl+Space.")
+        })?;
+        if let Ok(mut held) = shortcut_cache().lock() {
+            *held = Some(keys.to_owned());
+        }
+    }
+    save();
+    Ok(())
+}
+
 fn save() {
     // Remembering is a nicety: a file that cannot be written costs only the memory.
     if let Ok(text) = serde_json::to_string(&Setting {
         enabled: enabled(),
         auto: auto(),
+        shortcut: shortcut_cache().lock().ok().and_then(|keys| keys.clone()),
     }) {
         let _ = std::fs::write(setting_file(), text);
     }
@@ -185,5 +229,19 @@ mod tests {
         ] {
             assert!(!allowed.iter().any(|t| t == never), "{never}");
         }
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+
+    #[test]
+    fn a_shortcut_without_a_modifier_is_refused_and_a_good_one_is_kept() {
+        assert!(set_shortcut("Space").is_err());
+        assert!(set_shortcut("Ctrl+Alt+K").is_ok());
+        assert_eq!(shortcut(), "Ctrl+Alt+K");
+        assert!(set_shortcut("").is_ok());
+        assert_eq!(shortcut(), DEFAULT_SHORTCUT);
     }
 }

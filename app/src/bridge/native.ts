@@ -3,6 +3,10 @@
 export interface NativeChat {
   send(json: string): string
   cancel(): void
+  /** Says a queued message to the run now. `false` if it could not be. */
+  readNow(id: number): boolean
+  /** Takes a queued message back. */
+  unqueue(id: number): boolean
   answer(id: string, allow: boolean): boolean
   /** `null` once taken, else why the answer was refused; the question stays open. */
   answerQuestions(id: string, answer: string): string | null
@@ -75,6 +79,7 @@ export const native = require('../../native/vivianne.node') as {
   attachedFiles(paths: string[]): Promise<string>
   shutdown(): void
   watchWindow(): void
+  showWindow(): boolean
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
   openApp(workspace: string, onUpdates: (json: string) => void): NativeApp
   updateStatus(): string
@@ -89,12 +94,12 @@ export const native = require('../../native/vivianne.node') as {
   setArchiveOldThreads(on: boolean): Promise<string>
   restoreArchivedThread(id: string): Promise<string>
   setReflectOnUse(on: boolean): Promise<string>
+  setEconomyTools(on: boolean): Promise<string>
   setHivemind(on: boolean): Promise<string>
   setHivemindModel(text: string): Promise<string>
   exportHivemind(): string
   setToolTuning(on: boolean): Promise<string>
   setWatch(on: boolean): Promise<string>
-  setEconomyTools(on: boolean): Promise<string>
   setWatchLedger(on: boolean): Promise<string>
   setProfiler(on: boolean): Promise<string>
   setToolTuningModel(text: string): Promise<string>
@@ -146,6 +151,7 @@ export const native = require('../../native/vivianne.node') as {
   computerPage(): string
   setComputer(on: boolean): Promise<string>
   setComputerAuto(on: boolean): void
+  setComputerShortcut(keys: string): void
   findComputerRelease(): Promise<string>
   installComputer(version: string): Promise<string>
   checkComputer(): Promise<string>
@@ -268,7 +274,7 @@ export const native = require('../../native/vivianne.node') as {
     preview(link: string): string
     join(name: string, link: string): Promise<string>
   }
-  NativeExplore: new () => { page(): string; crowd(): string; run(command: string): Promise<string>; question(action: string): string }
+  NativeExplore: new () => { page(): string; crowd(): string; people(): string; run(command: string): Promise<string>; question(action: string): string }
   usageVersion(): number
   openTrace(thread: string): {
     refresh(running: boolean): Promise<string>
@@ -345,4 +351,8 @@ export const native = require('../../native/vivianne.node') as {
   machineOpenPane(machine: string, workspace: string, command: string): string
   machineType(machine: string, pane: string, line: string): void
   machineClosePane(machine: string, pane: string): void
+  startVoice(kind: string, onEvent: (json: string) => void): void
+  stopVoice(): void
+  answerVoice(callId: string, text: string): void
+  voiceRunning(): boolean
 }

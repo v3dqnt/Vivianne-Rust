@@ -3,6 +3,8 @@
 import type { ReactNode } from 'react'
 import type { PullDetail } from '../../bridge'
 import { IconButton, PressButton } from '../../ui/button'
+import { useConfirm } from '../../ui/controls'
+import { measure, TYPE } from '../../ui/typeset'
 import { Icon, type IconName } from '../../ui/icon'
 import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
@@ -45,14 +47,15 @@ function Summary({ detail, state, store }: { detail: PullDetail; state: ReviewsS
   const passed = checks.rows.filter(check => check.conclusion === 'success').length
   const comments = reviews.rows.length
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', gap: 12, padding: 24, paddingTop: 20 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: measure(TYPE.body) + 120, gap: 12, padding: 24, paddingTop: 20 }}>
       <text style={{ width: '100%', color: colors.ink, fontSize: 24 * scale, lineHeight: 30 * scale, fontWeight: 500 }}>{pull.title}</text>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, borderRadius: 12, backgroundColor: colors.surface3 }}>
-          <text style={{ color: colors.ink, fontSize: 11 * scale, fontWeight: 500 }}>{pull.author.slice(0, 1).toUpperCase()}</text>
+          <text style={{ color: colors.ink, fontSize: TYPE.label * scale, fontWeight: 500 }}>{pull.author.slice(0, 1).toUpperCase()}</text>
         </div>
         <Text weight={600}>{pull.author}</Text>
         <Text tone="subtle">{`· ${pull.opened}`}</Text>
+        <StateBadge state={pull.state} />
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, paddingTop: 8, paddingBottom: 8 }}>
         <Prop icon="git" name="Branch">
@@ -67,12 +70,11 @@ function Summary({ detail, state, store }: { detail: PullDetail; state: ReviewsS
         <Prop icon="ok" name="Checks">
           {checks.rows.length === 0 ? <Text tone="muted">None ran</Text> : (
             <>
-              {passed > 0 && <Text tone={failed > 0 ? 'muted' : 'accent'}>{`${passed} successful`}</Text>}
+              {passed > 0 && <text style={{ color: colors.success, fontSize: TYPE.small * scale }}>{`${passed} successful`}</text>}
               {failed > 0 && <Text tone="danger">{`${failed} failed`}</Text>}
             </>
           )}
         </Prop>
-        <Prop icon="reviews" name="Status"><StateBadge state={pull.state} /></Prop>
       </div>
 
       <Heading>Description</Heading>
@@ -94,6 +96,7 @@ export function PullView({ detail, state, store }: { detail: PullDetail; state: 
   const { colors } = useLook()
   const { pull, files } = detail
   const open = pull.state === 'open' || pull.state === 'draft'
+  const confirm = useConfirm()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
       {/* Two groups that wrap as a whole: on a narrow pane the actions go under the tabs instead of past the edge. */}
@@ -103,11 +106,11 @@ export function PullView({ detail, state, store }: { detail: PullDetail; state: 
         <PressButton testId="tab-files" kind="quiet" selected={state.tab === 'files'} onPress={() => store.show('files')} label="Files changed">{`Files ${files.rows.length}`}</PressButton>
         </div>
         <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', flexShrink: 1, minWidth: 0, gap: 6 }}>
-        <IconButton testId="reread" icon="replace" label="Read it again" onPress={() => store.pick(pull.number)} />
+        <IconButton testId="reread" icon="refresh" label="Read it again" onPress={() => store.pick(pull.number)} />
         <PressButton testId="checkout" onPress={() => store.checkOut(pull.head)}>Check out</PressButton>
         {open && <PressButton testId="auto-merge" onPress={() => store.openMerge(true)}>Auto-merge…</PressButton>}
         {open && <PressButton testId="merge" kind="primary" onPress={() => store.openMerge(false)}>Squash and merge…</PressButton>}
-        {open && <PressButton testId="close-pull" kind="danger" onPress={() => store.setOpen(false)}>Close</PressButton>}
+        {open && <PressButton testId="close-pull" kind="danger" onPress={() => confirm.ask({ title: `Close #${pull.number}?`, detail: 'It is closed on GitHub without merging. You can reopen it.', yes: 'Close pull request', go: () => store.setOpen(false) })}>Close</PressButton>}
         {pull.state === 'closed' && <PressButton testId="reopen-pull" onPress={() => store.setOpen(true)}>Reopen</PressButton>}
         </div>
       </div>
@@ -129,6 +132,7 @@ export function PullView({ detail, state, store }: { detail: PullDetail; state: 
           <Summary detail={detail} state={state} store={store} />
         </div>
       )}
+      {confirm.box}
     </div>
   )
 }

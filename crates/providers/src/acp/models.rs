@@ -82,6 +82,10 @@ pub(super) fn set_preferred(harness: &str, model: &str) {
     update(harness, |e| e.preferred = Some(model.to_owned()));
 }
 
+pub(super) fn clear_preferred(harness: &str) {
+    update(harness, |e| e.preferred = None);
+}
+
 /// The slash commands this agent offered last time it was running.
 #[must_use]
 pub fn known_commands(harness: &str) -> Vec<AgentCommand> {

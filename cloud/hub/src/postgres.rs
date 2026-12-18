@@ -1,4 +1,4 @@
-//! The project store on Postgres, for a host that keeps no disk. The tables are `supabase/migrations/0002_hub.sql`.
+//! The project store on Postgres, for a host that keeps no disk. The tables are `cloud/supabase/migrations/0002_hub.sql`.
 //! A commit is one transaction that first takes one lock for the whole service, so a guard that held still holds
 //! when its writes land.
 //!

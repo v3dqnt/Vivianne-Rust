@@ -204,6 +204,18 @@ impl ChatHandle {
         self.chat.cancel();
     }
 
+    /// Says a queued message to the run under way now, instead of when the turn ends. `false` if it could not be.
+    #[napi(catch_unwind)]
+    pub fn read_now(&self, id: u32) -> bool {
+        self.chat.read_now(id)
+    }
+
+    /// Takes a queued message back, unsent. `false` if it was not queued.
+    #[napi(catch_unwind)]
+    pub fn unqueue(&self, id: u32) -> bool {
+        self.chat.unqueue(id)
+    }
+
     /// The person's answer to a request that waits; `false` if it no longer does.
     #[napi(catch_unwind)]
     pub fn answer(&self, id: String, allow: bool) -> bool {

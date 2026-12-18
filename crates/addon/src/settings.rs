@@ -114,6 +114,11 @@ pub fn set_watch(on: bool) -> AsyncTask<Job> {
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_profiler(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_profiler(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn set_watch_ledger(on: bool) -> AsyncTask<Job> {
     change(move || reliability::set_watch_ledger(on))
 }

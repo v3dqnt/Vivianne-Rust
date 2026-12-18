@@ -1,0 +1,5 @@
+{
+  "request": "shortest_path(grid, start, goal) in grid.py should return the fewest steps from start to goal on a grid given as a list of equal-length strings, where '#' is a wall and positions are (row, col) tuples. Moves go up, down, left and right only. If the goal cannot be reached, or either endpoint is a wall, return None. Right now it returns wrong step counts and does not respect the edges of the grid.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

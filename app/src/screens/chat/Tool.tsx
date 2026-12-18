@@ -11,7 +11,7 @@ import { radius, useLook } from '../../ui/theme'
 import { TYPE } from '../../ui/typeset'
 import type { ThreadStore } from './store'
 import { ToolView } from './ToolView'
-import { MadeMedia } from './Media'
+import { MadeMedia, ReadImage, readImage } from './Media'
 
 /** The mark's tile, its gap to the words, and so where the words (and everything under them) start. */
 const TILE = 24
@@ -100,9 +100,15 @@ export const Tool = memo(function Tool({ tool, flipped, store }: { tool: ToolIte
           <Icon name={open ? 'chevronDown' : 'chevronRight'} color={colors.inkSubtle} size={12} />
         </div>
       </Button>
-      {tool.name === 'generate_media' && tool.output && !tool.is_error && (
+      {/* What a tool made or read, drawn or played where it was returned, whichever tool it was. */}
+      {tool.output && !tool.is_error && (tool.name === 'generate_media' || tool.name.startsWith('mcp__')) && (
         <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: INDENT }}>
           <MadeMedia output={tool.output} />
+        </div>
+      )}
+      {!tool.is_error && readImage(tool.details) && (
+        <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: INDENT }}>
+          <ReadImage shot={readImage(tool.details)!} />
         </div>
       )}
       {open && tool.body && (

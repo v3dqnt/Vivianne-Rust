@@ -1,4 +1,4 @@
-//! A project page on Postgres: the tables of `supabase/migrations/0007_project_pages.sql`. A child of `postgres`, so
+//! A project page on Postgres: the tables of `cloud/supabase/migrations/0007_project_pages.sql`. A child of `postgres`, so
 //! it uses that module's one connection. Unlike SQLite there is no record of a read that found nobody, so a linked
 //! repository with no contributors is asked about again on each view.
 

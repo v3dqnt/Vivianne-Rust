@@ -1,4 +1,4 @@
-//! Where a person's photo and banner are put: a public file bucket (`supabase/migrations/0006_profile_pictures.sql`).
+//! Where a person's photo and banner are put: a public file bucket (`cloud/supabase/migrations/0006_profile_pictures.sql`).
 //! The service never takes the picture's bytes. It asks the file storage for a one-use upload address for one file in
 //! the person's own folder, with the storage's service key (which lives in the server's environment and nowhere
 //! else), and hands that address to the app, which sends the file straight there. The name is chosen here, from the
@@ -15,7 +15,7 @@ use crate::people::{Picture, plain_picture};
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_REPLY: usize = 8 * 1024;
 const BUCKET: &str = "profiles";
-/// Where project pages keep their icon and screenshots (`supabase/migrations/0007_project_pages.sql`).
+/// Where project pages keep their icon and screenshots (`cloud/supabase/migrations/0007_project_pages.sql`).
 pub const MEDIA_BUCKET: &str = "project-media";
 
 /// The file kinds the bucket takes.

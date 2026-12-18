@@ -22,7 +22,7 @@ sha2 = "0.10"
 
 [dev-dependencies]
 # The tests talk to the real API, in memory.
-vivianne-hub = { path = "../hub" }
+vivianne-hub = { path = "../../cloud/hub" }
 tokio = { workspace = true, features = ["macros", "net", "rt", "time"] }
 
 [lints]

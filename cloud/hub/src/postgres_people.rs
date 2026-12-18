@@ -1,4 +1,4 @@
-//! A person's page on Postgres: the columns `supabase/migrations/0005_profile.sql` adds to `hub_people`. A child of
+//! A person's page on Postgres: the columns `cloud/supabase/migrations/0005_profile.sql` adds to `hub_people`. A child of
 //! `postgres`, so it uses that module's one connection.
 
 use vivianne_projects::model::UserId;

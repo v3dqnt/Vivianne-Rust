@@ -1,0 +1,5 @@
+{
+  "request": "to_csv(records) in tocsv.py should turn a list of dicts into CSV text with a header row, following RFC 4180: CRLF line endings, and fields containing commas, quotes or newlines are quoted with embedded quotes doubled. The columns are every key seen across all records, in first-seen order, and nested dicts are flattened to dotted names like 'user.id'. A missing value and None are empty cells, booleans are written as true or false, and lists are written as JSON. Right now the header comes from the first record only and values are not quoted.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

@@ -49,8 +49,7 @@ pub use figures::Figures;
 pub use steps::Step;
 pub use undo::turn_to_cut;
 
-const CANNOT_STEER: &str =
-    "This coding agent cannot be steered while it works; send it again when it has finished.";
+const CANNOT_STEER: &str = "This coding agent cannot be told anything while it works. Your message goes to it when it has finished.";
 
 /// How much of a sent message the thread took. The rest stays in the message box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -78,6 +77,11 @@ pub enum ChatUpdate {
     Running(bool),
     /// The model did not answer and is being asked again: which try, of how many. `None` once it is heard from.
     Retry(Option<(u32, u32)>),
+    /// The agent was told something by its own checks, for a toast: which check, and what it said.
+    Nudge {
+        from: String,
+        text: String,
+    },
     Title(String),
     /// What the newest run changed, per file, and whether it can be undone.
     Changes {
@@ -103,6 +107,15 @@ pub enum ChatUpdate {
     },
     /// A coding agent has to be signed in with its command.
     SignIn(SignIn),
+    /// What was said during a turn and waits for it to end, oldest first. The whole list, replaced.
+    Queue(Vec<QueuedMessage>),
+}
+
+/// A message said while a turn works. The agent does not read it until the turn ends, unless the person asks it to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct QueuedMessage {
+    pub id: u32,
+    pub text: String,
 }
 
 /// What the person sends.
@@ -166,6 +179,10 @@ struct State {
     box_: composer::Held,
     /// The model this turn was routed to, when routing moved it off `selection`.
     routed: Option<Selection>,
+    /// What was said during the turn under way, sent as one message when it ends.
+    queued: Vec<QueuedMessage>,
+    /// The id the next queued message gets.
+    next_queued: u32,
 }
 
 pub struct Chat {
@@ -192,6 +209,13 @@ impl Chat {
         updates: UnboundedSender<ChatUpdate>,
     ) -> Arc<Self> {
         let runtime = session.runtime();
+        // The window's model button names the model from the first moment, not only after one is picked.
+        if !selection.model.is_empty() {
+            let _ = updates.send(ChatUpdate::Model {
+                provider: selection.provider.clone(),
+                model: selection.model.clone(),
+            });
+        }
         Arc::new(Self {
             state: Mutex::new(State {
                 session,
@@ -214,6 +238,8 @@ impl Chat {
                 waiting: Vec::new(),
                 box_: composer::Held::default(),
                 routed: None,
+                queued: Vec::new(),
+                next_queued: 0,
             }),
             runtime,
             workspace,
@@ -250,7 +276,8 @@ impl Chat {
         self.lock().session.thread_id().to_owned()
     }
 
-    /// Sends a message. While a run works, its text steers that run instead.
+    /// Sends a message. While a run works, its words wait in a queue that is sent when the turn ends: the agent does
+    /// not read them before then unless the person asks ([`read_now`](Self::read_now)).
     pub fn send(self: &Arc<Self>, message: Message) -> Taken {
         let mut state = self.lock();
         if state.running {
@@ -258,13 +285,14 @@ impl Chat {
             if text.is_empty() {
                 return Taken::Nothing;
             }
-            let (item, taken) = if state.session.steer(text) {
-                (Item::User(text.to_owned()), Taken::Words)
-            } else {
-                (Item::Notice(CANNOT_STEER.to_owned()), Taken::Nothing)
-            };
-            self.push(&mut state, item);
-            return taken;
+            let id = state.next_queued;
+            state.next_queued += 1;
+            state.queued.push(QueuedMessage {
+                id,
+                text: text.to_owned(),
+            });
+            self.tell(ChatUpdate::Queue(state.queued.clone()));
+            return Taken::Words;
         }
         if !message.text.trim().is_empty() || !message.attachments.is_empty() {
             if let Some(config) = routing::wanted(&state) {
@@ -378,6 +406,12 @@ impl Chat {
                         waiting = retry;
                         self.tell(ChatUpdate::Retry(retry));
                     }
+                    if let AgentEvent::Nudge { from, text } = event {
+                        self.tell(ChatUpdate::Nudge {
+                            from: from.clone(),
+                            text: text.clone(),
+                        });
+                    }
                     if let AgentEvent::Approval { id, title } = event {
                         self.ask_outside(&state, id, title);
                     }
@@ -431,6 +465,8 @@ impl Chat {
         self.refresh_changes();
         // The agent may have changed branch.
         self.refresh_figures();
+        // What the person said meanwhile comes before what an automation has left to say.
+        self.send_queued();
         self.next_step();
         self.watch_jobs();
     }
@@ -444,7 +480,7 @@ impl Chat {
     }
 
     /// Stops the run in progress.
-    pub fn cancel(&self) {
+    pub fn cancel(self: &Arc<Self>) {
         let mut state = self.lock();
         if !state.running {
             return;
@@ -458,6 +494,64 @@ impl Chat {
         self.push(&mut state, Item::Notice("Stopped.".to_owned()));
         self.tell(ChatUpdate::Running(false));
         Self::release(&mut state);
+        drop(state);
+        // Stopping ends the turn, so what was said meanwhile is the next message.
+        self.send_queued();
+    }
+
+    /// Takes a queued message out of the queue and says it to the run under way: the agent reads it before its next
+    /// model call, which is as soon as the step it is in has ended. `false` if it is not queued any more, or the
+    /// agent cannot be told anything mid-turn (it stays queued and goes when the turn ends).
+    pub fn read_now(&self, id: u32) -> bool {
+        let mut state = self.lock();
+        let Some(at) = state.queued.iter().position(|m| m.id == id) else {
+            return false;
+        };
+        if !state.running {
+            // The turn ended while the click was on its way: the end of the turn sends it.
+            return false;
+        }
+        let text = state.queued[at].text.clone();
+        if !state.session.steer(&text) {
+            self.push(&mut state, Item::Notice(CANNOT_STEER.to_owned()));
+            return false;
+        }
+        state.queued.remove(at);
+        self.tell(ChatUpdate::Queue(state.queued.clone()));
+        self.push(&mut state, Item::User(text));
+        true
+    }
+
+    /// Takes a message back out of the queue, unsent. `false` if it was not there.
+    pub fn unqueue(&self, id: u32) -> bool {
+        let mut state = self.lock();
+        let before = state.queued.len();
+        state.queued.retain(|m| m.id != id);
+        let removed = state.queued.len() != before;
+        if removed {
+            self.tell(ChatUpdate::Queue(state.queued.clone()));
+        }
+        removed
+    }
+
+    /// The words that waited for the turn to end, sent as the next message. Nothing when none waited or a turn is
+    /// under way.
+    fn send_queued(self: &Arc<Self>) {
+        let (text, thinking) = {
+            let mut state = self.lock();
+            if state.running || state.queued.is_empty() {
+                return;
+            }
+            let text = state
+                .queued
+                .drain(..)
+                .map(|m| m.text)
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            self.tell(ChatUpdate::Queue(Vec::new()));
+            (text, state.thinking)
+        };
+        self.send(Message::words(&text, thinking));
     }
 
     /// The person's answer to a request that waits. `false` if it no longer does.

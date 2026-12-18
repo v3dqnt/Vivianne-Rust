@@ -1,4 +1,4 @@
-//! The checks before listing, on Postgres: the table of `supabase/migrations/0008_project_reviews.sql`. A child of
+//! The checks before listing, on Postgres: the table of `cloud/supabase/migrations/0008_project_reviews.sql`. A child of
 //! `postgres`, so it uses that module's one connection.
 
 use vivianne_projects::model::{ProjectId, UserId};

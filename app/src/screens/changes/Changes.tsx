@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { keep } from '../../ui/kept'
 import { useLook } from '../../ui/theme'
-import { PressButton } from '../../ui/button'
+import { Choice } from '../../ui/controls'
 import { Detail } from './Detail'
 import { Feed } from './Feed'
 import { CommitBox, Discard } from './dialogs'
@@ -30,12 +30,11 @@ export function Changes({ root, onOpenPull }: { root: string; onOpenPull: (numbe
   }, [store])
   return (
     <Panes>
-      <Pane testId="pane-list" width={440}>
+      <Pane testId="pane-list" list>
         {state.problem && <div style={{ display: 'flex', padding: 8 }}><Text testId="changes-problem" tone="danger">{state.problem}</Text></div>}
         <PaneHead title="Changes" about="What was asked, what changed, and where it went." />
-        <div style={{ display: 'flex', flexDirection: 'row', flexShrink: 0, gap: 4, paddingLeft: 12, paddingRight: 12, paddingBottom: 4 }}>
-          <PressButton testId="lens-feed" kind="quiet" selected={state.lens === 'feed'} onPress={() => store.show('feed')}>Feed</PressButton>
-          <PressButton testId="lens-timeline" kind="quiet" selected={state.lens === 'timeline'} onPress={() => store.show('timeline')}>Timeline</PressButton>
+        <div style={{ display: 'flex', flexShrink: 0, paddingLeft: 8, paddingRight: 8, paddingBottom: 4 }}>
+          <Choice testId="lens" value={state.lens} onPick={lens => store.show(lens)} options={[{ id: 'feed', label: 'Feed' }, { id: 'timeline', label: 'Timeline' }]} />
         </div>
         {/* Only the rows in sight are laid out: a history is as long as the repository's. */}
         <virtual-list estimatedItemHeight={40} style={{ ...fill, scrollbarColor: colors.hairlineStrong }}>

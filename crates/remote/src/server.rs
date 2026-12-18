@@ -11,11 +11,10 @@ use std::time::Duration;
 
 use tokio::sync::{broadcast, mpsc};
 use tokio_util::sync::CancellationToken;
-use vivianne_core::{Message, Mode, Role, Thinking};
+use vivianne_core::Mode;
 use vivianne_providers::Provider;
 use vivianne_providers::ai_provider::AiProvider;
-use vivianne_runtime::{Agent, AgentEvent, coding_system_prompt, store};
-use vivianne_tools::Toolbox;
+use vivianne_runtime::{Agent, AgentEvent, store};
 
 use crate::protocol::{
     AgentState, ClientMessage, FrameError, RunInfo, ServerMessage, ThreadInfo, WireEvent,
@@ -392,30 +391,8 @@ fn start_run(
             return;
         }
     };
-    let settings = vivianne_runtime::config::resolve(&workdir, None);
-    let mut toolbox = Toolbox::coding(&workdir);
-    if let Some(warning) = vivianne_runtime::surface::prepare(&mut toolbox, &workdir, &settings) {
-        eprintln!("viv: {warning}");
-    }
-    let memory = crate::memory::ProjectMemory::new(&workdir, &request.provider, &request.model);
-    memory.equip(&mut toolbox);
-    let mut built = Agent::new(
-        provider,
-        &request.model,
-        Some(coding_system_prompt(&workdir)),
-        toolbox,
-    )
-    .with_max_steps(settings.max_agent_steps.value)
-    // The project's instruction files, the clock and the terminal's place, as the app adds them.
-    .with_instructions(vec![workdir.display().to_string()]);
-    if let Ok(recorder) =
-        vivianne_runtime::changes::Recorder::new(&workdir, settings.change_limits())
-    {
-        built = built.with_changes(Arc::new(recorder));
-    }
-    let agent = Arc::new(memory.attach(vivianne_runtime::edits::attach(built, &workdir)));
-    agent.set_thread(&request.thread_id);
-    agent.set_mode(mode_of(&request.mode));
+    let built = crate::run::build(&workdir, provider, &request.provider, &request.model);
+    let agent = built.agent.clone();
     let cancel = CancellationToken::new();
     shared
         .runs
@@ -436,44 +413,6 @@ fn start_run(
     let shared = shared.clone();
     tokio::spawn(async move {
         let thread_id = request.thread_id.clone();
-        // One writer per conversation: a run is refused while another Vivianne is writing this one.
-        let _lease = match store::lease(&thread_id) {
-            Ok(lease) => lease,
-            Err(why) => {
-                let _ = shared.events.send(ServerMessage::RunEvent {
-                    thread_id: thread_id.clone(),
-                    event: WireEvent::Failed {
-                        message: why.to_string(),
-                    },
-                });
-                shared.set_state(&thread_id, AgentState::Idle);
-                shared
-                    .runs
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .remove(&thread_id);
-                return;
-            }
-        };
-        // Saved before every model request and before a step's tools run, so a crash loses at most the step in flight.
-        {
-            let (id, workspace, provider, model, mode) = (
-                thread_id.clone(),
-                request.workspace.clone(),
-                request.provider.clone(),
-                request.model.clone(),
-                mode_of(&request.mode),
-            );
-            agent.set_checkpoint(Some(vivianne_runtime::Checkpoint::new(move |history| {
-                store::checkpoint(&id, &workspace, &provider, &model, mode, history)
-            })));
-        }
-        let mut history = store::load(&thread_id)
-            .map(|t| t.history)
-            .unwrap_or_default();
-        let first = history.is_empty();
-        history.push(Message::new(Role::User, request.prompt.clone()));
-        let asked = memory.bring(&mut history, &thread_id).await;
         let (tx, mut rx) = mpsc::unbounded_channel();
         let relay = {
             let shared = shared.clone();
@@ -484,14 +423,17 @@ fn start_run(
                 }
             })
         };
-        let result = agent
-            .run_until(&mut history, &tx, Thinking::default(), &cancel)
-            .await;
-        drop(tx);
+        let turn = crate::run::Turn {
+            learn: true,
+            thread_id: &thread_id,
+            workspace: &request.workspace,
+            provider: &request.provider,
+            model: &request.model,
+            mode: mode_of(&request.mode),
+            prompt: &request.prompt,
+        };
+        let result = crate::run::turn(&built, &turn, tx, &cancel).await;
         let _ = relay.await;
-        if !cancel.is_cancelled() {
-            memory.note(&history, &thread_id, &asked).await;
-        }
         vivianne_core::debuglog::log(
             "run",
             format!(
@@ -502,28 +444,8 @@ fn start_run(
         let wire = match result {
             Ok(()) if cancel.is_cancelled() => WireEvent::Stopped,
             Ok(()) => WireEvent::Done,
-            Err(e) => WireEvent::Failed {
-                message: e.to_string(),
-            },
+            Err(message) => WireEvent::Failed { message },
         };
-        // The conversation is kept either way, so a client that comes back finds it.
-        let title = if first {
-            vivianne_runtime::title::fallback_title(&request.prompt)
-        } else {
-            store::load(&thread_id).map(|t| t.title).unwrap_or_default()
-        };
-        let _ = store::save(&store::SavedThread {
-            id: thread_id.clone(),
-            workspace: request.workspace.clone(),
-            title,
-            title_source: "auto".to_owned(),
-            provider: request.provider.clone(),
-            model: request.model.clone(),
-            mode: mode_of(&request.mode),
-            updated_at: store::now(),
-            history,
-            parent: None,
-        });
         let _ = shared.events.send(ServerMessage::RunEvent {
             thread_id: thread_id.clone(),
             event: wire.clone(),
@@ -582,7 +504,7 @@ fn relay_event(shared: &Shared, thread_id: &str, event: &AgentEvent) {
 }
 
 /// A tool call in a line: its command or path, cut short.
-fn summary(args: &serde_json::Value) -> String {
+pub(crate) fn summary(args: &serde_json::Value) -> String {
     let text = ["command", "path", "pattern", "query"]
         .iter()
         .find_map(|k| args[k].as_str())

@@ -1,5 +1,5 @@
 //! The latest check of each project before it is listed (`vivianne_projects::review`), and who may decide the held
-//! ones. On SQLite here (schema 6); on Postgres in `postgres_reviews.rs` (`supabase/migrations/0008_project_reviews.sql`).
+//! ones. On SQLite here (schema 6); on Postgres in `postgres_reviews.rs` (`cloud/supabase/migrations/0008_project_reviews.sql`).
 //! Reviewers are named by the host's `HUB_REVIEWERS` setting: user ids separated by commas.
 
 use vivianne_projects::model::{ProjectId, UserId};

@@ -5,7 +5,7 @@ service keeps its tables here (migration 2); the app never talks to Supabase its
 read by anything.
 
 The service connects with the database's connection string, as the session pooler gives it (port 5432). Its tests use
-the same kind of string: `crates/hub/src/postgres_tests.rs`.
+the same kind of string: `cloud/hub/src/postgres_tests.rs`.
 
 Vivianne's accounts live in a Supabase project: Supabase Auth signs people in, and the SQL here adds what Vivianne
 needs on top. `migrations/` holds the schema, one numbered file per change.

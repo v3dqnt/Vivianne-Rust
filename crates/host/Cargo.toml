@@ -21,6 +21,8 @@ vivianne-runtime.workspace = true
 vivianne-telemetry.workspace = true
 vivianne-tools.workspace = true
 vivianne-interaction.workspace = true
+vivianne-voice = { path = "../voice" }
+vivianne-voice-io = { path = "../voice-io" }
 alacritty_terminal = "0.25"
 async-trait.workspace = true
 base64 = "0.22"
@@ -43,7 +45,7 @@ windows = { version = "0.61.3", features = ["Foundation", "Foundation_Collection
 
 [dev-dependencies]
 # The real API with a database in memory, for the shared projects tests.
-vivianne-hub = { path = "../hub" }
+vivianne-hub = { path = "../../cloud/hub" }
 
 [lints]
 workspace = true

@@ -130,6 +130,12 @@ export interface AttachedFile {
   size: string
 }
 
+/** A message said during a turn, waiting for the turn to end. */
+export interface QueuedMessage {
+  id: number
+  text: string
+}
+
 /** How much of a sent message the thread took; the rest stays in the box. */
 export type Taken = 'all' | 'words' | 'nothing'
 
@@ -182,6 +188,8 @@ export type ChatUpdate =
   | { kind: 'running'; value: boolean }
   /** The model is being asked again: which try, of how many. */
   | { kind: 'retry'; value: [number, number] | null }
+  /** The agent was told something by its own checks: which check, and what it said. */
+  | { kind: 'nudge'; value: { from: string; text: string } }
   | { kind: 'title'; value: string }
   | { kind: 'draft' | 'copy'; value: string }
   | { kind: 'controls'; value: Controls }
@@ -192,6 +200,8 @@ export type ChatUpdate =
   | { kind: 'changes'; value: { undoable: boolean; summary: unknown } }
   | { kind: 'notify'; value: Note }
   | { kind: 'front' }
+  /** What waits for the turn to end, oldest first: the whole list. */
+  | { kind: 'queue'; value: QueuedMessage[] }
 
 /** A message as it is to be drawn (`chat/shown.rs`). */
 export interface Shown {

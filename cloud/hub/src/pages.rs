@@ -1,6 +1,6 @@
 //! What a project page keeps beside its listing: pictures and video links, changelog entries, and the contributors
 //! last read from GitHub. On SQLite here (schema 5); on Postgres in `postgres_pages.rs`
-//! (`supabase/migrations/0007_project_pages.sql`). Everything stored has been checked by `vivianne_projects::page`.
+//! (`cloud/supabase/migrations/0007_project_pages.sql`). Everything stored has been checked by `vivianne_projects::page`.
 
 use vivianne_projects::model::{ProjectId, UserId};
 use vivianne_projects::page::{Change, Contributor, Media, MediaKind, WriteChange};

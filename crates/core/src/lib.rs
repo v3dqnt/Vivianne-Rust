@@ -319,6 +319,18 @@ pub struct Timing {
     pub first_token_ms: u64,
     /// From that first thing to the end of the reply, in milliseconds.
     pub decode_ms: u64,
+    /// The version of the harness the reply was made under (`vivianne_lab::Harness::version`), so a score can be traced
+    /// to the harness that earned it. 0 on replies saved before harnesses had versions.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub harness: u64,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

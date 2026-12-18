@@ -802,6 +802,16 @@ fn finalize_output(output: &mut AssistantMessage, state: &StreamState) {
     for idx in indices {
         if let Some(tc) = state.tool_calls.get(&idx) {
             let mut tc = tc.clone();
+            // Arguments that never parsed are `{}` here. With the harness's repair on, leaked closing tags and missing
+            // closers after a finished value are mended; a value cut off in the middle never is.
+            if vivianne_lab::harness().repair.tool_call_json {
+                let text = state.tool_partial_args.get(&idx).map_or("", String::as_str);
+                if !text.trim().is_empty() && serde_json::from_str::<serde_json::Value>(text).is_err() {
+                    if let Some(mended) = super::json_repair::repair(text) {
+                        tc.arguments = mended;
+                    }
+                }
+            }
             // Some compatible servers never send a call id; the result has
             // to be matched back to its call by something.
             if tc.id.is_empty() {

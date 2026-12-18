@@ -23,6 +23,28 @@ export function madeFiles(output: string): MadeFile[] {
   return found
 }
 
+/** A picture a tool read or took and handed back inside its result, with its type. */
+export interface ReadShot {
+  data: string
+  type: string
+}
+
+/** The picture in a result's details (`image_base64` and `media_type`), when there is one. */
+export function readImage(details: unknown): ReadShot | null {
+  const given = (details ?? {}) as { image_base64?: unknown; media_type?: unknown }
+  if (typeof given.image_base64 !== 'string' || given.image_base64 === '') return null
+  return { data: given.image_base64, type: typeof given.media_type === 'string' && given.media_type.startsWith('image/') ? given.media_type : 'image/png' }
+}
+
+export const ReadImage = memo(function ReadImage({ shot }: { shot: ReadShot }) {
+  const { colors } = useLook()
+  return (
+    <div testId="read-image" style={{ display: 'flex', flexDirection: 'column', paddingTop: 4, paddingBottom: 6 }}>
+      <img src={`data:${shot.type};base64,${shot.data}`} objectFit="contain" style={{ width: 360, height: 270, borderRadius: radius.surface, backgroundColor: colors.surface1 }} />
+    </div>
+  )
+})
+
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
 
 function Played({ file }: { file: MadeFile }) {

@@ -18,4 +18,5 @@ pub mod text;
 pub mod theme;
 pub mod tuning;
 pub mod usage;
+pub mod voice;
 pub mod worst;

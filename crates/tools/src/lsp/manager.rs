@@ -92,7 +92,7 @@ fn resolve_server(language_id: &str, workspace: &str) -> (Option<ServerDef>, ser
     // A project's own programs (node_modules/.bin, .venv) count only once the user has trusted the project.
     let trusted = crate::host::project_trusted(workspace);
     let found = c.defs.iter().find_map(|d| {
-        servers::resolve_command_with(&d.command, Path::new(workspace), trusted, &|p| p.is_file(), &|c| which::which(c).ok().map(|p| p.to_string_lossy().into_owned())).map(|command| ServerDef { command, ..d.clone() })
+        servers::resolve_command_with(&d.command, Path::new(workspace), trusted, &|p| p.is_file(), &crate::langtools::find).map(|command| ServerDef { command, ..d.clone() })
     });
     (found, c)
 }

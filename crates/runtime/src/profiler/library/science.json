@@ -1,0 +1,172 @@
+[
+ {
+  "id": "math-show-work",
+  "for": [
+   "math"
+  ],
+  "on": "start",
+  "say": "Show each step so it can be checked; state assumptions and conditions.",
+  "weight": 5
+ },
+ {
+  "id": "math-verify",
+  "for": [
+   "math"
+  ],
+  "on": "finish",
+  "say": "Check the answer: substitute it back, test a special case, or compute it a second way.",
+  "weight": 5,
+  "unless": {
+   "ran": "python|sympy|numpy|wolfram|julia|matlab|octave|bc\\b"
+  }
+ },
+ {
+  "id": "math-exact",
+  "for": [
+   "math"
+  ],
+  "on": "start",
+  "say": "Prefer exact results; give decimals with stated precision only when asked or useful.",
+  "weight": 3
+ },
+ {
+  "id": "math-compute",
+  "for": [
+   "math"
+  ],
+  "on": "start",
+  "say": "For heavy arithmetic or symbolic work, run it in code (e.g. Python with sympy) instead of by hand.",
+  "words": [
+   "integral",
+   "matrix",
+   "derivative",
+   "solve",
+   "sum",
+   "series"
+  ],
+  "weight": 4
+ },
+ {
+  "id": "math-proof-gaps",
+  "for": [
+   "math"
+  ],
+  "on": "finish",
+  "say": "For a proof, name any step you didn't fully justify.",
+  "words": [
+   "prove",
+   "proof",
+   "lemma",
+   "theorem"
+  ],
+  "weight": 4
+ },
+ {
+  "id": "science-units",
+  "for": [
+   "science"
+  ],
+  "on": "start",
+  "say": "Carry units through every calculation and check dimensions.",
+  "weight": 5
+ },
+ {
+  "id": "science-units-final",
+  "for": [
+   "science"
+  ],
+  "on": "finish",
+  "say": "Give the final answer with units and sensible significant figures.",
+  "weight": 4,
+  "unless": {
+   "said": "\\b(m|s|kg|mol|J|N|K|Pa|W|V|Hz|L|g|%)\\b"
+  }
+ },
+ {
+  "id": "science-sources",
+  "for": [
+   "science"
+  ],
+  "on": "start",
+  "say": "Cite established values and sources; say when something is uncertain or debated.",
+  "weight": 4
+ },
+ {
+  "id": "science-safety",
+  "for": [
+   "science"
+  ],
+  "on": "start",
+  "say": "Flag safety hazards for any physical procedure or chemical handling.",
+  "words": [
+   "chemical",
+   "reaction",
+   "lab",
+   "experiment",
+   "synthes"
+  ],
+  "weight": 4
+ },
+ {
+  "id": "data-look-first",
+  "for": [
+   "data"
+  ],
+  "on": "start",
+  "say": "Look at the data first: shape, types, missing values, outliers.",
+  "weight": 5
+ },
+ {
+  "id": "data-reproducible",
+  "for": [
+   "data"
+  ],
+  "on": "start",
+  "say": "Do the analysis in a script or notebook so it can be re-run.",
+  "weight": 3
+ },
+ {
+  "id": "data-stats-honest",
+  "for": [
+   "data"
+  ],
+  "on": "finish",
+  "say": "Report effect sizes and uncertainty, not just p-values; note what the data can't show.",
+  "words": [
+   "significant",
+   "regression",
+   "correlation",
+   "statistic"
+  ],
+  "weight": 4
+ },
+ {
+  "id": "data-chart-check",
+  "for": [
+   "data"
+  ],
+  "on": "finish",
+  "say": "Check each chart's axes, units and labels match the data.",
+  "words": [
+   "chart",
+   "plot",
+   "graph"
+  ],
+  "weight": 3
+ },
+ {
+  "id": "science-code-run",
+  "for": [
+   "science"
+  ],
+  "on": "finish",
+  "say": "If you wrote code for a result, run it and report its actual output.",
+  "weight": 4,
+  "if": {
+   "called": "^(write|edit)$"
+  },
+  "unless": {
+   "ran": "python|julia|Rscript|node"
+  }
+ }
+]

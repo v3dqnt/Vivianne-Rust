@@ -1,0 +1,237 @@
+[
+ {
+  "id": "esc-advisor-stuck",
+  "for": [
+   "*"
+  ],
+  "on": "fail",
+  "say": "Three failures so far. Consult the advisor (consult_advisor) with what you tried before going further.",
+  "weight": 4,
+  "if": [
+   {
+    "fails": 3
+   },
+   {
+    "has": "^consult_advisor$"
+   }
+  ],
+  "unless": {
+   "called": "^consult_advisor$"
+  }
+ },
+ {
+  "id": "esc-advisor-big-design",
+  "for": [
+   "migration",
+   "security",
+   "performance",
+   "feature"
+  ],
+  "on": "start",
+  "say": "If this needs a design choice across many parts, run your plan past the advisor (consult_advisor) before editing.",
+  "weight": 3,
+  "if": [
+   {
+    "has": "^consult_advisor$"
+   },
+   {
+    "asked": "architect|design|across|entire|whole|every|all (the )?(services|modules|files)|rewrite"
+   }
+  ]
+ },
+ {
+  "id": "esc-advisor-many-files",
+  "for": [
+   "code"
+  ],
+  "on": "edit",
+  "say": "You've changed 10 or more files. Check the direction with the advisor (consult_advisor) now, before going further.",
+  "weight": 3,
+  "if": [
+   {
+    "files": 10
+   },
+   {
+    "has": "^consult_advisor$"
+   }
+  ],
+  "unless": {
+   "called": "^consult_advisor$"
+  }
+ },
+ {
+  "id": "esc-advisor-risky-area",
+  "for": [
+   "code"
+  ],
+  "on": "edit",
+  "say": "You're changing authentication, payments, crypto or migrations. Get the advisor's view (consult_advisor) on the approach.",
+  "weight": 4,
+  "if": [
+   {
+    "touched": "(auth|login|session|payment|billing|crypto|secret|permission|migrations?)"
+   },
+   {
+    "has": "^consult_advisor$"
+   }
+  ],
+  "unless": {
+   "called": "^consult_advisor$"
+  }
+ },
+ {
+  "id": "esc-advisor-claim-after-struggle",
+  "for": [
+   "*"
+  ],
+  "on": "finish",
+  "say": "This run had many failures. Have the advisor (consult_advisor) check the result before you call it done.",
+  "weight": 4,
+  "if": [
+   {
+    "claimed": true
+   },
+   {
+    "fails": 4
+   },
+   {
+    "has": "^consult_advisor$"
+   }
+  ],
+  "unless": {
+   "called": "^consult_advisor$"
+  }
+ },
+ {
+  "id": "esc-council-large-diff",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "A change this size deserves a second review. Run council_review on the diff before finishing.",
+  "weight": 4,
+  "if": [
+   {
+    "files": 6
+   },
+   {
+    "has": "^council_review$"
+   }
+  ],
+  "unless": {
+   "called": "^council_review$"
+  }
+ },
+ {
+  "id": "esc-council-security",
+  "for": [
+   "security"
+  ],
+  "on": "finish",
+  "say": "Security changes get a second review. Run council_review before finishing.",
+  "weight": 5,
+  "if": [
+   {
+    "touched": "\\.(rs|ts|tsx|js|jsx|mjs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|dart|scala|vue|svelte)$"
+   },
+   {
+    "has": "^council_review$"
+   }
+  ],
+  "unless": {
+   "called": "^council_review$"
+  }
+ },
+ {
+  "id": "esc-council-migration",
+  "for": [
+   "migration"
+  ],
+  "on": "finish",
+  "say": "Run council_review on the migration before finishing: missed call sites are easy to overlook.",
+  "weight": 4,
+  "if": [
+   {
+    "files": 3
+   },
+   {
+    "has": "^council_review$"
+   }
+  ],
+  "unless": {
+   "called": "^council_review$"
+  }
+ },
+ {
+  "id": "esc-council-risky-area",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "You changed authentication, payments or migrations. Run council_review before finishing.",
+  "weight": 4,
+  "if": [
+   {
+    "touched": "(auth|login|session|payment|billing|crypto|permission|migrations?)"
+   },
+   {
+    "has": "^council_review$"
+   }
+  ],
+  "unless": {
+   "called": "^council_review$"
+  }
+ },
+ {
+  "id": "esc-council-before-pr",
+  "for": [
+   "code"
+  ],
+  "on": "commit",
+  "say": "You opened a pull request without a second review. Run council_review on it.",
+  "weight": 4,
+  "if": [
+   {
+    "ran": "gh pr create"
+   },
+   {
+    "files": 3
+   },
+   {
+    "has": "^council_review$"
+   }
+  ],
+  "unless": {
+   "called": "^council_review$"
+  }
+ },
+ {
+  "id": "esc-ask-person",
+  "for": [
+   "*"
+  ],
+  "on": "fail",
+  "say": "Six failures in this run. Stop and tell the person what's blocking you, with what you tried.",
+  "weight": 4,
+  "if": {
+   "fails": 6
+  }
+ },
+ {
+  "id": "esc-hive-scale",
+  "for": [
+   "migration"
+  ],
+  "on": "start",
+  "say": "If this really splits into 40+ separate tasks across 3+ areas, open a hive (open_hive). Otherwise use plain subagents.",
+  "weight": 2,
+  "if": [
+   {
+    "has": "^open_hive$"
+   },
+   {
+    "asked": "whole (codebase|repo|monorepo)|every (service|module|package)|entire (codebase|repo)"
+   }
+  ]
+ }
+]

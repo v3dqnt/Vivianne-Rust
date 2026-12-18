@@ -16,7 +16,11 @@ function Filter({ label, testId, initial = '' }: { label: string; testId: string
 }
 
 /** How many skills are drawn at first, and added by each press of Show more: a computer can hold thousands. */
-const PAGE = 30
+const PAGE = 20
+
+/** The most of a skill's description a row shows: a long one is several lines of text drawn every frame. */
+const BRIEF = 140
+const brief = (text: string) => (text.length > BRIEF ? `${text.slice(0, BRIEF).trimEnd()}…` : text)
 
 /** The last reading of the skills, kept a minute: finding them all on disk takes the better part of a second. */
 let lately: { folder: string | undefined; at: number; rows: unknown } | null = null
@@ -58,7 +62,7 @@ export function SkillsPage({ api, folder }: PageProps) {
           return (
             <Group title={`${shown.length} of ${rows.length}`}>
               {shown.slice(0, limit).map(row => (
-                <Line key={`${row.origin}:${row.name}`} label={row.name} hint={`${ORIGIN[row.origin] ?? `Plugin ${row.origin}`}${row.model_invocable ? '' : ' · for you to run with /' + row.name}. ${row.description}`}>
+                <Line key={`${row.origin}:${row.name}`} label={row.name} hint={`${ORIGIN[row.origin] ?? `Plugin ${row.origin}`}${row.model_invocable ? '' : ' · for you to run with /' + row.name}. ${brief(row.description)}`}>
                   {row.model_invocable && <Switch testId={`skill-${row.name}`} label={row.name} on={flips[row.name] ?? row.on} onChange={on => flip(row.name, on)} />}
                 </Line>
               ))}

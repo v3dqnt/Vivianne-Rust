@@ -18,6 +18,7 @@
 //! - `info.rs`: what the agent says about its session; `stderr.rs`: what it said on the way out.
 
 mod accounts;
+mod ask;
 mod auth;
 mod binary;
 mod conn;
@@ -53,6 +54,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 pub use accounts::{Account, accounts};
+pub use ask::ask;
 pub use auth::{
     AuthKind, AuthMethod, AuthState, Depth, check as check_auth, options as sign_in_options,
     remembered as remembered_sign_in, says_sign_in, sign_in, usable,

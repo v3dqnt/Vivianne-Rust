@@ -9,6 +9,7 @@ mod actions;
 mod command;
 mod connect;
 mod crowd;
+mod directory;
 mod marketplace;
 mod online;
 mod page;
@@ -32,6 +33,7 @@ use vivianne_projects::wire::{
 pub use actions::{Action, Draft, Question};
 pub use command::Command;
 pub use crowd::{Crowd, FriendChange, Joined};
+pub use directory::{Directory, Found, PersonPage, TheirProject};
 pub use marketplace::{Checked, Queued};
 pub use online::Here;
 pub use page::{
@@ -146,6 +148,8 @@ struct State {
     friends_missing: bool,
     /// What went wrong on the Multiplayer page, kept apart from the shared-projects page's.
     crowd_problem: Option<String>,
+    /// The People search and the person open from it.
+    people: directory::Directory,
     /// The shared projects' presence channels, and whether the service says where they are.
     rooms: online::Rooms,
     online_missing: bool,
@@ -289,7 +293,6 @@ impl Explore {
             self.load_mine(),
             self.load_sign_in(),
             self.load_queue(),
-            self.sync_pc_projects(),
             async {
                 if let Some(id) = open {
                     self.load_project(id).await;

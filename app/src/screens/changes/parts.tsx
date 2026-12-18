@@ -1,19 +1,20 @@
 // The pieces the Timeline's lists are made of.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Row } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { Clipped, Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
+import { TYPE } from '../../ui/typeset'
 
 export function Mark({ mark }: { mark: string }) {
   const { colors, scale } = useLook()
   const color = mark === 'A' ? colors.success : mark === 'D' || mark === 'U' ? colors.danger : colors.accentText
-  return <text style={{ color, fontSize: 12 * scale, fontWeight: 500, width: 12, flexShrink: 0 }}>{mark}</text>
+  return <text style={{ color, fontSize: TYPE.label * scale, fontWeight: 500, width: 12, flexShrink: 0 }}>{mark}</text>
 }
 
 export function Counts({ added, removed }: { added: number | null; removed: number | null }) {
   const { colors, scale } = useLook()
-  const size = 11 * scale
+  const size = TYPE.label * scale
   return (
     <div style={{ display: 'flex', flexDirection: 'row', gap: 5, flexShrink: 0 }}>
       {added !== null && <text style={{ color: colors.success, fontSize: size }}>{`+${added}`}</text>}
@@ -39,9 +40,15 @@ export function FileRow({ testId, mark, path, selected, onPress, note, added = n
   end?: ReactNode
   indent?: number
 }) {
+  // A row's moves show under the pointer, on the picked row, and while the keyboard is on the row or on one of them.
+  // Faded rather than hidden, so Tab still reaches them.
+  const [over, setOver] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const shown = over || focused || selected
   return (
     <Item indent={indent}>
-      <Row testId={testId} label={`${mark} ${path}`} selected={selected} onPress={onPress} end={end}>
+      <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column' }}>
+      <Row testId={testId} label={`${mark} ${path}`} selected={selected} onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} end={end && <div onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={{ display: 'flex', opacity: shown ? 1 : 0 }}>{end}</div>}>
         <Mark mark={mark} />
         <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
           <Clipped>{path}</Clipped>
@@ -49,6 +56,7 @@ export function FileRow({ testId, mark, path, selected, onPress, note, added = n
         {note && <Text size="xs" tone="subtle">{note}</Text>}
         <Counts added={added} removed={removed} />
       </Row>
+      </div>
     </Item>
   )
 }

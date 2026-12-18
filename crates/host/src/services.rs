@@ -65,6 +65,23 @@ pub fn init(runtime: &Runtime) {
     runtime.spawn(async {
         vivianne_core::debuglog::log("app", "services started");
     });
+    // The micro-app API listens from the start (127.0.0.1 only; every app still needs the person's approval), unless
+    // `VIV_APPS=0`, or `viv apps serve` is already serving it.
+    if std::env::var("VIV_APPS").as_deref() != Ok("0") {
+        runtime.spawn(async {
+            let Ok(home) = vivianne_ai::paths::viv_home() else {
+                return;
+            };
+            let stop = tokio_util::sync::CancellationToken::new();
+            let served = vivianne_remote::apps::serve(&home, 0, stop, |addr| {
+                vivianne_core::debuglog::log("app", format!("app API on ws://{addr}"));
+            })
+            .await;
+            if let Err(e) = served {
+                vivianne_core::debuglog::log("app", format!("app API: {e}"));
+            }
+        });
+    }
     // Ledgers of tasks that ended a month ago are not kept.
     runtime.spawn(async { vivianne_runtime::ledger::prune(30) });
     // Usage is kept in memory and written on a timer, so the last of a session is not lost to a crash.
@@ -105,6 +122,26 @@ pub fn start_memory(projects: Vec<String>) {
     let Some(services) = get() else { return };
     let _entered = services.handle.enter();
     vivianne_memory::sleep::start(services.events.clone(), projects);
+}
+
+/// Opens the command bar (a shortcut that works from any program) once, if computer use is on. Another copy already
+/// holding the shortcut, such as `viv computer bar`, leaves this one without a bar rather than failing anything.
+pub fn start_bar() {
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let Some(services) = get() else { return };
+    if !vivianne_tools::computer::enabled()
+        || STARTED.swap(true, std::sync::atomic::Ordering::SeqCst)
+    {
+        return;
+    }
+    let runtime = services.handle.clone();
+    std::thread::spawn(move || {
+        if let Err(why) =
+            vivianne_runtime::bar::run_forever(&vivianne_tools::computer::shortcut(), runtime)
+        {
+            vivianne_core::debuglog::log("app", format!("command bar not started: {why}"));
+        }
+    });
 }
 
 /// Starts a dev server. It is a child process watched by tasks on the async runtime, so it is started with that

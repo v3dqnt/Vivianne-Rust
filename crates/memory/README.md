@@ -5,6 +5,7 @@ keyword index and optional embeddings) and per user (`~/.viv/user-memory`).
 
 - `src/lib.rs`: the facade: `remember`, `forget`, `recall` (keyword and vector lists merged, gated, optionally
   reranked), per-project on/off state and settings.
+- `src/apps.rs`: what micro-apps keep (kind `app`, marked with the app, project store only, never in the standing block) and their word search, which leaves out user-wide memories.
 - `src/agent.rs`: what the agent loop uses: the `remember`, `recall` and `reflect` tools, `core_block` (standing
   instructions, saved facts and the profile, the only memory in every prompt), and `after_run` (a short note when a run
   changed something, and fact extraction once enough notes build up).

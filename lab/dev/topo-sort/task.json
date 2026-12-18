@@ -1,0 +1,5 @@
+{
+  "request": "topo_sort in graph.py is supposed to return the nodes of a dependency graph in build order, but some inputs go wrong: a circular dependency goes through silently, and some valid inputs crash. Fix it so every node comes after all of its dependencies, nodes that only appear as dependencies are included, a circular dependency raises ValueError, and the input dict is left unchanged.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

@@ -28,6 +28,7 @@
 //!   <root>/.vivianne/memory/entries.jsonl  — append-only memory entries
 
 pub mod agent;
+pub mod apps;
 pub mod budget;
 pub mod capture;
 pub mod defense;
@@ -363,7 +364,7 @@ pub(crate) fn persona_path(root: &str) -> PathBuf {
     memory_dir(root).join("persona.md")
 }
 
-async fn read_state(root: &str) -> MemoryState {
+pub(crate) async fn read_state(root: &str) -> MemoryState {
     let path = state_path(root);
     let Ok(content) = tokio::fs::read_to_string(&path).await else {
         return MemoryState::default();
@@ -418,7 +419,7 @@ async fn read_entries(root: &str) -> Vec<MemoryEntry> {
         .collect()
 }
 
-async fn append_entry(root: &str, entry: &MemoryEntry) -> Result<(), String> {
+pub(crate) async fn append_entry(root: &str, entry: &MemoryEntry) -> Result<(), String> {
     use tokio::io::AsyncWriteExt;
     let dir = memory_dir(root);
     tokio::fs::create_dir_all(&dir)
@@ -473,7 +474,7 @@ pub(crate) fn redact_secrets(text: &str) -> String {
     defense::apply_redaction(text).text
 }
 
-fn slug(text: &str) -> String {
+pub(crate) fn slug(text: &str) -> String {
     let s: String = text
         .to_lowercase()
         .chars()

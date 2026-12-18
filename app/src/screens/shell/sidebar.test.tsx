@@ -78,7 +78,7 @@ test('the project menu lists the shared projects you belong to, and opens the on
   if (process.env.SHOT) await screen.window.screenshot({ path: process.env.SHOT })
   await screen.press('menu-project-p1')
   await screen.until(() => asked.some(command => (command as { call: string }).call === 'show'))
-  expect(asked.slice(1)).toEqual([{ call: 'open' }, { call: 'show', id: 'p1' }])
+  expect(asked.slice(1).filter(command => (command as { call: string }).call !== 'syncProjects')).toEqual([{ call: 'open' }, { call: 'show', id: 'p1' }])
   expect(await screen.there('home-library')).toBe(true)
   screen.unmount()
 }, 120_000)

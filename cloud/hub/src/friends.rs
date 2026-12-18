@@ -1,6 +1,6 @@
 //! Friends: one person asks, the other accepts, and then each sees the other. One link per pair, whoever asked. A
 //! link is found and named by handle (`showcase`), never by sign-in id. On SQLite here (schema 8); on Postgres in
-//! `postgres_friends.rs` (`supabase/migrations/0011_friends.sql`).
+//! `postgres_friends.rs` (`cloud/supabase/migrations/0011_friends.sql`).
 
 use vivianne_projects::model::UserId;
 use vivianne_projects::store::Stored;

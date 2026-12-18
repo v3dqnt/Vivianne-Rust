@@ -1,16 +1,17 @@
-// Who is signed in, and signing in or out. Signed in, it is only your picture, your name and the way out; the service's
+// Who is signed in, and signing in. Signed in, it is only your picture and your name (signing out is in Settings, under
+// Account); the service's
 // address and pointing at another service are only offered while signed out.
 import { useMemo, useState } from 'react'
 import { profile as profiles, type Profile } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { Field } from '../../ui/field'
 import { Secret } from '../../ui/secret'
-import { Text } from '../../ui/text'
+import { Clipped, Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Actions, Labeled, Stack } from '../settings/Group'
 import type { Shared } from './Explore'
 
-const FACE = 34
+const FACE = 28
 
 /** Your page as kept on this computer: the picture and the name you chose. Nothing when it cannot be read. */
 function useMe(): Profile | null {
@@ -35,7 +36,7 @@ function Face({ me, fallback }: { me: Profile | null; fallback: string }) {
   )
 }
 
-export function Account({ shared, signIn, busy }: { shared: Shared; signIn: () => void; busy?: boolean }) {
+export function Account({ shared, signIn }: { shared: Shared; signIn: () => void }) {
   const { page, run } = shared
   const { account } = page
   const { colors } = useLook()
@@ -47,15 +48,11 @@ export function Account({ shared, signIn, busy }: { shared: Shared; signIn: () =
   const card = { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 0, paddingLeft: 14, paddingRight: 10, paddingTop: 10, paddingBottom: 10, borderRadius: radius.surface, backgroundColor: colors.surface1 } as const
 
   if (account.user) {
-    // A small cluster for the page's header: your picture, your name over the words "Signed in", and the way out.
+    // For the page's header: your picture and your name.
     return (
-      <div testId="signed-in" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+      <div testId="signed-in" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0, maxWidth: 220 }}>
         <Face me={me} fallback={name} />
-        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <Text size="sm" weight={500} oneLine>{name}</Text>
-          <Text size="xs" tone="subtle">{busy ? 'Loading…' : 'Signed in'}</Text>
-        </div>
-        <PressButton testId="sign-out" kind="quiet" onPress={() => run({ call: 'signOut' })}>Sign out</PressButton>
+        <Clipped size="sm" weight={500}>{name}</Clipped>
       </div>
     )
   }

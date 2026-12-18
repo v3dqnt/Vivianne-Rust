@@ -2,6 +2,8 @@
 
 Coding agents (Claude Code, Codex, Gemini CLI and others) run as child processes over the Agent Client Protocol on stdio: finding and installing them, the connection, sessions, turns, permissions, and serving Vivianne's own tools back to them over MCP.
 
+`ask.rs` puts one question to an agent on a chosen model and puts the person's saved model back.
+
 `limits.rs` keeps what an agent says is left of the person's plan (Claude only, for now), and `accounts.rs` the account each says it is signed in with.
 
 `auth.rs` (tests in `auth_tests.rs`) signs agents in and remembers it: a turn that answers proves the sign-in, one that fails for want of it forgets it, and a quick check of a remembered agent starts nothing.

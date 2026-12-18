@@ -44,6 +44,12 @@ impl NativeExplore {
         json(&self.explore.crowd())
     }
 
+    /// The People search and the person open from it, as JSON.
+    #[napi]
+    pub fn people(&self) -> Result<String> {
+        json(&self.explore.directory())
+    }
+
     /// `command` is a JSON object with a `call`. The promise gives the page once it has been done.
     #[napi(ts_return_type = "Promise<string>")]
     pub fn run(&self, command: String) -> AsyncTask<Job> {

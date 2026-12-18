@@ -95,6 +95,8 @@ pub struct ThreadInfo {
     pub turns: usize,
     pub updated_at: u64,
     pub workspace: String,
+    /// The start of the agent's last reply, on one line; empty when it has not replied.
+    pub last: String,
 }
 
 /// Which threads were brought in from a coding agent, and from which. Not a `.json`, so it is never read as a thread.
@@ -133,7 +135,18 @@ fn info_in(dir: &Path, id: &str) -> Option<ThreadInfo> {
         }
         None => "Created in Vivianne".to_owned(),
     };
+    let last = saved
+        .history
+        .iter()
+        .rev()
+        .find(|m| m.role == vivianne_core::Role::Assistant && !m.text.trim().is_empty())
+        .map(|m| {
+            let line = m.text.split_whitespace().collect::<Vec<_>>().join(" ");
+            line.chars().take(180).collect()
+        })
+        .unwrap_or_default();
     Some(ThreadInfo {
+        last,
         origin,
         provider: saved.provider.clone(),
         model: saved.model.clone(),

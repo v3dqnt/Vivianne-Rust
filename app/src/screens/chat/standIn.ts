@@ -19,6 +19,8 @@ export function standIn() {
     controls: () => ({ mode: 'ask', sandbox: 'workspace-write', team: null }),
     send: message => (asked.push(['send', message]), taken.next),
     cancel: () => void asked.push(['cancel']),
+    readNow: id => (asked.push(['readNow', id]), true),
+    unqueue: id => (asked.push(['unqueue', id]), true),
     answer: (id, allow) => (asked.push(['answer', id, allow]), true),
     answerQuestions: (id, answer) => (asked.push(['answerQuestions', id, answer]), null),
     setMode: mode => void asked.push(['setMode', mode]),

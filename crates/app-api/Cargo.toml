@@ -8,9 +8,15 @@ rust-version.workspace = true
 
 [dependencies]
 serde.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
+futures.workspace = true
+tokio = { workspace = true, features = ["net", "sync", "time", "macros", "rt-multi-thread", "io-util", "io-std"] }
+tokio-util = "0.7"
+# `connect`: `viv apps mcp` reaches the server as a host.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake", "connect"] }
+sha2 = "0.10"
+# Tokens and session ids come from the operating system's randomness; only a token's hash is kept.
+rand = "0.9"
 
 [lints]
 workspace = true
