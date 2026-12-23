@@ -31,6 +31,7 @@ fn origin_of(address: &str) -> Option<String> {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[allow(clippy::struct_field_names)]
 struct AuthServerMetadata {
     authorization_endpoint: String,
     token_endpoint: String,
@@ -61,6 +62,16 @@ fn trustworthy(meta: &AuthServerMetadata, origin: &str) -> bool {
         && meta.issuer.as_deref().is_none_or(same)
 }
 
+/// One bounded client for the sign-in requests: a server that never answers must not hang the sign-in.
+fn http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .unwrap_or_default()
+}
+
+#[allow(clippy::map_unwrap_or)]
 fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -135,7 +146,7 @@ async fn discover(resource_url: &str) -> Result<AuthServerMetadata, String> {
         format!("{origin}/.well-known/oauth-authorization-server"),
         format!("{origin}/.well-known/openid-configuration"),
     ];
-    let client = reqwest::Client::new();
+    let client = http_client();
     for candidate in candidates {
         if let Ok(resp) = client.get(&candidate).send().await {
             if resp.status().is_success() {
@@ -159,6 +170,7 @@ async fn discover(resource_url: &str) -> Result<AuthServerMetadata, String> {
 /// `resource_url`: discover endpoints, open the authorization URL in the
 /// user's browser, wait for the redirect on a local one-shot listener,
 /// exchange the code for tokens, and persist them.
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub async fn authorize(
     server_name: &str,
     resource_url: &str,
@@ -194,7 +206,7 @@ pub async fn authorize(
 
     let code = wait_for_callback(listener, &state).await?;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let form_body = [
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),
@@ -243,6 +255,7 @@ pub async fn authorize(
 /// Waits for the browser to come back with `?code=&state=`. Anything else that connects meanwhile (a browser opening a
 /// spare connection, another program guessing) is answered and passed over: it must not end the sign-in, and only the
 /// right `state` does.
+#[allow(clippy::duration_suboptimal_units)]
 async fn wait_for_callback(listener: TcpListener, expected_state: &str) -> Result<String, String> {
     let wait = async {
         loop {
@@ -301,6 +314,11 @@ async fn read_callback(
     })
 }
 
+#[allow(
+    clippy::format_push_string,
+    clippy::semicolon_if_nothing_returned,
+    clippy::uninlined_format_args
+)]
 fn urlencoding_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {

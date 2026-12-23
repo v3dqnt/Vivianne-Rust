@@ -46,6 +46,7 @@ pub struct MessageThread;
 
 #[async_trait]
 impl Tool for MessageThread {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "message_thread"
     }
@@ -102,6 +103,7 @@ pub struct AskThread;
 
 #[async_trait]
 impl Tool for AskThread {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "ask_thread"
     }
@@ -158,6 +160,7 @@ pub struct SpawnThread;
 
 #[async_trait]
 impl Tool for SpawnThread {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "spawn_thread"
     }

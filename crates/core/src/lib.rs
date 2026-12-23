@@ -1,12 +1,12 @@
 //! Domain types shared by every crate: threads, messages, tool calls, ids.
 //! No I/O and no async here; this crate stays dependency-light on purpose.
 
-pub mod guarded;
 pub mod advisors;
 pub mod attachment;
 pub mod context;
 pub mod council;
 pub mod debuglog;
+pub mod guarded;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

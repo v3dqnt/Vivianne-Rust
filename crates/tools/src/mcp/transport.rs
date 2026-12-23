@@ -34,17 +34,20 @@ enum Inner {
     Native { connector: String },
 }
 
+#[allow(missing_debug_implementations)]
 pub struct McpConnection {
     inner: Inner,
     next_id: AtomicI64,
     timeout: std::time::Duration,
 }
 
+#[allow(clippy::needless_pass_by_value)]
 fn jsonrpc_request(id: i64, method: &str, params: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
 }
 
 impl McpConnection {
+    #[allow(clippy::cast_lossless)]
     pub async fn connect(config: &McpServerConfig) -> Result<Self, String> {
         let timeout = std::time::Duration::from_millis(config.timeout_ms.unwrap_or(30_000) as u64);
         let inner = match &config.transport {
@@ -144,6 +147,7 @@ impl McpConnection {
         Ok(conn)
     }
 
+    #[allow(clippy::unused_async)]
     async fn next_id(&self) -> i64 {
         self.next_id.fetch_add(1, Ordering::SeqCst)
     }
@@ -304,6 +308,7 @@ impl McpConnection {
         serde_json::from_value(tools).map_err(|e| format!("bad tools/list response: {e}"))
     }
 
+    #[allow(clippy::redundant_closure_for_method_calls)]
     pub async fn call_tool(&self, tool_name: &str, arguments: Value) -> Result<String, String> {
         if let Inner::Native { connector } = &self.inner {
             let fields = crate::connections::native_fields(connector).await;
@@ -379,6 +384,7 @@ fn parse_sse_json(text: &str) -> Option<Value> {
     }
 }
 
+#[allow(clippy::needless_pass_by_value)]
 fn extract_result(message: Value) -> Result<Value, String> {
     if let Some(error) = message.get("error") {
         let msg = error
@@ -390,6 +396,7 @@ fn extract_result(message: Value) -> Result<Value, String> {
     Ok(message.get("result").cloned().unwrap_or(Value::Null))
 }
 
+#[allow(clippy::redundant_closure_for_method_calls)]
 async fn stdio_read_loop(
     stdout: tokio::process::ChildStdout,
     pending: Arc<Mutex<HashMap<i64, oneshot::Sender<Value>>>>,

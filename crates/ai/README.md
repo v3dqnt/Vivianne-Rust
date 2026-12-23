@@ -1,16 +1,16 @@
 # vivianne-ai
 
-Vivianne's AI layer, brought over from the old app (`viv-main-gui-exp`, `src/ai/`): all 36 files, about
-13,300 lines, with their tests. The code is the old code; it was edited only to cut it loose from Tauri and
+Vivianne's AI layer, brought over from the old app (`viv-main-gui-exp`, `src/ai/`): 42 files, about
+17,100 lines, with their tests. The code is the old code; it was edited only to cut it loose from Tauri and
 the old app's internals, and then cleaned up.
 
 ## What is in it
 
 | Area | Files |
 |---|---|
-| Providers | `provider_registry` (which id is which kind of API), `api/` (a streaming client per kind: Anthropic, OpenAI chat and responses, Google, Cloudflare; Mistral goes through the OpenAI one. Azure OpenAI and Bedrock have no client and say they are not supported) |
+| Providers | `provider_registry` (which id is which kind of API), `api/` (a streaming client per kind: Anthropic, OpenAI chat and responses, Google, Cloudflare; `completion` has its own request for Mistral. Azure OpenAI and Bedrock have no client and say they are not supported) |
 | Keys and sign-in | `auth`, `keychain_store`, `chatgpt` (ChatGPT plan sign-in), `env_api_keys` |
-| Models | `models`, `model_discovery`, `pricing`, `types` |
+| Models | `model_discovery`, `pricing`, `types` |
 | One-shot calls | `completion` (a single question, plain text back), `embedding` and `local_onnx` (text embeddings, local or remote) |
 | Images | `imagegen` (cloud image models and stable-diffusion.cpp) |
 | Decision engines | `laya` (local, in a Python environment), `jev` (hosted) |
@@ -23,7 +23,7 @@ The old layer was written for Tauri, which the new app drops.
 | Change | Why |
 |---|---|
 | `tauri::AppHandle` became `Events` (`src/events.rs`) | The in-process bus stream tokens and notices go onto; the agent loop and the UI `subscribe()`. It also keeps shared services such as the credential store. |
-| `#[tauri::command]` attributes dropped, `cmd_x` renamed `x` | They were the webview's IPC wrappers; the native app calls the functions directly. In the first 29 files (auth, ChatGPT, discovery) they were thin wrappers and were deleted; in `laya`, `imagegen`, `embedding` and `local_onnx` they held the logic (status, install, download) and stay as public functions. |
+| `#[tauri::command]` attributes dropped; some `cmd_x` names kept | They were the webview's IPC wrappers; the native app calls the functions directly. In the first 29 files (auth, ChatGPT, discovery) they were thin wrappers and were deleted; in `laya`, `imagegen`, `embedding` and `local_onnx` they held the logic (status, install, download) and stay as public functions. |
 | `crate::agent::system::paths` became `crate::paths` | Same `~/.viv` folder, nothing renamed. |
 | Reaches into the old agent runtime became `crate::host` | Settings, key lookup, resumable downloads, the memory re-embed event, the model a background call uses. One seam instead of many. |
 | `imagegen::run_turn` dropped | It drove the old agent runtime's turn; the picture itself still comes from `generate`. |
@@ -31,10 +31,7 @@ The old layer was written for Tauri, which the new app drops.
 
 ## Clean-code pass
 
-The crate builds with `clippy::all` as warnings and no blanket `allow(unused, dead_code)`. Findings fixed:
-module docs written as `//!`, stray `#[allow]`s removed, nested `if let`s collapsed, a Google stream
-function that took nine arguments now takes a `GoogleModel`, an `unwrap` after an `is_none` check became a
-`match`, a complex type got a name.
+The crate builds with `clippy::all` as warnings. Module docs are written as `//!`, nested `if let`s were collapsed, a Google stream function that took nine arguments takes a `GoogleModel`, and a complex type got a name. About 40 `#[allow]` attributes remain, among them `dead_code` on the request structs in `api/openai_shared.rs`, which mirror a wire format and carry fields that are not all read.
 
 ## What it needs from the app
 

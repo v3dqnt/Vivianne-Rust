@@ -123,6 +123,7 @@ fn search_in(dir: &Path, id: &str, pattern: &str, max: usize) -> Result<String, 
 }
 
 /// Reads a piece of a stored result: up to `max` bytes from `offset`.
+#[allow(clippy::format_push_string)]
 fn read_in(dir: &Path, id: &str, offset: usize, max: usize) -> Result<String, String> {
     if !valid_id(id) {
         return Err("That is not a tool result id.".to_owned());

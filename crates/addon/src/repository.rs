@@ -30,6 +30,7 @@ impl NativeRepository {
 
 #[napi]
 impl NativeRepository {
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(constructor)]
     #[must_use]
     pub fn new(root: String) -> Self {
@@ -138,11 +139,13 @@ impl NativeRepository {
         json(&actions::watched(self.repository.root()))
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn watch(&self, typed: String) -> Result<String> {
         actions::watch(self.repository.root(), &typed).map_err(failed)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn unwatch(&self, repo: String) {
         actions::unwatch(self.repository.root(), &repo);
@@ -221,11 +224,13 @@ impl NativeRepository {
     }
 }
 
+#[allow(dead_code)]
 #[napi(ts_return_type = "Promise<string>")]
 pub fn linear_connected() -> AsyncTask<Job> {
     read(|| async { Ok(linear::connected().await) })
 }
 
+#[allow(dead_code)]
 #[napi(ts_return_type = "Promise<string>")]
 pub fn linear_assigned() -> AsyncTask<Job> {
     read(|| async { linear::assigned().await })

@@ -5,6 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+#[allow(clippy::duration_suboptimal_units)]
 const LIMIT: Duration = Duration::from_secs(600);
 /// Lines of the manager's output kept to say why it failed.
 const SAID: usize = 4;
@@ -101,6 +102,7 @@ impl Plan {
 }
 
 /// `%NAME%` replaced by that variable, as Windows does for a `Path` kept in the registry.
+#[allow(clippy::format_push_string)]
 fn expand(text: &str, var: impl Fn(&str) -> Option<String>) -> String {
     let mut parts = text.split('%');
     let mut out = parts.next().unwrap_or_default().to_owned();

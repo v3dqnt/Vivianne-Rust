@@ -311,6 +311,7 @@ pub fn apply_reply(digest: &mut Digest, reply: &str) -> Result<(), String> {
 
 /// The context file as text, for the model that reopens the thread and for a person reading it.
 #[must_use]
+#[allow(clippy::format_push_string)]
 pub fn render(digest: &Digest) -> String {
     let list = |title: &str, items: &[String]| -> String {
         if items.is_empty() {

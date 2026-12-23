@@ -3,6 +3,7 @@
 
 use napi_derive::napi;
 
+#[allow(dead_code)]
 #[cfg(windows)]
 fn ours_in_front() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
@@ -13,6 +14,7 @@ fn ours_in_front() -> bool {
     owner == std::process::id()
 }
 
+#[allow(dead_code)]
 /// Has notifications follow which window is in front. Only the app asks for this: under test nothing is shown on the
 /// desktop. Elsewhere than Windows there are no notifications to follow it.
 #[napi(catch_unwind)]
@@ -30,7 +32,8 @@ pub fn show_window() -> bool {
     {
         use windows::Win32::Foundation::{HWND, LPARAM};
         use windows::Win32::UI::WindowsAndMessaging::{
-            EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible, SW_SHOW, SetForegroundWindow, ShowWindow,
+            EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible, SW_SHOW,
+            SetForegroundWindow, ShowWindow,
         };
         use windows::core::BOOL;
 

@@ -23,12 +23,15 @@ use crate::{CAP_WANTED, socket};
 
 /// How long the server gets to start listening after it is started.
 const SERVER_START_TIMEOUT: Duration = Duration::from_secs(5);
+#[allow(clippy::duration_suboptimal_units)]
 /// With `--idle-timeout-v1`, a bridge without traffic for this long exits.
 pub const BRIDGE_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+#[allow(clippy::duration_suboptimal_units)]
 const REMOTE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
 const LOCAL_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const MARKER_TIMEOUT: Duration = Duration::from_secs(20);
 
+#[allow(clippy::items_after_statements)]
 /// Starts this session's server, detached, if none answers. Returns once it does.
 pub async fn ensure_server(session: &str) -> Result<(), String> {
     if socket::is_listening(session).await {

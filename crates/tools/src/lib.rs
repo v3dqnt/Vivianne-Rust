@@ -538,11 +538,11 @@ pub mod project;
 pub use project::{dev_server, open_apps};
 #[rustfmt::skip]
 pub mod proc;
-pub mod results;
 pub mod on_demand;
-pub mod tidy;
+pub mod results;
 pub mod skill_index;
 pub mod skill_search;
 pub mod skill_tool;
 pub mod skills;
+pub mod tidy;
 pub mod tuning;

@@ -152,6 +152,7 @@ fn listed(found: &[&Skill]) -> String {
         .join("\n")
 }
 
+#[allow(missing_debug_implementations)]
 pub struct SkillTool {
     root: PathBuf,
 }
@@ -175,6 +176,7 @@ impl SkillTool {
 
 #[async_trait]
 impl Tool for SkillTool {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "skill"
     }
@@ -283,6 +285,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::needless_borrows_for_generic_args)]
     fn a_typed_slash_name_loads_a_skill_a_person_may_call() {
         let scratch =
             std::env::temp_dir().join(format!("viv-slash-{}", uuid::Uuid::new_v4().simple()));

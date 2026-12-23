@@ -2,3 +2,7 @@
 *.log
 .env
 .DS_Store
+.viv/memory/
+.shots/
+.claude/settings.local.json
+*_out.txt

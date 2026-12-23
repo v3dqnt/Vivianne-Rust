@@ -114,6 +114,7 @@ fn mask_stale_snapshots(history: &mut [Message]) -> bool {
     changed
 }
 
+#[allow(clippy::format_push_string)]
 fn mask_by_size(history: &mut [Message]) -> bool {
     // The newest results kept in full; shorter ones stay too (cheap, often the whole point: "tests passed"); and the
     // rest are shrunk in one batch once enough has built up, since each change to an old message restarts the cache.

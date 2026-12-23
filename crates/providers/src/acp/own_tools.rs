@@ -241,6 +241,7 @@ pub fn servers_json(specs: &[McpServerSpec], v2: bool, stdio: bool, http: bool) 
 /// What to tell the agent about where it is running, or nothing when there is nothing to say: its tools, and
 /// whether plan mode is on.
 #[must_use]
+#[allow(clippy::format_push_string)]
 pub fn instructions(plan_mode: bool, tools: &[OfferedTool]) -> Option<String> {
     if !plan_mode && tools.is_empty() {
         return None;
@@ -267,6 +268,7 @@ pub fn instructions(plan_mode: bool, tools: &[OfferedTool]) -> Option<String> {
 /// What to send now, given what was sent last and the state now: the text when it changed, a note when plan mode
 /// went off and nothing else is left to say, else nothing. Returns what to send and what to remember as sent.
 #[must_use]
+#[allow(clippy::ref_option)]
 pub fn next_instructions(
     last: &Option<String>,
     plan_mode: bool,
@@ -308,6 +310,7 @@ impl Drop for Http {
 
 /// Listens on loopback, on a port the system picks, for MCP over HTTP. Every request needs the token and a
 /// loopback `Host`.
+#[allow(clippy::duration_suboptimal_units)]
 pub async fn serve(bridge: Arc<Bridge>) -> std::io::Result<Http> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
     let port = listener.local_addr()?.port();

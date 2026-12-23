@@ -51,6 +51,7 @@ fn within(settings: &Value, key: &str, (low, high): (usize, usize), default: usi
 }
 
 /// Where a stored value came from: `settings.json` when the key is there, the default otherwise.
+#[allow(clippy::must_use_candidate)]
 pub fn origin_in(settings: &Value, key: &str) -> Origin {
     if settings.get(key).is_some() {
         Origin::Settings

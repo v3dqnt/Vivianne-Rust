@@ -29,6 +29,7 @@ impl std::fmt::Debug for AppHandle {
     catch_unwind,
     ts_args_type = "workspace: string, onUpdates: (json: string) => void"
 )]
+#[allow(dead_code)]
 pub fn open_app(env: Env, workspace: String, on_updates: JsFunction) -> Result<AppHandle> {
     let runtime = crate::runtime()?;
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
@@ -67,12 +68,14 @@ impl AppHandle {
         id_of(self.app.first_thread())
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// Opens a saved thread, or finds the open one. Its id.
     #[napi(catch_unwind)]
     pub fn open_saved(&self, id: String) -> Result<String> {
         id_of(self.app.open_saved(&id))
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// An open thread's calls; `null` if it is not open.
     #[napi(catch_unwind)]
     pub fn thread(&self, id: String) -> Option<ChatHandle> {
@@ -84,6 +87,7 @@ impl AppHandle {
         catch_unwind,
         ts_args_type = "id: string, onUpdates: (json: string) => void"
     )]
+    #[allow(clippy::needless_pass_by_value, clippy::semicolon_if_nothing_returned)]
     pub fn listen(&self, env: Env, id: String, on_updates: JsFunction) -> Result<bool> {
         let (Some(chat), Some(rx)) = (self.app.thread(&id), self.app.take_updates(&id)) else {
             return Ok(false);
@@ -96,22 +100,26 @@ impl AppHandle {
         Ok(true)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn close(&self, id: String) -> bool {
         self.app.close(&id)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn browse(&self, folder: String) -> Result<()> {
         self.app.browse(Path::new(&folder)).map_err(failed)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// Works in another project, in a new thread there. Its id.
     #[napi(catch_unwind)]
     pub fn switch_project(&self, folder: String, leaving: Option<String>) -> Result<String> {
         id_of(self.app.switch(Path::new(&folder), leaving.as_deref()))
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// Goes to an open thread and its project.
     #[napi(catch_unwind)]
     pub fn go_to(&self, id: String) -> Result<()> {
@@ -145,6 +153,7 @@ impl AppHandle {
         Job::task(move || json(&app.thread_rows()))
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// Keeps a picture as the project's banner; `null` takes it away.
     #[napi(catch_unwind)]
     pub fn set_banner(&self, picture: Option<String>) -> Result<()> {
@@ -153,6 +162,7 @@ impl AppHandle {
             .map_err(failed)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// `{folder, name}` for a save dialog, as JSON; `null` if the thread is not open.
     #[napi(catch_unwind)]
     pub fn export_target(&self, id: String, zip: bool) -> Result<String> {
@@ -170,6 +180,7 @@ impl AppHandle {
     }
 }
 
+#[allow(clippy::needless_pass_by_value, dead_code)]
 /// What a thread's row says on hover, as JSON, or nothing when the thread is not on disk.
 #[napi(catch_unwind)]
 pub fn thread_info(id: String) -> Result<Option<String>> {
@@ -178,6 +189,7 @@ pub fn thread_info(id: String) -> Result<Option<String>> {
         .transpose()
 }
 
+#[allow(dead_code)]
 /// The sessions a coding agent remembers for this folder, as JSON.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn agent_sessions(agent: String, workspace: String) -> AsyncTask<Job> {
@@ -187,6 +199,7 @@ pub fn agent_sessions(agent: String, workspace: String) -> AsyncTask<Job> {
     })
 }
 
+#[allow(dead_code)]
 /// Brings one of them in as a thread; its id.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn import_session(
@@ -200,6 +213,7 @@ pub fn import_session(
     })
 }
 
+#[allow(dead_code)]
 /// Brings in other agents' sessions for this folder, when the setting allows; how many, as text.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn auto_import(workspace: String) -> AsyncTask<Job> {
@@ -210,6 +224,7 @@ pub fn auto_import(workspace: String) -> AsyncTask<Job> {
     })
 }
 
+#[allow(clippy::unnecessary_wraps, dead_code)]
 #[napi(catch_unwind)]
 pub fn auto_import_on() -> Result<bool> {
     Ok(vivianne_host::saved::ui_state::import_sessions())
@@ -227,6 +242,7 @@ pub fn set_onboarded(done: bool) -> Result<()> {
     Ok(())
 }
 
+#[allow(clippy::unnecessary_wraps, dead_code)]
 #[napi(catch_unwind)]
 pub fn set_auto_import(on: bool) -> Result<()> {
     vivianne_host::saved::ui_state::save_import_sessions(on);

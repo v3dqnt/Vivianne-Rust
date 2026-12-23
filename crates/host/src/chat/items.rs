@@ -415,6 +415,7 @@ mod tests {
         }
     }
 
+    #[allow(unnameable_test_items)]
     #[test]
     fn reasoning_grows_its_own_row_and_the_reply_starts_another() {
         let mut items = Vec::new();
@@ -428,6 +429,7 @@ mod tests {
                 Item::Assistant("Done.".into())
             ]
         );
+        #[allow(dead_code, unnameable_test_items)]
         #[test]
         fn what_memory_had_on_a_request_comes_back_as_its_own_row_not_as_something_the_person_said()
         {
@@ -446,6 +448,7 @@ mod tests {
             assert!(matches!(&items[2], Item::Assistant(_)));
         }
 
+        #[allow(dead_code)]
         #[test]
         fn a_question_open_when_the_app_closed_comes_back_open_and_an_answered_one_does_not() {
             use vivianne_core::{Message, Role, ToolCall};

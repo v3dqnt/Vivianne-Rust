@@ -44,6 +44,7 @@ impl ReadThread {
 
 #[async_trait]
 impl Tool for ListThreads {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "list_threads"
     }
@@ -75,6 +76,7 @@ impl Tool for ListThreads {
 
 #[async_trait]
 impl Tool for ReadThread {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "read_thread"
     }
@@ -91,6 +93,7 @@ impl Tool for ReadThread {
         }))
     }
 
+    #[allow(clippy::format_push_string)]
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
         let id = args["id"].as_str().unwrap_or_default();
         // Only this project's conversations: an id from another project reads as if there were none.
@@ -167,6 +170,7 @@ fn search(workspace: String, words: String, limit: usize) -> Result<Value, Strin
 
 #[async_trait]
 impl Tool for SearchThreads {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "search_threads"
     }

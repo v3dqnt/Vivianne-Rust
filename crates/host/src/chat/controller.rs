@@ -399,6 +399,16 @@ impl Chat {
         });
     }
 
+    /// Sends each changed item once and clears the list.
+    fn tell_updates(&self, items: &[Item], changed: &mut Vec<usize>) {
+        for index in changed.drain(..) {
+            self.tell(ChatUpdate::Updated {
+                index,
+                item: items[index].clone(),
+            });
+        }
+    }
+
     async fn follow(self: Arc<Self>, run: Run, number: u64) {
         let Run { mut events, done } = run;
         let mut recorded = vivianne_ai::inference::usage_store::version();
@@ -408,6 +418,7 @@ impl Chat {
             while let Ok(more) = events.try_recv() {
                 batch.push(more);
             }
+            let mut changed: Vec<usize> = Vec::new();
             {
                 let mut state = self.lock();
                 if state.run != number {
@@ -438,16 +449,20 @@ impl Chat {
                     match items::apply(&mut state.items, event) {
                         Change::Nothing => {}
                         Change::Appended => {
+                            self.tell_updates(&state.items, &mut changed);
                             if let Some(item) = state.items.last() {
                                 self.tell(ChatUpdate::Appended(item.clone()));
                             }
                         }
+                        // Many pieces of one reply arrive in a batch: the item is sent once, as it stands at the end.
                         Change::Updated(index) => {
-                            let item = state.items[index].clone();
-                            self.tell(ChatUpdate::Updated { index, item });
+                            if !changed.contains(&index) {
+                                changed.push(index);
+                            }
                         }
                     }
                 }
+                self.tell_updates(&state.items, &mut changed);
             }
             // Each model call, a subagent's too, is on record as it ends.
             let now = vivianne_ai::inference::usage_store::version();

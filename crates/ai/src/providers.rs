@@ -147,10 +147,6 @@ impl Hub {
 
     // ── ChatGPT plan ────────────────────────────────────────────────────────
 
-    pub async fn chatgpt_status(&self) -> ChatGptStatus {
-        chatgpt::status(&self.events).await
-    }
-
     pub async fn chatgpt_sign_in(&self) -> Result<ChatGptStatus, String> {
         chatgpt::sign_in(&self.events).await
     }

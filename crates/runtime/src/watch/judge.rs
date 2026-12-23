@@ -20,6 +20,7 @@ const SURE: f64 = 0.7;
 const WAIT: Duration = Duration::from_millis(400);
 
 /// A yes or no from System One about `text`, else `rules`.
+#[allow(clippy::collapsible_if)]
 pub async fn yes_no(question: &str, text: &str, rules: bool) -> Verdict {
     if cfg!(test) {
         return Verdict {

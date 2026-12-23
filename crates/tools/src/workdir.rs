@@ -79,12 +79,14 @@ impl WorkingDirectory {
     }
 
     /// Goes back to the project's folder.
+    #[allow(clippy::assigning_clones)]
     pub fn reset(&self) {
         *self.current.lock().unwrap_or_else(PoisonError::into_inner) = self.root.clone();
     }
 
     /// Enters `path` (relative to the current directory, or absolute) if it is an existing folder inside the project.
     /// Returns the new directory; on a refusal nothing changes.
+    #[allow(clippy::assigning_clones)]
     pub fn enter(&self, path: &str) -> Result<PathBuf, String> {
         if path.trim().is_empty() {
             return Err("working_directory needs a non-empty path".into());

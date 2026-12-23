@@ -3,6 +3,7 @@ use vivianne_core::{Message, Role, ToolCall};
 
 use super::*;
 
+#[allow(clippy::default_trait_access)]
 fn thread(id: &str, age_days: u64) -> SavedThread {
     let at = 2_000_000_000;
     let mut history = vec![Message::new(

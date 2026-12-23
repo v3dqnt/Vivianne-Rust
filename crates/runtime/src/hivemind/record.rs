@@ -81,6 +81,7 @@ pub fn fingerprint(thread: &SavedThread) -> String {
     hex(&hash.finalize()[..12])
 }
 
+#[allow(clippy::format_collect)]
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -199,6 +200,7 @@ a key or a number that identifies anyone; keep the placeholders as they are.";
 
 /// The session as the model that reconstructs it is shown it, within `max` characters.
 #[must_use]
+#[allow(clippy::format_collect, clippy::format_push_string)]
 pub fn transcript(record: &Record, max: usize) -> String {
     let mut out = String::new();
     for m in &record.messages {

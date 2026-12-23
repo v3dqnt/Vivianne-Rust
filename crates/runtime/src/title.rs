@@ -17,6 +17,7 @@ const MAX_CHARS: usize = 48;
 /// What was asked, cleaned into something that reads as a title: the app's own markers, code fences, links and
 /// markdown gone, the first sentence only, cut at a word, never in the middle of one.
 #[must_use]
+#[allow(clippy::single_match_else)]
 pub fn fallback_title(text: &str) -> String {
     // A title is shown: a credential in the first message stays masked in it.
     let mut s = crate::secrets::mask(text);

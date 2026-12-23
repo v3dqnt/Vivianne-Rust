@@ -45,6 +45,7 @@ pub fn run(sub: &str, mut args: Vec<String>, json_out: bool, folder: &str) -> Re
     }
 }
 
+#[allow(clippy::format_collect, clippy::format_push_string)]
 fn search(
     query: &Query,
     args: &mut Vec<String>,
@@ -145,6 +146,7 @@ fn trace(query: &Query, args: &mut Vec<String>, json_out: bool, folder: &str) ->
     Ok(())
 }
 
+#[allow(clippy::cast_possible_truncation, clippy::format_collect)]
 fn event(query: &Query, args: &mut Vec<String>, json_out: bool, folder: &str) -> Result<(), Usage> {
     let before = number("--before", take_value(args, "--before")?)?.unwrap_or(0);
     let after = number("--after", take_value(args, "--after")?)?.unwrap_or(0);
@@ -181,6 +183,7 @@ fn event(query: &Query, args: &mut Vec<String>, json_out: bool, folder: &str) ->
     Ok(())
 }
 
+#[allow(clippy::semicolon_if_nothing_returned, clippy::single_match_else)]
 fn export_cmd(query: &Query, args: &mut Vec<String>, folder: &str) -> Result<(), Usage> {
     let out_file = take_value(args, "--out")?;
     let format = take_value(args, "--format")?.unwrap_or_else(|| "jsonl".to_owned());

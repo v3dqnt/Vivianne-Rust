@@ -3,6 +3,7 @@ use vivianne_core::{Message, Role, ToolCall};
 
 use super::*;
 
+#[allow(clippy::default_trait_access)]
 fn thread(id: &str) -> SavedThread {
     let mut call = Message::new(Role::Assistant, "Looking");
     call.tool_calls = vec![
