@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use vivianne_projects::about::searchable;
 use vivianne_projects::model::Project;
 
-pub(crate) const SCHEMA_VERSION: i64 = 8;
+pub(crate) const SCHEMA_VERSION: i64 = 10;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE projects (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, listed INTEGER NOT NULL,
@@ -110,6 +110,25 @@ fn to_eight(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     )
 }
 
+/// 8 to 9: synced conversations.
+fn to_nine(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE threads (member TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL,
+             title TEXT NOT NULL, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL, body BLOB NOT NULL,
+             PRIMARY KEY (member, id));",
+    )
+}
+
+/// 9 to 10: usage as devices report it.
+fn to_ten(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE usage (member TEXT NOT NULL, device TEXT NOT NULL, day TEXT NOT NULL, model TEXT NOT NULL,
+             requests INTEGER NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL,
+             cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, cost_micros INTEGER NOT NULL,
+             cost_partial INTEGER NOT NULL, PRIMARY KEY (member, device, day, model));",
+    )
+}
+
 /// Makes the tables of a new file (`version` 0), or brings an older one up, in one transaction.
 pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Result<()> {
     if version >= SCHEMA_VERSION {
@@ -140,6 +159,12 @@ pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Re
     }
     if version < 8 {
         to_eight(&tx)?;
+    }
+    if version < 9 {
+        to_nine(&tx)?;
+    }
+    if version < 10 {
+        to_ten(&tx)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()

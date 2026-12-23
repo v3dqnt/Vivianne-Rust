@@ -18,6 +18,8 @@
 
 - `0011_friends.sql`: friend requests and friendships. Run after 10.
 - `0012_swarm_role_grant.sql`: a signed-in user can no longer ask another member's role directly. Run after 11.
+- `0013_usage.sql`: the model usage each of a person's devices reports, one row per day and model. Run after 12.
+- `0014_threads.sql`: conversations a person chose to sync, compressed. Run after 13.
 
 **Not in place yet:** nothing sets `repository_verified`, so the main-branch news 0010 guards is never delivered.
 

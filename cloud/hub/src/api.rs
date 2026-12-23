@@ -223,6 +223,14 @@ fn route<B: Backend>(
     {
         return done;
     }
+    if let Some(done) =
+        crate::threads_api::route(projects.store, &call.user, call.now, segments, request)
+    {
+        return done;
+    }
+    if let Some(done) = crate::usage_api::route(projects.store, &call.user, segments, request) {
+        return done;
+    }
     Ok(match (request.method, segments) {
         ("GET", ["v1", "me"]) => me(projects.store, &call.user)?,
         ("PUT", ["v1", "me"]) => {

@@ -600,3 +600,7 @@ mod showcase;
 #[cfg(test)]
 #[path = "postgres_tests.rs"]
 mod tests;
+#[path = "postgres_threads.rs"]
+mod threads_on_postgres;
+#[path = "postgres_usage.rs"]
+mod usage_on_postgres;

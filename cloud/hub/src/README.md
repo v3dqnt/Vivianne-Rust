@@ -1,5 +1,7 @@
 # hub/src
 
+- `threads.rs`, `threads_api.rs`, `postgres_threads.rs`: synced conversations, each reachable only by its owner.
+- `usage.rs`, `usage_api.rs`, `postgres_usage.rs`: usage as a person's devices report it; never billing.
 - `backend.rs`: what request handling needs from storage.
 - `postgres.rs`: the same on Postgres (feature `postgres`); `postgres_tests.rs` needs a database.
   The workspace checks do not build it: also run `cargo test -p vivianne-hub --features postgres` and
