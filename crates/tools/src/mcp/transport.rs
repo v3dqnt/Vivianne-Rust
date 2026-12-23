@@ -92,6 +92,19 @@ impl McpConnection {
             McpTransportConfig::Http { url, headers } => {
                 let client = reqwest::Client::builder()
                     .timeout(timeout)
+                    // The person's headers may hold a key, which must not follow an answer to another host.
+                    .redirect(reqwest::redirect::Policy::custom(|next| {
+                        let same = next.previous().last().is_some_and(|from| {
+                            from.host_str() == next.url().host_str()
+                                && (next.url().scheme() == "https"
+                                    || from.origin() == next.url().origin())
+                        });
+                        if same && next.previous().len() < 5 {
+                            next.follow()
+                        } else {
+                            next.stop()
+                        }
+                    }))
                     .build()
                     .map_err(|e| e.to_string())?;
                 Inner::Http {
@@ -185,7 +198,7 @@ impl McpConnection {
                 if let Some(name) = auth {
                     if let Some((k, v)) = crate::connections::auth_header(name, false).await? {
                         req = req.header(k, v);
-                    } else if let Some(tokens) = super::oauth::load_tokens_for(name).await {
+                    } else if let Some(tokens) = super::oauth::load_tokens_for(name, url).await {
                         req =
                             req.header("Authorization", format!("Bearer {}", tokens.access_token));
                     }
@@ -263,7 +276,7 @@ impl McpConnection {
                 if let Some(name) = auth {
                     if let Some((k, v)) = crate::connections::auth_header(name, false).await? {
                         req = req.header(k, v);
-                    } else if let Some(tokens) = super::oauth::load_tokens_for(name).await {
+                    } else if let Some(tokens) = super::oauth::load_tokens_for(name, url).await {
                         req =
                             req.header("Authorization", format!("Bearer {}", tokens.access_token));
                     }

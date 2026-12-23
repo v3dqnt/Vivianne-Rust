@@ -206,7 +206,8 @@ impl Tool for WorkingDirectoryTool {
     }
 
     async fn execute(&self, args: &Value, _cwd: &str) -> ToolResult {
-        match args.get("path").and_then(Value::as_str) {
+        let path = args.get("path").and_then(Value::as_str);
+        match path.filter(|path| !path.trim().is_empty()) {
             None => ToolResult::ok(format!(
                 "Working directory: {}",
                 self.directory.get().display()

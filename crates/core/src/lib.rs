@@ -1,6 +1,7 @@
 //! Domain types shared by every crate: threads, messages, tool calls, ids.
 //! No I/O and no async here; this crate stays dependency-light on purpose.
 
+pub mod guarded;
 pub mod advisors;
 pub mod attachment;
 pub mod context;
@@ -69,7 +70,9 @@ pub const APPROVE_PLAN_MESSAGE: &str = "Go ahead with the plan.";
 
 /// Tools that only look. Anything not named here (a new tool, an editing one such as `lsp_edit`) counts as one that
 /// changes things: a list of what is safe fails closed, a list of what is dangerous fails open.
-const LOOK_ONLY_TOOLS: [&str; 39] = [
+const LOOK_ONLY_TOOLS: [&str; 40] = [
+    // Shows the model more of the tools it has; each of those is still judged by its own name.
+    "more_tools",
     // Asking the person changes nothing; it is the one way Plan mode may reach them.
     "ask",
     "consult_advisor",

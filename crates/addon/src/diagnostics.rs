@@ -56,6 +56,15 @@ pub fn skills_page(workspace: Option<String>) -> napi::Result<String> {
     crate::chat::json(&vivianne_host::settings::skills::list(workspace.as_deref()))
 }
 
+/// The skills that fit `query`, best first, as JSON rows.
+#[napi(catch_unwind)]
+pub fn skills_search(workspace: Option<String>, query: String) -> napi::Result<String> {
+    crate::chat::json(&vivianne_host::settings::skills::search(
+        workspace.as_deref(),
+        &query,
+    ))
+}
+
 #[napi(catch_unwind)]
 pub fn set_skill_enabled(name: String, on: bool) -> napi::Result<()> {
     vivianne_host::settings::skills::set_enabled(&name, on).map_err(failed)

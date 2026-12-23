@@ -89,6 +89,11 @@ pub fn set_economy_tools(on: bool) -> AsyncTask<Job> {
 }
 
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_tool_profile(profile: String) -> AsyncTask<Job> {
+    change(move || reliability::set_tool_profile(profile))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn set_reflect_on_use(on: bool) -> AsyncTask<Job> {
     change(move || reliability::set_reflect_on_use(on))
 }

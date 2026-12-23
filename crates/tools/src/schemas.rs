@@ -198,12 +198,12 @@ pub fn definitions() -> Vec<serde_json::Value> {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "sessionId": { "type": "string", "description": "Terminal session id returned by terminal_open or terminal_list." },
+                    "sessionId": { "type": "string", "description": "Terminal session id returned by terminal_open or terminal_list. Not needed when only one is open." },
                     "text": { "type": "string", "description": "UTF-8 text to write to the terminal." },
                     "submit": { "type": "boolean", "description": "Submit Enter after text (default true). Set false for control characters or incomplete REPL input." },
                     "run_in_background": { "type": "boolean", "description": "Return a job id immediately; collect with job_output or stop with job_kill." }
                 },
-                "required": ["sessionId", "text"]
+                "required": ["text"]
             }
         }),
         serde_json::json!({

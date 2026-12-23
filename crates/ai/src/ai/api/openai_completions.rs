@@ -10,21 +10,23 @@
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::events::Events;
 use futures::StreamExt;
 use serde_json::Value;
-use crate::events::Events;
 
 use crate::ai::api::openai_prompt_cache::clamp_openai_prompt_cache_key;
 use crate::ai::api::openai_shared::{
-    map_stop_reason, parse_sse_data, resolve_api_key, ChatCompletionChunk,
-    ChatCompletionRequest, ChatMessage, ChatMessageContent, ChatTool, ChatToolCall,
-    ChatToolDefinition, ContentPart, ImageUrl, StreamOptions as StreamOptsBody,
+    ChatCompletionChunk, ChatCompletionRequest, ChatMessage, ChatMessageContent, ChatTool,
+    ChatToolCall, ChatToolDefinition, ContentPart, ImageUrl, StreamOptions as StreamOptsBody,
+    map_stop_reason, parse_sse_data, resolve_api_key,
 };
-use crate::ai::api::transform_messages::{transform_messages, TransformOptions};
+use crate::ai::api::transform_messages::{TransformOptions, transform_messages};
 use crate::ai::types::{
     AssistantMessage, Context, CostBreakdown, MessageContent, StreamTokenEvent, ToolCall, Usage,
 };
-use crate::ai::utils::{format_provider_error, normalize_provider_error, strip_leaked_tool_call_json};
+use crate::ai::utils::{
+    format_provider_error, normalize_provider_error, strip_leaked_tool_call_json,
+};
 
 // ─── Options ────────────────────────────────────────────────────────────────
 
@@ -89,10 +91,12 @@ fn build_chat_messages(context: &Context) -> Vec<ChatMessage> {
                             MessageContent::Text { text } => {
                                 Some(ContentPart::Text { text: text.clone() })
                             }
-                            MessageContent::Image { url, base64, media_type } => {
-                                let url_str = if let (Some(mt), Some(b64)) =
-                                    (media_type, base64)
-                                {
+                            MessageContent::Image {
+                                url,
+                                base64,
+                                media_type,
+                            } => {
+                                let url_str = if let (Some(mt), Some(b64)) = (media_type, base64) {
                                     format!("data:{};base64,{}", mt, b64)
                                 } else {
                                     url.clone().unwrap_or_default()
@@ -195,14 +199,22 @@ fn build_chat_messages(context: &Context) -> Vec<ChatMessage> {
                     .content_blocks
                     .iter()
                     .filter_map(|b| {
-                        if let MessageContent::Image { url, base64, media_type } = b {
+                        if let MessageContent::Image {
+                            url,
+                            base64,
+                            media_type,
+                        } = b
+                        {
                             let url_str = if let (Some(mt), Some(b64)) = (media_type, base64) {
                                 format!("data:{};base64,{}", mt, b64)
                             } else {
                                 url.clone().unwrap_or_default()
                             };
                             Some(ContentPart::ImageUrl {
-                                image_url: ImageUrl { url: url_str, detail: Some("auto".to_string()) },
+                                image_url: ImageUrl {
+                                    url: url_str,
+                                    detail: Some("auto".to_string()),
+                                },
                             })
                         } else {
                             None
@@ -237,7 +249,10 @@ fn build_chat_tools(tools: &[Value]) -> Vec<ChatTool> {
         .iter()
         .filter_map(|t| {
             let name = t.get("name")?.as_str()?.to_string();
-            let description = t.get("description").and_then(|d| d.as_str()).map(String::from);
+            let description = t
+                .get("description")
+                .and_then(|d| d.as_str())
+                .map(String::from);
             let parameters = t
                 .get("parameters")
                 .or_else(|| t.get("input_schema"))
@@ -275,18 +290,19 @@ fn build_request_body(
         model: model_id.to_string(),
         messages,
         stream: true,
-        stream_options: Some(StreamOptsBody { include_usage: true }),
+        stream_options: Some(StreamOptsBody {
+            include_usage: true,
+        }),
         max_tokens: None,
         max_completion_tokens: options.max_tokens,
         temperature: options.temperature,
         tools,
-        tool_choice: options.tool_choice.as_ref().and_then(|tc| {
-            serde_json::from_value(tc.clone()).ok()
-        }),
+        tool_choice: options
+            .tool_choice
+            .as_ref()
+            .and_then(|tc| serde_json::from_value(tc.clone()).ok()),
         reasoning_effort: options.reasoning_effort.clone(),
-        prompt_cache_key: clamp_openai_prompt_cache_key(
-            options.session_id.as_deref(),
-        ),
+        prompt_cache_key: clamp_openai_prompt_cache_key(options.session_id.as_deref()),
         mistral_prompt_cache_key: None,
         prompt_mode: None,
         mistral_reasoning_effort: None,
@@ -466,7 +482,7 @@ pub async fn stream_chat_completions(
         let status = response.status();
 
         if status.as_u16() == 402 && !retried_for_credits {
-            let body_text = response.text().await.unwrap_or_default();
+            let body_text = crate::ai::http::error_text(response).await;
             if let Some(affordable) = parse_openrouter_affordable_tokens(&body_text) {
                 if affordable > 0 {
                     retried_for_credits = true;
@@ -483,7 +499,8 @@ pub async fn stream_chat_completions(
     };
 
     if !status.is_success() {
-        let body_text = response.text().await.unwrap_or_default();
+        let wait = crate::ai::http::wait_said(response.headers());
+        let body_text = crate::ai::http::error_text(response).await;
         // A 402 that's STILL happening after retrying at the account's own
         // stated affordable budget means the balance is exhausted, not just
         // the request being too greedy — say that plainly instead of a raw
@@ -512,7 +529,7 @@ pub async fn stream_chat_completions(
             Some(body_text),
             format!("HTTP {}", status),
         );
-        let msg = format_provider_error(&norm, Some("OpenAI API error"));
+        let msg = format_provider_error(&norm, Some("OpenAI API error")) + &wait;
         return emit_err(&msg);
     }
 
@@ -558,7 +575,8 @@ pub async fn stream_chat_completions(
                 // Process complete lines
                 let mut consumed = 0;
                 while let Some(offset) = buffer[consumed..].iter().position(|b| *b == b'\n') {
-                    let line = String::from_utf8_lossy(&buffer[consumed..consumed + offset]).into_owned();
+                    let line =
+                        String::from_utf8_lossy(&buffer[consumed..consumed + offset]).into_owned();
                     consumed += offset + 1;
 
                     if let Some(data) = parse_sse_data(&line) {
@@ -570,7 +588,8 @@ pub async fn stream_chat_completions(
                         // Some providers (e.g. OpenRouter) return a JSON error object
                         // as the response body even on HTTP 200. Surface it immediately.
                         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
-                            if let Some(msg) = v.get("error")
+                            if let Some(msg) = v
+                                .get("error")
                                 .and_then(|e| e.get("message"))
                                 .and_then(|m| m.as_str())
                             {
@@ -739,16 +758,12 @@ fn apply_chunk(
 
             if let Some(ref func) = tc_delta.function {
                 if let Some(ref args) = func.arguments {
-                    let partial = state
+                    // Read once, when they are whole (`finalize_output`).
+                    state
                         .tool_partial_args
                         .entry(idx)
-                        .or_default();
-                    partial.push_str(args);
-
-                    // Try to parse partial JSON
-                    if let Ok(v) = serde_json::from_str(partial) {
-                        entry.arguments = v;
-                    }
+                        .or_default()
+                        .push_str(args);
                 }
             }
         }
@@ -794,7 +809,9 @@ fn finalize_output(output: &mut AssistantMessage, state: &StreamState) {
     // tool_calls delta — strip the leaked JSON so it never reaches the UI.
     let final_text = strip_leaked_tool_call_json(&final_text);
     if !final_text.is_empty() {
-        output.content.push(MessageContent::Text { text: final_text });
+        output
+            .content
+            .push(MessageContent::Text { text: final_text });
     }
 
     let mut indices: Vec<u32> = state.tool_calls.keys().copied().collect();
@@ -802,11 +819,20 @@ fn finalize_output(output: &mut AssistantMessage, state: &StreamState) {
     for idx in indices {
         if let Some(tc) = state.tool_calls.get(&idx) {
             let mut tc = tc.clone();
+            if let Some(args) = state
+                .tool_partial_args
+                .get(&idx)
+                .and_then(|text| serde_json::from_str(text).ok())
+            {
+                tc.arguments = args;
+            }
             // Arguments that never parsed are `{}` here. With the harness's repair on, leaked closing tags and missing
             // closers after a finished value are mended; a value cut off in the middle never is.
             if vivianne_lab::harness().repair.tool_call_json {
                 let text = state.tool_partial_args.get(&idx).map_or("", String::as_str);
-                if !text.trim().is_empty() && serde_json::from_str::<serde_json::Value>(text).is_err() {
+                if !text.trim().is_empty()
+                    && serde_json::from_str::<serde_json::Value>(text).is_err()
+                {
                     if let Some(mended) = super::json_repair::repair(text) {
                         tc.arguments = mended;
                     }
@@ -896,14 +922,20 @@ mod function_state_error_tests {
         let body = r#"{"status":400,"title":"Bad Request","detail":"Function id '87ea0ddc-cff1-4bca-bf8b-3bd98a35ddd0': DEGRADED function cannot be invoked"}"#;
         assert_eq!(
             parse_function_state_error(body).as_deref(),
-            Some("Function id '87ea0ddc-cff1-4bca-bf8b-3bd98a35ddd0': DEGRADED function cannot be invoked")
+            Some(
+                "Function id '87ea0ddc-cff1-4bca-bf8b-3bd98a35ddd0': DEGRADED function cannot be invoked"
+            )
         );
     }
 
     #[test]
     fn parses_the_original_function_not_found_404_shape() {
         let body = r#"{"status":404,"title":"Not Found","detail":"Function '23d4f03a-b8a6-4adb-a183-7daa083a09cc': Not found for account 'zAsFL7ClG2WADppS1pVwPdt_H5s96HFGhrDKAS8pMnQ'"}"#;
-        assert!(parse_function_state_error(body).unwrap().contains("Not found for account"));
+        assert!(
+            parse_function_state_error(body)
+                .unwrap()
+                .contains("Not found for account")
+        );
     }
 
     #[test]
@@ -914,7 +946,8 @@ mod function_state_error_tests {
 
     #[test]
     fn returns_none_when_detail_does_not_mention_a_function() {
-        let body = r#"{"status":400,"title":"Bad Request","detail":"The model parameter is required"}"#;
+        let body =
+            r#"{"status":400,"title":"Bad Request","detail":"The model parameter is required"}"#;
         assert_eq!(parse_function_state_error(body), None);
     }
 
@@ -941,7 +974,8 @@ mod stream_fixture_tests {
         output.error_message = None;
         let mut events = Vec::new();
         for c in chunks {
-            let chunk: ChatCompletionChunk = serde_json::from_str(c).unwrap_or_else(|e| panic!("bad fixture {c}: {e}"));
+            let chunk: ChatCompletionChunk =
+                serde_json::from_str(c).unwrap_or_else(|e| panic!("bad fixture {c}: {e}"));
             events.extend(apply_chunk(&chunk, &mut state, &mut output, "s1"));
         }
         finalize_output(&mut output, &state);
@@ -950,13 +984,40 @@ mod stream_fixture_tests {
     }
 
     fn text_of(m: &AssistantMessage) -> String {
-        m.content.iter().filter_map(|c| if let MessageContent::Text { text } = c { Some(text.as_str()) } else { None }).collect()
+        m.content
+            .iter()
+            .filter_map(|c| {
+                if let MessageContent::Text { text } = c {
+                    Some(text.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
     fn thinking_of(m: &AssistantMessage) -> String {
-        m.content.iter().filter_map(|c| if let MessageContent::Thinking { thinking, .. } = c { Some(thinking.as_str()) } else { None }).collect()
+        m.content
+            .iter()
+            .filter_map(|c| {
+                if let MessageContent::Thinking { thinking, .. } = c {
+                    Some(thinking.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
     fn calls_of(m: &AssistantMessage) -> Vec<ToolCall> {
-        m.content.iter().filter_map(|c| if let MessageContent::ToolCall(t) = c { Some(t.clone()) } else { None }).collect()
+        m.content
+            .iter()
+            .filter_map(|c| {
+                if let MessageContent::ToolCall(t) = c {
+                    Some(t.clone())
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     #[test]
@@ -1001,7 +1062,10 @@ mod stream_fixture_tests {
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].id, "call_a");
         assert_eq!(calls[0].name, "read");
-        assert_eq!(calls[0].arguments, serde_json::json!({ "path": "src/main.rs" }));
+        assert_eq!(
+            calls[0].arguments,
+            serde_json::json!({ "path": "src/main.rs" })
+        );
         assert_eq!(m.stop_reason, "tool_calls");
     }
 
@@ -1025,7 +1089,11 @@ mod stream_fixture_tests {
             r#"{"choices":[{"delta":{"reasoning_content":"I should read the file first."}}]}"#,
             r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"read","arguments":"{\"path\":\"x\"}"}}]},"finish_reason":"tool_calls"}]}"#,
         ]);
-        assert_eq!(text_of(&m), "", "no answer text: the model only called a tool");
+        assert_eq!(
+            text_of(&m),
+            "",
+            "no answer text: the model only called a tool"
+        );
         assert_eq!(thinking_of(&m), "I should read the file first.");
         assert_eq!(calls_of(&m).len(), 1);
     }
@@ -1063,7 +1131,8 @@ mod stream_fixture_tests {
 
     #[test]
     fn length_is_reported_as_length() {
-        let (m, _) = run(&[r#"{"choices":[{"delta":{"content":"cut off"},"finish_reason":"length"}]}"#]);
+        let (m, _) =
+            run(&[r#"{"choices":[{"delta":{"content":"cut off"},"finish_reason":"length"}]}"#]);
         assert_eq!(m.stop_reason, "length");
         assert_eq!(text_of(&m), "cut off");
     }

@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub use guard::{call_guarded, refuse_secret};
+pub use guard::{call_guarded, looks_like_secret, refuse_secret};
 pub use install::{Release, download, find_release, installed_binary, status};
 
 use crate::mcp::{McpServerConfig, McpTransportConfig};

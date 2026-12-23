@@ -7,6 +7,21 @@ use vivianne_core::attachment::{AttachmentRef, MediaType};
 use vivianne_core::context::ContextSource;
 use vivianne_tools::pictures::Picture;
 
+/// The name every picture a tool saw is kept under.
+pub const NAME: &str = "screen";
+
+/// Whether the app added `message` to show the model what a tool saw. Such a message is private to the moment, like
+/// the tool results that name the desktop.
+#[must_use]
+pub fn is_seen(message: &Message) -> bool {
+    message.context.is_some()
+        && !message.attachments.is_empty()
+        && message
+            .attachments
+            .iter()
+            .all(|a| matches!(a, AttachmentRef::Image(i) if i.name.as_deref() == Some(NAME)))
+}
+
 /// One message with every picture that could be kept, or `None` if there is nothing to show.
 #[must_use]
 pub fn message(store: &Store, pictures: Vec<Picture>) -> Option<Message> {
@@ -21,7 +36,7 @@ pub fn message(store: &Store, pictures: Vec<Picture>) -> Option<Message> {
         let saved = store.save_image(&SaveImage {
             data: picture.bytes,
             media_type,
-            name: Some("screen".to_owned()),
+            name: Some(NAME.to_owned()),
         });
         match saved {
             Ok(image) => {
@@ -87,6 +102,30 @@ mod tests {
             caption: "x".into(),
         };
         assert!(message(&store, vec![bad]).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn what_the_screen_showed_is_not_kept_with_the_saved_thread() {
+        let (store, dir) = store();
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(PNG)
+            .expect("decodes");
+        let pic = Picture {
+            media_type: "image/png".into(),
+            bytes,
+            caption: "The screen, 1x1.".into(),
+        };
+        let seen = message(&store, vec![pic]).expect("a message");
+        assert!(is_seen(&seen));
+        let kept = crate::history::without_desktop_content(&[seen]);
+        assert!(
+            kept[0].attachments.is_empty(),
+            "no reference to the picture"
+        );
+        assert_eq!(kept[0].text, crate::history::DESKTOP_NOT_KEPT);
+        let typed = Message::new(vivianne_core::Role::User, "hi");
+        assert!(!is_seen(&typed));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -120,7 +120,11 @@ where
             Err(failure) => failure,
         };
         let plan = plan(&failure);
-        let delay = plan.backoff.delay(attempt, random_spread());
+        // The provider knows when it will answer again better than a guess does, sooner or later than it.
+        let delay = failure
+            .wait_said()
+            .map(|wait| wait.max(Duration::from_millis(200)))
+            .unwrap_or_else(|| plan.backoff.delay(attempt, random_spread()));
         let out_of_time = started.elapsed() + delay > budget;
         if attempt > plan.retries || out_of_time {
             return Err(Stopped::Failed(failure));
@@ -144,6 +148,43 @@ mod tests {
     use std::cell::Cell;
 
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wait_the_provider_names_is_kept_to_and_one_past_the_budget_is_not_waited_for() {
+        let run = |said: &'static str| async move {
+            let (started, tries) = (Instant::now(), Cell::new(0));
+            let policy = RetryPolicy {
+                budget: Duration::from_secs(60),
+                ..RetryPolicy::default()
+            };
+            let ended = retry(
+                &policy,
+                &CancellationToken::new(),
+                |_| {},
+                |_| {
+                    tries.set(tries.get() + 1);
+                    let first = tries.get() == 1;
+                    async move {
+                        if first {
+                            Err(Failure::from_message(said))
+                        } else {
+                            Ok(())
+                        }
+                    }
+                },
+            )
+            .await;
+            (ended.is_ok(), started.elapsed().as_secs(), tries.get())
+        };
+        assert_eq!(
+            run("API error 429 Too Many Requests; retry after 7s: rate limit").await,
+            (true, 7, 2)
+        );
+        assert_eq!(
+            run("API error 429 Too Many Requests; retry after 900s: rate limit").await,
+            (false, 0, 1)
+        );
+    }
 
     const RATE_LIMIT: &str = "429 Too Many Requests: rate limit exceeded";
 

@@ -97,6 +97,7 @@ export const native = require('../../native/vivianne.node') as {
   restoreArchivedThread(id: string): Promise<string>
   setReflectOnUse(on: boolean): Promise<string>
   setEconomyTools(on: boolean): Promise<string>
+  setToolProfile(profile: string): Promise<string>
   setHivemind(on: boolean): Promise<string>
   setHivemindModel(text: string): Promise<string>
   exportHivemind(): string
@@ -205,6 +206,7 @@ export const native = require('../../native/vivianne.node') as {
   importSession(agent: string, session: string, title: string, workspace: string): Promise<string>
   sharingPage(): Promise<string>
   skillsPage(workspace?: string | null): string
+  skillsSearch(workspace: string | null, query: string): string
   setSkillEnabled(name: string, on: boolean): void
   setSharing(on: boolean): Promise<string>
   setReportAddress(address: string): Promise<string>
@@ -366,5 +368,5 @@ export const native = require('../../native/vivianne.node') as {
   stopVoice(): void
   answerVoice(callId: string, text: string): void
   voiceRunning(): boolean
-}
   reportVoice(text: string): void
+}

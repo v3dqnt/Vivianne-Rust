@@ -160,6 +160,7 @@ async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
     {
         agent = agent.with_changes(std::sync::Arc::new(recorder));
     }
+    agent = vivianne_runtime::attachments::equip(agent);
     agent = memory.attach(vivianne_runtime::edits::attach(agent, &workdir));
     // A question needs a person at the keyboard; a piped run decides for itself.
     if std::io::stdin().is_terminal() {

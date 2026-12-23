@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use vivianne_providers::acp::{
-    Acp, AcpEvent, DELEGATED, Outcome, PromptPart, TurnEnd, TurnRequest,
+    Acp, AcpEvent, DELEGATED, Outcome, PromptPart, TurnEnd, TurnRequest, changes_what_runs,
 };
 
 use super::metering;
@@ -109,7 +109,11 @@ pub(super) async fn drive(agents: Arc<dyn CodingAgents>, job: CodingJob, handle:
     let answer = async {
         while let Some(event) = seen.recv().await {
             match event {
-                AcpEvent::Permission(request) => request.answer(allow),
+                // Nobody is watching a job, so what a person must be asked about is a no.
+                AcpEvent::Permission(request) => {
+                    let asks = changes_what_runs(&request.tool.name, &request.tool.args);
+                    request.answer(allow && !asks);
+                }
                 AcpEvent::ToolStart { .. } => handle.count_tool_call(),
                 AcpEvent::Usage(spent) => metering::record(&handle.thread, &spent).await,
                 _ => {}

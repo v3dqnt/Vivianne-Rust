@@ -18,6 +18,8 @@ export interface UpdateStatus {
   message: string
 }
 
+export type ToolProfile = 'lean' | 'standard' | 'full'
+
 export interface Reliability {
   /** What to do about each kind of failure: tries, waits, and where to go after. */
   rules: {
@@ -42,6 +44,7 @@ export interface Reliability {
   hivemindBytes: number
   reflectOnUse: boolean
   economyTools: boolean
+  toolProfile: ToolProfile
   archiveOldThreads: boolean
   archived: { id: string; title: string; daysLeft: number }[]
   tuningModel: string

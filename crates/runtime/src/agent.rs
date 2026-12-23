@@ -170,6 +170,8 @@ pub struct Agent {
     condensed: Option<crate::Condensed>,
     /// Where attached images and files are kept. Without it a message's attachments are not sent.
     attachments: Option<Arc<vivianne_attachments::Store>>,
+    /// Whether a model takes pictures; without it every model is taken to.
+    vision: Option<crate::attachments::Vision>,
 }
 
 /// Changes a tool's result after it ran and before the model sees it (to redact, to cut, to annotate).
@@ -287,6 +289,7 @@ impl Agent {
             condensed: None,
             context: Mutex::new(None),
             attachments: None,
+            vision: None,
         }
     }
 
@@ -453,7 +456,10 @@ impl Agent {
                 vivianne_context::file_ref::FILE_REFERENCE_PROMPT,
             );
         }
-        if self.tools.get("team_task_list").is_some() {
+        if self.tools.get("team_task_list").is_some()
+            && !(self.tools.get(vivianne_tools::on_demand::NAME).is_some()
+                && self.tools.on_demand().hides("team_task_list"))
+        {
             sections.set(
                 "team",
                 order::CONTEXT + 46,
@@ -670,6 +676,13 @@ impl Agent {
             .answer(id, answer)
     }
 
+    /// Opens the connection to the model's provider ahead of the first request.
+    pub async fn warm(&self) {
+        if let Some(target) = self.targets.first() {
+            target.provider.warm().await;
+        }
+    }
+
     /// Limits how long a tool call may run when the tool names no limit of its own.
     #[must_use]
     pub fn with_tool_timeout(mut self, limit: std::time::Duration) -> Self {
@@ -687,10 +700,14 @@ impl Agent {
     /// The tools the model is offered in `mode`.
     fn tool_specs(&self, mode: Mode) -> Vec<ToolSpec> {
         let profile = *self.profile.lock().unwrap_or_else(PoisonError::into_inner);
-        self.tools
+        let allowed = self
+            .tools
             .definitions()
             .into_iter()
             .filter(|d| mode.allows(&d.name))
+            .collect();
+        vivianne_tools::on_demand::shown(self.tools.on_demand(), mode == Mode::Auto, allowed)
+            .into_iter()
             .filter(|d| profile.is_none_or(|p| !crate::profiler::hides(&p, &d.name)))
             .map(|d| ToolSpec {
                 name: d.name,
@@ -775,6 +792,19 @@ impl Agent {
     pub fn with_attachments(mut self, store: Arc<vivianne_attachments::Store>) -> Self {
         self.attachments = Some(store);
         self
+    }
+
+    /// Says which models take pictures (provider id, model). One that does not gets a line naming the file instead.
+    #[must_use]
+    pub fn with_vision(mut self, vision: crate::attachments::Vision) -> Self {
+        self.vision = Some(vision);
+        self
+    }
+
+    /// The store attachments are read from, if one is set.
+    #[must_use]
+    pub fn attachment_store(&self) -> Option<&Arc<vivianne_attachments::Store>> {
+        self.attachments.as_ref()
     }
 
     pub fn with_max_steps(mut self, max_steps: usize) -> Self {
@@ -937,6 +967,9 @@ impl Agent {
         self.tools
             .working_directory()
             .replay(&crate::history::calls_with_outcomes(history));
+        for call in history.iter().flat_map(|m| &m.tool_calls) {
+            self.tools.on_demand().used(&call.name, &call.args);
+        }
         // Paths the tools used since the last model call: a folder they reach may hold instructions of its own.
         let mut touched: Vec<String> = Vec::new();
         for step in 1..=self.max_steps {
@@ -1288,7 +1321,13 @@ impl Agent {
     ) -> Result<Opened, ProviderError> {
         let projected = match &self.attachments {
             Some(store) => {
-                crate::attachments::project(store, history, target.provider.id(), cancel).await
+                let sees = history.iter().all(|m| m.attachments.is_empty())
+                    || self
+                        .vision
+                        .as_ref()
+                        .is_none_or(|v| v.sees(target.provider.id(), &target.model));
+                crate::attachments::project(store, history, target.provider.id(), sees, cancel)
+                    .await
             }
             None => crate::attachments::Projection {
                 messages: history.to_vec(),
@@ -1495,6 +1534,7 @@ impl Agent {
                 args: asked.args.clone(),
             },
         );
+        self.tools.on_demand().used(&asked.name, &asked.args);
         // The tunable layer's aliases and conversions come first, so that the check, the approval card, the path
         // guards and the tool all see the same arguments.
         let tuned = ToolCall {
@@ -1540,8 +1580,10 @@ impl Agent {
                 details: None,
             }
         } else if (mode.needs_approval(&call.name) && !runs_without_asking(&call.name)
-            // Leaving the standing sandbox mode is asked for whatever the approval mode is.
-            || matches!(asked, Ok(Some(_))))
+            // Leaving the standing sandbox mode is asked for whatever the approval mode is, and so is changing a file
+            // that decides what runs next.
+            || matches!(asked, Ok(Some(_)))
+            || changes_what_runs(call, &self.tools.working_directory().get()))
             && !self.approved(call, events).await
         {
             ToolResult {
@@ -1857,6 +1899,19 @@ fn send(events: &UnboundedSender<AgentEvent>, event: AgentEvent) {
 }
 
 /// Whether the user let the desktop or the browser act without asking (their own switches, apart from the mode).
+/// Whether the call changes a file that decides what runs next, or is a command that names one. `folder` is where its
+/// paths start.
+fn changes_what_runs(call: &ToolCall, folder: &std::path::Path) -> bool {
+    use vivianne_core::guarded::{arguments_name_one, command_names_one};
+    if matches!(call.name.as_str(), "shell" | "terminal_send") {
+        return ["command", "text"]
+            .iter()
+            .filter_map(|key| call.args[*key].as_str())
+            .any(command_names_one);
+    }
+    !vivianne_core::is_look_only(&call.name) && arguments_name_one(folder, &call.args)
+}
+
 fn runs_without_asking(name: &str) -> bool {
     (vivianne_core::is_computer_tool(name) && vivianne_tools::computer::auto())
         || vivianne_tools::browser::auto_approves(name)
@@ -2962,6 +3017,43 @@ mod tests {
         );
     }
 
+    /// A group's tool is left out of the request, runs all the same when it is called by name, and is sent from then on;
+    /// Plan mode refuses it whether its group is open or not.
+    #[tokio::test]
+    async fn a_tool_on_demand_is_sent_once_it_is_wanted_and_never_slips_past_the_mode() {
+        let build = |mode: Mode| {
+            let mut tools = Toolbox::new(std::path::Path::new("."));
+            tools.add(Echo);
+            tools.add(Sleepy("repo_clone", None, Duration::from_millis(1)));
+            let groups = tools.on_demand().clone();
+            tools.add(vivianne_tools::on_demand::MoreTools(groups));
+            let provider = Scripted::new(vec![
+                vec![bare_call("a", "repo_clone"), ChatEvent::Done],
+                vec![ChatEvent::Text("ok".into()), ChatEvent::Done],
+            ]);
+            let agent = Agent::new(provider.clone(), "m", None, tools);
+            agent.set_mode(mode);
+            (agent, provider)
+        };
+        let sent = |provider: &Scripted, step: usize| {
+            provider.seen.lock().unwrap()[step]
+                .tools
+                .iter()
+                .any(|t| t.name == "repo_clone")
+        };
+        let (agent, provider) = build(Mode::Auto);
+        let mut history = user("go");
+        run_with(agent, &mut history).await;
+        assert_eq!(tool_answers(&history), ["finished"]);
+        assert!(!sent(&provider, 0) && sent(&provider, 1));
+
+        let (agent, provider) = build(Mode::Plan);
+        let mut history = user("go");
+        run_with(agent, &mut history).await;
+        assert_ne!(tool_answers(&history), ["finished"]);
+        assert!(!sent(&provider, 0) && !sent(&provider, 1));
+    }
+
     #[test]
     fn an_agent_that_can_read_is_told_what_an_at_path_means() {
         let tools = Toolbox::coding(std::path::Path::new("."));
@@ -4015,7 +4107,7 @@ three
 /// task that will run later unattended shows when and what it will be told; a write says how much it writes.
 #[must_use]
 pub fn approval_title(call: &ToolCall) -> String {
-    let text = |k: &str| call.args[k].as_str().unwrap_or("").trim().to_owned();
+    let text = |k: &str| vivianne_core::guarded::seen(call.args[k].as_str().unwrap_or("").trim());
     let short = |t: &str, n: usize| {
         let mut cut: String = t.chars().take(n).collect();
         if t.chars().count() > n {

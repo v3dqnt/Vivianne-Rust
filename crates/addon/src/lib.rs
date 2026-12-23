@@ -11,6 +11,7 @@ mod characters;
 mod chat;
 mod connections;
 mod controls;
+mod developer;
 mod diagnostics;
 mod explore;
 mod front;

@@ -79,7 +79,7 @@ fn place(mode: ReviewThread, opened_in: Option<String>) -> Result<Option<String>
 /// Saves an empty thread in `folder` for a review of pull request `number`, answering with the app's default model.
 fn new_thread(
     folder: &std::path::Path,
-    number: u64,
+    title: String,
     reviewer: &Reviewer,
 ) -> Result<String, String> {
     let (provider, model) = env::selection().map_or_else(
@@ -89,7 +89,7 @@ fn new_thread(
     let saved = crate::store::SavedThread {
         id: crate::orchestration::new_thread_id(),
         workspace: folder.display().to_string(),
-        title: format!("Review of pull request #{number}"),
+        title,
         title_source: "user".to_owned(),
         provider,
         model,
@@ -225,6 +225,7 @@ pub(super) async fn change(
             .await
             .ok()
             .map(|s| s.trim().to_owned()),
+        local: false,
     };
     Ok((pull, cut))
 }
@@ -234,14 +235,25 @@ pub(super) async fn change(
 /// # Errors
 /// No reviewer is chosen, it is the author's own model, one is under way, or GitHub or the model cannot be reached.
 pub async fn start(request: Request) -> Result<(), String> {
+    start_with(request, None).await
+}
+
+/// [`start`], or with `local` (the files to look at, none for all) a review of the folder's uncommitted changes, which
+/// asks nothing of GitHub and is kept apart from the reviews of pull requests.
+///
+/// # Errors
+/// As [`start`], or there is nothing uncommitted to read.
+pub(super) async fn start_with(request: Request, local: Option<Vec<String>>) -> Result<(), String> {
     let settings = store::settings(&request.folder);
     let reviewer: Reviewer = settings
         .reviewer
         .ok_or("Choose a reviewer model in Settings > Source control.")?;
-    let opened_in = request
-        .opened_in
-        .clone()
-        .or_else(|| creator(&request.folder, &request.pull));
+    let opened_in = request.opened_in.clone().or_else(|| {
+        local
+            .is_none()
+            .then(|| creator(&request.folder, &request.pull))
+            .flatten()
+    });
     if let Some(model) = author_model(request.author.as_ref(), opened_in.as_deref())
         && same_model(&model, &reviewer.model)
     {
@@ -249,14 +261,38 @@ pub async fn start(request: Request) -> Result<(), String> {
             "{model} opened this pull request. Choose a different reviewer model in Settings > Source control."
         ));
     }
-    let existing = place(settings.thread, opened_in)?;
+    let existing = if local.is_some() {
+        opened_in
+    } else {
+        place(settings.thread, opened_in)?
+    };
     let claim = Claim::take(&request.pull)?;
-    let (pull, cut) = change(&request.folder, &request.pull).await?;
+    let (pull, cut, files) = match &local {
+        None => {
+            let (pull, cut) = change(&request.folder, &request.pull).await?;
+            (pull, cut, std::collections::BTreeMap::new())
+        }
+        Some(only) => super::local::prepare(&request.folder, only).await?,
+    };
     let head = pull.head.clone();
+    let (title, about) = if local.is_some() {
+        (
+            "Review of uncommitted changes".to_owned(),
+            format!("Review of uncommitted changes by {}", reviewer.model),
+        )
+    } else {
+        (
+            format!("Review of pull request #{}", request.pull.number),
+            format!(
+                "Review of pull request #{} by {}",
+                request.pull.number, reviewer.model
+            ),
+        )
+    };
     // Made only now, so a review that cannot start leaves no empty thread behind.
     let thread = match existing {
         Some(thread) => thread,
-        None => new_thread(&request.folder, request.pull.number, &reviewer)?,
+        None => new_thread(&request.folder, title, &reviewer)?,
     };
     let sandbox = Confinement::default();
     sandbox.set(SandboxMode::ReadOnly);
@@ -276,11 +312,12 @@ pub async fn start(request: Request) -> Result<(), String> {
         &Reviewing,
         &caller,
         Start {
-            name: format!("review-{}", request.pull.number),
-            description: format!(
-                "Review of pull request #{} by {}",
-                request.pull.number, reviewer.model
-            ),
+            name: if local.is_some() {
+                "review-working-tree".to_owned()
+            } else {
+                format!("review-{}", request.pull.number)
+            },
+            description: about,
             profile: "code-reviewer".to_owned(),
             prompt: prompt::build(&pull, &cut),
             spec: AgentSpec {
@@ -314,6 +351,7 @@ pub async fn start(request: Request) -> Result<(), String> {
             thread,
             at: now(),
             left_out: cut.left_out,
+            files,
             outcome,
         };
         if let Err(why) = store::set_review(&request.pull, review) {
@@ -324,7 +362,7 @@ pub async fn start(request: Request) -> Result<(), String> {
     Ok(())
 }
 
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
@@ -377,6 +415,7 @@ pub fn opened_by_tool(
                     thread,
                     at: now(),
                     left_out: Vec::new(),
+                    files: std::collections::BTreeMap::new(),
                     outcome: Outcome::Failed(why),
                 };
                 let _ = store::set_review(&pull, review);

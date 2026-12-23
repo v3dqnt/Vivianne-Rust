@@ -424,10 +424,12 @@ impl Tool for DiagnosticsTool {
         let full = full_path.display().to_string();
 
         // A language server first: it knows the whole project (types, imports).
+        let ready = crate::lsp::manager::ready(&full, &self.cwd).await;
         let lsp = crate::lsp::manager::report(&full, &self.cwd, Duration::from_secs(15)).await;
         if let crate::lsp::manager::Report::Published(items) = &lsp {
             return match crate::lsp::format_diagnostics(&full, items) {
                 Some(block) => ok(block),
+                None if ready == Some(false) => ok(format!("No errors in {path} so far, but its language server is still loading the project: run the build, or ask again later.")),
                 None => ok(format!("No errors in {path} (checked by its language server).")),
             };
         }
@@ -607,11 +609,10 @@ impl Tool for ReadTool {
             };
         };
         if meta.is_dir() {
-            return ToolResult {
-                content: format!("{} is a directory. Use ls.", path),
-                is_error: true,
-                details: None,
-            };
+            // What is in a folder is its listing.
+            return LsTool::new(self.cwd.clone())
+                .execute(&serde_json::json!({ "path": path }), &self.cwd)
+                .await;
         }
 
         let ext = full.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();

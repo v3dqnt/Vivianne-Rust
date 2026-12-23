@@ -1,5 +1,5 @@
 // The settings pages.
-import type { Appearance, FileAccess, GithubDevice, LayoutPage, Reliability, UpdateStatus } from './types/settings'
+import type { Appearance, FileAccess, GithubDevice, LayoutPage, Reliability, ToolProfile, UpdateStatus } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { SkillRow } from './types/skills'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
@@ -20,6 +20,7 @@ export const settings = {
   setArchiveOldThreads: async (on: boolean) => void (await native.setArchiveOldThreads(on)),
   restoreArchivedThread: async (id: string) => void (await native.restoreArchivedThread(id)),
   setEconomyTools: async (on: boolean) => void (await native.setEconomyTools(on)),
+  setToolProfile: async (profile: ToolProfile) => void (await native.setToolProfile(profile)),
   setReflectOnUse: async (on: boolean) => void (await native.setReflectOnUse(on)),
   setHivemind: async (on: boolean) => void (await native.setHivemind(on)),
   setHivemindModel: async (text: string) => void (await native.setHivemindModel(text)),
@@ -243,6 +244,8 @@ export const diagnostics = {
 export const skills = {
   /** Every skill found: Vivianne's own, the folder's, Claude Code's and its plugins'. */
   page: (workspace?: string): SkillRow[] => JSON.parse(native.skillsPage(workspace ?? null)),
+  /** The skills that fit some words, best first: the ranking the agent's own search uses. */
+  search: (query: string, workspace?: string): SkillRow[] => JSON.parse(native.skillsSearch(workspace ?? null, query)),
   setEnabled: (name: string, on: boolean) => native.setSkillEnabled(name, on),
 }
 

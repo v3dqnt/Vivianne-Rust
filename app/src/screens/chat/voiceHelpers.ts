@@ -1,6 +1,6 @@
 // The advisor and the council, as the live voice sets them. These are app-wide settings, not part of a thread, so they
 // go through the settings bridge, and each answer says what the page shows afterwards, not what was asked for.
-import { settings, type AdvisorsPage } from '../../bridge'
+import { settings, skills, type AdvisorsPage } from '../../bridge'
 import type { Helpers } from './voiceTools'
 
 const norm = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
@@ -19,6 +19,9 @@ const describe = (page: AdvisorsPage) =>
   `Advisor: ${page.advisors.find(a => a.value === page.advisor)?.label ?? 'none'}. Council (${page.members.length}): ${page.members.map(m => m.name).join(', ') || 'empty'}.${page.problem ? ` Not in use: ${page.problem}` : ''}`
 
 export const helpers: Helpers = {
+  async findSkills(query) {
+    return skills.search(query).slice(0, 8).map(row => ({ name: row.name, category: row.category, description: row.description, on: row.on }))
+  },
   async setAdvisor(name) {
     const page = await settings.advisors()
     if (name === null) {

@@ -22,3 +22,9 @@ test('it shows the words and ending the call is one press', async () => {
   expect(ended).toBe(1)
   screen.unmount()
 }, 120_000)
+
+test('the controls given to it stay on screen during the call', async () => {
+  const screen = await mount(<LiveCall call={call} working={false} onEnd={() => {}} controls={<div testId="stand-in">Model here</div>} />)
+  await screen.shows('Model here')
+  screen.unmount()
+}, 120_000)

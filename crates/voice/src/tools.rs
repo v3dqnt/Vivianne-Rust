@@ -42,6 +42,21 @@ pub fn specs() -> Vec<Value> {
             &none,
             &[],
         ),
+        tool(
+            "find_skill",
+            "Search the skills and plugins installed on this computer by what they are for. Returns the best matches with their category.",
+            &json!({ "query": { "type": "string", "description": "What the person wants to do, in a few words." } }),
+            &["query"],
+        ),
+        tool(
+            "use_skill",
+            "Have Vivianne use one installed skill, then do the task with it. Pass the skill's name as the person said it; if several fit, nothing starts and the matches come back.",
+            &json!({
+                "name": { "type": "string", "description": "The skill's name, or a few words for what it is for." },
+                "task": { "type": "string", "description": "What to do with the skill, in the person's words, if they said." }
+            }),
+            &["name"],
+        ),
         tool("list_models", "The models that can be picked.", &none, &[]),
         tool(
             "set_model",
@@ -236,6 +251,16 @@ mod tests {
             ),
             Ok(json!({"task": "fix it", "helpers": ["council"]}))
         );
+        assert_eq!(
+            check("use_skill", r#"{"name":"tdd","task":"fix it","x":1}"#),
+            Ok(json!({"name": "tdd", "task": "fix it"}))
+        );
+        assert_eq!(
+            check("use_skill", r#"{"name":"tdd"}"#),
+            Ok(json!({"name": "tdd"}))
+        );
+        assert!(check("use_skill", "{}").is_err());
+        assert!(check("find_skill", r#"{"query":""}"#).is_err());
         assert_eq!(check(STATUS, ""), Ok(json!({})));
         assert_eq!(
             check("set_teamwork", r#"{"on":false}"#),

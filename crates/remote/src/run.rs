@@ -77,6 +77,7 @@ pub fn build_with_network(
     {
         built = built.with_changes(Arc::new(recorder));
     }
+    let built = vivianne_runtime::attachments::equip(built);
     let agent = Arc::new(memory.attach(vivianne_runtime::edits::attach(built, workdir)));
     Built { agent, memory }
 }

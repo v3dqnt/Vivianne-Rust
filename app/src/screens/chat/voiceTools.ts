@@ -7,7 +7,16 @@ import { summarize, type createCallLog } from './callLog'
 import type { ThreadStore } from './store'
 
 /** The advisor and council settings, which are not part of a thread. */
+export interface SkillHit {
+  name: string
+  category: string
+  description: string
+  /** The agent may load it: not switched off, and not for people only. */
+  on: boolean
+}
+
 export interface Helpers {
+  findSkills(query: string): Promise<SkillHit[]>
   setAdvisor(name: string | null): Promise<string>
   changeCouncil(action: 'add' | 'remove', name: string): Promise<string>
 }
@@ -47,34 +56,64 @@ export function createTools(store: ThreadStore, helpers: Helpers | null, report:
     const at = log?.task(name, summarize(args))
     const text = await act(name, args, at)
     // A task handed to the agent has its result when the agent is done; the others have theirs now.
-    if (at !== undefined && name !== 'ask_vivianne') log?.result(at, text)
+    const later = (name === 'ask_vivianne' || name === 'use_skill') && text.startsWith('Started')
+    if (at !== undefined && !later) log?.result(at, text)
     return text
+  }
+
+  /** Asks for the models again and waits until the list stops growing: the picker fills in as each provider answers. */
+  async function lookedUp(): Promise<void> {
+    store.lookUp()
+    let size = -1
+    let still = 0
+    for (let i = 0; i < 20 && still < 3; i++) {
+      await new Promise(resolve => setTimeout(resolve, 400))
+      const now = store.models().length
+      still = now > 0 && now === size ? still + 1 : 0
+      size = now
+    }
+  }
+
+  /** Hands a task to the agent now; its result is reported when it is done. */
+  function begin(task: string, extra: string, queued: boolean, at: number | undefined): string {
+    working = task
+    void store.ask(task + extra).then(reply => {
+      working = null
+      last = reply
+      if (at !== undefined) log?.result(at, reply)
+      report(`Vivianne finished "${task.slice(0, 120)}". Result: ${reply.slice(0, MAX_RESULT)}`)
+    })
+    return queued ? 'Started. It waits for the work already under way and will run after it. Say so in a few words; you will be told when it is done, or call vivianne_status.' : 'Started. Say so in a few words; you will be told when it is done, or call vivianne_status.'
   }
 
   async function act(name: string, args: Record<string, unknown>, at: number | undefined): Promise<string> {
     const s = store.snapshot()
-    if ((name === 'list_models' || name === 'set_model') && store.models().length === 0) {
-      store.lookUp()
-      await new Promise(resolve => setTimeout(resolve, 1_500))
-    }
+    if (name === 'list_models' || name === 'set_model') await lookedUp()
     switch (name) {
       case 'ask_vivianne': {
-        const task = String(args.task)
         const helpersAsked = Array.isArray(args.helpers) ? (args.helpers as string[]) : []
         const extra = helpersAsked.length ? ` (The person asked for: ${helpersAsked.map(h => ({ subagents: 'subagents to split the work', advisor: 'the advisor to be consulted', council: 'the council to review the finished work' })[h] ?? h).join(', ')}.)` : ''
-        working = task
-        void store.ask(task + extra).then(reply => {
-          working = null
-          last = reply
-          if (at !== undefined) log?.result(at, reply)
-          report(`Vivianne finished "${task.slice(0, 120)}". Result: ${reply.slice(0, MAX_RESULT)}`)
-        })
-        return s.running ? 'Started. It waits for the work already under way and will run after it. Say so in a few words; you will be told when it is done, or call vivianne_status.' : 'Started. Say so in a few words; you will be told when it is done, or call vivianne_status.'
+        return begin(String(args.task), extra, s.running, at)
+      }
+      case 'find_skill': {
+        const hits = helpers ? (await helpers.findSkills(String(args.query))).slice(0, 5) : []
+        return hits.length ? hits.map(h => `${h.name} [${h.category}]${h.on ? '' : ' (switched off)'}: ${h.description.slice(0, 100)}`).join('\n') : `No skill fits "${String(args.query)}".`
+      }
+      case 'use_skill': {
+        if (!helpers) return 'Not available.'
+        const said = String(args.name)
+        const hits = await helpers.findSkills(said)
+        const exact = hits.find(h => norm(h.name) === norm(said))
+        const chosen = exact ?? (hits.length === 1 ? hits[0] : undefined)
+        if (!chosen) return hits.length ? `Not started: several skills fit "${said}". Ask which one: ${hits.slice(0, 5).map(h => h.name).join('; ')}.` : `Not started: no skill fits "${said}".`
+        if (!chosen.on) return `Not started: ${chosen.name} is switched off in Settings, or is for the person to run themselves.`
+        const todo = typeof args.task === 'string' && args.task.trim() ? args.task.trim() : 'do what the skill describes for the current work'
+        return begin(`Use the skill "${chosen.name}": load it with the skill tool, follow it, and ${todo}.`, '', s.running, at)
       }
       case 'vivianne_status':
         return `${now()} Last result: ${last.slice(0, MAX_RESULT)}`
       case 'list_models':
-        return store.models().map(m => m.name).slice(0, 40).join('; ') || 'No models are listed yet.'
+        return store.models().map(m => m.name).join('; ').slice(0, 1500) || 'No models are listed yet.'
       case 'set_model': {
         const found = findModel(store.models(), String(args.name))
         if (!found) return `Not changed: no single model matches "${String(args.name)}". Models: ${store.models().map(m => m.name).slice(0, 12).join('; ')}.`

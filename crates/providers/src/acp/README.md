@@ -22,3 +22,7 @@ Coding agents (Claude Code, Codex, Gemini CLI and others) run as child processes
 `diffs.rs` reads a tool call's text and file change, and `reply.rs` puts the streamed reply together; `rows_tests.rs` checks what the tool rows say.
 
 `pipes.rs` runs one turn over given pipes, for an agent inside the process (the server's tests).
+
+`child_env.rs` is the environment an agent starts with: no credentials but its own maker's, and what `agentEnv` names. `lines.rs` reads what it writes, a line at a time, whatever the bytes, up to 64 MB a line.
+
+An agent unused for 20 minutes is ended, and at most four unused ones are kept (`mod.rs`, `retire`); the next message starts it again in the same session. Packages are installed without running their install scripts. A change to a file that decides what runs next (`vivianne_core::guarded`) is asked about even in Auto. What another session of the agent says (a subagent's) is not this turn's; its tool calls are shown.

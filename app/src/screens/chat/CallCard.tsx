@@ -13,6 +13,8 @@ const SHOWN = 6
 
 const TOOLS: Record<string, string> = {
   ask_vivianne: 'Asked',
+  find_skill: 'Skills',
+  use_skill: 'Skill',
   set_model: 'Model',
   set_mode: 'Mode',
   set_reasoning: 'Reasoning',

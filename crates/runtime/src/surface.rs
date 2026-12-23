@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use vivianne_tools::Toolbox;
 use vivianne_tools::confinement::mode_from_setting;
+use vivianne_tools::on_demand::MoreTools;
 
 use crate::config::Resolved;
 use crate::orchestration;
@@ -45,13 +46,15 @@ pub fn prepare_child(toolbox: &mut Toolbox, workspace: &Path, settings: &Resolve
     toolbox.add(tools::ScheduleList(schedules.clone()));
     toolbox.add(tools::ScheduleView(schedules.clone()));
     toolbox.add(tools::ScheduleEdit(schedules));
-    // Only when asked for: four more tools in every request.
     if settings.team.value {
         let boards = orchestration::team::Store::standard();
         for kind in orchestration::team::Kind::ALL {
             toolbox.add(orchestration::team::TeamTool(kind, boards.clone()));
         }
     }
+    let groups = toolbox.on_demand().clone();
+    groups.set_profile(settings.tool_profile.value);
+    toolbox.add(MoreTools(groups));
     toolbox.jobs().keep_output();
 }
 
@@ -206,6 +209,38 @@ mod tests {
             })
             .collect();
         assert!(stale.is_empty(), "named but not there: {stale:#?}");
+    }
+
+    /// Every request carries the tools shown, so they have a budget (a token is about four characters). A new tool goes
+    /// into a group of `on_demand`, or takes the place of one that is shown.
+    #[test]
+    fn the_tools_shown_at_the_start_stay_within_their_budget() {
+        let dir = std::env::temp_dir();
+        for (profile, budget) in [("lean", 2_000), ("standard", 4_700)] {
+            let settings = crate::config::resolve_with(
+                &dir,
+                None,
+                &|_| None,
+                &serde_json::json!({ "toolProfile": profile }),
+                &crate::config::ProjectConfig::default(),
+            );
+            let mut toolbox = Toolbox::coding(&dir);
+            let _ = prepare(&mut toolbox, &dir, &settings);
+            let shown =
+                vivianne_tools::on_demand::shown(toolbox.on_demand(), true, toolbox.definitions());
+            let bytes: usize = shown
+                .iter()
+                .map(|d| d.name.len() + d.description.len() + d.parameters.to_string().len())
+                .sum();
+            let names: Vec<&str> = shown.iter().map(|d| d.name.as_str()).collect();
+            println!("{profile}: about {} tokens, {names:?}", bytes / 4);
+            assert!(names.contains(&"shell") && names.contains(&"more_tools"));
+            assert!(
+                bytes / 4 <= budget,
+                "{profile}: {} tokens, {names:?}",
+                bytes / 4
+            );
+        }
     }
 
     #[test]

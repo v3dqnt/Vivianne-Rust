@@ -173,6 +173,13 @@ pub fn without_desktop_content(history: &[Message]) -> Vec<Message> {
         .iter()
         .enumerate()
         .map(|(i, m)| {
+            if crate::seen::is_seen(m) {
+                return Message {
+                    text: DESKTOP_NOT_KEPT.to_owned(),
+                    attachments: Vec::new(),
+                    ..m.clone()
+                };
+            }
             let private = m.role == Role::Tool
                 && name_of(&history[..i], m.tool_call_id.as_deref())
                     .is_some_and(|n| vivianne_core::returns_desktop_content(&n));

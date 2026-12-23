@@ -15,6 +15,7 @@ mod uncommitted;
 mod undo;
 mod watch;
 
+pub(crate) use guard::secret_name;
 pub use after::{AfterEdits, RanAfter, after_edits_in, after_edits_of, after_last_edit};
 pub use plan::{Planned, Step, of_turn_on};
 pub use read::{NoDiff, Timeline};

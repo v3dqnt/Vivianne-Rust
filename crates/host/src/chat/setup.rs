@@ -214,6 +214,7 @@ fn build_agent(
         vivianne_core::debuglog::log("app", warning.clone());
     }
     let agent = Agent::new(provider, model, Some(system), tools)
+        .with_vision(super::pictures::vision())
         .with_max_steps(settings.max_agent_steps.value)
         .with_context(ContextSource::new(move || {
             let root = root.clone();
@@ -248,6 +249,11 @@ fn build_agent(
                 },
             }
         }
+    };
+    // Attached pictures and the ones a tool saw reach the model through the store under `~/.viv`.
+    let agent = match vivianne_runtime::attachments::default_store() {
+        Some(store) => agent.with_attachments(store),
+        None => agent,
     };
     // Every change a run makes is kept in the project's edit history.
     let agent = vivianne_runtime::edits::attach(agent, workspace);

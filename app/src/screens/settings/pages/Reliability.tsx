@@ -1,7 +1,7 @@
 // Reliability: what to do when a model fails, limits, and what new conversations may write.
 import { useState } from 'react'
 import { PressButton } from '../../../ui/button'
-import { Keep, Switch, useConfirm } from '../../../ui/controls'
+import { Choice, Keep, Switch, useConfirm } from '../../../ui/controls'
 import { Stepper } from '../../../ui/dropdown'
 import { Line, Read } from '../../../ui/page'
 import { useResource } from '../../../ui/resource'
@@ -9,6 +9,13 @@ import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
 import { FailureRules } from './FailureRules'
 import { Group } from '../Group'
+import type { ToolProfile } from '../../../bridge'
+
+const PROFILE_HINT: Record<ToolProfile, string> = {
+  lean: 'The shell, a few essentials and a short prompt; the model decides how to work. Best with the strongest models; weaker ones tend to do worse. Takes effect in new conversations.',
+  standard: 'The tools most work needs. The rest open by group when the agent asks. Takes effect in new conversations.',
+  full: 'Every tool in every request. Takes effect in new conversations.',
+}
 
 export function ReliabilityPage({ api }: PageProps) {
   const of = useResource(() => api.settings.reliability())
@@ -42,6 +49,11 @@ export function ReliabilityPage({ api }: PageProps) {
                   <PressButton testId={`restore-${row.id}`} kind="quiet" onPress={() => void of.run('Restoring', () => api.settings.restoreArchivedThread(row.id))}>Restore</PressButton>
                 </Line>
               ))}
+            </Group>
+            <Group title="Tools the agent sees" hint="Fewer tools and rules mean smaller requests. The agent can always open the rest, and approvals stay the same.">
+              <Line label="Tool profile" hint={PROFILE_HINT[page.toolProfile]}>
+                <Choice testId="tool-profile" value={page.toolProfile} onPick={id => void of.run('Saving', () => api.settings.setToolProfile(id as ToolProfile))} options={[{ id: 'lean', label: 'Lean' }, { id: 'standard', label: 'Standard' }, { id: 'full', label: 'Full' }]} />
+              </Line>
             </Group>
             <Group title="Experimental" hint="Off by default.">
               <Line label="Economy tools" hint="Fewer turns and smaller results: edit can run a check, read can take several files or an outline, command output can be shortened. Takes effect on the next run.">

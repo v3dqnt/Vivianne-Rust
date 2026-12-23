@@ -97,6 +97,8 @@ pub struct Toolbox {
     /// The tunable layer of the tools, taken when the agent was built. `None` leaves every tool as its code says it is,
     /// and records nothing: only an agent that asks for it (`with_tuning`) takes part.
     tuning: Option<tuning::Tuning>,
+    /// Which groups of tools the model has opened (see `on_demand`).
+    on_demand: on_demand::OnDemand,
 }
 
 impl std::fmt::Debug for Toolbox {
@@ -145,6 +147,7 @@ impl Toolbox {
             mcp: true,
             economy: economy::Switch::default(),
             tuning: None,
+            on_demand: on_demand::OnDemand::default(),
         }
     }
 
@@ -160,6 +163,9 @@ impl Toolbox {
             .filter(|n| {
                 // A command or a program can reach the network too, so a run without it has neither.
                 n == "repo_clone"
+                    || n == "shell"
+                    || n.starts_with("terminal")
+                    || n.starts_with("debug")
                     || ["browser", "web", "fetch", "computer", "desktop", "download"]
                         .iter()
                         .any(|w| n.contains(w))
@@ -168,6 +174,11 @@ impl Toolbox {
         for name in names {
             self.conditions.insert(name, never.clone());
         }
+    }
+
+    #[must_use]
+    pub fn on_demand(&self) -> &on_demand::OnDemand {
+        &self.on_demand
     }
 
     /// Turns the experiment on or off (`economyTools`): the tools the model is shown and what they do change at once.
@@ -381,11 +392,15 @@ impl Toolbox {
         })
     }
 
-    /// The arguments as the tool should be asked: the tunable layer's aliases and conversions applied. Judged and
+    /// The arguments as the tool should be asked: tidied, then the tunable layer's aliases and conversions applied. Judged and
     /// approved as these, so what a person is shown is what runs.
     #[must_use]
     pub fn tuned_arguments(&self, name: &str, args: &Value) -> Value {
-        let (Some(tuning), Some(base)) = (&self.tuning, self.base_definition(name)) else {
+        let Some(base) = self.base_definition(name) else {
+            return args.clone();
+        };
+        let args = &tidy::tidy(&base.parameters, args);
+        let Some(tuning) = &self.tuning else {
             return args.clone();
         };
         let mut tuned = tuning.normalize(
@@ -513,30 +528,8 @@ impl Toolbox {
     }
 }
 
-/// The argument every tool of this box takes besides its own: a few words on why the call is made, shown on its row.
-/// It is optional, and a tool never reads it.
-pub const WHY: &str = "why";
-
-/// Adds the optional reason to a tool's parameters, unless the tool already has an argument of that name.
-fn with_why(parameters: &mut Value) {
-    if let Some(properties) = parameters
-        .get_mut("properties")
-        .and_then(Value::as_object_mut)
-    {
-        properties.entry(WHY).or_insert_with(|| {
-            serde_json::json!({ "type": "string", "description": "Why you make this call, in a few words; shown to the person." })
-        });
-    }
-}
-
-/// The arguments without the reason, for the checks that compare them with what the tool declares.
-fn without_why(args: &Value) -> Value {
-    let mut args = args.clone();
-    if let Some(object) = args.as_object_mut() {
-        object.remove(WHY);
-    }
-    args
-}
+pub use tidy::WHY;
+use tidy::{with_why, without_why};
 
 pub mod host;
 pub mod mcp;
@@ -546,37 +539,10 @@ pub use project::{dev_server, open_apps};
 #[rustfmt::skip]
 pub mod proc;
 pub mod results;
+pub mod on_demand;
+pub mod tidy;
+pub mod skill_index;
+pub mod skill_search;
 pub mod skill_tool;
 pub mod skills;
 pub mod tuning;
-
-#[cfg(test)]
-mod why_tests {
-    use serde_json::json;
-
-    use super::{WHY, with_why, without_why};
-
-    #[test]
-    fn every_tool_may_say_why_and_a_tool_that_has_its_own_why_keeps_it() {
-        let mut plain = json!({ "type": "object", "properties": { "path": { "type": "string" } } });
-        with_why(&mut plain);
-        assert_eq!(plain["properties"][WHY]["type"], "string");
-        assert!(plain.get("required").is_none(), "it is never required");
-
-        let mut own = json!({ "type": "object", "properties": { "why": { "type": "number" } } });
-        with_why(&mut own);
-        assert_eq!(own["properties"][WHY]["type"], "number");
-
-        // A schema with no properties is left as it is.
-        let mut none = json!({ "type": "object" });
-        with_why(&mut none);
-        assert_eq!(none, json!({ "type": "object" }));
-    }
-
-    #[test]
-    fn the_checks_against_a_schema_do_not_see_the_reason() {
-        let args = json!({ "path": "a.txt", "why": "to see the config" });
-        assert_eq!(without_why(&args), json!({ "path": "a.txt" }));
-        assert_eq!(without_why(&json!("text")), json!("text"));
-    }
-}

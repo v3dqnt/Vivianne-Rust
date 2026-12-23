@@ -15,6 +15,9 @@ What the agent's tools are made of, by domain.
 - `workdir.rs`: the directory relative paths and commands start from, shared by the toolbox, `shell` and `run_code`; moved with the `working_directory` tool and kept inside the project.
 - `present.rs` (hand files to the user), `run_code.rs` (programs that call the read-only tools) and `ptc/` (the program runtime under it).
 - `skills.rs`: skills and plugin commands in the Claude Code format (`SKILL.md` folders, plugin `skills` and `commands`) found under given roots, and a skill's body.
+- `tidy.rs`: makes a call fit its schema when only one thing can be meant (a blank optional argument is left out, `"3"` is read as 3), before it is checked, approved and run; and the optional `why`.
+- `on_demand.rs`: which tools the model is shown (the `lean`, `standard` and `full` profiles), the groups the rest are in, and `more_tools`, which opens one. A new tool goes in a group unless most work needs it.
+- `skill_index.rs`: every skill found in the fixed list of folders, kept in memory, saved to `~/.viv/agent/skills-index.json`, rebuilt in the background; the workspace's own skills are read each time. `skill_search.rs`: the ranked search over a prebuilt word index (names, descriptions, categories, one wrong letter forgiven) and the categories; no model is called.
 - `skill_tool.rs`: the `skill` tool (find by words, load by exact name as `<skill_content>`), and the list of skills switched off in Settings (`~/.viv/agent/skills-off.json`). A skill marked `disable-model-invocation` is not offered.
 
 **Platform glue**

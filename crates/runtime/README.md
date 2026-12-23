@@ -49,5 +49,6 @@ verification nudge.
 ## Boundary and checks
 
 - **May depend on** (R1.1, `scripts/check-boundaries.sh`): `core`, `ai`, `providers`, `tools`, `attachments`.
+- **Attachments:** an agent sends pictures only with a store in place (`attachments::equip`, `default_store` under `~/.viv`); `Agent::with_vision` says which models take them. What a tool saw (`seen.rs`) is private like desktop tool results and is not kept in saved threads.
 - **State it owns** (R1.6): saved threads (`~/.viv/agent/threads/<id>.json`), settings layers, agent profiles, run checkpoints (hidden git refs in the project) and the task ledger.
 - **Check it:** `cargo test -p vivianne-runtime` and `cargo clippy -p vivianne-runtime --all-targets`. Tests read no real `~/.viv` and need no network (R7.3).

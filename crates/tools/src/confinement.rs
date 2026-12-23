@@ -32,7 +32,9 @@ pub fn hint(mode: Mode) -> &'static str {
                 "Commands and edits write nothing and have no network. They can still read your files."
             }
         }
-        Mode::WorkspaceWrite => "Commands and edits write only inside the project, never its .git or .viv. They can still read your files and use the network.",
+        Mode::WorkspaceWrite => {
+            "Commands and edits write only inside the project, never its .git or .viv. They can still read your files and use the network."
+        }
         Mode::DangerFullAccess => "Commands and edits may write anywhere you can.",
     }
 }
@@ -78,9 +80,17 @@ impl Confinement {
             return Ok(None);
         }
         let text = |key: &str| args[key].as_str();
-        let asked = check_escalation_args(text("sandbox_permissions"), text("justification"))
-            .map_err(|e| e.to_string())?;
         let current = self.get();
+        // Some models fill in every argument. A mode with no reason that is no wider than the standing one asks for
+        // nothing; one that is wider is refused below for want of the reason.
+        let reason = text("justification").filter(|why| !why.trim().is_empty());
+        let wider = text("sandbox_permissions")
+            .is_some_and(|mode| Mode::parse(mode).is_none_or(|m| current.wider().contains(&m)));
+        if reason.is_none() && !wider {
+            return Ok(None);
+        }
+        let asked = check_escalation_args(text("sandbox_permissions"), reason)
+            .map_err(|e| e.to_string())?;
         match asked {
             Some(mode) if mode == current => Ok(None),
             Some(mode) if current.wider().contains(&mode) => Ok(Some(mode)),
@@ -96,13 +106,24 @@ impl Confinement {
     /// [`asked`](Self::asked), and a read of a path outside the project from a thread that is confined: leaving the
     /// project is leaving what workspace-write and read-only mean, so the person is asked whatever the approval mode
     /// is. A thread with full access has already chosen to read anywhere.
-    pub fn asked_in(&self, project: &Path, name: &str, args: &Value) -> Result<Option<Mode>, String> {
+    pub fn asked_in(
+        &self,
+        project: &Path,
+        name: &str,
+        args: &Value,
+    ) -> Result<Option<Mode>, String> {
         if let Some(path) = remote_path(args) {
-            return Err(format!("`{path}` is a network or device path; tools only work with files on this machine"));
+            return Err(format!(
+                "`{path}` is a network or device path; tools only work with files on this machine"
+            ));
         }
         if self.is_confined() && READS.contains(&name) {
             let path = args["path"].as_str().unwrap_or("");
-            if !path.is_empty() && crate::simple::Workspace::new(project).resolve(path).is_err() {
+            if !path.is_empty()
+                && crate::simple::Workspace::new(project)
+                    .resolve(path)
+                    .is_err()
+            {
                 return Ok(Some(Mode::DangerFullAccess));
             }
         }
@@ -131,24 +152,36 @@ pub fn remote_path(args: &Value) -> Option<String> {
     fn remote(text: &str) -> bool {
         let t = text.trim();
         // `\\?\C:\…` is a local disk in Windows' long form (what canonicalizing gives), not a remote one.
-        let verbatim_disk = t
-            .strip_prefix("\\\\?\\")
-            .is_some_and(|rest| {
-                let b = rest.as_bytes();
-                b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
-            });
+        let verbatim_disk = t.strip_prefix("\\\\?\\").is_some_and(|rest| {
+            let b = rest.as_bytes();
+            b.len() >= 3
+                && b[0].is_ascii_alphabetic()
+                && b[1] == b':'
+                && matches!(b[2], b'\\' | b'/')
+        });
         !verbatim_disk
-            && (t.starts_with("\\\\") || t.starts_with("//") || t.starts_with("\\/") || t.starts_with("/\\"))
+            && (t.starts_with("\\\\")
+                || t.starts_with("//")
+                || t.starts_with("\\/")
+                || t.starts_with("/\\"))
     }
-    let Value::Object(map) = args else { return None };
+    let Value::Object(map) = args else {
+        return None;
+    };
     map.iter()
         .filter(|(key, _)| {
             let key = key.to_lowercase();
-            key.contains("path") || key.contains("file") || key.contains("dir") || matches!(key.as_str(), "cwd" | "to" | "from" | "root" | "target")
+            key.contains("path")
+                || key.contains("file")
+                || key.contains("dir")
+                || matches!(key.as_str(), "cwd" | "to" | "from" | "root" | "target")
         })
         .flat_map(|(_, value)| match value {
             Value::String(s) => vec![s.clone()],
-            Value::Array(items) => items.iter().filter_map(|i| i.as_str().map(str::to_owned)).collect(),
+            Value::Array(items) => items
+                .iter()
+                .filter_map(|i| i.as_str().map(str::to_owned))
+                .collect(),
             _ => Vec::new(),
         })
         .find(|s| remote(s))
@@ -206,8 +239,14 @@ mod tests {
         c.set(Mode::ReadOnly);
         let raw = json!({ "path": "../a2/f.txt" });
         // Against the project's root alone this looks like a way out; from where the agent is it is inside.
-        assert_eq!(c.asked_in(&project, "read", &raw), Ok(Some(Mode::DangerFullAccess)));
-        assert_eq!(c.asked_in(&project, "read", &wd.localize("read", &raw)), Ok(None));
+        assert_eq!(
+            c.asked_in(&project, "read", &raw),
+            Ok(Some(Mode::DangerFullAccess))
+        );
+        assert_eq!(
+            c.asked_in(&project, "read", &wd.localize("read", &raw)),
+            Ok(None)
+        );
         let _ = std::fs::remove_dir_all(&project);
     }
 
@@ -217,22 +256,54 @@ mod tests {
         std::fs::create_dir_all(&project).unwrap();
         let c = Confinement::default();
         // Full access has chosen to read anywhere.
-        assert_eq!(c.asked_in(&project, "read", &json!({ "path": "../elsewhere.txt" })), Ok(None));
-        for remote in ["\\\\evil.example\\s\\a", "//evil.example/s", "\\\\?\\UNC\\evil\\s", "\\\\.\\pipe\\x"] {
-            assert!(c.asked_in(&project, "read", &json!({ "path": remote })).is_err(), "{remote}");
-            assert!(c.asked_in(&project, "write", &json!({ "file_path": remote })).is_err(), "{remote}");
+        assert_eq!(
+            c.asked_in(&project, "read", &json!({ "path": "../elsewhere.txt" })),
+            Ok(None)
+        );
+        for remote in [
+            "\\\\evil.example\\s\\a",
+            "//evil.example/s",
+            "\\\\?\\UNC\\evil\\s",
+            "\\\\.\\pipe\\x",
+        ] {
+            assert!(
+                c.asked_in(&project, "read", &json!({ "path": remote }))
+                    .is_err(),
+                "{remote}"
+            );
+            assert!(
+                c.asked_in(&project, "write", &json!({ "file_path": remote }))
+                    .is_err(),
+                "{remote}"
+            );
         }
         // Windows' long form of a local disk path is what canonicalizing gives; it is not remote.
-        assert_eq!(c.asked_in(&project, "write", &json!({ "path": "\\\\?\\C:\\work\\a.txt" })), Ok(None));
+        assert_eq!(
+            c.asked_in(
+                &project,
+                "write",
+                &json!({ "path": "\\\\?\\C:\\work\\a.txt" })
+            ),
+            Ok(None)
+        );
         for mode in [Mode::ReadOnly, Mode::WorkspaceWrite] {
             c.set(mode);
             let outside = c.asked_in(&project, "read", &json!({ "path": "../elsewhere.txt" }));
             assert_eq!(outside, Ok(Some(Mode::DangerFullAccess)), "{mode:?}");
-            assert_eq!(c.asked_in(&project, "grep", &json!({ "path": "/" })), Ok(Some(Mode::DangerFullAccess)));
-            assert_eq!(c.asked_in(&project, "read", &json!({ "path": "src/a.rs" })), Ok(None));
+            assert_eq!(
+                c.asked_in(&project, "grep", &json!({ "path": "/" })),
+                Ok(Some(Mode::DangerFullAccess))
+            );
+            assert_eq!(
+                c.asked_in(&project, "read", &json!({ "path": "src/a.rs" })),
+                Ok(None)
+            );
             assert_eq!(c.asked_in(&project, "read", &json!({})), Ok(None));
             // Only the tools that read a named path are held to it.
-            assert_eq!(c.asked_in(&project, "code_search", &json!({ "path": "../x" })), Ok(None));
+            assert_eq!(
+                c.asked_in(&project, "code_search", &json!({ "path": "../x" })),
+                Ok(None)
+            );
         }
         let _ = std::fs::remove_dir_all(&project);
     }
@@ -257,6 +328,13 @@ mod tests {
             c.asked("shell", &ask).is_err(),
             "narrower is not honoured silently"
         );
+        // Filled in and left blank: nothing is asked for, unless it would widen what the call may do.
+        let blank = json!({ "command": "x", "sandbox_permissions": "workspace-write", "justification": " " });
+        assert_eq!(c.asked("shell", &blank), Ok(None));
+        c.set(Mode::WorkspaceWrite);
+        assert_eq!(c.asked("shell", &blank), Ok(None));
+        c.set(Mode::ReadOnly);
+        assert!(c.asked("shell", &blank).is_err());
     }
 
     #[test]

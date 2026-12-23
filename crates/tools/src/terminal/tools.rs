@@ -99,6 +99,7 @@ impl TerminalTool {
         let started = Instant::now();
         let record = self.1.open(args["name"].as_str(), args["cwd"].as_str())?;
         record.session.settle(started).await;
+        record.session.learn_prompt();
         let motd = record.session.viewport();
         let motd = if motd.is_empty() {
             "(no startup output)"
@@ -112,7 +113,7 @@ impl TerminalTool {
     }
 
     async fn send(&self, args: &Value) -> Result<String, String> {
-        let id = text(args, "sessionId")?;
+        let id = &self.1.meant(args["sessionId"].as_str())?;
         let mut input = text(args, "text")?.to_owned();
         let record = self.1.get(id)?;
         let session = record.session;

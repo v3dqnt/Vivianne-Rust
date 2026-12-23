@@ -111,7 +111,7 @@ pub struct Session {
     control: Arc<Control>,
     limits: Limits,
     context: Context,
-    runtime: Runtime,
+    _runtime: Runtime,
 }
 
 /// Programs run in sloppy mode, as a REPL does: assigning to an undeclared name makes a retained global.
@@ -222,7 +222,7 @@ impl Session {
             control,
             limits,
             context,
-            runtime,
+            _runtime: runtime,
         })
     }
 
@@ -402,23 +402,21 @@ impl Session {
     /// Runs the program's jobs, and the host calls it makes, until it settles or is stopped.
     fn drive(&self, handle: &Handle, spec: &RunSpec) -> Result<(), Launch> {
         loop {
-            while self.runtime.is_job_pending() {
-                if self.control.stop.load(Ordering::SeqCst)
-                    || self.control.timed_out()
-                    || self.control.cancelled()
-                {
-                    return Ok(());
-                }
-                if let Err(exception) = self.runtime.execute_pending_job() {
-                    let message = exception.0.with(|ctx| self.describe(&ctx, ctx.catch()));
-                    return Err(Launch::Threw(message));
-                }
-            }
+            // The interrupt handler ends this too: jobs that queue jobs for ever are stopped as any program is.
+            let threw = self.context.with(|ctx| {
+                ctx.drain_jobs().err().map(|error| match error.into_value(&ctx) {
+                    Ok(value) => self.describe(&ctx, value),
+                    Err(other) => other.to_string(),
+                })
+            });
             if self.control.stop.load(Ordering::SeqCst)
                 || self.control.timed_out()
                 || self.control.cancelled()
             {
                 return Ok(());
+            }
+            if let Some(message) = threw {
+                return Err(Launch::Threw(message));
             }
             if self.settled() {
                 return Ok(());

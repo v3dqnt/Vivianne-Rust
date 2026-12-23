@@ -395,7 +395,16 @@ impl Updates {
                 ) {
                     remember_context(&self.thread, used, size);
                 }
-                if let Some(amount) = update.pointer("/cost/amount").and_then(Value::as_f64) {
+                // Costs are kept in dollars: an amount in another currency is not one.
+                let dollars = update
+                    .pointer("/cost/currency")
+                    .and_then(Value::as_str)
+                    .is_none_or(|currency| currency.eq_ignore_ascii_case("usd"));
+                if let Some(amount) = update
+                    .pointer("/cost/amount")
+                    .and_then(Value::as_f64)
+                    .filter(|amount| dollars && amount.is_finite() && *amount >= 0.0)
+                {
                     self.cost = Some(amount);
                 }
                 Vec::new()
@@ -703,10 +712,15 @@ fn text_chunk(update: &Value) -> Option<String> {
 
 /// A v2 turn is over when the agent has taken the prompt (or the user has stopped it), nothing is waiting on
 /// the user, and the session says it is idle.
-/// A subagent's own session reports its work state too; only this turn's session says when the turn ends.
-fn another_sessions_state(params: &Value, session: &str) -> bool {
-    params["update"]["sessionUpdate"] == "state_update"
-        && params["sessionId"].as_str().is_some_and(|id| id != session)
+/// An update of a session that is not this turn's: a subagent of the agent's, or a session that was closed. What it
+/// says, plans, spends and whether it is done is not the turn's; its tool calls and notices are still shown, since
+/// they are what is being done.
+fn another_sessions(params: &Value, session: &str) -> bool {
+    params["sessionId"].as_str().is_some_and(|id| id != session)
+        && !matches!(
+            params["update"]["sessionUpdate"].as_str(),
+            Some("tool_call" | "tool_call_update" | "notice")
+        )
 }
 
 fn turn_settled(work: Option<&str>, begun: bool, waiting: usize) -> bool {
@@ -829,7 +843,11 @@ async fn answer_permission(
     (plan_mode, bypass): (bool, bool),
 ) {
     let ask = permission_ask(&params, known_kind);
-    let outcome = match disposition(ask.kind.as_deref().unwrap_or("other"), plan_mode, bypass) {
+    let mut judged = disposition(ask.kind.as_deref().unwrap_or("other"), plan_mode, bypass);
+    if judged == Disposition::Allow && super::permission::changes_what_runs(&ask.name, &ask.args) {
+        judged = Disposition::Ask;
+    }
+    let outcome = match judged {
         Disposition::Allow => permission_outcome(&ask.options, true),
         Disposition::Deny => {
             trace(
@@ -1068,7 +1086,7 @@ pub(super) async fn run(
                     });
                 }
                 Incoming::Update(params) => {
-                    if another_sessions_state(&params, session) { continue }
+                    if another_sessions(&params, session) { continue }
                     let Some(update) = params.get("update") else { continue };
                     for event in updates.apply(conn, update) {
                         reply.hear(&event);
@@ -1087,7 +1105,7 @@ pub(super) async fn run(
         let Incoming::Update(params) = message else {
             continue;
         };
-        if another_sessions_state(&params, session) {
+        if another_sessions(&params, session) {
             continue;
         }
         let Some(update) = params.get("update") else {
@@ -1750,6 +1768,26 @@ mod tests {
         assert_eq!(prompt["params"]["prompt"].as_array().map(Vec::len), Some(1));
         finish_v1(&mut agent, &prompt, "end_turn").await;
         let _ = turn.await;
+    }
+
+    #[test]
+    fn what_another_session_says_and_spends_is_not_this_turns_but_its_tools_are_shown() {
+        let update = |session: &str, kind: &str| json!({ "sessionId": session, "update": { "sessionUpdate": kind } });
+        for kind in [
+            "agent_message_chunk",
+            "agent_thought_chunk",
+            "usage_update",
+            "plan",
+            "state_update",
+        ] {
+            assert!(another_sessions(&update("child", kind), "mine"), "{kind}");
+            assert!(!another_sessions(&update("mine", kind), "mine"), "{kind}");
+        }
+        assert!(!another_sessions(&update("child", "tool_call"), "mine"));
+        assert!(!another_sessions(
+            &json!({ "update": { "sessionUpdate": "plan" } }),
+            "mine"
+        ));
     }
 
     #[test]

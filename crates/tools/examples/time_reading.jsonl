@@ -1,0 +1,15 @@
+{"tool":"read","args":{"path":"crates/tools/src/on_demand.rs"},"expect":"pub enum Profile","runs":50}
+{"tool":"read","args":{"path":"crates/runtime/src/agent.rs","offset":4000,"limit":100},"expect":"4000","runs":50}
+{"tool":"ls","args":{"path":"crates"},"expect":"tools","runs":50}
+{"tool":"ls","args":{"path":".","depth":3},"expect":"crates","runs":20}
+{"tool":"glob","args":{"pattern":"**/Cargo.toml"},"expect":"crates/tools/Cargo.toml","runs":20}
+{"tool":"grep","args":{"pattern":"fn is_prompt"},"expect":"session.rs","runs":20}
+{"tool":"grep","args":{"pattern":"unwrap","path":"crates/tools/src"},"expect":"unwrap","runs":20}
+{"tool":"code_search","args":{"query":"terminal prompt detection"},"expect":"terminal","runs":20}
+{"tool":"working_directory","args":{},"expect":"Vivianne.rs-history","runs":50}
+{"tool":"skill","args":{"query":"write tests first"},"expect":"[","runs":20}
+{"tool":"run_code","args":{"code":"const r = await Promise.all(['crates/tools/Cargo.toml','crates/core/Cargo.toml'].map(path => tools.read({path}))); console.log(r.map(t => t.includes('[package]')).join(','))"},"expect":"true,true","runs":10}
+{"tool":"shell","args":{"command":"git rev-parse --abbrev-ref HEAD"},"expect":"feat/","runs":10}
+{"tool":"shell","args":{"command":"1..9000 | % { \"line $_ of a long result\" }"},"expect":"line 9000","runs":3}
+{"tool":"read_tool_result","args":{"id":"{kept}","pattern":"line 89\\d\\d"},"expect":"line","runs":20}
+{"tool":"more_tools","args":{"group":"terminals"},"expect":"terminals","runs":50}

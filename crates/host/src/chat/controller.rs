@@ -117,6 +117,9 @@ pub enum ChatUpdate {
 pub struct QueuedMessage {
     pub id: u32,
     pub text: String,
+    /// What was attached: a picture as the store's own copy of it (so it cannot change while it waits), a file as given.
+    #[serde(skip)]
+    pub files: Vec<PathBuf>,
 }
 
 /// What the person sends.
@@ -283,7 +286,11 @@ impl Chat {
         let mut state = self.lock();
         if state.running {
             let text = message.text.trim();
-            if text.is_empty() {
+            let files = match state.session.attachment_store() {
+                Some(store) => super::pictures::pin(&store, &message.attachments),
+                None => message.attachments.clone(),
+            };
+            if text.is_empty() && files.is_empty() {
                 return Taken::Nothing;
             }
             let id = state.next_queued;
@@ -291,6 +298,7 @@ impl Chat {
             state.queued.push(QueuedMessage {
                 id,
                 text: text.to_owned(),
+                files,
             });
             self.tell(ChatUpdate::Queue(state.queued.clone()));
             return Taken::Words;
@@ -311,12 +319,12 @@ impl Chat {
 
     /// Starts a turn with a message and puts it in the transcript. `None` if nothing started.
     fn prepare(self: &Arc<Self>, state: &mut State, message: &Message) -> Option<Run> {
-        let files: Vec<AttachedFile> = message
+        let all: Vec<AttachedFile> = message
             .attachments
             .iter()
             .filter_map(|p| AttachedFile::from_path(p))
             .collect();
-        if message.text.trim().is_empty() && files.is_empty() {
+        if message.text.trim().is_empty() && all.is_empty() {
             return None;
         }
         let quoted: String = message
@@ -326,9 +334,20 @@ impl Chat {
             .collect();
         let typed = vivianne_tools::skill_tool::expand_slash(&message.text, &self.workspace)
             .unwrap_or_else(|| message.text.clone());
-        let sent = format!("{quoted}{}", compose_message(&typed, &files));
+        // Pictures go as pictures (when the conversation runs on our own loop); the rest is inlined or named as before.
+        let (pictures, files) = match state.session.attachment_store() {
+            Some(store) => super::pictures::split(&store, &all),
+            None => (Vec::new(), all.clone()),
+        };
+        let composed = compose_message(&typed, &files);
+        let composed = if composed.trim().is_empty() {
+            display_message("", &all)
+        } else {
+            composed
+        };
+        let sent = format!("{quoted}{composed}");
         state.thinking = message.thinking;
-        let Some(run) = state.session.send(sent, message.thinking) else {
+        let Some(run) = state.session.send_with(sent, pictures, message.thinking) else {
             if let Some(why) = state.session.take_refusal() {
                 self.push(state, Item::Alert(NoticeKind::Warning, why));
             }
@@ -337,7 +356,7 @@ impl Chat {
         if state.title.is_none() {
             self.name_thread(state, &message.text);
         }
-        let shown = format!("{quoted}{}", display_message(&message.text, &files));
+        let shown = format!("{quoted}{}", display_message(&message.text, &all));
         self.push(state, Item::User(shown));
         Some(run)
     }
@@ -512,6 +531,10 @@ impl Chat {
             // The turn ended while the click was on its way: the end of the turn sends it.
             return false;
         }
+        if !state.queued[at].files.is_empty() {
+            // Pictures and files cannot be said mid-turn: it goes when the turn ends.
+            return false;
+        }
         let text = state.queued[at].text.clone();
         if !state.session.steer(&text) {
             self.push(&mut state, Item::Notice(CANNOT_STEER.to_owned()));
@@ -538,21 +561,24 @@ impl Chat {
     /// The words that waited for the turn to end, sent as the next message. Nothing when none waited or a turn is
     /// under way.
     fn send_queued(self: &Arc<Self>) {
-        let (text, thinking) = {
+        let (text, files, thinking) = {
             let mut state = self.lock();
             if state.running || state.queued.is_empty() {
                 return;
             }
-            let text = state
-                .queued
-                .drain(..)
-                .map(|m| m.text)
-                .collect::<Vec<_>>()
-                .join("\n\n");
+            let (texts, files): (Vec<String>, Vec<Vec<PathBuf>>) =
+                state.queued.drain(..).map(|m| (m.text, m.files)).unzip();
+            let texts: Vec<String> = texts.into_iter().filter(|t| !t.is_empty()).collect();
             self.tell(ChatUpdate::Queue(Vec::new()));
-            (text, state.thinking)
+            (
+                texts.join("\n\n"),
+                files.into_iter().flatten().collect::<Vec<_>>(),
+                state.thinking,
+            )
         };
-        self.send(Message::words(&text, thinking));
+        let mut message = Message::words(&text, thinking);
+        message.attachments = files;
+        self.send(message);
     }
 
     /// The person's answer to a request that waits. `false` if it no longer does.

@@ -250,7 +250,7 @@ pub fn instructions(plan_mode: bool, tools: &[OfferedTool]) -> Option<String> {
     );
     if !tools.is_empty() {
         s.push_str(&format!("Vivianne's own tools are offered to you as MCP tools from the \"{SERVER_NAME}\" server:\n"));
-        for tool in tools {
+        for tool in tools.iter().filter(|tool| !tool.summary.is_empty()) {
             s.push_str(&format!("- {}: {}\n", tool.name, tool.summary));
         }
         s.push_str("Use recall at the start of a task that may relate to earlier work, and remember when the user states a preference, rule or correction. Each call is checked by Vivianne.\n");

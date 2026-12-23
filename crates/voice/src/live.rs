@@ -279,7 +279,7 @@ impl Live {
         let Some(at) = self.pending.iter().position(|(id, _)| id == call_id) else {
             return Vec::new();
         };
-        let (_, name) = self.pending.remove(at);
+        self.pending.remove(at);
         let mut events = vec![output_event(call_id, &cut(text, MAX_ANSWER))];
         if self.pending.is_empty() {
             events.push(resume());
