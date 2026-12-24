@@ -1,5 +1,6 @@
 # hub/src
 
+- `jobs.rs`, `jobs_api.rs`, `postgres_jobs.rs`: jobs from the phone to a worker (`docs/plans/phone-jobs.md`).
 - `threads.rs`, `threads_api.rs`, `postgres_threads.rs`: synced conversations, each reachable only by its owner.
 - `usage.rs`, `usage_api.rs`, `postgres_usage.rs`: usage as a person's devices report it; never billing.
 - `backend.rs`: what request handling needs from storage.

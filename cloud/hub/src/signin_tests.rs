@@ -63,6 +63,20 @@ async fn a_good_code_gets_a_token_the_service_then_accepts() {
 }
 
 #[tokio::test]
+async fn the_phone_app_signs_in_by_its_own_address() {
+    let db = Database::in_memory().expect("opens");
+    let done = route("user_2abc")
+        .handle(&db, 1_000, "POST", &body("good", "vivianne://callback"))
+        .await;
+    assert_eq!(done.status, 200, "{:?}", done.body);
+    let token = done.body["token"].as_str().expect("token");
+    assert_eq!(
+        db.user_of(token, 2_000).expect("read"),
+        Some("user_2abc".into())
+    );
+}
+
+#[tokio::test]
 async fn what_is_not_a_sign_in_from_the_app_issues_nothing() {
     let db = Database::in_memory().expect("opens");
     let sign_ins = route("user_2abc");
@@ -71,6 +85,12 @@ async fn what_is_not_a_sign_in_from_the_app_issues_nothing() {
         ("good", "https://evil.test/callback", 400),
         ("good", "http://127.0.0.1:5000/callback?x=1", 400),
         ("good", "http://127.0.0.1.evil.test:80/callback", 400),
+        ("good", "vivianne://callback/", 400),
+        ("good", "vivianne://callback?x=1", 400),
+        ("good", "vivianne://callback.evil", 400),
+        ("good", "vivianne://other", 400),
+        ("good", "VIVIANNE://callback", 400),
+        ("bad", "vivianne://callback", 401),
     ] {
         let done = sign_ins.handle(&db, 0, "POST", &body(code, redirect)).await;
         assert_eq!(done.status, status, "{redirect}");

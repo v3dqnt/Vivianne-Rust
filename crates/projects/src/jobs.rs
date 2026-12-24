@@ -1,0 +1,290 @@
+//! Jobs a person sends from their phone to a computer of theirs: what the service, the worker and the phone say to
+//! each other. The design and who trusts whom: `docs/plans/phone-jobs.md`.
+
+use serde::{Deserialize, Serialize};
+
+/// The most bytes in one part of a file, before base64.
+pub const PART_BYTES: usize = 1024 * 1024;
+/// Files each way per job, and the bytes they may have together.
+pub const MOST_FILES: usize = 10;
+pub const MOST_FILE_BYTES: u64 = 20 * 1024 * 1024;
+/// The most bytes in an order, and in one event.
+pub const MOST_ORDER: usize = 32 * 1024;
+pub const MOST_EVENT: usize = 32 * 1024;
+/// A worker not heard from for this long is away.
+pub const AWAY_AFTER_MS: u64 = 45_000;
+/// How long a claimed job is its worker's without another word from it.
+pub const LEASE_MS: u64 = 60_000;
+
+/// One model, as the phone's picker lists it. A coding agent's own models are its `children`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Model {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<Model>,
+}
+
+/// One entry of the picker's rail: a provider with a key, or the coding agents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seat {
+    pub id: String,
+    pub name: String,
+    /// `api` or `agent`.
+    pub kind: String,
+    pub models: Vec<Model>,
+}
+
+/// Whether these seats have this model.
+#[must_use]
+pub fn offers(seats: &[Seat], seat: &str, model: &str) -> bool {
+    seats
+        .iter()
+        .any(|s| s.id == seat && s.models.iter().any(|m| m.id == model))
+}
+
+/// What the person asked for. It travels as text with a code made from that exact text, so the service can neither
+/// write nor change one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Order {
+    pub id: String,
+    /// The conversation it belongs to.
+    pub chat: String,
+    pub text: String,
+    pub seat: String,
+    pub model: String,
+    /// One of a coding agent's own models.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub: Option<String>,
+    /// The job before it in the same conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    /// What was said before, for a worker that does not have the conversation.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub earlier: String,
+    #[serde(default)]
+    pub files: Vec<OrderFile>,
+    /// When it was written, in milliseconds.
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderFile {
+    pub name: String,
+    pub size: u64,
+    /// SHA-256 of the whole file, in hex.
+    pub sha256: String,
+}
+
+/// How many parts a file of `size` bytes takes. An empty file still takes one.
+#[must_use]
+pub fn parts_of(size: u64) -> u64 {
+    size.div_ceil(PART_BYTES as u64).max(1)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Uploading,
+    Queued,
+    Running,
+    Done,
+    Failed,
+    Cancelled,
+}
+
+impl Status {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Uploading => "uploading",
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        [
+            Self::Uploading,
+            Self::Queued,
+            Self::Running,
+            Self::Done,
+            Self::Failed,
+            Self::Cancelled,
+        ]
+        .into_iter()
+        .find(|s| s.as_str() == text)
+    }
+
+    #[must_use]
+    pub fn is_over(self) -> bool {
+        matches!(self, Self::Done | Self::Failed | Self::Cancelled)
+    }
+}
+
+/// `POST /v1/jobs`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewJob {
+    /// The exact text of an [`Order`].
+    pub order: String,
+    /// HMAC-SHA256 of it under the pairing code, in hex.
+    pub mac: String,
+}
+
+/// A worker's one regular call, `POST /v1/workers/<id>/next`: it is here, it keeps the job it has, or it takes one.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Next {
+    pub name: String,
+    #[serde(default)]
+    pub cloud: bool,
+    /// Random, one per run of the worker. A job is held under it.
+    pub lease: String,
+    /// The job it has. Without one it is given the next it can do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working: Option<String>,
+    /// Only asked to say it is here: it takes nothing.
+    #[serde(default)]
+    pub only_here: bool,
+    /// Sent when they changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seats: Option<Vec<Seat>>,
+    /// A cloud worker's public key, in base64, that provider keys are sealed to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// The number of the last event it has read of the job it works on.
+    #[serde(default)]
+    pub read: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NextReply {
+    #[serde(default)]
+    pub job: Option<NewJob>,
+    /// Whether the job in `working` is still this worker's.
+    #[serde(default)]
+    pub held: bool,
+    /// The person stopped it.
+    #[serde(default)]
+    pub cancel: bool,
+    #[serde(default)]
+    pub answers: Vec<Event>,
+    /// The service does not have this worker's seats (new, or forgotten): send them.
+    #[serde(default)]
+    pub want_seats: bool,
+    /// When the sealed keys waiting for it were put there; 0 for none.
+    #[serde(default)]
+    pub parcel_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Event {
+    pub seq: u64,
+    /// `text`, `step`, `ask`, `answer`, `file` or `note`.
+    pub kind: String,
+    pub body: serde_json::Value,
+}
+
+/// `POST /v1/jobs/<id>/events`. The same `mark` twice is one event, so a call can be tried again.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewEvent {
+    pub lease: String,
+    pub mark: String,
+    pub kind: String,
+    pub body: serde_json::Value,
+}
+
+/// The body of an `ask` event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ask {
+    pub ask: String,
+    pub title: String,
+    /// The whole command, or whatever else the title is too short for.
+    #[serde(default)]
+    pub detail: String,
+    /// What `always` would allow for the rest of the job; empty when it may not be offered.
+    #[serde(default)]
+    pub always: String,
+}
+
+impl Ask {
+    /// What an answer's code covers.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        format!("{}\n{}\n{}", self.title, self.detail, self.always)
+    }
+}
+
+/// `POST /v1/jobs/<id>/answer`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Answer {
+    pub ask: String,
+    /// `allow`, `always` (for this job) or `refuse`.
+    pub say: String,
+    pub mac: String,
+}
+
+/// `POST /v1/jobs/<id>/finish`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Finish {
+    pub lease: String,
+    pub status: Status,
+    #[serde(default)]
+    pub error: String,
+    /// How many parts of finished files it sent. It is not done until they are all there.
+    #[serde(default)]
+    pub parts: u64,
+}
+
+/// `PUT /v1/jobs/<id>/parts/<in|out>/<file>/<part>`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    /// Base64.
+    pub body: String,
+    /// The worker's, for a finished file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease: Option<String>,
+}
+
+/// The text an order's code is made from, and an answer's. `shown` is what the person was shown, so a yes to one
+/// question is no yes to another.
+#[must_use]
+pub fn order_words(order: &str) -> String {
+    format!("viv-job\n{order}")
+}
+
+#[must_use]
+pub fn answer_words(job: &str, ask: &str, say: &str, shown: &str) -> String {
+    format!("viv-answer\n{job}\n{ask}\n{say}\n{shown}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_status_reads_back_and_an_empty_file_has_a_part() {
+        for s in [
+            "uploading",
+            "queued",
+            "running",
+            "done",
+            "failed",
+            "cancelled",
+        ] {
+            assert_eq!(Status::parse(s).map(Status::as_str), Some(s));
+        }
+        assert_eq!(Status::parse("Done"), None);
+        let part = PART_BYTES as u64;
+        assert_eq!([0, 1, part, part + 1].map(parts_of), [1, 1, 1, 2]);
+    }
+}

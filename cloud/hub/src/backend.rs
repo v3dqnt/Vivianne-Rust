@@ -11,7 +11,15 @@ use vivianne_projects::model::UserId;
 use vivianne_projects::store::{Store, StoreError, Stored};
 
 pub trait Backend:
-    Store + People + Pages + Reviews + Friends + Threads + Usage + crate::showcase::Showcase
+    Store
+    + People
+    + Pages
+    + Reviews
+    + Friends
+    + Threads
+    + Usage
+    + crate::jobs::Cells
+    + crate::showcase::Showcase
 {
     /// A new token for `user`, good until `now + lifetime_ms`. See [`crate::sessions`] for what is kept.
     fn issue_token(&self, user: &UserId, now: u64, lifetime_ms: u64) -> Stored<String>;
