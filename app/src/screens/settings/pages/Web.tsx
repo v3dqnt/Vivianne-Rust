@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import type { FoundRelease } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
-import { Keep, Switch, useConfirm } from '../../../ui/controls'
+import { Choice, Keep, Switch, useConfirm } from '../../../ui/controls'
 import { Read } from '../../../ui/page'
 import { useResource, type Resource } from '../../../ui/resource'
 import type { PageProps } from '../backend'
@@ -48,6 +48,21 @@ export function WebPage({ api }: PageProps) {
               <Item icon="eye" color={TINT.teal} title="Show its window" detail="Watch it work instead of hiding it" end={
                 <Switch testId="browser-headed" label="Window" on={page.headed} onChange={on => void web.run('Saving', () => api.agentBrowser.setHeaded(on))} />
               } />
+            </Section>
+            <Section title="Your own browser" note={page.yours ? 'It can use only the tabs it opens and the tabs you share. Signing in and paying are always left to you.' : undefined}>
+              <Item icon="explore" color={TINT.blue} title="Use my browser" detail="Work where you are signed in, through an extension" end={
+                <Switch testId="browser-yours" label="My browser" on={page.yours} onChange={on => void web.run('Saving', () => api.agentBrowser.setYours(on))} />
+              } />
+              {page.yours && page.browsers.length > 1 && (
+                <Item icon="explore" color={TINT.teal} title="Which one" end={
+                  <Choice testId="browser-which" options={page.browsers} value={page.chosen || page.browsers[0]!} onPick={name => void web.run('Saving', async () => api.agentBrowser.choose(name))} />
+                } />
+              )}
+              {page.yours && (
+                <Item icon="folderOpen" color={page.connected.length ? TINT.green : TINT.grey} title={page.connected.length ? `Connected to ${page.connected.join(', ')}` : 'Add the extension once'} detail={page.connected.length ? undefined : `On your browser's extensions page, turn on Developer mode, press Load unpacked and choose ${page.extension}`} end={
+                  <PressButton testId="browser-look" kind="quiet" onPress={() => void web.run('Looking', async () => {})}>Check again</PressButton>
+                } />
+              )}
             </Section>
             <Section title="Allowed sites" note="Empty allows any site">
               <Pad>

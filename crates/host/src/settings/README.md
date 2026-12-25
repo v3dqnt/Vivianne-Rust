@@ -10,7 +10,7 @@ What the Settings pages show and change, with no screen.
 | `failure_rules.rs` | what to do for each kind of failure (`failureRules`): tries, waits, and where to go after |
 | `file_access.rs` | the file access mode new conversations start in |
 | `layout.rs` | the sidebar's side and the shortcut table |
-| `memory/` | a project's memory, Hindsight and the search engine |
+| `memory/` | what is remembered about the person and a project |
 | `automations.rs` | listing automations, on and off, delete |
 | `tasks/`, `schedules.rs` | scheduled tasks and their form, on a given store and on the app's own |
 | `operate/` | the agent's browser and computer use |

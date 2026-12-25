@@ -9,6 +9,6 @@ The old app's AI layer. See `crates/ai/README.md` for what changed.
 - `model_discovery.rs`: which models a provider's key actually reaches.
 - `http.rs`, `utils.rs`, `utils_ext.rs`: shared helpers.
 - `generate_rust.py`: the original generator for the registry and API tables, kept for reference.
-- `completion.rs`, `embedding.rs`, `local_onnx.rs`: one-shot completions and text embeddings (local ONNX or remote).
+- `completion.rs`, `local_onnx.rs`: one-shot completions and text embeddings (local ONNX).
 - `imagegen.rs`: image generation, cloud and stable-diffusion.cpp.
 - `laya.rs`, `jev.rs`: the decision engines.

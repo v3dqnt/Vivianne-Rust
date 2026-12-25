@@ -16,20 +16,24 @@ use vivianne_tools::Toolbox;
 use vivianne_tools::mcp::{McpServerConfig, McpTransportConfig};
 
 /// The tools offered, with what each is for (the agent's instructions are written from this).
-const OFFERED: [(&str, &str); 8] = [
+const OFFERED: [(&str, &str); 9] = [
     (
         "skill",
         "find and load the skills and plugin commands installed on this computer, whichever agent they were made for",
     ),
-    ("recall", "search the user's memory from earlier sessions"),
+    (
+        "recall",
+        "search what the user said in earlier sessions: about themselves, the people in their life and this project",
+    ),
     (
         "remember",
-        "save a lasting fact or correction to the user's memory",
+        "save a lasting fact the user tells you, or a correction of one",
     ),
     (
-        "reflect",
-        "answer a question that takes putting several memories together",
+        "answer",
+        "settle a question memory had, once the user replied to it",
     ),
+    ("forget", "delete a memory the user asks you to forget"),
     (
         "list_threads",
         "list the user's other conversations in this project",
@@ -59,14 +63,7 @@ const LONGEST_NAME: usize = 64;
 pub fn for_turn(folder: &Path, plan_mode: bool, kept: &[String]) -> OwnTools {
     let root = folder.display().to_string();
     let mut toolbox = Toolbox::coding(folder);
-    if let Some(backend) = crate::services::get() {
-        vivianne_memory::agent::add_tools(
-            &mut toolbox,
-            &root,
-            &backend.events,
-            vivianne_ai::host::ModelRef::default(),
-        );
-    }
+    vivianne_memory::agent::add_tools(&mut toolbox, &root);
     toolbox.add(vivianne_runtime::thread_tools::ListThreads::new(&root));
     toolbox.add(vivianne_runtime::thread_tools::ReadThread::new(&root));
     toolbox.add(vivianne_runtime::thread_tools::SearchThreads::new(&root));
@@ -218,7 +215,10 @@ mod tests {
         let own = for_turn(Path::new("."), true, &[]);
         let names: Vec<&str> = own.tools.iter().map(|t| t.name.as_str()).collect();
         assert!(
-            names.contains(&"list_threads")
+            ["recall", "remember", "answer", "forget"]
+                .iter()
+                .all(|t| names.contains(t))
+                && names.contains(&"list_threads")
                 && names.contains(&"read_thread")
                 && names.contains(&"lsp"),
             "{names:?}"

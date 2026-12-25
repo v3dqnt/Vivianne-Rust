@@ -1,9 +1,3 @@
 # memory
 
-The Memory page, with no screen. The memory itself is a project's, named by its folder.
-
-| File | What |
-|---|---|
-| `mod.rs` | the numbers, switches, pages, search, tidying and erasing (`tests.rs`) |
-| `hindsight.rs` | the Hindsight connection; its key only goes in |
-| `engine.rs` | the cloud search engine in `settings.json` |
+The Memory page, with no screen. `mod.rs`: how much is remembered about the person and about a project (named by its folder), the two switches, search, forgetting one thing and erasing either memory. The memory itself is `crates/memory`.

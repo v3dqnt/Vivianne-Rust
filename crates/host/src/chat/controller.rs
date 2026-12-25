@@ -39,6 +39,7 @@ mod others;
 mod routing;
 mod signin;
 mod steps;
+mod typed;
 mod undo;
 mod work;
 pub use signin::SignIn;
@@ -620,6 +621,7 @@ impl Chat {
         }
         let mut state = self.lock();
         state.session.answer_questions(id, answer.clone())?;
+        self.heard_answer(&answer);
         if let Some(index) = items::answer_question(&mut state.items, id, &answer) {
             let item = state.items[index].clone();
             self.tell(ChatUpdate::Updated { index, item });
@@ -651,6 +653,7 @@ impl Chat {
             })
             .ok_or_else(|| "that question is no longer open".to_owned())?;
         vivianne_interaction::validate::check_answer(&questions, &answer)?;
+        self.heard_answer(&answer);
         if let Some(index) = items::answer_question(&mut state.items, id, &answer) {
             let item = state.items[index].clone();
             self.tell(ChatUpdate::Updated { index, item });

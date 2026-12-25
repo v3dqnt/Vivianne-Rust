@@ -15,6 +15,7 @@
 | `hub` (in `cloud/`, not `crates/`) | `viv-hub`, the hosted service for shared projects: `projects` over SQLite, bearer sessions and an HTTP API. Nothing else depends on it. |
 | `swarm` | Many people's agents on one project: the message envelope, presence, claims and leases, conflict prediction and proposals, shared-memory entry checks, the joiner brief, the webhook signature check. Pure (`docs/plans/shared-agents.md`). |
 | `realtime` | The Supabase Realtime client: Phoenix frames, the session state machine, the WebSocket driver, the `swarm_*` REST calls, the outbox. Depends on `swarm` only. |
+| `bots` | Always-on bots: persona, pacing, limits and what waits for the person. Depends on `core`. |
 | `metering` | Prices, money and the budget ledger for cloud model calls: pure rules, no dependencies. |
 | `voice` | Speech: audio in the services' format, dictation and live-voice protocol, barge-in. Pure. |
 | `voice-io` | The sockets and devices under `voice`: one WebSocket per voice session, the microphone and speaker (`cpal`), the dictation and live sessions. |

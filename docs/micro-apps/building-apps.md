@@ -87,7 +87,7 @@ Answer with the same `id`: `{"result":{"text":"3"}}` or `{"result":{"text":"bad 
 
 ### Memory
 
-A note is kept in that project's memory as kind `app`, marked with your app id; the agent finds it by recall and it never enters every prompt. `memory.search` returns only app notes, never the person's own memories. Secrets are screened out of writes.
+A note is kept in that project's memory, marked with your app id; the agent finds it by recall and it never enters every prompt. `memory.search` returns only app notes, never the person's own memories. Secrets are screened out of writes.
 
 ## 3. Errors
 

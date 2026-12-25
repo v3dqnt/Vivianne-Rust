@@ -8,7 +8,7 @@ import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTo
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
 import type { AdvisorsPage, AgentAuth, AgentReport, AgentSession, CodingAgent, CustomProvider, KeyPool, MediaPicks, MediaService, ProviderForm, Providers, Effort, Routing, Sorter, Sorters, TriedRequest } from './types/providers'
-import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
+import type { MemoryFacts, MemoryHit } from './types/memory'
 import { native } from './native'
 
 export const settings = {
@@ -131,20 +131,12 @@ export const codingAgents = {
 
 export const memory = {
   facts: async (root: string): Promise<MemoryFacts> => JSON.parse(await native.memoryFacts(root)),
-  setSwitch: async (root: string, which: 'remember' | 'tidy' | 'extract' | 'refuseSecrets', on: boolean) =>
+  setSwitch: async (root: string, which: 'remember' | 'extract', on: boolean) =>
     void (await native.setMemorySwitch(root, which, on)),
-  savePages: async (root: string, pages: MemoryPage[]): Promise<MemoryPage[]> =>
-    JSON.parse(await native.saveMemoryPages(root, JSON.stringify(pages))),
+  /** Of the person and of the project; the newest when `query` is empty. */
   search: async (root: string, query: string): Promise<MemoryHit[]> => JSON.parse(await native.searchMemory(root, query)),
-  tidy: async (root: string): Promise<string> => JSON.parse(await native.tidyMemory(root)),
-  erase: async (root: string) => void (await native.eraseMemory(root)),
-  hindsight: async (): Promise<Hindsight> => JSON.parse(await native.hindsightPage()),
-  saveHindsight: async (settings: Hindsight, key: string): Promise<Hindsight> =>
-    JSON.parse(await native.saveHindsight(JSON.stringify(settings), key)),
-  testHindsight: async (settings: Hindsight): Promise<string> => JSON.parse(await native.testHindsight(JSON.stringify(settings))),
-  engine: (): Engine => JSON.parse(native.enginePage()),
-  saveEngine: (prefer: string, provider: string, model: string): Promise<string> => native.saveEngine(prefer, provider, model),
-  testEngine: (): Promise<string> => native.testEngine(),
+  forget: async (root: string, id: string) => void (await native.forgetOneMemory(root, id)),
+  erase: async (root: string, whose: 'you' | 'project') => void (await native.eraseMemory(root, whose)),
 }
 
 export const automations = {
@@ -172,6 +164,8 @@ export const agentBrowser = {
   setAuto: native.setBrowserAuto,
   setHeaded: async (on: boolean) => void (await native.setBrowserHeaded(on)),
   setAllowedDomains: async (domains: string) => void (await native.setBrowserDomains(domains)),
+  setYours: async (on: boolean) => void (await native.setBrowserYours(on)),
+  choose: native.chooseBrowser,
   findRelease: async (): Promise<FoundRelease> => JSON.parse(await native.findBrowserRelease()),
   install: (version: string): Promise<string> => native.installBrowser(version),
   check: (): Promise<string> => native.checkBrowser(),

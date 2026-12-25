@@ -17,7 +17,7 @@ Constraints that shape all of it (from `RULES.md` and the owner's standing notes
 | The loop | `crates/runtime/src/agent.rs` | One turn loop: model call, tool calls (up to 10 at once), repeat to a step ceiling (100). Steering, cancel, checkpoints, condensing. |
 | Fallback models | `resilience/chain.rs`, `Agent::with_fallbacks` | A fixed list of targets, tried in order; one that rescued the run is kept for 30 minutes. The list is chosen up front. |
 | Asking the person | `AgentEvent::Approval` only | A yes or no on one action. There is no tool for a question with options. |
-| Memory tools | `crates/memory/src/agent.rs` | `remember` (`text`, optional `key`), `recall`, `forget`, `reflect`. Nothing stops a vague or long write. Writing mostly happens when a conversation is condensed. |
+| Memory tools | `crates/memory/src/agent.rs` | `remember` (a sentence, who it is `about`, a `slot`, a `value`), `recall`, `answer`, `forget`. A write is checked, and an unclear one comes back as a question to ask. |
 | Thinking | `vivianne_core::Thinking` | `Off`, `Low`, `Medium`, `High`, set by the person. |
 | Advisor | nothing in the loop | The word appears only in plans. |
 

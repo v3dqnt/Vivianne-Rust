@@ -122,7 +122,7 @@ mod tests {
         let app_only = [
             "remember",
             "recall",
-            "reflect",
+            "answer",
             "forget",
             "create_automation",
             "list_automations",

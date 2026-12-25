@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::pcm;
 use crate::tools::{self, Consent};
 
-pub const MODEL: &str = "gpt-live-1.1";
+pub const MODEL: &str = "gpt-live-1.2";
 /// The model behind the voice that decides when to call the tool.
 pub const BACKEND_MODEL: &str = "gpt-6-luna";
 pub const VOICE: &str = "marin";
@@ -332,7 +332,7 @@ mod tests {
     fn a_session_starts_with_the_tools_and_nothing_the_docs_do_not_name() {
         let start = session_start(&Settings::default());
         assert_eq!(start["type"], "session.start");
-        assert_eq!(start["session"]["model"], "gpt-live-1.1");
+        assert_eq!(start["session"]["model"], "gpt-live-1.2");
         assert_eq!(
             start["session"]["audio"]["format"],
             json!({"type": "audio/pcm", "rate": 24000})

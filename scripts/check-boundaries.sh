@@ -15,6 +15,7 @@ declare -A ALLOWED=(
   [hub]="projects"
   [hub-client]="projects ai"
   [metering]=""
+  [bots]="core"
   [voice]=""
   [voice-io]="voice"
   [pointer]=""

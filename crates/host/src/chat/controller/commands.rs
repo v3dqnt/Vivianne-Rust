@@ -90,17 +90,9 @@ impl Chat {
         let root = self.workspace.display().to_string();
         let found = crate::services::get()
             .map(|services| {
-                let auth = services
-                    .events
-                    .try_state::<Arc<vivianne_ai::ai::auth::AuthState>>()
-                    .map(|state| (*state).clone());
                 services
                     .handle()
-                    .block_on(vivianne_memory::capture::topic_choices(
-                        &root,
-                        query,
-                        auth.as_ref(),
-                    ))
+                    .block_on(vivianne_memory::capture::topic_choices(&root, query))
             })
             .unwrap_or_default();
         mentions::memory_picks(query, &found)

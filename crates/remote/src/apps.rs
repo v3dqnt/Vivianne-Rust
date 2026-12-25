@@ -43,12 +43,11 @@ impl Runner for AppRunner {
         cancel: CancellationToken,
     ) -> Result<(), String> {
         let provider = vivianne_providers::env::provider_for(&spec.provider)?;
-        let built = Arc::new(crate::run::build_with_network(
+        let built = Arc::new(crate::run::build_for_app(
             &spec.workspace,
             provider,
-            &spec.provider,
             &spec.model,
-            Some(confine_reads(spec.workspace.clone())),
+            confine_reads(spec.workspace.clone()),
             spec.network,
         ));
         tokio::spawn(async move {
@@ -120,7 +119,6 @@ impl Runner for AppRunner {
                 model: &spec.model,
                 mode: Mode::Ask,
                 prompt: &spec.prompt,
-                learn: false,
             };
             let result = crate::run::turn(&built, &turn, tx, &cancel).await;
             let _ = relay.await;
