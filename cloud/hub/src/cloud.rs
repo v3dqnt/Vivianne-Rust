@@ -9,13 +9,13 @@ use std::sync::Arc;
 
 use reqwest::Method;
 use serde_json::{Value, json};
-use vivianne_projects::jobs::{Next, Order, offers};
+use vivianne_projects::jobs::{Order, offers};
 use vivianne_projects::model::UserId;
 
 use crate::answer::Incoming;
-use crate::api::{Request, Response, failure, refused};
+use crate::api::{Response, failure, refused};
 use crate::backend::Backend;
-use crate::jobs::{Cell, Job, Jobs, Row, cells, one};
+use crate::jobs::{Cell, Job, Jobs, cells};
 use crate::keys::{Vault, kept};
 use crate::machines::{MINUTE, Machine, Mine};
 use crate::outside::{Outside, part};
@@ -25,16 +25,18 @@ use crate::signin::SignIns;
 use crate::uses::{Most, take};
 
 const ADDRESS: &str = "https://boat.dev/api/v1/";
-const TOKEN: &str = "vivw_";
+pub(crate) const TOKEN: &str = "vivw_";
 /// The one kind of job it does: the key for it is the one the account keeps.
-const SEAT: &str = "sarvam";
+pub(crate) const SEAT: &str = "sarvam";
 /// Rented at once. What is left when it goes to sleep is given back.
 const AT_ONCE: u64 = 30;
 /// More, for a job that still runs when less than [`NEARLY`] is left.
-const MORE: u64 = 15;
-const NEARLY: u64 = 10 * MINUTE;
+pub(crate) const MORE: u64 = 15;
+pub(crate) const NEARLY: u64 = 10 * MINUTE;
 /// How long a step may take before the machine is given up.
 const TOO_LONG: u64 = 5 * MINUTE;
+/// How long after one that came to nothing another may be rented: whatever was wrong mostly still is.
+const REST: u64 = 10 * MINUTE;
 /// What a day allows, when the operator does not say. At Boat's price of 2026 everybody's comes to less than a dollar.
 const A_DAY: Most = Most { each: 60, all: 600 };
 
@@ -100,12 +102,12 @@ impl Cloud {
     }
 }
 
-fn wrong(e: vivianne_projects::store::StoreError) -> Response {
+pub(crate) fn wrong(e: vivianne_projects::store::StoreError) -> Response {
     refused(&e.into())
 }
 
 /// Whether the cloud may do it: it is waiting, it is not a conversation on a computer, and none that is on could.
-fn for_cloud(job: &Job, all: &[crate::jobs::Worker], now: u64) -> bool {
+pub(crate) fn for_cloud(job: &Job, all: &[crate::jobs::Worker], now: u64) -> bool {
     job.seat == SEAT
         && serde_json::from_str::<Order>(&job.order)
             .is_ok_and(|o| o.thread.is_none() && o.worker.is_none())
@@ -139,8 +141,12 @@ fn look<D: Backend>(
         },
         Jobs { db, member, now },
     );
-    let had = me.read().map_err(wrong)?.filter(|m| m.state != "off");
-    if let Some(m) = had {
+    let had = me.read().map_err(wrong)?;
+    let failed = had
+        .as_ref()
+        .filter(|m| m.state == "off" && !m.why.is_empty() && now < m.awake_until + REST)
+        .map(|m| m.why.clone());
+    if let Some(m) = had.filter(|m| m.state != "off") {
         if m.awake_until <= now {
             me.off(&m.id, "")?;
         } else {
@@ -186,6 +192,9 @@ fn look<D: Backend>(
             "It needs your Sarvam key. Add it in the app first.",
         )));
     };
+    if let Some(why) = failed {
+        return Ok(Step::Said(said("off", &why)));
+    }
     let id = format!("cloud-{}", random_hex(16).map_err(wrong)?);
     let awake_until = now + AT_ONCE * MINUTE;
     if !me.begin(&id, awake_until).map_err(wrong)? {
@@ -221,7 +230,7 @@ fn key<D: Backend>(
 }
 
 /// What came of asking Boat.
-enum Came {
+pub(crate) enum Came {
     Yes(Value),
     /// Ask the same again: nobody knows, or it is not ready.
     Again,
@@ -229,7 +238,11 @@ enum Came {
 }
 
 impl Cloud {
-    async fn boat(
+    pub(crate) fn most(&self) -> Most {
+        self.most
+    }
+
+    pub(crate) async fn boat(
         &self,
         method: Method,
         path: &str,
@@ -402,11 +415,12 @@ async fn wake<B: Backend + 'static>(
 }
 
 /// Puts `member`'s machine to sleep, for them or for itself.
-async fn sleep<B: Backend + 'static>(
+pub(crate) async fn sleep<B: Backend + 'static>(
     db: &Arc<B>,
     cloud: &Cloud,
     now: u64,
     member: UserId,
+    why: &'static str,
 ) -> Result<Value, Response> {
     let db = Arc::clone(db);
     let had = tokio::task::spawn_blocking(move || {
@@ -418,7 +432,7 @@ async fn sleep<B: Backend + 'static>(
         let Some(m) = me.read().map_err(wrong)? else {
             return Ok(None);
         };
-        Ok(me.off(&m.id, "")?.then_some(m.sandbox))
+        Ok(me.off(&m.id, why)?.then_some(m.sandbox))
     });
     let had = had
         .await
@@ -426,7 +440,7 @@ async fn sleep<B: Backend + 'static>(
     if let Some(sandbox) = had {
         cloud.destroy(&sandbox).await;
     }
-    Ok(said("off", ""))
+    Ok(said("off", why))
 }
 
 pub(crate) async fn answer<B: Backend + 'static>(
@@ -464,129 +478,10 @@ pub(crate) async fn answer<B: Backend + 'static>(
         if request.path.ends_with("wake") {
             wake(db, sign_ins, &cloud, now, request).await
         } else {
-            sleep(db, &cloud, now, member).await
+            sleep(db, &cloud, now, member, "").await
         }
     };
     Some(match done.await {
-        Ok(body) => Response { status: 200, body },
-        Err(refusal) => refusal,
-    })
-}
-
-/// What a machine's token opens, and nothing else: its own calls for work, and the jobs it took.
-fn machine_call<B: Backend>(
-    db: &B,
-    now: u64,
-    request: &Incoming,
-    member: &UserId,
-    m: &Machine,
-) -> Result<Response, Response> {
-    let segments: Vec<&str> = request.path.split('/').filter(|s| !s.is_empty()).collect();
-    let no = || failure(403, "that is not for this machine");
-    let mut body = request.body.clone();
-    match (request.method.as_str(), &segments[..]) {
-        ("POST", ["v1", "workers", id, "next"]) if *id == m.id => {
-            let mut next: Next = serde_json::from_slice(&body)
-                .map_err(|_| failure(400, "the request body is not what this call takes"))?;
-            // Said by the machine, but decided here.
-            next.cloud = true;
-            next.key = None;
-            "Cloud".clone_into(&mut next.name);
-            if let Some(seats) = &mut next.seats {
-                seats.retain(|s| s.id == SEAT);
-            }
-            body = json!(next).to_string().into_bytes();
-        }
-        ("POST", ["v1", "jobs", job, "events" | "finish"])
-        | ("GET", ["v1", "jobs", job, "parts", "in", _, _])
-        | ("PUT", ["v1", "jobs", job, "parts", "out", _, _]) => {
-            let found = Jobs { db, member, now }.job(job).map_err(wrong)?;
-            if found.is_none_or(|j| j.worker != m.id) {
-                return Err(no());
-            }
-        }
-        _ => return Err(no()),
-    }
-    let request = Request {
-        method: &request.method,
-        path: &request.path,
-        query: &request.query,
-        bearer: None,
-        idempotency_key: None,
-        body: &body,
-    };
-    crate::jobs_api::route(db, member, now, &segments, &request).unwrap_or_else(|| Err(no()))
-}
-
-/// Answers a call made with a machine's token. `None` when it was not.
-pub(crate) async fn machine<B: Backend + 'static>(
-    db: &Arc<B>,
-    sign_ins: &SignIns,
-    now: u64,
-    request: &Incoming,
-) -> Option<Response> {
-    let token = request.authorization.as_deref()?.strip_prefix("Bearer ")?;
-    if !token.starts_with(TOKEN) {
-        return None;
-    }
-    let (hash, kept, asked) = (token_hash(token), Arc::clone(db), request.clone());
-    let sleeping = (asked.method.as_str(), asked.path.as_str()) == ("POST", "/v1/cloud/sleep");
-    let most = sign_ins.cloud().map(|c| c.most);
-    let done = tokio::task::spawn_blocking(move || {
-        let sql = "SELECT member FROM hub_machines WHERE token = $1 AND state = 'on' AND awake_until > $2";
-        let found = one(&*kept, sql, cells![&hash[..], now], Row::text).map_err(wrong)?;
-        let member = UserId(found.ok_or_else(|| failure(401, "sign in first"))?);
-        let me = Mine {
-            db: &*kept,
-            me: &member.0,
-            now,
-        };
-        let m = me
-            .read()
-            .map_err(wrong)?
-            .ok_or_else(|| failure(401, "sign in first"))?;
-        if sleeping {
-            return Ok((None, member, None));
-        }
-        let reply = machine_call(&*kept, now, &asked, &member, &m)?;
-        // A job that still runs keeps it awake, for as long as the day's minutes last.
-        let mut longer = None;
-        if let Some(most) = most
-            && reply.body["held"] == true
-            && m.awake_until.saturating_sub(now) < NEARLY
-            && me.lock(&m).map_err(wrong)?
-        {
-            if take(&*kept, &member, now, "cloud", MORE, most).is_ok() {
-                let until = m.awake_until + MORE * MINUTE;
-                kept.change(
-                    "UPDATE hub_machines SET awake_until = $1 WHERE member = $2 AND id = $3",
-                    cells![until, member.0.as_str(), m.id.as_str()],
-                )
-                .map_err(wrong)?;
-                longer = Some((m.sandbox.clone(), until.saturating_sub(now) / 1000));
-            }
-            me.unlock(&m.id).map_err(wrong)?;
-        }
-        Ok((Some(reply), member, longer))
-    });
-    let done = done
-        .await
-        .unwrap_or_else(|_| Err(failure(500, "the request could not be handled")));
-    let (reply, member, longer) = match done {
-        Ok(done) => done,
-        Err(refusal) => return Some(refusal),
-    };
-    let cloud = sign_ins.cloud();
-    if let (Some(cloud), Some((sandbox, seconds))) = (&cloud, longer) {
-        let body = json!({ "ttlSeconds": seconds, "extendOnly": true });
-        let path = format!("sandboxes/{}", part(&sandbox));
-        cloud.boat(Method::PATCH, &path, &[], Some(&body)).await;
-    }
-    if let Some(reply) = reply {
-        return Some(reply);
-    }
-    let cloud = cloud?;
-    Some(match sleep(db, &cloud, now, member).await {
         Ok(body) => Response { status: 200, body },
         Err(refusal) => refusal,
     })

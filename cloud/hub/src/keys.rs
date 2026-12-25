@@ -93,7 +93,7 @@ pub(crate) fn kept(
 ) -> Result<(u64, Option<String>), Response> {
     let found = one(
         db,
-        "SELECT rev, deleted, body FROM hub_keys WHERE member = $1 AND name = $2",
+        "SELECT rev, deleted, body FROM hub_account_keys WHERE member = $1 AND name = $2",
         cells![member.0.as_str(), name],
         |r| Ok((r.int()?, r.int()? != 0, r.bytes()?)),
     )
@@ -119,13 +119,16 @@ fn write(
     let wrong = |e: vivianne_projects::store::StoreError| refused(&e.into());
     let (me, deleted) = (member.0.as_str(), u64::from(sealed.is_none()));
     db.change(
-        "INSERT INTO hub_keys (member, name, rev, updated_at, deleted, body) VALUES ($1, $2, 1, $3, $4, $5) \
-         ON CONFLICT (member, name) DO UPDATE SET rev = hub_keys.rev + 1, updated_at = excluded.updated_at, \
+        "INSERT INTO hub_account_keys (member, name, rev, updated_at, deleted, body) VALUES ($1, $2, 1, $3, $4, $5) \
+         ON CONFLICT (member, name) DO UPDATE SET rev = hub_account_keys.rev + 1, updated_at = excluded.updated_at, \
          deleted = excluded.deleted, body = excluded.body",
         cells![me, name, now, deleted, sealed.unwrap_or_default()],
     )
     .map_err(wrong)?;
-    let sql = "SELECT rev FROM hub_keys WHERE member = $1 AND name = $2";
+    // What was wrong with the last cloud machine may have been the key.
+    let sql = "UPDATE hub_machines SET why = '' WHERE member = $1 AND state = 'off'";
+    db.change(sql, cells![me]).map_err(wrong)?;
+    let sql = "SELECT rev FROM hub_account_keys WHERE member = $1 AND name = $2";
     Ok(one(db, sql, cells![me, name], Row::int)
         .map_err(wrong)?
         .unwrap_or(0))

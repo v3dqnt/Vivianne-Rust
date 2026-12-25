@@ -4,7 +4,7 @@
 --
 -- What an account needs so that its devices work together without a code (`hub/src/{devices,keys,cloud,apps}.rs`):
 --   hub_devices   the public half of each phone's signing key, so a computer can check who sent it work
---   hub_keys      a provider key the person typed once, sealed by the service with a key of its own (HUB_KEYS_SECRET)
+--   hub_account_keys      a provider key the person typed once, sealed by the service with a key of its own (HUB_KEYS_SECRET)
 --   hub_use       how much of a shared service a person used on a day
 --   hub_machines  the cloud machine that works for a person now, and the hash of the token it calls with
 --
@@ -35,7 +35,7 @@ create table hub_devices (
     created_at bigint not null,
     primary key (member, id)
 );
-create table hub_keys (
+create table hub_account_keys (
     member     text collate "C" not null,
     name       text collate "C" not null,
     rev        bigint not null,
@@ -66,10 +66,10 @@ create index hub_machines_token on hub_machines (token);
 -- tables:end
 
 alter table hub_devices enable row level security;
-alter table hub_keys enable row level security;
+alter table hub_account_keys enable row level security;
 alter table hub_use enable row level security;
 alter table hub_machines enable row level security;
-revoke all on hub_devices, hub_keys, hub_use, hub_machines from public, anon, authenticated;
+revoke all on hub_devices, hub_account_keys, hub_use, hub_machines from public, anon, authenticated;
 
 insert into private.schema_migrations (version, name) values (17, 'account_devices');
 

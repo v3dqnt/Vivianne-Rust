@@ -268,7 +268,7 @@ async fn dispatch<B: Backend + 'static>(
         };
     }
     // A cloud machine's token opens its own few calls, and none of the ones below.
-    if let Some(done) = crate::cloud::machine(&db, sign_ins, now, &request).await {
+    if let Some(done) = crate::machine_calls::machine(&db, sign_ins, now, &request).await {
         return done;
     }
     // Signing in waits on the provider, so it is answered here rather than on a blocking thread.

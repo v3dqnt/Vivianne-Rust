@@ -25,6 +25,7 @@ mod jobs_api;
 mod jobs_tests;
 pub mod keys;
 pub mod limits;
+mod machine_calls;
 mod machines;
 pub mod memory;
 mod memory_api;

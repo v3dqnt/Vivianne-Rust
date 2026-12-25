@@ -5,8 +5,9 @@ use serde_json::{Value, json};
 
 use crate::answer::{Incoming, answer};
 use crate::api::Response;
+use crate::backend::Backend;
 use crate::cloud::Cloud;
-use crate::jobs::{Cell, Cells as _, cells};
+use crate::jobs::{Cell, cells};
 use crate::keys::Vault;
 use crate::outside::fake::{Heard, start};
 use crate::signin::SignIns;
@@ -15,16 +16,21 @@ use crate::sqlite::Database;
 const MINUTE: u64 = 60_000;
 const LEASE: &str = "0123456789abcdef0123456789abcdef";
 
-struct Rig {
-    db: Arc<Database>,
+struct Rig<B> {
+    db: Arc<B>,
     sign_ins: SignIns,
     heard: Heard,
     now: AtomicU64,
 }
 
-impl Rig {
+/// A store may wait for its answer, which a thread that runs futures must be told.
+fn stored<T>(ask: impl FnOnce() -> T) -> T {
+    tokio::task::block_in_place(ask)
+}
+
+impl<B: Backend + 'static> Rig<B> {
     /// Boat, whose machine is ready the second time it is asked.
-    async fn new(minutes: &str) -> Self {
+    async fn new(db: Arc<B>, minutes: &str) -> Self {
         let looks = AtomicU64::new(0);
         let (address, heard) = start(move |asked| {
             let state = match (asked.method.as_str(), asked.path.as_str()) {
@@ -45,7 +51,7 @@ impl Rig {
         );
         let vault = Vault::new(&"s".repeat(40)).expect("a vault");
         Self {
-            db: Arc::new(Database::in_memory().expect("opens")),
+            db,
             sign_ins: SignIns::new(None)
                 .with_vault(vault)
                 .with_cloud(cloud.expect("set up")),
@@ -71,9 +77,12 @@ impl Rig {
         answer(self.db.clone(), &self.sign_ins, now, asked).await
     }
 
+    fn token(&self, name: &str) -> String {
+        stored(|| self.db.issue_token(&name.into(), 0, u64::from(u32::MAX))).expect("issued")
+    }
+
     async fn person(&self, name: &str) -> String {
-        let token = self.db.issue_token(&name.into(), 0, u64::from(u32::MAX));
-        let token = token.expect("issued");
+        let token = self.token(name);
         let key = json!({ "key": format!("sk_{name}_12345") });
         assert_eq!(
             self.call(&token, "PUT", "/v1/keys/sarvam", key)
@@ -132,7 +141,7 @@ impl Rig {
 
     fn used(&self, who: &str) -> u64 {
         let sql = "SELECT used FROM hub_use WHERE member = $1 AND what = 'cloud'";
-        match &self.db.read(sql, cells![who]).expect("read")[..] {
+        match &stored(|| self.db.read(sql, cells![who])).expect("read")[..] {
             [row] => match row[0] {
                 Cell::Int(n) => u64::try_from(n).expect("not below nothing"),
                 _ => panic!("a number"),
@@ -149,12 +158,13 @@ fn next(seat: &str) -> Value {
     json!({ "name": "pc", "cloud": false, "lease": LEASE, "seats": seats })
 }
 
-#[tokio::test]
-async fn it_is_rented_once_for_a_job_only_it_can_do_and_given_back() {
-    let rig = Rig::new("60/90").await;
-    let stranger = rig.db.issue_token(&"eve".into(), 0, u64::from(u32::MAX));
+async fn it_is_rented_once_for_a_job_only_it_can_do_and_given_back<B: Backend + 'static>(
+    db: Arc<B>,
+) {
+    let rig = Rig::new(db, "60/90").await;
+    let stranger = rig.token("eve");
     let ready = async |t: &str| rig.call(t, "GET", "/v1/cloud", Value::Null).await.body;
-    assert_eq!(ready(&stranger.expect("issued")).await["ready"], false);
+    assert_eq!(ready(&stranger).await["ready"], false);
     let ada = rig.person("ada").await;
     assert_eq!(ready(&ada).await["ready"], true);
     // Nothing to do, so nothing is rented. A conversation on a computer is for that computer.
@@ -249,9 +259,8 @@ async fn it_is_rented_once_for_a_job_only_it_can_do_and_given_back() {
     assert_eq!(rig.used(""), rig.used("ada"));
 }
 
-#[tokio::test]
-async fn its_token_opens_nothing_but_the_jobs_it_took() {
-    let rig = Rig::new("60/600").await;
+async fn its_token_opens_nothing_but_the_jobs_it_took<B: Backend + 'static>(db: Arc<B>) {
+    let rig = Rig::new(db, "60/600").await;
     let ada = rig.person("ada").await;
     rig.job(&ada, "mine", Value::Null).await;
     let told = rig.up(&ada).await;
@@ -262,7 +271,11 @@ async fn its_token_opens_nothing_but_the_jobs_it_took() {
     // Another provider's models are not for it, whatever it says it has.
     let path = format!("/v1/workers/{worker}/next");
     rig.job(&ada, "openai", json!({ "seat": "openai" })).await;
-    let none = rig.call(token, "POST", &path, next("openai")).await;
+    let mut both = next("openai");
+    let sarvam = next("sarvam")["seats"][0].clone();
+    both["seats"].as_array_mut().unwrap().push(sarvam);
+    both["seats"][1]["models"][0]["id"] = json!("another");
+    let none = rig.call(token, "POST", &path, both).await;
     assert_eq!((none.status, &none.body["job"]), (200, &Value::Null));
     for (method, path) in [
         ("GET", "/v1/me"),
@@ -293,9 +306,8 @@ async fn its_token_opens_nothing_but_the_jobs_it_took() {
     );
 }
 
-#[tokio::test]
-async fn a_day_has_an_end_and_two_calls_at_once_rent_one() {
-    let rig = Rig::new("60/50").await;
+async fn a_day_has_an_end_and_two_calls_at_once_rent_one<B: Backend + 'static>(db: Arc<B>) {
+    let rig = Rig::new(db, "60/50").await;
     let (ada, bob) = (rig.person("ada").await, rig.person("bob").await);
     rig.job(&ada, "a", Value::Null).await;
     rig.job(&bob, "b", Value::Null).await;
@@ -317,4 +329,46 @@ async fn a_day_has_an_end_and_two_calls_at_once_rent_one() {
         (&json!("off"), false)
     );
     assert_eq!((rig.asked("DELETE"), rig.used("ada")), (1, 6));
+
+    // Another is not rented at once for the same work, and is after a while, or once the key is another.
+    let made = rig.asked("POST");
+    assert_eq!(rig.wake(&ada).await["why"], off["why"]);
+    assert_eq!(rig.asked("POST"), made);
+    rig.later(11 * MINUTE);
+    let told = rig.up(&ada).await;
+    let path = format!("/v1/workers/{}/next", told["worker"].as_str().unwrap());
+    let token = told["token"].as_str().unwrap();
+    // Its key opens nothing: it ends now, and says so.
+    let bad = json!({ "name": "x", "lease": LEASE, "seats": [] });
+    rig.call(token, "POST", &path, bad.clone()).await;
+    assert_eq!(rig.call(token, "POST", &path, bad).await.status, 401);
+    assert_eq!(rig.asked("DELETE"), 2);
+    let why = rig.wake(&ada).await["why"].to_string();
+    assert!(why.contains("your key"), "{why}");
+    let other = json!({ "key": "sk_ada_another" });
+    rig.call(&ada, "PUT", "/v1/keys/sarvam", other).await;
+    assert_eq!(rig.wake(&ada).await["state"], "starting");
+}
+
+/// Each on a store of its own.
+pub fn all<B: Backend + 'static>(fresh: impl Fn() -> B) {
+    let run = tokio::runtime::Runtime::new().expect("a runtime");
+    // Held here to its end: a store with threads of its own cannot be let go of by a future.
+    let db = Arc::new(fresh());
+    run.block_on(it_is_rented_once_for_a_job_only_it_can_do_and_given_back(
+        Arc::clone(&db),
+    ));
+    let db = Arc::new(fresh());
+    run.block_on(its_token_opens_nothing_but_the_jobs_it_took(Arc::clone(
+        &db,
+    )));
+    let db = Arc::new(fresh());
+    run.block_on(a_day_has_an_end_and_two_calls_at_once_rent_one(Arc::clone(
+        &db,
+    )));
+}
+
+#[test]
+fn it_holds_on_sqlite() {
+    all(|| Database::in_memory().expect("opens"));
 }

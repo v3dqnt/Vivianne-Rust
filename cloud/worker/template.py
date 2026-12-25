@@ -1,7 +1,7 @@
 """Makes the Boat snapshot that the service starts cloud machines from (`HUB_BOAT_TEMPLATE`): Boat's own system with `viv`
 in it, built there from the public repository. Run it again after a change to `viv`.
 
-    python cloud/worker/template.py [branch] [name]
+    python cloud/worker/template.py <branch> [name]
 
 It asks for the Boat key and keeps it nowhere. The build machine is deleted at the end. Boat bills for the time it ran.
 """
@@ -29,7 +29,8 @@ cd "$at/src"
 "$CARGO_HOME/bin/cargo" build --release --locked -p vivianne-cli
 sudo install -m 755 target/release/viv /usr/local/bin/viv
 cd / && rm -rf "$at"
-command -v viv
+# A version from before cloud machines would build, and then every machine would come to nothing.
+echo '{}' | viv work --cloud --setup 2>&1 | grep -q "not what the service gives"
 """
 
 
@@ -64,7 +65,9 @@ def wait(look, good, bad, minutes):
 
 
 def main():
-    branch = sys.argv[1] if len(sys.argv) > 1 else "main"
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    branch = sys.argv[1]
     name = sys.argv[2] if len(sys.argv) > 2 else time.strftime("viv-%Y%m%d-%H%M")
     if not re.fullmatch(r"[\w][\w./-]*", branch) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", name):
         sys.exit(__doc__)

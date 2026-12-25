@@ -7,8 +7,10 @@ rents it from Boat, starts `viv work --cloud --setup` on it, and gives it back w
 repository, saves that machine under a name, and deletes it:
 
 ```sh
-python cloud/worker/template.py main
+python cloud/worker/template.py <branch>
 ```
+
+The branch must have `viv work --cloud --setup`; the script checks that before it saves anything.
 
 It asks for the Boat key, and at the end prints the name to put in `HUB_BOAT_TEMPLATE`. Run it again after a change to
 `viv`. Boat bills for the time the build ran, and for snapshots above the ones the plan includes.
