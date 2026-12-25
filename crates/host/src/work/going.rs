@@ -10,6 +10,7 @@ use vivianne_runtime::store::{self, SavedThread};
 use super::state::{Going, State};
 use crate::app::App;
 use crate::chat::attachments::{AttachedFile, compose_message};
+use crate::chat::controller::Chat;
 use crate::chat::session::Session;
 
 pub(super) const BUSY_THERE: &str =
@@ -102,14 +103,27 @@ pub(super) fn remember(order: &Order, session: &Session) {
 }
 
 /// Puts what was said back into the person's own conversation, which keeps its name and mode. An open window shows it.
-pub(super) fn put_back(mut saved: SavedThread, session: &Session, app: Option<&Arc<App>>) {
+pub(super) fn put_back(
+    mut saved: SavedThread,
+    session: &Session,
+    app: Option<&Arc<App>>,
+    shown: Option<&Arc<Chat>>,
+) {
     let Some(history) = session.history().filter(|h| !h.is_empty()) else {
+        if let Some(chat) = shown {
+            chat.phone_ends(None);
+            chat.after_phone();
+        }
         return;
     };
     saved.history = history.to_vec();
     saved.updated_at = store::now();
-    if let Some(chat) = app.and_then(|a| a.thread(&saved.id))
-        && !chat.restore(saved.clone())
+    let chat = shown
+        .cloned()
+        .or_else(|| app.and_then(|a| a.thread(&saved.id)));
+    if chat
+        .as_ref()
+        .is_some_and(|chat| !chat.phone_ends(Some(saved.clone())))
     {
         // The person wrote there in the same moment. Their window goes on, and this is kept beside it.
         saved.id = uuid::Uuid::new_v4().to_string();
@@ -117,6 +131,9 @@ pub(super) fn put_back(mut saved: SavedThread, session: &Session, app: Option<&A
     }
     if let Err(why) = store::save(&saved) {
         vivianne_core::debuglog::log("work", format!("{}: {why}", saved.id));
+    }
+    if let Some(chat) = chat {
+        chat.after_phone();
     }
     crate::sync::reply_saved();
 }

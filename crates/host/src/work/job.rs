@@ -25,6 +25,7 @@ use super::state::State;
 use super::telling::{Said, Telling};
 use crate::app::App;
 use crate::chat::attachments::AttachedFile;
+use crate::chat::controller::{Chat, Here};
 use crate::chat::session::Session;
 
 /// How often a working computer says it is still at it. Answers and Stop come back the same way.
@@ -51,6 +52,13 @@ pub(super) fn chosen_agent(
         None,
         Some(access),
     ))
+}
+
+/// One turn of a job: what the model is given, and the open conversation that shows it.
+struct Turn<'a> {
+    fresh: bool,
+    files: &'a [PathBuf],
+    shown: Option<&'a Arc<Chat>>,
 }
 
 /// What a job needs of the worker that does it.
@@ -401,12 +409,24 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             }
             None => resume(order, &mut session),
         };
+        // The person's own conversation shows it as it happens, whether or not it was open.
+        let (to, mut here) = unbounded_channel();
+        let shown = saved
+            .as_ref()
+            .zip(self.app.as_ref())
+            .and_then(|(saved, app)| app.open_saved(&saved.id).ok())
+            .filter(|chat| chat.phone_begins(&order.text, to));
+        let turn = Turn {
+            fresh,
+            files: &files,
+            shown: shown.as_ref(),
+        };
         let end = self
-            .converse(order, &mut session, fresh, &files, &mut telling, words)
+            .converse(order, &mut session, turn, &mut telling, words, &mut here)
             .await;
         if let Some(saved) = saved {
             // Its files are the person's project: they stay where they are.
-            put_back(saved, &session, self.app.as_ref());
+            put_back(saved, &session, self.app.as_ref(), shown.as_ref());
             return end;
         }
         remember(order, &session);
@@ -452,11 +472,16 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         &self,
         order: &Order,
         session: &mut Session,
-        fresh: bool,
-        files: &[PathBuf],
+        turn: Turn<'_>,
         telling: &mut Telling,
         words: &mut UnboundedReceiver<Word>,
+        here: &mut UnboundedReceiver<Here>,
     ) -> End {
+        let Turn {
+            fresh,
+            files,
+            shown,
+        } = turn;
         // A conversation of the person's keeps the model its agent is on.
         if let (Some(services), true, None) = (
             crate::services::get(),
@@ -495,6 +520,9 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                         Vec::new()
                     }
                     Some(event) => {
+                        if let Some(chat) = shown {
+                            chat.phone_hears(&event);
+                        }
                         let wanted = match &event {
                             AgentEvent::Approval { id, .. } => session.wanted(id),
                             _ => None,
@@ -514,9 +542,21 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                         return End::Lost;
                     }
                 },
+                Some(did) = here.recv() => match did {
+                    Here::Answer(id, allow) if telling.answered_here(&id, allow) => vec![(id, allow)],
+                    Here::Answer(..) => Vec::new(),
+                    Here::Stop => {
+                        session.cancel();
+                        telling.end();
+                        return End::Stopped;
+                    }
+                },
                 _ = look.tick() => telling.given_up(),
             };
             for (id, allow) in answers {
+                if let Some(chat) = shown {
+                    chat.phone_answered(&id, allow);
+                }
                 session.answer(&id, allow);
             }
         }

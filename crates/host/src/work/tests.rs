@@ -398,6 +398,7 @@ fn a_conversation_of_this_computer_goes_on_where_it_is() {
     let runtime = Arc::new(Runtime::new().unwrap());
     let app = crate::app::App::new(runtime, project, updates).unwrap();
     let open = app.open_saved("t1").unwrap();
+    let mut heard = app.take_updates("t1").unwrap();
     let service = Service::default();
     let me = id().unwrap();
     service.0.lock().unwrap().jobs.extend([
@@ -425,6 +426,18 @@ fn a_conversation_of_this_computer_goes_on_where_it_is() {
         after.history.last().unwrap().text,
         "gpt-its-own heard: Go on"
     );
+    // The window showed it as it happened: the words from the phone, then the reply, then that it was over.
+    let seen = std::iter::from_fn(|| heard.try_recv().ok())
+        .map(|u| format!("{u:?}"))
+        .collect::<Vec<_>>();
+    let at = |what: &str| {
+        seen.iter()
+            .position(|u| u.contains(what))
+            .unwrap_or_else(|| panic!("no {what} in {seen:#?}"))
+    };
+    assert!(at("Appended(User(\"Go on\"))") < at("Running(true)"));
+    assert!(at("Running(true)") < at("Appended(Assistant("));
+    assert!(at("Appended(Assistant(") < at("Running(false)"));
     // The window has it too, and there is no second copy.
     assert_eq!(open.items().len(), 4);
     assert_eq!(store::list_everywhere().len(), 1);

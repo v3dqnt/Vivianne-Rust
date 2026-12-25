@@ -308,6 +308,25 @@ impl Telling {
         told
     }
 
+    /// The person answered at this computer. `false`: that question is not open any more.
+    pub fn answered_here(&mut self, id: &str, allow: bool) -> bool {
+        let Some(ask) = self
+            .open
+            .iter()
+            .find_map(|(ask, o)| (o.id == id).then(|| ask.clone()))
+        else {
+            return false;
+        };
+        self.open.remove(&ask);
+        let said = if allow { "Allowed" } else { "Refused" };
+        self.say(
+            format!("note:here:{ask}"),
+            "note",
+            json!({ "ask": ask, "text": format!("{said} on the computer.") }),
+        );
+        true
+    }
+
     /// The questions nobody answered in time.
     pub fn given_up(&mut self) -> Vec<(String, bool)> {
         let late: Vec<String> = self

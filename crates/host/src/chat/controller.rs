@@ -36,6 +36,7 @@ mod controls;
 mod figures;
 mod models;
 mod others;
+mod phone;
 mod routing;
 mod signin;
 mod steps;
@@ -48,6 +49,7 @@ pub use agent_models::{AgentModelChoice, AgentModels, agent_menu};
 pub use commands::{Asked, Suggestion};
 pub use controls::{Choice, Choices, Controls, choices, choices_here, needs_risk_ok};
 pub use figures::Figures;
+pub(crate) use phone::Here;
 pub use steps::Step;
 pub use undo::turn_to_cut;
 
@@ -188,6 +190,8 @@ struct State {
     queued: Vec<QueuedMessage>,
     /// The id the next queued message gets.
     next_queued: u32,
+    /// Set while a job from the phone runs in this conversation: where what the person does here goes.
+    phone: Option<UnboundedSender<Here>>,
 }
 
 pub struct Chat {
@@ -245,6 +249,7 @@ impl Chat {
                 routed: None,
                 queued: Vec::new(),
                 next_queued: 0,
+                phone: None,
             }),
             runtime,
             workspace,
@@ -519,7 +524,7 @@ impl Chat {
     /// Stops the run in progress.
     pub fn cancel(self: &Arc<Self>) {
         let mut state = self.lock();
-        if !state.running {
+        if !state.running || Self::tell_phone(&state, Here::Stop) {
             return;
         }
         state.session.cancel();
@@ -603,11 +608,9 @@ impl Chat {
         // Answered here, so a notification asking the same thing is taken down.
         crate::notify::withdraw(id);
         let mut state = self.lock();
-        let waiting = state.session.answer(id, allow);
-        if let Some(index) = items::answer_approval(&mut state.items, id, allow) {
-            let item = state.items[index].clone();
-            self.tell(ChatUpdate::Updated { index, item });
-        }
+        let waiting = Self::tell_phone(&state, Here::Answer(id.to_owned(), allow))
+            || state.session.answer(id, allow);
+        self.show_answer(&mut state, id, allow);
         waiting
     }
 
