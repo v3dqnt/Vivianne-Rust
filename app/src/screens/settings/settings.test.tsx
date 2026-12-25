@@ -28,10 +28,8 @@ function standIn() {
     connections: { ...backend.connections, apps: async () => [], servers: async () => [] },
     memory: {
       ...backend.memory,
-      facts: async () => ({ remember: true, tidy: true, extract: true, refuseSecrets: true, entries: 3, tokens: 40, megabytes: 0, pages: [] }) as never,
-      erase: async root => note('erase', root),
-      engine: () => ({ prefer: 'local', provider: '', model: '', providers: [] }) as never,
-      hindsight: async () => ({ enabled: false, retain: false, url: '', bank: '', hasKey: false }) as never,
+      facts: async () => ({ remember: true, extract: true, you: { facts: 3, notes: 0, megabytes: 0 }, project: { facts: 1, notes: 2, megabytes: 0 } }),
+      erase: async (root, whose) => note('erase', root, whose),
     },
   }
   return { api, asked }

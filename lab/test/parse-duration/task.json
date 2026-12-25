@@ -1,0 +1,5 @@
+{
+  "request": "Implement seconds(text) in duration.py: it reads durations like \"1h30m\", \"45s\", \"2h\" or \"1h2m3s\" (hours, minutes, seconds, in that order, each optional but at least one) and returns the total in seconds. Anything else raises ValueError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

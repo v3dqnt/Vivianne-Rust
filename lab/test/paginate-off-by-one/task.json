@@ -1,0 +1,5 @@
+{
+  "request": "page() in pager.py is off by one: pages are meant to start at 1, so page(items, 1, 10) should return the first ten items. Fix it. A page number below 1 should raise ValueError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

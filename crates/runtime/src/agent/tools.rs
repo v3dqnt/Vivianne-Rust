@@ -17,6 +17,10 @@ impl Agent {
         call: &ToolCall,
         events: &UnboundedSender<AgentEvent>,
     ) -> bool {
+        // A bot has nobody to ask.
+        if self.unattended.is_some() {
+            return false;
+        }
         let (tx, rx) = oneshot::channel();
         self.asking
             .lock()
@@ -64,6 +68,12 @@ impl Agent {
         ),
     ) -> bool {
         let mut stopped = false;
+        let mut seen = Vec::new();
+        // A bot's calls are judged together, so nothing runs beside a call that ends the run.
+        let verdicts = self.unattended().map(|mut policy| {
+            let batch: Vec<_> = calls.iter().map(|c| (c.name.as_str(), &c.args)).collect();
+            policy.admit(&batch)
+        });
         let mut next = 0;
         while next < calls.len() {
             let overlapping = vivianne_core::is_parallel_safe(&calls[next].name);
@@ -81,6 +91,14 @@ impl Agent {
             // Past the turn's limit on memory writes, the call is answered and not run.
             let refused: Vec<Option<String>> =
                 group.iter().map(|call| writes.refuse(call)).collect();
+            let refused: Vec<Option<String>> = refused
+                .into_iter()
+                .enumerate()
+                .map(|(at, why)| {
+                    let verdict = verdicts.as_ref().map(|v| v[next + at]);
+                    verdict.and_then(|v| self.held_back(v)).or(why)
+                })
+                .collect();
             let answers = if stopped {
                 vec![None; group.len()]
             } else {
@@ -118,7 +136,16 @@ impl Agent {
                 answer.at = Some(crate::workspace_context::now_ms());
                 history.push(answer);
             }
+            seen.extend(vivianne_tools::pictures::take());
             next = end;
+        }
+        // A picture a tool saw goes to the model after every result of this turn (a user message must not come between
+        // a call and its answer), as one message from the app.
+        if let (Some(store), false) = (&self.attachments, seen.is_empty()) {
+            if let Some(mut message) = crate::seen::message(store, seen) {
+                message.at = Some(crate::workspace_context::now_ms());
+                history.push(message);
+            }
         }
         stopped
     }
@@ -138,6 +165,7 @@ impl Agent {
                 args: asked.args.clone(),
             },
         );
+        self.tools.on_demand().used(&asked.name, &asked.args);
         // The tunable layer's aliases and conversions come first, so that the check, the approval card, the path
         // guards and the tool all see the same arguments.
         let tuned = ToolCall {
@@ -170,7 +198,7 @@ impl Agent {
                 is_error: true,
                 details: None,
             }
-        } else if !mode.allows(&call.name) {
+        } else if self.unattended.is_none() && !mode.allows(&call.name) {
             ToolResult {
                 content: format!("`{}` is not available in {} mode", call.name, mode.label()),
                 is_error: true,
@@ -182,9 +210,26 @@ impl Agent {
                 is_error: true,
                 details: None,
             }
-        } else if (mode.needs_approval(&call.name) && !runs_without_asking(&call.name)
-            // Leaving the standing sandbox mode is asked for whatever the approval mode is.
-            || matches!(asked, Ok(Some(_))))
+        } else if self.unattended.is_some()
+            && (matches!(asked, Ok(Some(_)))
+                || changes_what_runs(call, &self.tools.working_directory().get()))
+        {
+            // What a person would be asked about waits for one.
+            if let Some(mut policy) = self.unattended() {
+                policy.halt(Verdict::NeedsYou, &call.name, &call.args);
+            }
+            ToolResult {
+                content: NEEDS_YOU.to_owned(),
+                is_error: true,
+                details: None,
+            }
+        } else if self.unattended.is_none()
+            && (mode.needs_approval(&call.name) && !runs_without_asking(&call.name)
+            // Leaving the standing sandbox mode is asked for whatever the approval mode is, and so is changing a file
+            // that decides what runs next.
+            || matches!(asked, Ok(Some(_)))
+                || changes_what_runs(call, &self.tools.working_directory().get())
+                || super::hazard::flags(&self.hazard, call).await)
             && !self.approved(call, events).await
         {
             ToolResult {
@@ -251,7 +296,8 @@ impl Agent {
                 None => result,
             }
         };
-        if !result.is_error {
+        // Nothing a bot reads starts other work.
+        if !result.is_error && self.unattended.is_none() {
             let thread = self
                 .thread
                 .lock()
@@ -287,6 +333,26 @@ impl Agent {
         Message::tool_result(&call.id, output).failing(result.is_error)
     }
 
+    /// Why a bot's call does not run now, if it does not: its verdict, or a pause or halt since it was judged.
+    fn held_back(&self, verdict: Verdict) -> Option<String> {
+        let mut policy = self.unattended()?;
+        policy.stopped();
+        let verdict = match policy.halted() {
+            Some(halt) => halt.verdict,
+            None => verdict,
+        };
+        Some(
+            match verdict {
+                Verdict::Run => return None,
+                Verdict::NeedsYou => NEEDS_YOU,
+                Verdict::Refused => "this bot does not have that tool",
+                Verdict::Paused => "bots are paused",
+                Verdict::OutOfSteps => "today's steps are used up",
+            }
+            .to_owned(),
+        )
+    }
+
     /// Answers a call without running it, as a tool row that failed with `why`.
     pub(super) fn refuse_call(
         call: &ToolCall,
@@ -316,6 +382,8 @@ impl Agent {
     }
 }
 
+const NEEDS_YOU: &str = "waiting for the person: the run ends here and nothing in this step ran";
+
 /// What the model is told when it calls a tool that is not in this step's list: the names that look like what it meant.
 pub(super) fn unknown_tool<'a>(asked: &str, names: impl Iterator<Item = &'a str>) -> String {
     let asked_lower = asked.to_lowercase();
@@ -338,6 +406,19 @@ pub(super) fn unknown_tool<'a>(asked: &str, names: impl Iterator<Item = &'a str>
             near.join(", ")
         )
     }
+}
+
+/// Whether the call changes a file that decides what runs next, or is a command that names one. `folder` is where its
+/// paths start.
+fn changes_what_runs(call: &ToolCall, folder: &std::path::Path) -> bool {
+    use vivianne_core::guarded::{arguments_name_one, command_names_one};
+    if matches!(call.name.as_str(), "shell" | "terminal_send") {
+        return ["command", "text"]
+            .iter()
+            .filter_map(|key| call.args[*key].as_str())
+            .any(command_names_one);
+    }
+    !vivianne_core::is_look_only(&call.name) && arguments_name_one(folder, &call.args)
 }
 
 /// Whether the user let the desktop or the browser act without asking (their own switches, apart from the mode).

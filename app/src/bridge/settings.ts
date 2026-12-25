@@ -1,5 +1,5 @@
 // The settings pages.
-import type { Appearance, FileAccess, LayoutPage, Reliability, UpdateStatus } from './types/settings'
+import type { Appearance, FileAccess, GithubDevice, LayoutPage, Reliability, ToolProfile, UpdateStatus } from './types/settings'
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { SkillRow } from './types/skills'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
@@ -8,7 +8,7 @@ import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTo
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
 import type { AutomationRow, TaskChoices, TaskForm, TaskList, TaskState } from './types/automations'
 import type { AdvisorsPage, AgentAuth, AgentReport, AgentSession, CodingAgent, CustomProvider, KeyPool, MediaPicks, MediaService, ProviderForm, Providers, Effort, Routing, Sorter, Sorters, TriedRequest } from './types/providers'
-import type { Engine, Hindsight, MemoryFacts, MemoryHit, MemoryPage } from './types/memory'
+import type { MemoryFacts, MemoryHit } from './types/memory'
 import { native } from './native'
 
 export const settings = {
@@ -19,12 +19,15 @@ export const settings = {
   resetFailureRules: async () => void (await native.resetFailureRules()),
   setArchiveOldThreads: async (on: boolean) => void (await native.setArchiveOldThreads(on)),
   restoreArchivedThread: async (id: string) => void (await native.restoreArchivedThread(id)),
+  setEconomyTools: async (on: boolean) => void (await native.setEconomyTools(on)),
+  setToolProfile: async (profile: ToolProfile) => void (await native.setToolProfile(profile)),
   setReflectOnUse: async (on: boolean) => void (await native.setReflectOnUse(on)),
   setHivemind: async (on: boolean) => void (await native.setHivemind(on)),
   setHivemindModel: async (text: string) => void (await native.setHivemindModel(text)),
   exportHivemind: (): string => native.exportHivemind(),
   setWatch: async (on: boolean) => void (await native.setWatch(on)),
   setWatchLedger: async (on: boolean) => void (await native.setWatchLedger(on)),
+  setProfiler: async (on: boolean) => void (await native.setProfiler(on)),
   setToolTuning: async (on: boolean) => void (await native.setToolTuning(on)),
   setToolTuningModel: async (text: string) => void (await native.setToolTuningModel(text)),
   revertTunedTool: async (tool: string) => void (await native.revertTunedTool(tool)),
@@ -87,6 +90,28 @@ export const providers = {
   tryRouting: async (text: string): Promise<TriedRequest> => JSON.parse(await native.tryRouting(text)),
 }
 
+/** Signing in to GitHub with a code entered on github.com (the device flow). Nothing secret reaches this side. */
+export const github = {
+  /** Whether this build has a GitHub App to sign in through. */
+  configured: (): boolean => native.githubConfigured(),
+  /** The login name signed in, or null. */
+  account: async (): Promise<string | null> => JSON.parse(await native.githubAccount()),
+  /** Asks GitHub for the code to show. */
+  begin: async (): Promise<GithubDevice> => JSON.parse(await native.githubBegin()),
+  /** Waits for the code to be approved on github.com; the login name. */
+  /** Waits for the code `begin` gave to be approved on github.com; the login name. */
+  finish: async (): Promise<string> => JSON.parse(await native.githubFinish()),
+  /** Stops waiting. */
+  cancel: (): void => native.githubCancel(),
+  signOut: async (): Promise<void> => void (await native.githubSignOut()),
+}
+
+/** The first-run walk-through: whether it is over, and ending it (finished or skipped). */
+export const onboarding = {
+  done: (): boolean => native.onboarded(),
+  finish: (): void => native.setOnboarded(true),
+}
+
 export const codingAgents = {
   autoImport: (): boolean => native.autoImportOn(),
   setAutoImport: (on: boolean): void => native.setAutoImport(on),
@@ -106,20 +131,12 @@ export const codingAgents = {
 
 export const memory = {
   facts: async (root: string): Promise<MemoryFacts> => JSON.parse(await native.memoryFacts(root)),
-  setSwitch: async (root: string, which: 'remember' | 'tidy' | 'extract' | 'refuseSecrets', on: boolean) =>
+  setSwitch: async (root: string, which: 'remember' | 'extract', on: boolean) =>
     void (await native.setMemorySwitch(root, which, on)),
-  savePages: async (root: string, pages: MemoryPage[]): Promise<MemoryPage[]> =>
-    JSON.parse(await native.saveMemoryPages(root, JSON.stringify(pages))),
+  /** Of the person and of the project; the newest when `query` is empty. */
   search: async (root: string, query: string): Promise<MemoryHit[]> => JSON.parse(await native.searchMemory(root, query)),
-  tidy: async (root: string): Promise<string> => JSON.parse(await native.tidyMemory(root)),
-  erase: async (root: string) => void (await native.eraseMemory(root)),
-  hindsight: async (): Promise<Hindsight> => JSON.parse(await native.hindsightPage()),
-  saveHindsight: async (settings: Hindsight, key: string): Promise<Hindsight> =>
-    JSON.parse(await native.saveHindsight(JSON.stringify(settings), key)),
-  testHindsight: async (settings: Hindsight): Promise<string> => JSON.parse(await native.testHindsight(JSON.stringify(settings))),
-  engine: (): Engine => JSON.parse(native.enginePage()),
-  saveEngine: (prefer: string, provider: string, model: string): Promise<string> => native.saveEngine(prefer, provider, model),
-  testEngine: (): Promise<string> => native.testEngine(),
+  forget: async (root: string, id: string) => void (await native.forgetOneMemory(root, id)),
+  erase: async (root: string, whose: 'you' | 'project') => void (await native.eraseMemory(root, whose)),
 }
 
 export const automations = {
@@ -147,6 +164,8 @@ export const agentBrowser = {
   setAuto: native.setBrowserAuto,
   setHeaded: async (on: boolean) => void (await native.setBrowserHeaded(on)),
   setAllowedDomains: async (domains: string) => void (await native.setBrowserDomains(domains)),
+  setYours: async (on: boolean) => void (await native.setBrowserYours(on)),
+  choose: native.chooseBrowser,
   findRelease: async (): Promise<FoundRelease> => JSON.parse(await native.findBrowserRelease()),
   install: (version: string): Promise<string> => native.installBrowser(version),
   check: (): Promise<string> => native.checkBrowser(),
@@ -156,6 +175,7 @@ export const computerUse = {
   read: (): ComputerPage => JSON.parse(native.computerPage()),
   setEnabled: async (on: boolean) => void (await native.setComputer(on)),
   setAuto: native.setComputerAuto,
+  setShortcut: native.setComputerShortcut,
   findRelease: async (): Promise<FoundRelease> => JSON.parse(await native.findComputerRelease()),
   install: (version: string): Promise<string> => native.installComputer(version),
   check: (): Promise<string> => native.checkComputer(),
@@ -218,6 +238,8 @@ export const diagnostics = {
 export const skills = {
   /** Every skill found: Vivianne's own, the folder's, Claude Code's and its plugins'. */
   page: (workspace?: string): SkillRow[] => JSON.parse(native.skillsPage(workspace ?? null)),
+  /** The skills that fit some words, best first: the ranking the agent's own search uses. */
+  search: (query: string, workspace?: string): SkillRow[] => JSON.parse(native.skillsSearch(workspace ?? null, query)),
   setEnabled: (name: string, on: boolean) => native.setSkillEnabled(name, on),
 }
 

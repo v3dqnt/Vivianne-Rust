@@ -7,13 +7,14 @@
 - `crates/ai`: the AI layer from the old app: providers' API clients, keys, models, paths (`~/.viv`).
 - `crates/providers`: the `Provider` trait, the adapters over `ai`, and the ACP coding agents.
 - `crates/tools`: the agent's tools (with background jobs and terminals), the MCP client, git, the browser and computer-use wrappers.
+- `crates/lab`: the harness as one value, every number the agent loop works by grouped by mechanism and seam, and its version (`docs/plans/harness-evolution.md`).
 - `crates/runtime`: the one agent loop, saved threads, checkpoints, automations, orchestration (subagents, the task board), the ledger.
 - `crates/memory`, `crates/multiplayer`, `crates/remote` (machines, and the `viv acp` server), `crates/telemetry`: features on top.
 - `crates/cli` (`viv`) and `app/` (the TypeScript GPUIX app): the two surfaces. They only wire. `crates/host` is the app's logic with no drawing code; `crates/addon` is the bindings `app/` loads.
 - The allowed crate graph is `scripts/check-boundaries.sh`; the diagram is `docs/architecture.md`.
 
 ## State and configuration
-- Everything lives under `~/.viv` (or `$VIV_HOME`). Threads in `agent/threads/<id>.json`, settings in `agent/settings.json`, machines in `client/machines.json`, tool results too big for the model in `agent/tool-results/`.
+- Everything lives under `~/.viv` (or `$VIV_HOME`). Threads in `agent/threads/<id>.json`, settings in `agent/settings.json`, machines in `client/machines.json`, tool results too big for the model in `agent/tool-results/`, micro-app approvals and their audit log in `apps/`.
 - Configuration layers, highest wins: command-line flag, environment variable, `settings.json`, then the project's `<workspace>/.viv.json`, then the built-in default. `.viv.json` is shared with a repository, so it may set only the repo-safe fields (`max_agent_steps`, `max_tool_result_bytes`, `context`); anything else is ignored with a warning, and it can never set permissions (R4.4). `viv config list --show-origin` says where each value came from.
 - Agent profiles: a folder with `profile.json` (at most 64 KiB) and an optional `prompt.md` (at most 256 KiB), in `~/.viv/agents/<name>/` or the repository's `.viv/agents/<name>/`. A repository profile cannot set `permission_mode`.
 

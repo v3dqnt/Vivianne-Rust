@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Vivianne
-description: "The look of the Vivianne desktop app: a dense, dark, developer tool. The website's chrome: a near-black window with cool silver greys, every colour derived from a few inputs, a sidebar one step lighter than the window, flat surfaces one step apart, hairlines instead of shadows, one accent, the site's silver, for selection, focus and links, a primary button in the text colour, corners of 8px on controls, 12px on cards and 20px on the composer and menus, SemiBold headings in Allo and small sentence-case section labels."
+description: "The look of the Vivianne desktop app: a dense, dark, developer tool. The website's chrome: a near-black window with cool silver greys, every colour derived from a few inputs, a sidebar that is a panel set into the window, flat surfaces one step apart, hairlines instead of shadows, one accent, the site's silver, for selection, focus and links, a primary button in the text colour, corners of 6px on rows and their highlights, 8px on controls and panels, 12px on cards and 20px on the composer and menus, SemiBold headings in Allo and small sentence-case section labels."
 
 colors:
   canvas: "#09090b"
@@ -74,7 +74,7 @@ typography:
 
 rounded:
   xs: 4px
-  sm: 5px
+  sm: 6px
   md: 8px
   lg: 12px
   xl: 20px
@@ -94,10 +94,11 @@ components:
     textColor: "{colors.ink}"
     typography: "{typography.body}"
   sidebar:
-    backgroundColor: "{colors.sidebar}"
+    backgroundColor: "{colors.surface-1}"
     textColor: "{colors.ink-muted}"
     typography: "{typography.body-sm}"
-    padding: "{spacing.xs}"
+    rounded: "{rounded.md}"
+    padding: 10px
   rail:
     backgroundColor: "{colors.surface-1}"
     textColor: "{colors.ink}"
@@ -107,9 +108,9 @@ components:
     textColor: "{colors.ink-subtle}"
     typography: "{typography.label}"
   list-row-selected:
-    backgroundColor: "{colors.surface-2}"
+    backgroundColor: "{colors.surface-3}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.sm}"
     padding: 4px 8px
   user-bubble:
     backgroundColor: "{colors.surface-2}"
@@ -262,7 +263,7 @@ Every other colour is derived from these. No screen picks its own. The defaults 
 
 | Token | Use |
 |---|---|
-| `sidebar` | The left sidebar, full height |
+| `sidebar` | The strip behind the left sidebar's panel, full height |
 | `canvas` | The window, transcript and the strip with the window controls |
 | `surface-1` | Rail, side list, cards, composer (dark; light mode uses the page's white), inputs, dialogs |
 | `surface-2` | Your messages, selected rows and tabs, menus, secondary buttons, badges, row hover |
@@ -341,8 +342,8 @@ Depth comes from surface steps and shadows (`app/src/ui/raised.ts`): `soft` for 
 | Token | Use |
 |---|---|
 | `xs` 4 | Small marks, meter ends |
-| `sm` 6 | Small chips |
-| `md` 8 | Buttons, inputs, rows, code blocks, tab hover |
+| `sm` 6 | Rows and every highlight on them (picked, hover, the finished flash), the banner picture, small chips |
+| `md` 8 | Buttons, inputs, code blocks, tab hover, and the sidebar's panel |
 | `lg` 12 | Cards, bubbles, menus |
 | `xl` 16 | Dialogs; the composer is 4 more |
 | `full` | Badges, switches, avatars. Never buttons |
@@ -351,12 +352,13 @@ Depth comes from surface steps and shadows (`app/src/ui/raised.ts`): `soft` for 
 
 **Tool calls.** A row is a 24px tile, its words 10px on, and nothing else: the tile holds the icon of the call's kind (`screens/chat/kinds.ts`) on a sixth-strength wash of the kind's hue: looking is muted, changing is the accent, running is amber, reaching out (web, memory, agents) is green. Then the verb in 600, the target (a path is its folder in subtle, shrinking first, and its file in full), the state in a word of colour, and a chevron. Anything under the row (the *why*, the output) starts at the same 40px, so the eye keeps one edge. What a call returned sits in a `Well` (`ui/well.tsx`): the recess, a 30px header (what it is, what it is about, a copy button), 14px insets, and the host's notes under it. A well never scrolls inside the page: past 12 rows it shows the first and a button, "Show all N". The one kind table and the one frame are the system: a new view picks a label and fills the well, and a new tool is placed by name in `kinds.ts`.
 
-**No header bar.** The sidebar runs the full height of the window, with its collapse button at its top. The column beside it begins with a strip on `canvas`, with no line under it: the page's name on the left, wordless icon buttons and the window controls on the right. The window is dragged by that strip or by the top of the sidebar.
+**No header bar.** The sidebar runs the full height of the window, with its collapse button at its foot. Nothing is ruled off along the top of the page. The frame meter, the terminal's button and the window's buttons lie over the page's top right corner, 10 down, and stay put from page to page. A page that does not name itself has its name on that line at the left. A list beside what is picked from it starts at the top of the window, level with the sidebar, and only its second column leaves that line free. The window is dragged by the rest of the line, or by the top of the sidebar. Folded, the sidebar is the same panel, 44 wide, with the project's letter on a `surface-3` tile.
 
-**Sidebar.** From the top: a low banner (88 high; the workspace's chosen picture, or two colours made from its name, which are
-the one thing not drawn from the theme) carrying the collapse button, the workspace's name with its menu, search
-and new chat; Inbox, Issues, Reviews; the workspace's threads; Settings. A thread's own moves (export, trace, close) are on its row's right click, or
-Shift+F10; the strip has no button for them.
+**Sidebar.** A panel set into the window, the window's own corner (`md` 8) and `surface-1`, with no edge: 10 in from the window on every side, 10 of padding inside, 272 wide. The strip behind it is `sidebar`. It must keep both side margins: a panel given a full width as well as a margin runs into the content beside it. From the top: the project's name with its menu and a search button (a 40 high line); New thread, a full-width `surface-2` button, 36 high; Inbox, Issues, Reviews, Changes, Apps, Multiplayer as 28 high rows; the project's threads; Explore, Usage and Settings, and the collapse button at the far end. A picture chosen for the project (menu: "Choose banner picture…", "Remove banner picture") becomes the banner: a 64 high band at the top, its corners `sm`, the picture under a dark fade with light text. With no picture there is no band: the line is plain, with no gradient and no colour of its own. A thread's own moves (export, trace, close) are on its row's right click, or Shift+F10; the strip has no button for them.
+
+**Rows and their highlights.** Every list row, in the sidebar and elsewhere, is 28 high with `sm` corners. The picked row is `surface-3`, the highlight slides to the row picked, and hover is half as strong. A row's end holds at most one mark.
+
+**Thread marks.** A running thread's row ends in the shards at 16px, in the pose of what the run is doing (thinking, running a tool, writing, waiting). Waiting is a half-closed bud that holds still and breathes, never scattered. A run stopped on your approval adds a 6px `warning` dot beside the shards. The open thread, when its branch has a pull request, ends in a 16px pull-request icon: green while the checks pass, red when they fail, amber while they run, grey for a draft, merged or closed. The thread's hover card carries the same pull request in words (`#23 · 2 failing`). With no pull request, no repository, no sign-in or no network nothing is drawn. The marks are not decoration: each is a state, so each has a word for a screen reader.
 
 **Transcript.** Your message is a `user-bubble` on the right. The reply is plain markdown on `canvas`, with no bubble.
 
@@ -372,12 +374,9 @@ Shift+F10; the strip has no button for them.
 
 **Settings.** Side list with `list-row-selected`. The page is one centred column (at most 720) in a narrow window: its name and what it is for, centred, then cards, each headed from inside. From a window 1180 wide the cards become a bento: tiles at least 440 wide that wrap and grow to fill rows (at most 1240 across), so a wide window has no empty sides. Actions sit bottom right: destructive, cancel, then primary.
 
-**Changes, Reviews and Issues.** Two cards side by side, a list and what is picked from it (`app/src/ui/panes.tsx`), each
-headed from inside. Comments and new issues are written in a box shaped like the composer. One `button-primary` ("Commit").
+**Changes, Reviews and Issues.** No card: the list and what is picked from it lie on `canvas`, as the chat does, with one hairline between them (`app/src/ui/panes.tsx`), each headed from inside. The sidebar is the window's only panel, so nothing beside it can be a second height. In the list, boxes (rows, the search field) start 8 in and words start 16 in. List rows have `sm` corners, picked `surface-3`. What sits on the page (checks, a hunk's bar) is `surface-1`. Comments and new issues are written in a box shaped like the composer. One `button-primary` ("Commit").
 
-**Code and diffs.** Long lines wrap under themselves; nothing scrolls sideways. They are drawn line by line
-(`app/src/ui/code.tsx`, `patch.tsx`) without syntax colours, because the library's code and diff blocks cannot wrap.
-The terminal keeps its own grid.
+**Code and diffs.** Long lines wrap under themselves; nothing scrolls sideways. The library's code and diff blocks cannot wrap, so lines are drawn by the app (`app/src/ui/code.tsx`, `patch.tsx`, `diffTokens.ts`). A diff has, for each file, a `surface-2` header (its folder in subtle, its name in 600, `+N` in `success`, `−N` in `danger`, and a copy button); for each hunk a `surface-1` bar saying the lines it covers and the function above them; two gutters (the old line's number and the new one's) and the sign; the source coloured by its language (the syntax palette in `typeset.ts`), one line at a time, as a row of words that wraps between them; and, in a line replaced by another, the changed words on a stronger wash. Lines taken out and added are washed in `danger` and `success`. The terminal keeps its own grid.
 
 ## Do's and Don'ts
 

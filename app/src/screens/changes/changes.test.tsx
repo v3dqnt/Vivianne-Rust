@@ -46,12 +46,13 @@ test('changes are read, discarded only after a yes, staged and committed', async
   }
 
   await until(() => said().includes('No threads in this project yet.'))
-  await press('page-changes')
+  await press('page-git')
+  await press('git-changes')
   await until(() => there('work-a.txt'))
   expect(await there('work-new.txt')).toBe(true)
 
   await press('work-a.txt')
-  await until(() => said().includes('second line'))
+  await until(() => said().includes('second'))
   if (process.env.SHOT) await window.screenshot({ path: process.env.SHOT })
 
   // Discard asks, and Cancel leaves the file alone.
@@ -80,7 +81,7 @@ test('changes are read, discarded only after a yes, staged and committed', async
   const hash = Bun.spawnSync(['git', 'log', '-1', '--format=%H'], { cwd: root }).stdout.toString().trim()
   await press(`commit-${hash}`)
   await press(`file-${hash}-a.txt`)
-  await until(() => said().includes('second line'))
+  await until(() => said().includes('second'))
   expect(await window.getByTestId('problem').count()).toBe(0)
   unmount()
 }, 90_000)

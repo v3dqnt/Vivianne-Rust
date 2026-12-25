@@ -12,15 +12,21 @@
 pub mod builtin;
 pub mod browser;
 pub mod computer;
+pub mod economy;
 pub mod git;
 mod grep;
 pub mod jobs;
+/// Installing language servers and debug adapters into `~/.viv/tools`.
+pub mod langtools;
 pub mod pack;
+pub mod pictures;
 pub mod present;
 pub mod ptc;
+mod read_many;
 mod read_text;
 pub mod reflect;
 pub mod run_code;
+pub mod screen;
 pub mod secrets;
 #[cfg(test)]
 mod testing;
@@ -86,9 +92,13 @@ pub struct Toolbox {
     /// Whether the tools of the connected MCP servers are part of this box. The box a `run_code` program calls into is
     /// without them: a program must not reach a tool the person would have been asked about.
     mcp: bool,
+    /// The experiment of fewer turns and smaller results (`economy`): off unless the person turned it on.
+    economy: economy::Switch,
     /// The tunable layer of the tools, taken when the agent was built. `None` leaves every tool as its code says it is,
     /// and records nothing: only an agent that asks for it (`with_tuning`) takes part.
     tuning: Option<tuning::Tuning>,
+    /// Which groups of tools the model has opened (see `on_demand`).
+    on_demand: on_demand::OnDemand,
 }
 
 impl std::fmt::Debug for Toolbox {
@@ -135,8 +145,58 @@ impl Toolbox {
                 simple::DEFAULT_TIMEOUT_SECS,
             )),
             mcp: true,
+            economy: economy::Switch::default(),
             tuning: None,
+            on_demand: on_demand::OnDemand::default(),
         }
+    }
+
+    /// Takes away every tool that reaches the network, and the connected MCP servers' tools: for a run that was not
+    /// granted the network. A tool taken away is neither offered nor callable.
+    pub fn without_network(&mut self) {
+        self.mcp = false;
+        let never: Condition = std::sync::Arc::new(|_| false);
+        let names: Vec<String> = self
+            .tools
+            .iter()
+            .map(|t| t.name().to_owned())
+            .filter(|n| {
+                // A command or a program can reach the network too, so a run without it has neither.
+                n == "repo_clone"
+                    || n == "shell"
+                    || n.starts_with("terminal")
+                    || n.starts_with("debug")
+                    || ["browser", "web", "fetch", "computer", "desktop", "download"]
+                        .iter()
+                        .any(|w| n.contains(w))
+            })
+            .collect();
+        for name in names {
+            self.conditions.insert(name, never.clone());
+        }
+    }
+
+    #[must_use]
+    pub fn on_demand(&self) -> &on_demand::OnDemand {
+        &self.on_demand
+    }
+
+    /// Turns the experiment on or off (`economyTools`): the tools the model is shown and what they do change at once.
+    pub fn set_economy(&self, on: bool) {
+        self.economy.set(on);
+    }
+
+    /// The experiment's switch, to share with a box that is built from this one.
+    #[must_use]
+    pub fn economy(&self) -> &economy::Switch {
+        &self.economy
+    }
+
+    /// Takes `switch` as this box's own, so that two boxes follow one setting (the inner box of `run_code`).
+    #[must_use]
+    pub fn with_economy(mut self, switch: economy::Switch) -> Self {
+        self.economy = switch;
+        self
     }
 
     /// An empty box working in `root` that shares an existing working directory (the inner box of `run_code`).
@@ -202,7 +262,8 @@ impl Toolbox {
         toolbox.confinement = standing;
         let cwd = toolbox.cwd.clone();
         let workspace = simple::Workspace::new(root);
-        toolbox.add(builtin::ReadTool::new(cwd.clone()));
+        let economy = toolbox.economy.clone();
+        toolbox.add(builtin::ReadTool::new(cwd.clone()).with_economy(economy.clone()));
         toolbox.add(builtin::LsTool::new(cwd.clone()));
         toolbox.add(builtin::GrepTool::new(cwd.clone()));
         toolbox.add(builtin::CodeSearchTool::new(cwd.clone()));
@@ -218,6 +279,7 @@ impl Toolbox {
             simple::Shell::new(workspace.clone())
                 .with_default_timeout(toolbox.shell_timeout.clone())
                 .confined(toolbox.confinement.clone())
+                .with_economy(economy.clone())
                 .with_jobs(toolbox.jobs.clone()),
         );
         toolbox.add(jobs::JobOutput(toolbox.jobs.clone()));
@@ -225,13 +287,25 @@ impl Toolbox {
         toolbox.add(jobs::JobKill(toolbox.jobs.clone()));
         toolbox
             .add(simple::WriteFile::new(workspace.clone()).confined(toolbox.confinement.clone()));
-        toolbox.add(simple::EditFile::new(workspace).confined(toolbox.confinement.clone()));
+        toolbox.add(
+            simple::EditFile::new(workspace.clone())
+                .confined(toolbox.confinement.clone())
+                .with_verify(
+                    simple::Shell::new(workspace)
+                        .with_default_timeout(toolbox.shell_timeout.clone())
+                        .confined(toolbox.confinement.clone()),
+                    economy,
+                ),
+        );
         toolbox.add(results::ReadToolResult);
         toolbox.add(skill_tool::SkillTool::new(root));
         toolbox.add(present::Present::new(root));
+        toolbox.add(screen::DesktopSteps);
+        toolbox.add(screen::DesktopLook);
         toolbox.add(run_code::RunCode::with_directory(
             root,
             toolbox.workdir.clone(),
+            toolbox.economy.clone(),
         ));
         toolbox.add(workdir::WorkingDirectoryTool::new(toolbox.workdir.clone()));
         let terminals =
@@ -310,6 +384,7 @@ impl Toolbox {
                 .chain(simple::definitions())
                 .find(|d| d["name"] == name)
         })?;
+        let found = economy::gate(found, self.economy.is_on());
         Some(ToolDef {
             name: name.to_owned(),
             description: found["description"].as_str().unwrap_or_default().to_owned(),
@@ -317,11 +392,15 @@ impl Toolbox {
         })
     }
 
-    /// The arguments as the tool should be asked: the tunable layer's aliases and conversions applied. Judged and
+    /// The arguments as the tool should be asked: tidied, then the tunable layer's aliases and conversions applied. Judged and
     /// approved as these, so what a person is shown is what runs.
     #[must_use]
     pub fn tuned_arguments(&self, name: &str, args: &Value) -> Value {
-        let (Some(tuning), Some(base)) = (&self.tuning, self.base_definition(name)) else {
+        let Some(base) = self.base_definition(name) else {
+            return args.clone();
+        };
+        let args = &tidy::tidy(&base.parameters, args);
+        let Some(tuning) = &self.tuning else {
             return args.clone();
         };
         let mut tuned = tuning.normalize(
@@ -426,6 +505,7 @@ impl Toolbox {
                         .find(|d| d["name"] == tool.name())
                         .cloned()
                 })?;
+                let found = economy::gate(found, self.economy.is_on());
                 let mut description = found["description"].as_str().unwrap_or_default().to_owned();
                 let mut parameters = found["parameters"].clone();
                 if let Some(tuning) = &self.tuning {
@@ -448,30 +528,8 @@ impl Toolbox {
     }
 }
 
-/// The argument every tool of this box takes besides its own: a few words on why the call is made, shown on its row.
-/// It is optional, and a tool never reads it.
-pub const WHY: &str = "why";
-
-/// Adds the optional reason to a tool's parameters, unless the tool already has an argument of that name.
-fn with_why(parameters: &mut Value) {
-    if let Some(properties) = parameters
-        .get_mut("properties")
-        .and_then(Value::as_object_mut)
-    {
-        properties.entry(WHY).or_insert_with(|| {
-            serde_json::json!({ "type": "string", "description": "Why you make this call, in a few words; shown to the person." })
-        });
-    }
-}
-
-/// The arguments without the reason, for the checks that compare them with what the tool declares.
-fn without_why(args: &Value) -> Value {
-    let mut args = args.clone();
-    if let Some(object) = args.as_object_mut() {
-        object.remove(WHY);
-    }
-    args
-}
+pub use tidy::WHY;
+use tidy::{with_why, without_why};
 
 pub mod host;
 pub mod mcp;
@@ -480,38 +538,11 @@ pub mod project;
 pub use project::{dev_server, open_apps};
 #[rustfmt::skip]
 pub mod proc;
+pub mod on_demand;
 pub mod results;
+pub mod skill_index;
+pub mod skill_search;
 pub mod skill_tool;
 pub mod skills;
+pub mod tidy;
 pub mod tuning;
-
-#[cfg(test)]
-mod why_tests {
-    use serde_json::json;
-
-    use super::{WHY, with_why, without_why};
-
-    #[test]
-    fn every_tool_may_say_why_and_a_tool_that_has_its_own_why_keeps_it() {
-        let mut plain = json!({ "type": "object", "properties": { "path": { "type": "string" } } });
-        with_why(&mut plain);
-        assert_eq!(plain["properties"][WHY]["type"], "string");
-        assert!(plain.get("required").is_none(), "it is never required");
-
-        let mut own = json!({ "type": "object", "properties": { "why": { "type": "number" } } });
-        with_why(&mut own);
-        assert_eq!(own["properties"][WHY]["type"], "number");
-
-        // A schema with no properties is left as it is.
-        let mut none = json!({ "type": "object" });
-        with_why(&mut none);
-        assert_eq!(none, json!({ "type": "object" }));
-    }
-
-    #[test]
-    fn the_checks_against_a_schema_do_not_see_the_reason() {
-        let args = json!({ "path": "a.txt", "why": "to see the config" });
-        assert_eq!(without_why(&args), json!({ "path": "a.txt" }));
-        assert_eq!(without_why(&json!("text")), json!("text"));
-    }
-}

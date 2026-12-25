@@ -15,7 +15,8 @@ impl Agent {
         if let Some(standing) = standing {
             sections.set("context", order::CONTEXT, standing);
         }
-        if let Some(mode) = mode.prompt_section() {
+        // A bot has no mode: nobody approves or reviews as it goes.
+        if let (Some(mode), None) = (mode.prompt_section(), &self.unattended) {
             sections.set("mode", order::MODE, mode);
         }
         if self.tools.working_directory().moved() {
@@ -52,7 +53,10 @@ impl Agent {
                 vivianne_context::file_ref::FILE_REFERENCE_PROMPT,
             );
         }
-        if self.tools.get("team_task_list").is_some() {
+        if self.tools.get("team_task_list").is_some()
+            && !(self.tools.get(vivianne_tools::on_demand::NAME).is_some()
+                && self.tools.on_demand().hides("team_task_list"))
+        {
             sections.set(
                 "team",
                 order::CONTEXT + 46,
@@ -130,6 +134,12 @@ impl Agent {
         images: Vec<vivianne_providers::ImagePart>,
     ) -> ChatRequest {
         let mode = self.mode();
+        // A bot sees pictures only if the person turned that on.
+        let images = if self.unattended().is_some_and(|p| !p.vision) {
+            Vec::new()
+        } else {
+            images
+        };
         ChatRequest {
             model: target.model.clone(),
             system: self.system_prompt(mode),

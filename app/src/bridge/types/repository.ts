@@ -55,6 +55,21 @@ export interface Said {
 
 export type PullState = 'open' | 'draft' | 'merged' | 'closed'
 
+/** What a list row says of a pull request's standing, read for every row in one request. Absent when GraphQL was out of reach. */
+export interface PullExtra {
+  added: number
+  removed: number
+  files: number
+  checks: 'passing' | 'failing' | 'running' | 'none'
+  decision: 'approved' | 'changes' | 'required' | 'none'
+  /** `no` means conflicts. */
+  mergeable: 'yes' | 'no' | 'unknown'
+  /** The person was asked to review it. */
+  requested: boolean
+  /** The person opened it. */
+  mine: boolean
+}
+
 export interface PullRow {
   number: number
   title: string
@@ -62,6 +77,12 @@ export interface PullRow {
   author: string
   updated: string
   branch: string
+  extra?: PullExtra | null
+}
+
+/** The pull request list, and who is asking. */
+export interface PullsPage extends Listing<PullRow> {
+  viewer?: string | null
 }
 
 export interface PullDetail {
@@ -79,7 +100,10 @@ export interface PullDetail {
     added: number
     removed: number
     body: string
+    /** GitHub's word: `clean`, `dirty` (conflicts), `blocked`, `behind`, `unstable`, `unknown`; may be empty. */
+    mergeState?: string
   }
+  verdict?: { approved: string[]; changes: string[] }
   reviews: Part<Said>
   files: Part<{ name: string; status: string; added: number; removed: number; diff: string | null }>
   checks: Part<{ id: number; name: string; status: string; conclusion: string; took: string; url: string }>
@@ -92,6 +116,11 @@ export interface MergeMessage {
   leftAlone: string | null
 }
 
+export interface IssueLinked {
+  pulls: { number: number; title: string; state: 'open' | 'draft' | 'merged' | 'closed' }[]
+  branches: string[]
+}
+
 export interface IssueRow {
   number: number
   title: string
@@ -100,6 +129,17 @@ export interface IssueRow {
   comments: number
   updated: string
   labels: { name: string; color: string }[]
+  assignees?: string[]
+  /** As GitHub wrote them, for sorting. */
+  createdAt?: string
+  updatedAt?: string
+  /** `null` when GitHub could not say what the issue is linked to. */
+  linked?: IssueLinked | null
+}
+
+/** The issue list, and who is asking. */
+export interface IssuesPage extends Listing<IssueRow> {
+  viewer?: string | null
 }
 
 export interface IssueDetail {
@@ -109,6 +149,7 @@ export interface IssueDetail {
   body: string
   comments: Said[]
   problem: string | null
+  linked?: IssueLinked | null
 }
 
 export type RunMove = 'cancel' | 'rerunFailed' | 'rerun'
@@ -158,7 +199,27 @@ export interface ReviewPane {
   reviewerChosen: boolean
   running: boolean
   guides: boolean
-  found: { standing: string; findings: { severity: string; location: string; text: string }[]; failed: string | null } | null
+  found: Found | null
+}
+
+export interface ReviewFinding {
+  severity: string
+  location: string
+  text: string
+  /** The file the location names, when it names one inside the project. */
+  path?: string | null
+  /** The line of that file's new side. */
+  line?: number | null
+}
+
+export interface Found {
+  /** The model that reviewed. */
+  reviewer?: string
+  /** The pull request has newer commits than the ones reviewed. */
+  stale?: boolean
+  standing: string
+  findings: ReviewFinding[]
+  failed: string | null
 }
 
 export interface Handover {

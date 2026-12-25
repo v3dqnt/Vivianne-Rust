@@ -71,7 +71,7 @@ So about **8,200 lines can move nearly as they are**. The harder part is logic w
   `docs/architecture.md`, `crates/README.md`, `crates/ui-base/{Cargo.toml,src/backend.rs}`
 
 **Interfaces:**
-- Produces: `vivianne_host::services::{Services, init, get, sync_machines, start_memory, start_dev_server, shutdown}`.
+- Produces: `vivianne_host::services::{Services, init, get, sync_machines, start_dev_server, shutdown}`.
   `Services { pub events: Events, pub hub: Arc<Hub>, pub acp: Arc<Acp> }` with `fn handle(&self) -> &Handle`;
   `fn init(runtime: &tokio::runtime::Runtime)`; `fn get() -> Option<&'static Services>`; `async fn shutdown()`.
 - `ui_base::backend` keeps `run`, `spawn` and `flush_on_quit`, and re-exports the rest with `Services as Backend`.
@@ -323,9 +323,7 @@ One change: a fallback is added to the list as it is on disk, not as the open pa
 
 ## Plan 2, third part: Memory
 
-- `host::settings::memory`: facts, switches, pages, search, tidy and erase (`mod.rs`), Hindsight (`hindsight.rs`) and
-  the search engine (`engine.rs`). The old page's port in ui-chat and its engine fields now stand on these.
-- Searching, saving an engine and Hindsight are not covered from TypeScript: they load a model or ask the key store.
+- `host::settings::memory`: facts, switches, search, forget and erase. Rewritten since with the memory itself (`memory-rebuild.md`).
 
 ## Plan 2, fourth part: Automations and tasks
 

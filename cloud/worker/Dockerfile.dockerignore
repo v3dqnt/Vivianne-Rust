@@ -1,0 +1,10 @@
+**/target
+**/node_modules
+.git
+.viv
+**/.env
+**/.env.*
+app
+installer
+lab/runs
+*.txt

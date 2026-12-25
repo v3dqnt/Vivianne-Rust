@@ -1,8 +1,13 @@
 // Loading the Rust add-on, and the shapes of what it gives. Only the other files here use it.
+import { native as nativeFile } from './where'
 
 export interface NativeChat {
   send(json: string): string
   cancel(): void
+  /** Says a queued message to the run now. `false` if it could not be. */
+  readNow(id: number): boolean
+  /** Takes a queued message back. */
+  unqueue(id: number): boolean
   answer(id: string, allow: boolean): boolean
   /** `null` once taken, else why the answer was refused; the question stays open. */
   answerQuestions(id: string, answer: string): string | null
@@ -22,6 +27,7 @@ export interface NativeChat {
   teamOffNeedsOk(): boolean
   planReady(): boolean
   leavePlan(): void
+  saveCall(call: string): string
   approvePlan(thinking: string): void
   lookUpModels(): void
   models(): string
@@ -65,7 +71,8 @@ export interface NativeApp {
   export(id: string, path: string, zip: boolean): Promise<string>
 }
 
-export const native = require('../../native/vivianne.node') as {
+// A path built at run time, so that a compiled program loads the file beside it and does not carry a copy.
+export const native = require(nativeFile('vivianne.node')) as {
   themeLook(systemDark: boolean): string
   fontFiles(): Buffer[]
   start(helperPath: string): void
@@ -75,6 +82,8 @@ export const native = require('../../native/vivianne.node') as {
   attachedFiles(paths: string[]): Promise<string>
   shutdown(): void
   watchWindow(): void
+  showWindow(): boolean
+  recordCrash(message: string, location: string, backtrace: string): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
   openApp(workspace: string, onUpdates: (json: string) => void): NativeApp
   updateStatus(): string
@@ -89,6 +98,8 @@ export const native = require('../../native/vivianne.node') as {
   setArchiveOldThreads(on: boolean): Promise<string>
   restoreArchivedThread(id: string): Promise<string>
   setReflectOnUse(on: boolean): Promise<string>
+  setEconomyTools(on: boolean): Promise<string>
+  setToolProfile(profile: string): Promise<string>
   setHivemind(on: boolean): Promise<string>
   setHivemindModel(text: string): Promise<string>
   exportHivemind(): string
@@ -111,16 +122,9 @@ export const native = require('../../native/vivianne.node') as {
   resetShortcut(id: string): void
   memoryFacts(root: string): Promise<string>
   setMemorySwitch(root: string, which: string, on: boolean): Promise<string>
-  saveMemoryPages(root: string, pages: string): Promise<string>
   searchMemory(root: string, query: string): Promise<string>
-  tidyMemory(root: string): Promise<string>
-  eraseMemory(root: string): Promise<string>
-  hindsightPage(): Promise<string>
-  saveHindsight(settings: string, key: string): Promise<string>
-  testHindsight(settings: string): Promise<string>
-  enginePage(): string
-  saveEngine(prefer: string, provider: string, model: string): Promise<string>
-  testEngine(): Promise<string>
+  forgetOneMemory(root: string, id: string): Promise<string>
+  eraseMemory(root: string, whose: string): Promise<string>
   automationsPage(): string
   setAutomation(id: string, on: boolean): void
   deleteAutomation(id: string): void
@@ -139,12 +143,15 @@ export const native = require('../../native/vivianne.node') as {
   setBrowserAuto(on: boolean): void
   setBrowserHeaded(on: boolean): Promise<string>
   setBrowserDomains(domains: string): Promise<string>
+  setBrowserYours(on: boolean): Promise<string>
+  chooseBrowser(name: string): void
   findBrowserRelease(): Promise<string>
   installBrowser(version: string): Promise<string>
   checkBrowser(): Promise<string>
   computerPage(): string
   setComputer(on: boolean): Promise<string>
   setComputerAuto(on: boolean): void
+  setComputerShortcut(keys: string): void
   findComputerRelease(): Promise<string>
   installComputer(version: string): Promise<string>
   checkComputer(): Promise<string>
@@ -182,11 +189,21 @@ export const native = require('../../native/vivianne.node') as {
   installViv(target: string): Promise<string>
   autoImport(workspace: string): Promise<string>
   autoImportOn(): boolean
+  /** Whether the first-run walk-through is over. */
+  onboarded(): boolean
+  githubConfigured(): boolean
+  githubAccount(): Promise<string>
+  githubBegin(): Promise<string>
+  githubFinish(): Promise<string>
+  githubCancel(): void
+  githubSignOut(): Promise<string>
+  setOnboarded(done: boolean): void
   setAutoImport(on: boolean): void
   agentSessions(agent: string, workspace: string): Promise<string>
   importSession(agent: string, session: string, title: string, workspace: string): Promise<string>
   sharingPage(): Promise<string>
   skillsPage(workspace?: string | null): string
+  skillsSearch(workspace: string | null, query: string): string
   setSkillEnabled(name: string, on: boolean): void
   setSharing(on: boolean): Promise<string>
   setReportAddress(address: string): Promise<string>
@@ -205,6 +222,9 @@ export const native = require('../../native/vivianne.node') as {
   openMedia(path: string, showInFolder: boolean): void
   fileState(path: string): Promise<string>
   openApps(): Promise<string>
+  appPanels(): Promise<string>
+  appList(): Promise<string>
+  appPanelPress(app: string, card: string, action: string): Promise<string>
   openInApp(path: string, app: string): void
   copyText(text: string): Promise<string>
   openAddress(address: string): void
@@ -216,6 +236,19 @@ export const native = require('../../native/vivianne.node') as {
     discardQuestion(paths: string[]): string
     workMove(kind: string, paths: string[]): Promise<string>
     commit(message: string): Promise<string>
+  }
+  NativeGit: new (root: string) => {
+    open(scope: string): Promise<string>
+    more(): Promise<string>
+    refresh(): Promise<string>
+    search(typed: string): Promise<string>
+    extent(): string
+    rows(from: number, count: number): string
+    place(oid: string): string
+    listed(): string
+    details(oid: string, against: number): Promise<string>
+    containing(oid: string): Promise<string>
+    patch(ask: string): Promise<string>
   }
   suggestMessage(root: string, pr: boolean, base: string, branch: string): Promise<string>
   NativeRepository: new (root: string) => {
@@ -249,6 +282,25 @@ export const native = require('../../native/vivianne.node') as {
   }
   linearConnected(): Promise<string>
   linearAssigned(): Promise<string>
+  NativeDeveloper: new (root: string) => {
+    workingPane(): Promise<string>
+    workingReview(files: string, thread: string): Promise<string>
+    workingStop(): Promise<string>
+    inspect(): Promise<string>
+    handover(ask: string): Promise<string>
+    submitReview(id: number, review: string): Promise<string>
+    createIssueWith(issue: string): Promise<string>
+    editIssue(id: number, edit: string): Promise<string>
+    labels(): Promise<string>
+    assignable(): Promise<string>
+    makeLabel(name: string): Promise<string>
+    branchName(id: number, title: string): string
+    startBranch(name: string): Promise<string>
+  }
+  keptGet(scope: string): string
+  keptPut(scope: string, value: string): Promise<string>
+  diffSideBySide(): boolean
+  setDiffSideBySide(on: boolean): void
   usagePage(ask: string): Promise<string>
   usageRefreshLimits(): Promise<string>
   charactersOffered(): string
@@ -267,7 +319,7 @@ export const native = require('../../native/vivianne.node') as {
     preview(link: string): string
     join(name: string, link: string): Promise<string>
   }
-  NativeExplore: new () => { page(): string; crowd(): string; run(command: string): Promise<string>; question(action: string): string }
+  NativeExplore: new () => { page(): string; crowd(): string; people(): string; run(command: string): Promise<string>; question(action: string): string }
   usageVersion(): number
   openTrace(thread: string): {
     refresh(running: boolean): Promise<string>
@@ -344,4 +396,9 @@ export const native = require('../../native/vivianne.node') as {
   machineOpenPane(machine: string, workspace: string, command: string): string
   machineType(machine: string, pane: string, line: string): void
   machineClosePane(machine: string, pane: string): void
+  startVoice(kind: string, onEvent: (json: string) => void): void
+  stopVoice(): void
+  answerVoice(callId: string, text: string): void
+  reportVoice(text: string): void
+  voiceRunning(): boolean
 }

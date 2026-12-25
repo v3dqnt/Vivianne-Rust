@@ -30,6 +30,7 @@ fn tool(name: &str, description: &str, props: Value, required: &[&str]) -> McpTo
 
 pub fn tools(connector: &str) -> Vec<McpToolDef> {
     match connector {
+        crate::browser::SERVER => crate::browser::extension::tools(),
         "telegram" => vec![
             tool(
                 "recent_messages",
@@ -216,6 +217,9 @@ pub async fn call(
     tool: &str,
     args: &Value,
 ) -> Result<String, String> {
+    if connector == crate::browser::SERVER {
+        return crate::browser::extension::call(tool, args).await;
+    }
     let token = s(fields, "token").to_string();
     match (connector, tool) {
         ("telegram", "recent_messages") => {

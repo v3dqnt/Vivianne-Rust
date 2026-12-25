@@ -43,9 +43,16 @@ impl Chat {
                 .map(|summary| summary.branch)
                 .filter(|branch| !branch.is_empty());
             let total = vivianne_ai::inference::usage_store::thread_total(&thread).await;
+            let held = agent
+                .then(|| vivianne_providers::acp::context_usage(&thread))
+                .flatten()
+                .map(|(used, size)| usage::context(used, size));
             chat.tell(ChatUpdate::Figures(Figures {
                 branch,
-                usage: usage::line(&total, agent),
+                usage: match (usage::line(&total, agent), held) {
+                    (Some(line), Some(held)) => Some(format!("{line} · {held}")),
+                    (line, held) => line.or(held),
+                },
                 plan: agent
                     .then(|| vivianne_providers::acp::limit_line(&selection.model))
                     .flatten(),

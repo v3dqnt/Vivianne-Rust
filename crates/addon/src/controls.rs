@@ -72,6 +72,12 @@ impl ChatHandle {
         self.chat.plan_ready()
     }
 
+    /// Keeps a finished live call (JSON) with this thread and shows it; returns it as shown.
+    #[napi(catch_unwind)]
+    pub fn save_call(&self, call: String) -> Result<String> {
+        self.chat.save_call(&call).map_err(crate::chat::failed)
+    }
+
     #[napi(catch_unwind)]
     pub fn leave_plan(&self) {
         self.chat.leave_plan();

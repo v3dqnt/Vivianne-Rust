@@ -108,17 +108,50 @@ impl Agent {
         let mut watch = crate::watch::Watch::new();
         // How often the keeper said the run drifted.
         let mut drifts = 0;
+        // The profiler: what kind of request this is, the tools it needs, and the guidance that fits it.
+        let library = crate::profiler::library::shared();
+        let mut profiled = None;
+        if crate::profiler::on() && self.unattended.is_none() {
+            if let Some(request) = crate::profiler::request(history).map(str::to_owned) {
+                let profile = crate::profiler::classify(&request).await;
+                *self.profile.lock().unwrap_or_else(PoisonError::into_inner) = Some(profile);
+                let tools = self
+                    .tool_specs(self.mode())
+                    .into_iter()
+                    .map(|d| d.name)
+                    .collect();
+                let mut run = crate::profiler::Run::new(profile, &request, tools);
+                run.linter = self
+                    .workspace
+                    .as_ref()
+                    .is_some_and(|w| crate::profiler::has_linter(w.cwd()));
+                if let Some(text) = run.guidance(&library, crate::profiler::Moment::Start, "", 0) {
+                    nudge(history, events, "profiler", text);
+                }
+                profiled = Some(run);
+            }
+        } else {
+            *self.profile.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        }
         // Whether the plan went through `present_plan`, and whether the model was already told it must.
         let (mut presented, mut told_to_present) = (false, false);
         // Where the conversation had moved its working directory, read back from what it did (also after a resume).
         self.tools
             .working_directory()
             .replay(&crate::history::calls_with_outcomes(history));
+        for call in history.iter().flat_map(|m| &m.tool_calls) {
+            self.tools.on_demand().used(&call.name, &call.args);
+        }
         // Paths the tools used since the last model call: a folder they reach may hold instructions of its own.
         let mut touched: Vec<String> = Vec::new();
         for step in 1..=self.max_steps {
             // A run that was cut off earlier may have left calls without results, which a provider refuses.
             history::repair(history);
+            // A bot's model requests are counted, and a paused or halted one makes none.
+            if self.unattended().is_some_and(|mut p| !p.take_step()) {
+                send(events, AgentEvent::Done);
+                return Ok(());
+            }
             if self.has_steering() {
                 repeats.reset();
             }
@@ -144,7 +177,8 @@ impl Agent {
                 return Ok(());
             }
             history::mask_old_results(history);
-            if let Some(workspace) = &self.workspace {
+            // A repository's instruction files are not instructions to a bot.
+            if let (Some(workspace), None) = (&self.workspace, &self.unattended) {
                 workspace.prepare(history, step, &touched);
             }
             touched.clear();
@@ -196,15 +230,19 @@ impl Agent {
                 }
                 // Work changed and never checked, or a claim the last check contradicts, is not finished until it is said so.
                 let reply = history.last().map(|m| m.text.clone()).unwrap_or_default();
-                if let Some(nudge) = watch.at_finish(&reply).await {
-                    history.push(
-                        Message::context(
-                            nudge.text,
-                            vivianne_core::context::ContextSource::Reminder,
-                        )
-                        .at(crate::workspace_context::now_ms()),
-                    );
+                if let Some(said) = watch.at_finish(&reply, profiled.is_some()).await {
+                    nudge(history, events, "watch", said.text);
                     continue;
+                }
+                if let Some(run) = profiled.as_mut().filter(|run| !run.spent()) {
+                    // Whether the reply claims the work is done is a quality check's fact, asked only when there was work.
+                    run.claimed = run.worked() && crate::watch::claimed(&reply).await;
+                    if let Some(text) =
+                        run.guidance(&library, crate::profiler::Moment::Finish, &reply, 0)
+                    {
+                        nudge(history, events, "quality", text);
+                        continue;
+                    }
                 }
                 // With an advisor on, a plan is shown only through present_plan: once per run, it is told so.
                 if self.advisory.is_some()
@@ -250,27 +288,36 @@ impl Agent {
                 send(events, AgentEvent::Stopped);
                 return Ok(());
             }
+            if self.bot_stopped() {
+                send(events, AgentEvent::Done);
+                return Ok(());
+            }
             watch.saw_results(&calls, &history[before.min(history.len())..]);
+            if let Some(run) = profiled.as_mut() {
+                run.saw(&calls, &history[before.min(history.len())..]);
+                for moment in [
+                    crate::profiler::Moment::Commit,
+                    crate::profiler::Moment::Fail,
+                    crate::profiler::Moment::Edit,
+                ] {
+                    if let Some(text) = run.guidance(&library, moment, "", calls.len()) {
+                        nudge(history, events, "quality", text);
+                        break;
+                    }
+                }
+            }
             if crate::watch::on()
+                && self.unattended.is_none()
                 && step % crate::watch::keeper::EVERY == 0
                 && drifts < crate::watch::keeper::MOST
             {
                 if let Some(why) = self.keeper_look(history).await {
                     drifts += 1;
-                    history.push(
-                        Message::context(
-                            crate::watch::keeper::nudge(&why),
-                            vivianne_core::context::ContextSource::Reminder,
-                        )
-                        .at(crate::workspace_context::now_ms()),
-                    );
+                    nudge(history, events, "keeper", crate::watch::keeper::nudge(&why));
                 }
             }
-            if let Some(nudge) = watch.between_steps() {
-                history.push(
-                    Message::context(nudge.text, vivianne_core::context::ContextSource::Reminder)
-                        .at(crate::workspace_context::now_ms()),
-                );
+            if let Some(said) = watch.between_steps() {
+                nudge(history, events, "watch", said.text);
             }
         }
         send(events, AgentEvent::StepLimit);

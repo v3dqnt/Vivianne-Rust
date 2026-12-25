@@ -11,7 +11,7 @@ the old app's internals, and then cleaned up.
 | Providers | `provider_registry` (which id is which kind of API), `api/` (a streaming client per kind: Anthropic, OpenAI chat and responses, Google, Cloudflare; `completion` has its own request for Mistral. Azure OpenAI and Bedrock have no client and say they are not supported) |
 | Keys and sign-in | `auth`, `keychain_store`, `chatgpt` (ChatGPT plan sign-in), `env_api_keys` |
 | Models | `model_discovery`, `pricing`, `types` |
-| One-shot calls | `completion` (a single question, plain text back), `embedding` and `local_onnx` (text embeddings, local or remote) |
+| One-shot calls | `completion` (a single question, plain text back), `local_onnx` (text embeddings on this computer) |
 | Images | `imagegen` (cloud image models and stable-diffusion.cpp) |
 | Decision engines | `laya` (local, in a Python environment), `jev` (hosted) |
 | Shared | `http`, `utils`, `utils_ext` |
@@ -35,14 +35,13 @@ The crate builds with `clippy::all` as warnings. Module docs are written as `//!
 
 ## What it needs from the app
 
-- `Events`: stream tokens (`ai-stream-token`), `models_refreshed`, `tool-defs-invalidated`, `memory-reembed`.
+- `Events`: stream tokens (`ai-stream-token`), `models_refreshed`, `tool-defs-invalidated`.
 - `paths`: the `~/.viv` data folder.
 - `host`: `~/.viv/agent/settings.json`, the key for a provider, downloads with progress, the model for background work.
 
 ## Not here
 
-`embedding` and `local_onnx` ask the app's memory store to re-embed through the `memory-reembed` event;
-there is no memory store in the new app yet, so nothing answers. `host::background_model` returns the model
+`host::background_model` returns the model
 it is given: cost-aware routing is not part of the new app.
 
 `src/providers.rs` is the keys the user has (save, delete, extra keys with cooldowns, ChatGPT plan sign-in) that
@@ -51,6 +50,6 @@ changes `settings.json` under one lock and writes it atomically.
 
 ## Boundary and checks
 
-- **May depend on** (R1.1, `scripts/check-boundaries.sh`): no other workspace crate.
+- **May depend on** (R1.1, `scripts/check-boundaries.sh`): `lab` only, to read the harness (whether tool-call JSON repair is on).
 - **State it owns** (R1.6): API keys and sign-ins (OS keychain, with a `~/.viv` file as the fallback), usage and routing data, custom providers, local model files, all under `~/.viv` (or `$VIV_HOME`).
 - **Check it:** `cargo test -p vivianne-ai` and `cargo clippy -p vivianne-ai --all-targets`. Tests read no real `~/.viv` and need no network (R7.3).

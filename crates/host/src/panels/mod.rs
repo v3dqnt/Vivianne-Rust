@@ -1,5 +1,6 @@
 //! What the parts beside and under a conversation show and do.
 
+pub mod apps;
 pub mod browse;
 pub mod clipboard;
 pub mod dev_server;

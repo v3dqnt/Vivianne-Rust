@@ -14,9 +14,11 @@ vivianne-tools.workspace = true
 vivianne-interaction.workspace = true
 vivianne-attachments = { path = "../attachments" }
 vivianne-context = { path = "../context" }
+vivianne-lab.workspace = true
 futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+base64 = "0.22"
 async-trait.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

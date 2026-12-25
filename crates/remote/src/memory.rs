@@ -1,6 +1,6 @@
-//! The project's memory for the agents run without a window: `viv`, `viv acp` and a machine's server. They have no
-//! sign-in of their own to embed with, so memory is searched by its words. Nothing happens while it is off for the
-//! project.
+//! The project's memory for the agents run without a window: `viv`, `viv acp` and a machine's server. Nothing
+//! happens while it is off for the project. A micro-app's session has none: what memory holds is the person's, and an app
+//! reaches a project's through its own calls ([`crate::apps`]) if it was granted that.
 
 use std::path::Path;
 
@@ -36,7 +36,7 @@ impl ProjectMemory {
 
     /// Gives the toolbox the memory tools.
     pub fn equip(&self, tools: &mut Toolbox) {
-        vivianne_memory::agent::add_tools(tools, &self.folder, &Events::new(), self.model.clone());
+        vivianne_memory::agent::add_tools(tools, &self.folder);
     }
 
     /// The standing facts in every prompt, and a note of what condensing a conversation takes out of it.
@@ -58,13 +58,17 @@ impl ProjectMemory {
                     capture::after_condensing(
                         &memory.folder,
                         &Events::new(),
-                        None,
                         &memory.model,
                         &summary,
                     )
                     .await;
                 });
             }))
+    }
+
+    /// The person typed this.
+    pub fn heard(&self, text: &str) {
+        vivianne_memory::typed::heard(&self.folder, text);
     }
 
     /// Before a run: adds what earlier memory has on the request last typed, as context. Gives that request back.
@@ -75,8 +79,9 @@ impl ProjectMemory {
             .find(|m| m.role == Role::User && m.is_typed())
             .map(|m| m.text.clone())
             .unwrap_or_default();
+        self.heard(&request);
         if let Some(found) =
-            capture::recall_context(&self.folder, Some(thread), history, &request, None).await
+            capture::recall_context(&self.folder, Some(thread), history, &request).await
         {
             history.push(Message::context(found, Source::Memory));
         }
@@ -89,7 +94,6 @@ impl ProjectMemory {
         capture::after_turn(
             &self.folder,
             &Events::new(),
-            None,
             &self.model,
             Some(thread),
             request,

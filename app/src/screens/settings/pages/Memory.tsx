@@ -1,59 +1,57 @@
-// Memory: what is remembered of this project, its pages, search, tidying and erasing, and the search engine.
+// Memory: whether this project remembers, looking through what is kept, forgetting one thing, and erasing.
 import { useState } from 'react'
+import type { MemoryAmount, MemoryHit } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { Keep, Switch, useConfirm } from '../../../ui/controls'
 import { Line, Read } from '../../../ui/page'
 import { useResource } from '../../../ui/resource'
 import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
-import { Engines } from './MemoryEngines'
 import { Group } from '../Group'
 
-const SWITCHES = [['remember', 'Remember conversations', 'Saves what you discuss for later.'], ['tidy', 'Tidy up by itself', 'Cleans up old entries on its own.'], ['extract', 'Pick out facts', 'Saves key facts from conversations.'], ['refuseSecrets', 'Refuse to keep secrets', 'Skips passwords and keys.']] as const
+const SWITCHES = [['remember', 'Remember', 'Keeps what you say for later conversations.'], ['extract', 'Pick out facts', 'A small model call now and then finds facts in past conversations.']] as const
+const FROM = { said: 'You said', read: 'Read somewhere', guessed: 'A guess', conversation: 'Conversation' } as const
 
-export function MemoryPage(props: PageProps) {
-  const { api, folder } = props
+const held = ({ facts, notes, megabytes }: MemoryAmount) => `${facts} facts, ${notes} conversations, ${megabytes.toFixed(1)} MB`
+
+export function MemoryPage({ api, folder }: PageProps) {
   const of = useResource(() => api.memory.facts(folder), folder)
   const confirm = useConfirm()
-  const [hits, setHits] = useState<{ text: string; date: string }[] | null>(null)
+  const [hits, setHits] = useState<MemoryHit[] | null>(null)
+  const erase = (whose: 'you' | 'project', title: string, detail: string) =>
+    confirm.ask({ title, detail, yes: 'Erase', go: () => void of.run('Erasing', async () => { await api.memory.erase(folder, whose); setHits(null) }) })
   return (
     <>
       <Read of={of}>
         {facts => (
           <>
-            <Group title="This project" hint={`${facts.entries} entries, ${facts.tokens} tokens, ${facts.megabytes} MB`}>
+            <Group title="This project" hint="Memory is on or off for each project.">
               {SWITCHES.map(([which, label, hint]) => (
                 <Line key={which} label={label} hint={hint}>
                   <Switch testId={`memory-${which}`} label={label} on={facts[which]} onChange={on => void of.run('Saving', () => api.memory.setSwitch(folder, which, on))} />
                 </Line>
               ))}
-              <Line label="Upkeep" hint="Tidy now, or erase everything.">
-                <PressButton testId="tidy-now" onPress={() => void of.run('Tidying', () => api.memory.tidy(folder))}>Tidy up now</PressButton>
-                <PressButton testId="erase" kind="danger" onPress={() => confirm.ask({ title: 'Erase this project’s memory?', detail: 'Everything remembered about it is deleted. This cannot be undone.', yes: 'Erase', go: () => void of.run('Erasing', () => api.memory.erase(folder)) })}>Erase</PressButton>
+            </Group>
+            <Group title="What is kept" hint="Everything stays on this computer.">
+              <Line label="About you" hint={`${held(facts.you)}. Shared by all your projects.`}>
+                <PressButton testId="erase-you" kind="danger" onPress={() => erase('you', 'Erase what is known about you?', 'You, the people you know and your preferences are forgotten in every project. This cannot be undone.')}>Erase</PressButton>
+              </Line>
+              <Line label="About this project" hint={held(facts.project)}>
+                <PressButton testId="erase" kind="danger" onPress={() => erase('project', 'Erase this project’s memory?', 'Everything remembered about it is deleted. This cannot be undone.')}>Erase</PressButton>
               </Line>
             </Group>
-            <Group title="Project pages" hint="Each page answers one question.">
-              {facts.pages.map((page, index) => (
-                <Line key={page.name} label={page.name} hint={page.question}>
-                  <PressButton testId={`remove-page-${index}`} kind="quiet" onPress={() => void of.run('Saving', async () => void (await api.memory.savePages(folder, facts.pages.filter((_, at) => at !== index))))}>Remove</PressButton>
-                </Line>
-              ))}
-              <Keep testId="page-add" width={360} label="New page" placeholder="Name :: question" action="Add" onKeep={text => of.run('Saving', async () => {
-                const [name, question] = text.split('::').map(part => part.trim())
-                if (!name || !question) throw new Error('Write the name, then ::, then the question.')
-                await api.memory.savePages(folder, [...facts.pages, { name, question }])
-              })} />
-              <Text size="xs" tone="subtle">Write a name, then ::, then a question.</Text>
-            </Group>
-            <Group title="Search" hint="Looks through what is remembered.">
+            <Group title="Search" hint="Looks through both. Search for nothing to see the newest.">
               <Keep testId="memory-search" width={360} label="Search the memory" placeholder="Search the memory" action="Search" onKeep={query => void of.run('Searching', async () => setHits(await api.memory.search(folder, query.trim())))} />
               {hits?.length === 0 && <Text tone="subtle">Nothing found.</Text>}
-              {hits?.map((hit, at) => <Text key={at}>{`${hit.date} ${hit.text}`}</Text>)}
+              {hits?.map((hit, at) => (
+                <Line key={hit.id} label={hit.text} hint={`${FROM[hit.from]}, ${hit.date}`}>
+                  <PressButton testId={`forget-${at}`} kind="quiet" onPress={() => void of.run('Forgetting', async () => { await api.memory.forget(folder, hit.id); setHits(hits.filter(other => other.id !== hit.id)) })}>Forget</PressButton>
+                </Line>
+              ))}
             </Group>
           </>
         )}
       </Read>
-      <Engines {...props} />
       {confirm.box}
     </>
   )

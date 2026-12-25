@@ -21,6 +21,7 @@ impl Agent {
         Self {
             targets: vec![Target::new(provider, model)],
             helper: std::sync::Mutex::new(None),
+            profile: std::sync::Mutex::new(None),
             chain: Chain::new(1),
             system,
             tools,
@@ -36,6 +37,8 @@ impl Agent {
             window: AtomicU32::new(0),
             summary_failed_at: AtomicUsize::new(0),
             workspace: None,
+            unattended: None,
+            hazard: super::hazard::system_one(),
             changes: None,
             edits: None,
             tool_timeout: None,
@@ -51,6 +54,7 @@ impl Agent {
             condensed: None,
             context: Mutex::new(None),
             attachments: None,
+            vision: None,
         }
     }
 
@@ -200,6 +204,13 @@ impl Agent {
             .answer(id, answer)
     }
 
+    /// Opens the connection to the model's provider ahead of the first request.
+    pub async fn warm(&self) {
+        if let Some(target) = self.targets.first() {
+            target.provider.warm().await;
+        }
+    }
+
     /// Limits how long a tool call may run when the tool names no limit of its own.
     #[must_use]
     pub fn with_tool_timeout(mut self, limit: std::time::Duration) -> Self {
@@ -214,12 +225,52 @@ impl Agent {
         self
     }
 
+    /// Makes this an agent nobody is watching. `policy` decides the tools in place of the mode: nothing waits for an
+    /// answer, the run ends at the first call that needs the person, and project instruction files are not read.
+    /// Read [`Unattended::halted`] after the run to see why it ended.
+    #[must_use]
+    pub fn with_unattended(mut self, policy: Arc<Mutex<Unattended>>) -> Self {
+        self.unattended = Some(policy);
+        self
+    }
+
+    /// The bot's policy, locked.
+    pub(super) fn unattended(&self) -> Option<std::sync::MutexGuard<'_, Unattended>> {
+        self.unattended
+            .as_ref()
+            .map(|p| p.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Whether this is a bot that is paused or whose run has ended.
+    pub(super) fn bot_stopped(&self) -> bool {
+        self.unattended().is_some_and(|mut p| p.stopped())
+    }
+
     /// The tools the model is offered in `mode`.
     pub(super) fn tool_specs(&self, mode: Mode) -> Vec<ToolSpec> {
-        self.tools
+        if let Some(policy) = self.unattended() {
+            return self
+                .tools
+                .definitions()
+                .into_iter()
+                .filter(|d| policy.offers(&d.name))
+                .map(|d| ToolSpec {
+                    name: d.name,
+                    description: d.description,
+                    parameters: d.parameters,
+                })
+                .collect();
+        }
+        let profile = *self.profile.lock().unwrap_or_else(PoisonError::into_inner);
+        let allowed = self
+            .tools
             .definitions()
             .into_iter()
             .filter(|d| mode.allows(&d.name))
+            .collect();
+        vivianne_tools::on_demand::shown(self.tools.on_demand(), mode == Mode::Auto, allowed)
+            .into_iter()
+            .filter(|d| profile.is_none_or(|p| !crate::profiler::hides(&p, &d.name)))
             .map(|d| ToolSpec {
                 name: d.name,
                 description: d.description,
@@ -303,6 +354,19 @@ impl Agent {
     pub fn with_attachments(mut self, store: Arc<vivianne_attachments::Store>) -> Self {
         self.attachments = Some(store);
         self
+    }
+
+    /// Says which models take pictures (provider id, model). One that does not gets a line naming the file instead.
+    #[must_use]
+    pub fn with_vision(mut self, vision: crate::attachments::Vision) -> Self {
+        self.vision = Some(vision);
+        self
+    }
+
+    /// The store attachments are read from, if one is set.
+    #[must_use]
+    pub fn attachment_store(&self) -> Option<&Arc<vivianne_attachments::Store>> {
+        self.attachments.as_ref()
     }
 
     #[allow(clippy::return_self_not_must_use)]

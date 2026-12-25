@@ -85,6 +85,7 @@ pub fn provider_spec(provider: &str) -> Option<ProviderSpec> {
         "fireworks" => ProviderSpec { default_base_url: Some("https://api.fireworks.ai/inference/v1"), api_kind: OpenAiChat },
         "openrouter" => ProviderSpec { default_base_url: Some("https://openrouter.ai/api/v1"), api_kind: OpenAiChat },
         "cerebras" => ProviderSpec { default_base_url: Some("https://api.cerebras.ai/v1"), api_kind: OpenAiChat },
+        "sarvam" => ProviderSpec { default_base_url: Some("https://api.sarvam.ai/v2"), api_kind: OpenAiChat },
         "nvidia" | "nvidia-nim" => ProviderSpec { default_base_url: Some("https://integrate.api.nvidia.com/v1"), api_kind: OpenAiChat },
         "huggingface" => ProviderSpec { default_base_url: Some("https://router.huggingface.co/v1"), api_kind: OpenAiChat },
         // Nebius Token Factory: OpenAI-compatible, hosts NVIDIA's Nemotron
@@ -145,7 +146,7 @@ mod tests {
 
     #[test]
     fn openai_compatible_hosts_share_the_chat_kind() {
-        for p in ["groq", "xai", "deepseek", "together", "fireworks", "openrouter", "cerebras", "nvidia", "nvidia-nim", "huggingface", "cloudflare-workers-ai", "nebius"] {
+        for p in ["groq", "xai", "deepseek", "together", "fireworks", "openrouter", "cerebras", "nvidia", "nvidia-nim", "huggingface", "cloudflare-workers-ai", "nebius", "sarvam"] {
             assert_eq!(provider_spec(p).unwrap_or_else(|| panic!("missing spec for {p}")).api_kind, ApiKind::OpenAiChat);
         }
     }

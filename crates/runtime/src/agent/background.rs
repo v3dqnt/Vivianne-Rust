@@ -18,7 +18,9 @@ impl Agent {
         let window = compact::effective_window(reported);
         // What a request carries: the conversation, and the instructions and tool definitions that ride along with it.
         let total = self.breakdown(history).total();
-        if !force && (total as f32) < window as f32 * compact::THRESHOLD {
+        // When to condense, and how much stays word for word.
+        let numbers = vivianne_lab::harness().compaction;
+        if !force && (total as f32) < window as f32 * numbers.threshold {
             return false;
         }
         // A provider that said the request did not fit, with no window reported, shows the real one is under the
@@ -30,8 +32,8 @@ impl Agent {
         };
         let cut = history::pick_cut(
             history,
-            (basis as f32 * compact::KEEP) as u32,
-            compact::MIN_MESSAGES,
+            (basis as f32 * numbers.keep) as u32,
+            numbers.min_messages,
         );
         if cut == 0 {
             return false;

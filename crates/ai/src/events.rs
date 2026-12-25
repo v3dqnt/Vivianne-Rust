@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc};
 
 /// How many events a slow subscriber may fall behind before it loses the oldest.
 const CAPACITY: usize = 1024;
@@ -34,6 +34,8 @@ type Services = Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>;
 #[derive(Clone)]
 pub struct Events {
     bus: broadcast::Sender<Event>,
+    /// The one listener of [`Events::to_one`]: it gets everything, however far behind it is.
+    one: Option<mpsc::UnboundedSender<Event>>,
     services: Arc<Services>,
 }
 
@@ -54,14 +56,32 @@ impl Events {
     pub fn new() -> Self {
         Self {
             bus: broadcast::channel(CAPACITY).0,
+            one: None,
             services: Arc::default(),
         }
+    }
+
+    /// A bus for one listener, which loses nothing. A model's reply goes over one: on the shared bus a listener that
+    /// falls behind misses the oldest events, which here would be words of the reply.
+    #[must_use]
+    pub fn to_one() -> (Self, mpsc::UnboundedReceiver<Event>) {
+        let (one, heard) = mpsc::unbounded_channel();
+        let events = Self {
+            bus: broadcast::channel(1).0,
+            one: Some(one),
+            services: Arc::default(),
+        };
+        (events, heard)
     }
 
     /// Put an event on the bus. Having no subscribers is fine: nobody is watching.
     pub fn emit<S: Serialize>(&self, event: &str, payload: S) -> Result<(), EmitError> {
         let value = serde_json::to_value(payload).map_err(|e| EmitError(e.to_string()))?;
-        let _ = self.bus.send((event.to_owned(), value));
+        let event = (event.to_owned(), value);
+        match &self.one {
+            Some(one) => drop(one.send(event)),
+            None => drop(self.bus.send(event)),
+        }
         Ok(())
     }
 
@@ -114,6 +134,19 @@ mod tests {
             .unwrap();
         let (name, payload) = rx.recv().await.unwrap();
         assert_eq!((name.as_str(), payload["n"].as_i64()), ("tick", Some(1)));
+    }
+
+    #[test]
+    fn the_one_listener_misses_nothing_however_far_behind_it_is() {
+        let (events, mut heard) = Events::to_one();
+        for n in 0..5000 {
+            events.emit("n", n).unwrap();
+        }
+        drop(events);
+        let got: Vec<i64> = std::iter::from_fn(|| heard.try_recv().ok())
+            .filter_map(|(_, n)| n.as_i64())
+            .collect();
+        assert_eq!(got, (0..5000).collect::<Vec<i64>>());
     }
 
     #[test]

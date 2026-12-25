@@ -141,6 +141,24 @@ impl Terminals {
             .ok_or_else(|| format!("unknown terminal session {id}"))
     }
 
+    /// The session a call means: the one it names, or the only one that is open when it names none.
+    fn meant(&self, id: Option<&str>) -> Result<String, String> {
+        if let Some(id) = id {
+            return Ok(id.to_owned());
+        }
+        let open: Vec<String> = self
+            .list()
+            .into_iter()
+            .filter(|record| !record.session.exited())
+            .map(|record| record.id)
+            .collect();
+        match open.as_slice() {
+            [only] => Ok(only.clone()),
+            [] => Err("no terminal is open; start one with terminal_open".to_owned()),
+            _ => Err(format!("say which sessionId: {}", open.join(", "))),
+        }
+    }
+
     fn close(&self, id: &str) -> Result<(), String> {
         let mut table = self.table();
         let at = table

@@ -87,7 +87,9 @@ export function PressButton({ children, onPress, kind = 'secondary', selected, t
 
 /** One line of a list; Up and Down move to the tab stop before and after. `end` sits beside the part that is pressed, never inside it: a press reaches every clickable
  * element under it. */
-export function Row({ label, onPress, selected, marked, children, end, testId, onMenu, onFocus, onBlur }: {
+export function Row({ label, onPress, selected, marked, children, start, end, testId, onMenu, onFocus, onBlur }: {
+  /** Before the part that is pressed, as `end` is after it: a tick box has to sit outside it. */
+  start?: ReactNode
   label: string
   onPress: () => void
   /** Asks for the row's own menu: a right click, or Shift+F10. */
@@ -113,12 +115,13 @@ export function Row({ label, onPress, selected, marked, children, end, testId, o
         alignItems: 'center',
         flexShrink: 0,
         paddingRight: end ? 2 : 0,
-        borderRadius: radius.control,
+        borderRadius: radius.row,
         backgroundColor: selected && !marked ? colors.surface3 : 'transparent',
         // Half as strong under the pointer as when picked, so the picked row still stands out.
         hover: { backgroundColor: !selected ? colors.surface2 : marked ? 'transparent' : colors.surface3 },
       }}
     >
+      {start}
       <Button
         testId={testId}
         aria-label={label}
@@ -141,7 +144,7 @@ export function Row({ label, onPress, selected, marked, children, end, testId, o
           minHeight: 28,
           paddingLeft: 8,
           paddingRight: 8,
-          borderRadius: radius.control,
+          borderRadius: radius.row,
           cursor: 'pointer',
           active: { backgroundColor: colors.surface3 },
           focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },

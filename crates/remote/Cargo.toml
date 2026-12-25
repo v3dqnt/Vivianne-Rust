@@ -19,17 +19,18 @@ toml = "0.8"
 alacritty_terminal = "0.25"
 reqwest = { workspace = true }
 uuid = { version = "1", features = ["v4"] }
+vivianne-app-api.workspace = true
 vivianne-ai.workspace = true
 vivianne-core.workspace = true
 vivianne-memory.workspace = true
 vivianne-providers.workspace = true
 vivianne-runtime.workspace = true
 vivianne-tools.workspace = true
+futures.workspace = true
 
 [dev-dependencies]
 # A scripted model for the protocol server's tests.
 async-trait.workspace = true
-futures.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,5 @@
+{
+  "request": "parse_line(line) in logparse.py should parse one logfmt log line into a dict. For example, level=info msg=\"user logged in\" user=ann count=3 gives {'level': 'info', 'msg': 'user logged in', 'user': 'ann', 'count': 3}. Quoted values can contain spaces, equals signs and backslash-escaped quotes, a bare value that is a whole number becomes an int, and a blank line returns None. Right now quoted values come out wrong.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

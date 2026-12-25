@@ -94,7 +94,13 @@ impl Agent {
     ) -> Result<Opened, ProviderError> {
         let projected = match &self.attachments {
             Some(store) => {
-                crate::attachments::project(store, history, target.provider.id(), cancel).await
+                let sees = history.iter().all(|m| m.attachments.is_empty())
+                    || self
+                        .vision
+                        .as_ref()
+                        .is_none_or(|v| v.sees(target.provider.id(), &target.model));
+                crate::attachments::project(store, history, target.provider.id(), sees, cancel)
+                    .await
             }
             None => crate::attachments::Projection {
                 messages: history.to_vec(),
@@ -224,6 +230,7 @@ pub(super) async fn collect(
     let timing = Timing {
         first_token_ms: millis_between(asked, answered),
         decode_ms: millis_between(answered, std::time::Instant::now()),
+        harness: vivianne_lab::harness().version(),
     };
     Ok((text, calls, spent, timing))
 }
@@ -251,6 +258,26 @@ pub(super) fn unique_ids(mut calls: Vec<ToolCall>, position: usize) -> Vec<ToolC
         }
     }
     calls
+}
+
+/// Tells the agent something from its own checks: a reminder in the history, and an event so a surface can show it.
+pub(super) fn nudge(
+    history: &mut Vec<Message>,
+    events: &UnboundedSender<AgentEvent>,
+    from: &str,
+    text: String,
+) {
+    send(
+        events,
+        AgentEvent::Nudge {
+            from: from.to_owned(),
+            text: text.clone(),
+        },
+    );
+    history.push(
+        Message::context(text, vivianne_core::context::ContextSource::Reminder)
+            .at(crate::workspace_context::now_ms()),
+    );
 }
 
 /// A closed channel means nobody is watching; the run still finishes.

@@ -1,0 +1,11 @@
+# host/src/work
+
+Jobs from the person's phone, done on this computer. The design is `docs/plans/phone-jobs.md`.
+
+- `mod.rs`: the loop: says this computer is here, with its models, and takes the next job; the switch; sharing keys.
+- `job.rs`: one job: checks the order, fetches its files, runs the chosen model, sends back what it finished.
+- `telling.rs`: a run's events as the phone hears them, and the questions with their signed answers.
+- `going.rs`: what a job goes on with: an earlier job's conversation, or one of the person's own on this computer.
+- `folder.rs`: the job's `in/` and `out/`.
+- `secrets.rs`: whose word an order is, and where a key is kept. `keys.rs`: the Sarvam key, kept the same here and in the account. `parcel.rs`: keys sealed for a cloud machine. `state.rs`: what is remembered.
+- `tests.rs`: whole jobs against a service in memory.

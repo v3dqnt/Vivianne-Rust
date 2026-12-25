@@ -1,27 +1,68 @@
-// Your work, in the same language as Discover: the projects on this computer in a card down the left; on the right a
-// header card for the open project (its tile, name and folder on its colour, or under its picture; New thread and a
-// search bar) over a card of its threads.
-import { useState, type ReactNode } from 'react'
-import type { Sidebar, ThreadRow } from '../../bridge'
+// Your work, on the layout grid: the projects on this computer in 3 of 12 columns, the open project in the other 9 (its
+// tile, name and folder, New thread and a search, then its threads). No cards: space and type do the grouping.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { motion } from '@gpuix/react'
+import { threadInfo, type Sidebar, type ThreadRow } from '../../bridge'
 import { IconButton, PressButton, Row } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { fill } from '../../ui/layout'
-import { raised } from '../../ui/raised'
+import { FRAME, useGrid } from '../../ui/grid'
 import { SearchBar } from '../../ui/search'
 import { Clipped, Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Tile } from '../explore/Market'
-import { Arrive, useDrawn } from '../shell/motion'
+import { Finished } from '../shell/motion'
 import { Spinner } from '../../ui/spinner'
 
-const LIST = 264
 const COVER = 88
+/** A folder as a person reads it: without Windows' long-path prefix, the home folder as ~. */
+const readable = (path: string) => path.replace(/^\\\\\?\\/, '').replace(/^([A-Za-z]:\\Users\\[^\\]+|\/(home|Users)\/[^/]+)/, '~')
+/** How long the pointer rests on a thread before it unfolds: long enough that passing over moves nothing. */
+const REST = 600
+const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1]
 
-/** A card of the page: one surface, the large corners, no edge. */
-function Card({ children, grow, testId }: { children: ReactNode; grow?: boolean; testId?: string }) {
-  const { colors, dark } = useLook()
+/** What a thread last said and what it ran on, unfolded under its row. */
+function Preview({ id }: { id: string }) {
+  const { colors, reducedMotion, scale } = useLook()
+  const [info] = useState(() => threadInfo(id))
+  if (!info) return null
+  const when = new Date(info.updatedAt * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
   return (
-    <div testId={testId} style={{ display: 'flex', flexDirection: 'column', ...(grow ? fill : { flexShrink: 0 }), borderRadius: radius.composer, backgroundColor: colors.surface1, boxShadow: raised(dark) }}>
+    <motion.div
+      testId={`home-preview-${id}`}
+      initial={reducedMotion ? false : { opacity: 0, top: -4 }}
+      animate={{ opacity: 1, top: 0 }}
+      transition={{ duration: 0.18, ease: EASE_OUT }}
+      style={{ display: 'flex', flexDirection: 'column', position: 'relative', gap: 4, flexShrink: 0, paddingLeft: 50 * scale, paddingRight: 8, paddingBottom: 10, borderBottomWidth: 1, borderColor: colors.hairline }}
+    >
+      {info.last && <Text size="sm" tone="muted">{info.last.length >= 180 ? `${info.last}…` : info.last}</Text>}
+      <Text size="xs" tone="subtle" oneLine>{`${info.model} · ${info.turns} message${info.turns === 1 ? '' : 's'} from you · ${info.mode} mode · ${when}`}</Text>
+    </motion.div>
+  )
+}
+
+/** A thread's line, which unfolds when the pointer rests on it or the keyboard is on it. */
+function Unfolds({ id, at, children }: { id: string; at: boolean; children: ReactNode }) {
+  const { scale } = useLook()
+  const [rested, setRested] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return (
+    <div
+      onMouseEnter={() => void (timer.current = setTimeout(() => setRested(true), REST))}
+      onMouseLeave={() => (clearTimeout(timer.current), setRested(false))}
+      style={{ display: 'flex', flexDirection: 'column', position: 'relative', flexShrink: 0, ...(rested || at ? {} : { height: 42 * scale }) }}
+    >
+      {children}
+      {(rested || at) && <Preview id={id} />}
+    </div>
+  )
+}
+
+/** A block of the page: a column of it, with nothing drawn behind. */
+function Block({ children, grow, testId }: { children: ReactNode; grow?: boolean; testId?: string }) {
+  return (
+    <div testId={testId} style={{ display: 'flex', flexDirection: 'column', ...(grow ? fill : { flexShrink: 0 }) }}>
       {children}
     </div>
   )
@@ -32,14 +73,14 @@ function List({ children }: { children: ReactNode }) {
   const { colors } = useLook()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', overflowY: 'scroll', ...fill, scrollbarColor: colors.hairlineStrong }}>
-      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 2, paddingLeft: 8, paddingRight: 8, paddingBottom: 8 }}>{children}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 2, paddingBottom: 8 }}>{children}</div>
     </div>
   )
 }
 
 function Label({ children, count }: { children: string; count?: number }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0, height: 40, paddingLeft: 10, paddingTop: 4 }}>
+    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0, height: 40, paddingLeft: 8 }}>
       <Text size="label" tone="subtle" weight={500}>{children}</Text>
       {count !== undefined && <Text size="label" tone="subtle">{String(count)}</Text>}
     </div>
@@ -56,17 +97,18 @@ function Working() {
   )
 }
 
-/** `fresh` says the list has been drawn before, so a row that mounts now is new to it and eases in. */
-function Threads({ title, threads, fresh, onOpenThread }: { title: string; threads: ThreadRow[]; fresh: boolean; onOpenThread: (id: string, open: boolean) => void }) {
+function Threads({ title, threads, cursor, onOpenThread }: { title: string; threads: ThreadRow[]; cursor?: string; onOpenThread: (id: string, open: boolean) => void }) {
   const { colors, scale } = useLook()
   if (threads.length === 0) return null
   return (
     <>
       <Label count={threads.length}>{title}</Label>
-      {threads.map((thread, at) => (
-        <Arrive key={thread.id} fresh={fresh} at={at}>
-        <Row key={thread.id} testId={`home-thread-${thread.id}`} label={thread.title} onPress={() => onOpenThread(thread.id, thread.open)}>
-          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12, flexGrow: 1, minWidth: 0, paddingTop: 6, paddingBottom: 6 }}>
+      {threads.map(thread => (
+        <Unfolds key={thread.id} id={thread.id} at={cursor === thread.id}>
+        {/* The sidebar's finished flash, so a thread ends the same wherever it is listed. */}
+        <Finished running={thread.running} color={colors.success} />
+        <Row testId={`home-thread-${thread.id}`} label={thread.title} selected={cursor === thread.id} onPress={() => onOpenThread(thread.id, thread.open)}>
+          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12, flexGrow: 1, minWidth: 0, height: 42 * scale }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: 30 * scale, height: 30 * scale, borderRadius: radius.control, backgroundColor: thread.open ? `${colors.accent}24` : 'transparent' }}>
               {thread.running ? <Spinner color={colors.warning} /> : <Icon name="chatBubble" size={15 * scale} color={thread.open ? colors.accentText : colors.inkSubtle} />}
             </div>
@@ -76,44 +118,40 @@ function Threads({ title, threads, fresh, onOpenThread }: { title: string; threa
             {thread.running && <Working />}
           </div>
         </Row>
-        </Arrive>
+        </Unfolds>
       ))}
     </>
   )
 }
 
-/** The open project's header: its colour (or chosen picture) across the top with its tile, then who it is and what to do. */
-function Header({ sidebar, count, onNewThread, onSearch, onPublish }: { sidebar: Sidebar; count: number; onNewThread: () => void; onSearch: (text: string) => void; onPublish?: () => void }) {
-  const { scale, dark } = useLook()
-  const hue = Math.round(sidebar.hue * 360)
-  const top = { borderTopLeftRadius: radius.composer, borderTopRightRadius: radius.composer } as const
-  // The project's own colour, deep or pale with the theme so the words on it stay readable.
-  const tint = dark ? `hsl(${hue}, 26%, 19%)` : `hsl(${hue}, 45%, 91%)`
+/** The open project's header: its chosen picture if it has one, then who it is, what to do, and the search. */
+function Header({ sidebar, onNewThread, onSearch, onMove, onEnter, onPublish }: { sidebar: Sidebar; onNewThread: () => void; onSearch: (text: string) => void; onMove: (by: number) => void; onEnter: () => void; onPublish?: () => void }) {
+  const { scale, reducedMotion } = useLook()
   return (
-    <Card testId="library-name">
+    <Block testId="library-name">
       {sidebar.banner && (
-        <div style={{ display: 'flex', flexShrink: 0, height: COVER * scale }}>
-          <img src={sidebar.banner} objectFit="cover" style={{ width: '100%', height: COVER * scale, ...top }} />
+        <div style={{ display: 'flex', flexShrink: 0, height: COVER * scale, marginBottom: 16 }}>
+          <img src={sidebar.banner} objectFit="cover" style={{ width: '100%', height: COVER * scale, borderRadius: radius.surface }} />
         </div>
       )}
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 14, flexShrink: 0, padding: 20, ...(sidebar.banner ? {} : { ...top, backgroundColor: tint }) }}>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 0, paddingLeft: 8 }}>
         <Tile name={sidebar.name} seed={sidebar.workspace} size={48} />
-        <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 4 }}>
+        {/* A change of project brings its name in from above, as its threads follow. */}
+        <motion.div key={sidebar.workspace} initial={reducedMotion ? false : { opacity: 0, top: -8 }} animate={{ opacity: 1, top: 0 }} transition={{ duration: 0.24, ease: EASE_OUT }} style={{ display: 'flex', flexDirection: 'column', position: 'relative', flexGrow: 1, minWidth: 0, gap: 4 }}>
           <Text size="title" weight={600} oneLine>{sidebar.name}</Text>
           <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0 }}>
             <div style={{ display: 'flex', flexShrink: 1, minWidth: 0 }}>
-              <Clipped size="xs" tone="muted" mono>{sidebar.workspace}</Clipped>
+              <Clipped size="xs" tone="muted" mono>{readable(sidebar.workspace)}</Clipped>
             </div>
-            <Text size="xs" tone="muted">{count === 1 ? '1 thread' : `${count} threads`}</Text>
           </div>
-        </div>
-        {onPublish && <PressButton testId="home-publish" onPress={onPublish}>Publish to marketplace</PressButton>}
+        </motion.div>
+        {onPublish && <PressButton testId="home-publish" kind="quiet" onPress={onPublish}>Publish to marketplace</PressButton>}
         <PressButton testId="home-new" kind="primary" onPress={onNewThread}>New thread</PressButton>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', padding: 12 }}>
-        <SearchBar testId="home-search" label="Search threads" placeholder={`Search threads in ${sidebar.name}`} onChange={onSearch} />
+      <div style={{ display: 'flex', flexDirection: 'column', paddingTop: 16 }}>
+        <SearchBar testId="home-search" label="Search threads" placeholder={`Search threads in ${sidebar.name}`} onChange={onSearch} autoFocus onMove={onMove} onEnter={onEnter} />
       </div>
-    </Card>
+    </Block>
   )
 }
 
@@ -128,15 +166,26 @@ export function Library({ sidebar, onNewThread, onOpenThread, onProject, onPubli
   onAddProject?: () => void
 }) {
   const { colors, scale } = useLook()
+  const grid = useGrid()
   const [wanted, setWanted] = useState('')
-  const drawn = useDrawn()
   const matches = (thread: ThreadRow) => thread.title.toLowerCase().includes(wanted.trim().toLowerCase())
+  // Where the arrow keys are; none until one is pressed, so nothing unfolds by itself.
+  const [at, setAt] = useState(-1)
+  useEffect(() => (setAt(-1)), [sidebar.workspace])
   const open = sidebar.open.filter(matches)
   const saved = sidebar.saved.filter(matches).slice(0, Math.max(0, 100 - open.length))
+  const listed = [...open, ...saved]
+  const cursor = listed[at]
+  const move = (by: number) => setAt(now => Math.max(0, Math.min(listed.length - 1, now + by)))
+  const enter = () => {
+    const thread = cursor ?? (wanted.trim() ? listed[0] : undefined)
+    if (thread) onOpenThread(thread.id, thread.open)
+  }
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', ...fill, gap: 16, paddingLeft: 28, paddingRight: 28, paddingTop: 4, paddingBottom: 20 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', width: LIST, flexShrink: 0, minHeight: 0 }}>
-        <Card grow testId="library-projects">
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', ...fill }}>
+    <div style={{ display: 'flex', flexDirection: 'row', ...fill, maxWidth: FRAME, gap: grid.gutter, paddingLeft: grid.margin, paddingRight: grid.margin, paddingBottom: grid.gutter }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 3, flexBasis: 0, minWidth: 180, minHeight: 0 }}>
+        <Block grow testId="library-projects">
           <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, paddingRight: 8, paddingBottom: 2 }}>
             <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
               <Label count={sidebar.folders.length}>Projects</Label>
@@ -144,23 +193,24 @@ export function Library({ sidebar, onNewThread, onOpenThread, onProject, onPubli
             {onAddProject && <IconButton testId="library-add-project" icon="plus" label="Add project" onPress={onAddProject} />}
           </div>
           <List>
-            {sidebar.folders.map(folder => (
+            {sidebar.folders.map((folder, place) => (
               <Row key={folder.path} testId={`folder-${folder.name}`} label={folder.working ? `${folder.name}, working` : folder.name} selected={folder.current} onPress={() => void (folder.current || onProject(folder.path))}>
-                <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 10, flexGrow: 1, minWidth: 0, paddingTop: 6, paddingBottom: 6 }}>
+                <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 10, flexGrow: 1, minWidth: 0, height: 40 * scale }}>
                   <Tile name={folder.name} seed={folder.path} size={28} />
                   <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
                     <Clipped weight={folder.current ? 500 : 400} tone={folder.current ? 'ink' : 'muted'}>{folder.name}</Clipped>
                   </div>
                   {folder.working && <Working />}
+                  {place < 9 && <Text size="xs" tone="subtle">{`Ctrl ${place + 1}`}</Text>}
                 </div>
               </Row>
             ))}
           </List>
-        </Card>
+        </Block>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', ...fill, gap: 16 }}>
-        <Header sidebar={sidebar} count={sidebar.open.length + sidebar.saved.length} onNewThread={onNewThread} onSearch={setWanted} onPublish={onPublish && (() => onPublish(sidebar.workspace))} />
-        <Card grow testId="library-threads">
+      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 9, flexBasis: 0, minWidth: 0, minHeight: 0, gap: grid.gutter }}>
+        <Header sidebar={sidebar} onNewThread={onNewThread} onSearch={text => (setWanted(text), setAt(-1))} onMove={move} onEnter={enter} onPublish={onPublish && (() => onPublish(sidebar.workspace))} />
+        <Block grow testId="library-threads">
           {open.length + saved.length === 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGrow: 1, gap: 10, padding: 24 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40 * scale, height: 40 * scale, borderRadius: radius.surface, backgroundColor: colors.surface2 }}>
@@ -171,12 +221,13 @@ export function Library({ sidebar, onNewThread, onOpenThread, onProject, onPubli
             </div>
           ) : (
             <List>
-              <Threads title="Open" threads={open} fresh={drawn.current} onOpenThread={onOpenThread} />
-              <Threads title="Earlier" threads={saved} fresh={drawn.current} onOpenThread={onOpenThread} />
+              <Threads title="Open" threads={open} cursor={cursor?.id} onOpenThread={onOpenThread} />
+              <Threads title="Earlier" threads={saved} cursor={cursor?.id} onOpenThread={onOpenThread} />
             </List>
           )}
-        </Card>
+        </Block>
       </div>
+    </div>
     </div>
   )
 }

@@ -1,0 +1,23 @@
+[package]
+name = "vivianne-git"
+version.workspace = true
+edition.workspace = true
+# Vivianne's own code, with parts of GitHalo under Apache-2.0: `NOTICE` says which files.
+license = "LicenseRef-Vivianne AND Apache-2.0"
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["rc"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "time", "sync", "rt", "macros"] }
+tokio-util = "0.7"
+# Starts git, owns everything it starts and ends it when a read is given up.
+vivianne-sandbox.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+
+[lints]
+workspace = true

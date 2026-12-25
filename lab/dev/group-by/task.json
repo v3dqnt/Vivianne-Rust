@@ -1,0 +1,5 @@
+{
+  "request": "group_by in groups.py should accept the key as either a function or a field name. For dict items the name is a dict key, for other objects it is an attribute, and a dotted name like 'user.city' walks nested fields. Items without the field should go in a None group instead of crashing, groups should appear in first-appearance order, and items keep their original order within a group.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

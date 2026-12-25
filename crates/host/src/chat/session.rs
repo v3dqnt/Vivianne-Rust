@@ -221,6 +221,11 @@ impl Session {
         self.before_run = None;
     }
 
+    /// Uses a right to write this conversation that was taken before it was read.
+    pub(crate) fn hold(&mut self, lease: Option<vivianne_runtime::lease::Lease>) {
+        self.lease = lease;
+    }
+
     /// What has been said so far. `None` while a run owns it.
     #[must_use]
     pub fn history(&self) -> Option<&[Message]> {
@@ -264,6 +269,26 @@ impl Session {
 
     /// Start answering `text`. `None` if a run is already going.
     pub fn send(&mut self, text: String, thinking: Thinking) -> Option<Run> {
+        self.send_with(text, Vec::new(), thinking)
+    }
+
+    /// The store pictures go to, when this conversation runs on Vivianne's own loop. A coding agent has its own way
+    /// with files, so it has none here.
+    #[must_use]
+    pub fn attachment_store(&self) -> Option<Arc<vivianne_runtime::attachments::Store>> {
+        match &self.engine {
+            Engine::Own(agent) => agent.attachment_store().cloned(),
+            Engine::Harness { .. } => None,
+        }
+    }
+
+    /// [`send`](Self::send) with pictures attached to the message, as references to the store.
+    pub fn send_with(
+        &mut self,
+        text: String,
+        attachments: Vec<vivianne_core::attachment::AttachmentRef>,
+        thinking: Thinking,
+    ) -> Option<Run> {
         if self.history.is_none() {
             return None;
         }
@@ -294,7 +319,7 @@ impl Session {
         };
         let request = text.clone();
         self.before_run = Some(history.clone());
-        history.push(Message::new(Role::User, text.clone()));
+        history.push(Message::new(Role::User, text.clone()).with_attachments(attachments));
         history.extend(snapshot);
         let (events_tx, events) = mpsc::unbounded_channel();
         let (done_tx, done) = oneshot::channel();
@@ -336,22 +361,45 @@ impl Session {
                 };
                 self.task = Some(self.runtime.spawn(async move {
                     let started = Instant::now();
-                    // Memory tidies itself while nothing is working; this says something is.
-                    let _working = vivianne_memory::sleep::Working::begin();
-                    // A baseline to compare the run against, and a snapshot of what it left, so it can be undone.
-                    checkpoints::before_turn(&folder, &thread).await;
-                    // In a project paired with a partner: their commits come in, and the agent hears what they did.
+                    // Before the model is asked: a baseline to compare the run against, so it can be undone; what memory
+                    // already has on this, whether or not the model thinks to look; and the connection. None needs
+                    // another's answer, so they are got together.
                     let partner = vivianne_multiplayer::global();
                     let _run = match &partner {
-                        Some(mp) => Some(
-                            mp.before_run(std::path::Path::new(&folder), &mut history)
-                                .await,
-                        ),
-                        None => None,
+                        // In a project paired with a partner, their commits come in, and the agent hears what they did:
+                        // after the baseline, which must not hold them, and before memory reads the conversation.
+                        Some(mp) => {
+                            let ready = async {
+                                checkpoints::before_turn(&folder, &thread).await;
+                                let path = std::path::Path::new(&folder);
+                                let run = mp.before_run(path, &mut history).await;
+                                remembering::recall_into(
+                                    &mut history,
+                                    &folder,
+                                    &thread,
+                                    &request,
+                                    &events_tx,
+                                )
+                                .await;
+                                run
+                            };
+                            Some(tokio::join!(ready, agent.warm()).0)
+                        }
+                        None => {
+                            tokio::join!(
+                                checkpoints::before_turn(&folder, &thread),
+                                remembering::recall_into(
+                                    &mut history,
+                                    &folder,
+                                    &thread,
+                                    &request,
+                                    &events_tx,
+                                ),
+                                agent.warm(),
+                            );
+                            None
+                        }
                     };
-                    // What memory already has on this goes in beside it, whether or not the model thinks to look.
-                    remembering::recall_into(&mut history, &folder, &thread, &request, &events_tx)
-                        .await;
                     let result = agent.run(&mut history, &events_tx, thinking).await;
                     checkpoints::after_turn(&folder, &thread).await;
                     let new = vivianne_runtime::history::since_request(&history, &request);
@@ -397,7 +445,6 @@ impl Session {
                 let (folder, thread) = (self.folder.display().to_string(), self.thread.clone());
                 self.task = Some(self.runtime.spawn(async move {
                     let started = Instant::now();
-                    let _working = vivianne_memory::sleep::Working::begin();
                     checkpoints::before_turn(&folder, &thread).await;
                     let mut turn = turn;
                     turn.known = remembering::for_agent(&folder, &thread, &request, &told).await;
@@ -471,6 +518,16 @@ impl Session {
             }
             self.history = Some(before);
         }
+    }
+
+    /// What a coding agent's open question is about, exactly as it asked it. `None` for our own agent's, whose question
+    /// carries the call's own id.
+    pub(crate) fn wanted(&self, id: &str) -> Option<vivianne_providers::acp::ToolInfo> {
+        self.approvals
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .map(|request| request.tool.clone())
     }
 
     /// Answer a coding agent's request. `false` if it is no longer waiting.

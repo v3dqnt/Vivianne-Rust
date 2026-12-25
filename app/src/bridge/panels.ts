@@ -1,11 +1,45 @@
 // The side panels and source control.
 import type { DevServer, FrameSummary, LogLine, TraceAsk, TraceDetail, TracePage, FileStanding, HistoryFile, HistoryPick, HistoryView, KeyPress, OpenApp, OpenedFile, TerminalRun, TerminalUpdate, TreeRow } from './types/panels'
-import type { ActionRun, Handover, IssueDetail, IssueRow, LinearAssigned, Listing, MergeMessage, PullDetail, PullDraft, PullRow, Release, RepositoryOverview, ReviewPane, RunDetail, RunMove, SyncMove } from './types/repository'
+import type { ActionRun, Handover, IssueDetail, IssuesPage, LinearAssigned, Listing, MergeMessage, PullDetail, PullDraft, PullsPage, Release, RepositoryOverview, ReviewPane, RunDetail, RunMove, SyncMove } from './types/repository'
 import { native } from './native'
 
 /** Opens an https page in the default browser. Anything else is refused. */
 export const openAddress = (address: string): void => native.openAddress(address)
 export const copyText = async (text: string): Promise<void> => void (await native.copyText(text))
+
+/** What micro-apps show in their panels. */
+export type AppCard = { id: string; title: string; actions: string[] }
+export type AppColumn = { title: string; cards: AppCard[] }
+export type AppPanel = { app: string; title: string; text: string; columns: AppColumn[] | null }
+export type AppInfo = {
+  id: string
+  name: string
+  version: string
+  status: 'pending' | 'approved' | 'disabled'
+  icon: string | null
+  requested: string[]
+  granted: string[]
+  folders: string[]
+  dailyTokens: number
+  spentToday: number
+}
+/** Every micro-app the person has met. */
+export const appList = async (): Promise<AppInfo[]> =>
+  (JSON.parse(await native.appList()) as Record<string, unknown>[]).map(a => ({
+    id: a.id as string,
+    name: a.name as string,
+    version: a.version as string,
+    status: a.status as AppInfo['status'],
+    icon: (a.icon as string | null) ?? null,
+    requested: a.requested as string[],
+    granted: a.granted as string[],
+    folders: a.folders as string[],
+    dailyTokens: a.daily_tokens as number,
+    spentToday: a.spent_today as number,
+  }))
+export const appPanels = async (): Promise<AppPanel[]> => JSON.parse(await native.appPanels())
+/** The person pressed a button on a card; the app collects it. */
+export const pressAppCard = async (app: string, card: string, action: string): Promise<void> => void (await native.appPanelPress(app, card, action))
 
 export const files = {
   tree: async (root: string, expanded: string[] = []): Promise<TreeRow[]> => JSON.parse(await native.fileTree(root, expanded)),
@@ -41,13 +75,13 @@ export const repository = (root: string) => {
     sync: (wanted: SyncMove) => asked<string>(repo.sync(wanted)),
     checkOut: (branch: string, pr: number | null = null) => asked<string>(repo.checkOut(branch, pr)),
     openPull: (draft: PullDraft) => asked<string>(repo.openPull(JSON.stringify(draft))),
-    pulls: (closed = false) => asked<Listing<PullRow>>(repo.pulls(closed)),
+    pulls: (closed = false) => asked<PullsPage>(repo.pulls(closed)),
     pull: (id: number) => asked<PullDetail>(repo.pull(id)),
     setPullOpen: (id: number, open: boolean) => done(repo.setPullOpen(id, open)),
     comment: (id: number, text: string) => done(repo.comment(id, text)),
     prepareMerge: (id: number) => asked<MergeMessage>(repo.prepareMerge(id)),
     merge: (id: number, headline: string, body: string, auto: boolean) => asked<string>(repo.merge(id, headline, body, auto)),
-    issues: (closed = false) => asked<Listing<IssueRow>>(repo.issues(closed)),
+    issues: (closed = false) => asked<IssuesPage>(repo.issues(closed)),
     issue: (id: number) => asked<IssueDetail>(repo.issue(id)),
     createIssue: (title: string) => asked<number>(repo.createIssue(title)),
     setIssueOpen: (id: number, open: boolean) => done(repo.setIssueOpen(id, open)),

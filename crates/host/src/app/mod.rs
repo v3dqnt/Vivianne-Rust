@@ -94,8 +94,12 @@ impl App {
     }
 
     /// Nobody listening is fine: the app carries on.
-    fn tell(&self, update: AppUpdate) {
+    pub(crate) fn tell(&self, update: AppUpdate) {
         let _ = self.updates.send(update);
+    }
+
+    pub(crate) fn runtime(&self) -> Arc<Runtime> {
+        self.runtime.clone()
     }
 
     /// The project shown.
@@ -282,10 +286,10 @@ fn must_be_folder(folder: &Path) -> Result<(), String> {
     }
 }
 
-/// What happens on coming to a project: it is remembered, and its memory is tidied while nothing works.
+/// What happens on coming to a project: it is remembered.
 fn arrive(folder: &Path) {
     if let Err(why) = vivianne_runtime::projects::add_folder(folder) {
         vivianne_core::debuglog::log("app", format!("project not remembered: {why}"));
     }
-    crate::services::start_memory(vec![folder.display().to_string()]);
+    crate::services::start_bar();
 }

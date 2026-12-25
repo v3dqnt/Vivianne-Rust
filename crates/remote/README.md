@@ -7,6 +7,10 @@ Several machines, one window: a port of herdr's multi-machine system. Each machi
 - `ssh.rs`: the system `ssh` and its options (compression, a managed config that includes the user's first, keepalives, a private control socket off Windows, no prompts and strict host keys for background connections), the remote bridge command and ready marker, error classification (host key / auth / platform / protocol), remote platform detection.
 - `protocol.rs`: length-prefixed JSON frames, the messages, the handshake (endpoint generation plus capabilities, not build versions), and the rule that unknown messages are ignored.
 - `socket.rs`: the server's local socket (Unix socket 0600, or a named pipe on Windows), one per session.
+- `apps.rs` also answers `model.complete` (a tool-free model call, cut at its token limit) and app memory (`vivianne_memory::apps`).
+- `run.rs`: one agent turn on a saved conversation (toolbox, settings, memory, recorded changes, lease, checkpoints, save), shared by `server.rs` and `apps.rs` (R1.4).
+- `apps_list.rs`: the apps the person has met (name, icon, standing, what they may do, use today), for the desktop app's Apps page.
+- `apps.rs`: the micro-app API's runner (`vivianne_app_api::server::Runner`): Ask mode only, approvals refused.
 - `server.rs`: the detached server: threads, agent runs, approvals, per-connection model key held in memory only.
 - `bridge.rs`: both ends of the bridge (`viv remote-client-bridge` on the machine; opening a connection from the client).
 - `supervisor.rs` and `health.rs`: the retry/backoff and the ping/expiry rules as pure state, with herdr's numbers.
@@ -22,6 +26,6 @@ The `viv-loopback` target runs the bridge on this computer instead of over SSH, 
 
 ## Boundary and checks
 
-- **May depend on** (R1.1, `scripts/check-boundaries.sh`): `ai`, `core`, `providers`, `runtime`, `tools`.
+- **May depend on** (R1.1, `scripts/check-boundaries.sh`): `ai`, `app-api`, `core`, `providers`, `runtime`, `tools`.
 - **State it owns** (R1.6): the saved machines (`~/.viv/client/machines.json`) and a server's terminal panes (snapshots, with backups).
 - **Check it:** `cargo test -p vivianne-remote` and `cargo clippy -p vivianne-remote --all-targets`. Tests read no real `~/.viv` and need no network (R7.3).

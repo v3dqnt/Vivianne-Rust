@@ -1,38 +1,23 @@
 // The Memory page. Kept by hand beside `crates/host/src/settings/memory`.
 
-export interface MemoryPage {
-  name: string
-  question: string
+/** How much one memory holds. */
+export interface MemoryAmount {
+  facts: number
+  notes: number
+  megabytes: number
 }
 
 export interface MemoryFacts {
   remember: boolean
-  tidy: boolean
   extract: boolean
-  refuseSecrets: boolean
-  entries: number
-  tokens: number
-  megabytes: number
-  pages: MemoryPage[]
+  /** What is known of the person, in every project. */
+  you: MemoryAmount
+  project: MemoryAmount
 }
 
 export interface MemoryHit {
+  id: string
   text: string
   date: string
-}
-
-/** The key is never part of it: `hasKey` says only whether one is stored. */
-export interface Hindsight {
-  enabled: boolean
-  url: string
-  bank: string
-  retain: boolean
-  hasKey: boolean
-}
-
-export interface Engine {
-  prefer: 'local' | 'cloud'
-  provider: string
-  model: string
-  providers: string[]
+  from: 'said' | 'read' | 'guessed' | 'conversation'
 }

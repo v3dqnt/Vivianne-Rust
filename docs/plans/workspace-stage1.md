@@ -116,7 +116,7 @@ fn a_record_from_format_two_reads_with_no_repository() {
 ### Task 2: Setting it, under the rules
 
 **Files:**
-- Modify: `crates/projects/src/service.rs`, `scenarios.rs`, `wire.rs`, `crates/hub/src/api.rs` (`refused` matches every
+- Modify: `crates/projects/src/service.rs`, `scenarios.rs`, `wire.rs`, `cloud/hub/src/api.rs` (`refused` matches every
   `Error`, so `Error::Newer` answering 409 is added here), `docs/plans/projects.md` section 7 (format 3; a newer record
   is now refused)
 
@@ -177,7 +177,7 @@ Two more scenarios:
 ### Task 3: The route and the client
 
 **Files:**
-- Modify: `crates/hub/src/api.rs` (`project_route`), `api_tests.rs`, `crates/hub-client/src/lib.rs`, `tests.rs`, `docs/cli-shape.md` (the viv-hub table)
+- Modify: `cloud/hub/src/api.rs` (`project_route`), `api_tests.rs`, `cloud/hub-client/src/lib.rs`, `tests.rs`, `docs/cli-shape.md` (the viv-hub table)
 
 **Interfaces:**
 - Consumes: Task 2.
@@ -205,7 +205,7 @@ fn the_repository_is_the_owners_to_set_and_only_members_see_it() {
 }
 ```
 
-In `crates/hub-client/src/tests.rs`, one test that sets then clears the name through `Client` and reads it back from `Client::project` as `Seen::Record`.
+In `cloud/hub-client/src/tests.rs`, one test that sets then clears the name through `Client` and reads it back from `Client::project` as `Seen::Record`.
 
 - [ ] **Step 2:** Run `cargo test -p vivianne-hub -p vivianne-hub-client`. Expected: the hub test fails with 404; the client test fails to compile.
 - [ ] **Step 3: Implement** the route beside `("PUT", ["lifecycle"])`, the client method beside `set_visibility`, and the table row.

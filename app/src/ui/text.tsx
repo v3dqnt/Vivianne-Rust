@@ -1,6 +1,6 @@
 // A line of text in the theme's type scale. GPUIX does not inherit colour, so every `<text>` is given one.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useWindowSize } from '@gpuix/react'
+import { useGpuixRequired } from '@gpuix/react'
 import { Appear, tips } from './motion'
 import { floating } from './raised'
 import { radius, SECONDARY, useLook } from './theme'
@@ -17,6 +17,8 @@ export interface TextProps {
   weight?: 400 | 500 | 600
   /** Cut off with an ellipsis instead of wrapping. */
   oneLine?: boolean
+  /** Take the room that is left in a row, however long the words are. */
+  grow?: boolean
   /** Set in the code type. */
   mono?: boolean
   /** Set in the second typeface; small and faint words are without asking. */
@@ -24,7 +26,7 @@ export interface TextProps {
   testId?: string
 }
 
-export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLine, mono, second = false, testId }: TextProps) {
+export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLine, grow, mono, second = false, testId }: TextProps) {
   const { colors, scale } = useLook()
   const color = {
     ink: colors.ink,
@@ -43,6 +45,7 @@ export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLin
         fontWeight: weight === 600 ? 500 : weight,
         ...(mono ? { fontFamily: 'Consolas' } : second ? { fontFamily: SECONDARY } : {}),
         ...(oneLine ? { whiteSpace: 'nowrap' as const, textOverflow: 'ellipsis' as const, overflow: 'hidden' as const, minWidth: 0 } : {}),
+        ...(grow ? { flexGrow: 1, flexBasis: 0 } : {}),
       }}
     >
       {children}
@@ -62,7 +65,9 @@ const FOOT = 72
 export function useTip() {
   const [side, setSide] = useState<'top' | 'bottom' | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const window = useWindowSize()
+  // Asked when the tip shows, not watched: every clipped line and icon button has one of these, and a watched size is a
+  // timer apiece.
+  const renderer = useGpuixRequired() as unknown as { getWindowSize?: () => { height: number } }
   /** Where the pointer is down the window. Only a move says: entering does not. */
   const y = useRef(0)
   const put = () => {
@@ -87,7 +92,7 @@ export function useTip() {
         const show = () => {
           up.current = true
           tips.up()
-          setSide(y.current > window.height - FOOT ? 'top' : 'bottom')
+          setSide(y.current > (renderer.getWindowSize?.().height ?? Infinity) - FOOT ? 'top' : 'bottom')
         }
         timer.current = setTimeout(show, tips.warm() ? 0 : REST)
       },

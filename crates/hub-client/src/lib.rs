@@ -4,9 +4,17 @@
 pub mod avatar;
 pub mod config;
 mod http;
+pub mod jobs;
+pub mod memory;
+#[cfg(test)]
+mod memory_tests;
 pub mod picture;
 pub mod realtime;
 pub mod signin;
+pub mod sync;
+#[cfg(test)]
+mod sync_tests;
+pub mod usage;
 
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
@@ -277,6 +285,18 @@ impl<T: Transport> Client<T> {
         .map_err(|_| Error::BadReply)?;
         self.call(Request::post("/v1/me/picture".to_owned(), body), true)
             .await
+    }
+
+    /// People whose handle or name contains `query`, as the service answers (`{"people": [...]}`).
+    pub async fn find_people(&self, query: &str) -> Result<Value, Error> {
+        let path = format!("/v1/people?q={}", encoded(query));
+        self.call(Request::get(path), true).await
+    }
+
+    /// One person's page by handle: name, bio, picture addresses and their public projects.
+    pub async fn person(&self, handle: &str) -> Result<Value, Error> {
+        let path = format!("/v1/people/{}", segment(handle));
+        self.call(Request::get(path), true).await
     }
 
     /// Friends, and requests either way.

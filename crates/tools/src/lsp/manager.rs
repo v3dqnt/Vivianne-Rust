@@ -92,7 +92,7 @@ fn resolve_server(language_id: &str, workspace: &str) -> (Option<ServerDef>, ser
     // A project's own programs (node_modules/.bin, .venv) count only once the user has trusted the project.
     let trusted = crate::host::project_trusted(workspace);
     let found = c.defs.iter().find_map(|d| {
-        servers::resolve_command_with(&d.command, Path::new(workspace), trusted, &|p| p.is_file(), &|c| which::which(c).ok().map(|p| p.to_string_lossy().into_owned())).map(|command| ServerDef { command, ..d.clone() })
+        servers::resolve_command_with(&d.command, Path::new(workspace), trusted, &|p| p.is_file(), &crate::langtools::find).map(|command| ServerDef { command, ..d.clone() })
     });
     (found, c)
 }
@@ -415,8 +415,28 @@ pub async fn query(op: &str, path: &str, root_dir: &str, line: u32, col: u32) ->
             tokio::time::sleep(REFERENCES_RETRY_DELAY).await;
             result = c.query(op, path, line, col).await?;
         }
+    } else if is_empty(&result) {
+        loaded(&c).await?;
+        result = c.query(op, path, line, col).await?;
     }
     Ok(result)
+}
+
+fn is_empty(answer: &Value) -> bool {
+    answer.is_null() || answer.as_array().is_some_and(Vec::is_empty)
+}
+
+/// Waits for the server to load the project. Until then "nothing" only means "not yet", which must not reach the model as an answer.
+async fn loaded(c: &LspClient) -> Result<(), String> {
+    if c.settled(PROJECT_LOAD_WAIT).await {
+        return Ok(());
+    }
+    Err("the language server is still loading the project, so it cannot answer yet. Use grep now, or ask again later".into())
+}
+
+/// Whether the server for `path` has loaded the project, waiting for it. `None` when there is no server.
+pub async fn ready(path: &str, root_dir: &str) -> Option<bool> {
+    Some(client(path, root_dir).await.ok()?.settled(PROJECT_LOAD_WAIT).await)
 }
 
 /// The symbols of one file (a tree or a flat list, as the server sends them), or, with `query` and no path, the workspace's.
@@ -427,6 +447,7 @@ pub async fn symbols(path: &str, root_dir: &str, query: Option<&str>) -> Result<
             if !c.has("workspaceSymbolProvider").await {
                 return Err("this language server does not search workspace symbols".into());
             }
+            loaded(&c).await?;
             c.call("workspace/symbol", json!({ "query": q })).await
         }
         _ => {
@@ -434,7 +455,13 @@ pub async fn symbols(path: &str, root_dir: &str, query: Option<&str>) -> Result<
                 return Err("this language server does not list a file's symbols".into());
             }
             c.touch_file(path).await?;
-            c.call("textDocument/documentSymbol", json!({ "textDocument": { "uri": path_to_uri(path) } })).await
+            let ask = || c.call("textDocument/documentSymbol", json!({ "textDocument": { "uri": path_to_uri(path) } }));
+            let found = ask().await?;
+            if !is_empty(&found) {
+                return Ok(found);
+            }
+            loaded(&c).await?;
+            ask().await
         }
     }
 }

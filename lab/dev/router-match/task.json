@@ -1,0 +1,5 @@
+{
+  "request": "Router in router.py should match URL paths against patterns registered with add(pattern, handler). A ':name' segment matches exactly one path segment and captures it, a '*name' segment matches the rest of the path (zero or more segments, joined with slashes) and captures it as a string, and a literal segment must match exactly. When several patterns match, the most specific one wins, comparing segment by segment from the left: literal beats ':name', which beats '*name'. If still tied, the route added first wins. Trailing slashes are ignored. match(path) returns (handler, params) or None. Right now the first route added wins regardless of specificity.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

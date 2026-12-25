@@ -1,27 +1,28 @@
 # vivianne-memory
 
-Project memory, ported from the old app: facts kept per project (`~/.viv/projects/<name>-<hash>/memory/memory.db`, outside the project, SQLite with a
-keyword index and optional embeddings) and per user (`~/.viv/user-memory`).
+What Vivianne remembers. The person has one memory (`~/.viv/user-memory/facts.db`), which goes with them into every
+project; each project has its own (`~/.viv/projects/<name>-<hash>/memory/facts.db`, outside the project). A project has
+none until the person turns it on.
 
-- `src/lib.rs`: the facade: `remember`, `forget`, `recall` (keyword and vector lists merged, gated, optionally
-  reranked), per-project on/off state and settings.
-- `src/agent.rs`: what the agent loop uses: the `remember`, `recall` and `reflect` tools, `core_block` (standing
-  instructions, saved facts and the profile, the only memory in every prompt), and `after_run` (a short note when a run
-  changed something, and fact extraction once enough notes build up).
-- `src/store.rs`: the SQLite store. `rrf.rs`, `budget.rs`, `temporal.rs`: merging ranked lists, fitting a token budget,
-  reading "last spring" as a time window.
-- `src/defense.rs`: secrets and card numbers are replaced before anything is written.
-- `src/evolve.rs`, `entities.rs`, `observations.rs`, `pages.rs`, `graph.rs`, `reflect.rs`, `rerank.rs`: keeping memory
-  true as it grows (reconcile on write, entities, beliefs with their evidence, project pages, links, answering with
-  citations, listwise reranking).
-- `src/sleep.rs`: tidying while nothing is working (re-embed, episodes, dedupe, forget). `Working::begin()` marks a run.
-- `src/follow.rs`: indexes memory again when the embedding engine changes.
-- `src/hindsight.rs`: an optional connection to a Hindsight server (off by default).
+A fact is about someone or something (`about`), says what of them (`slot`, from a fixed list) and holds a value. That is
+what keeps two people with one name apart, closes an old employer when a new one is said, and shows what is missing.
 
-Not ported: the benchmark harness.
+- `src/facts/`: the memory itself; see its README.
+- `src/agent.rs`: the model's tools (`remember`, `recall`, `answer`, `forget`) and `core_block`, the few standing lines in
+  every prompt. `shape.rs` checks a `remember` call and says what is wrong with it.
+- `src/typed.rs`: what the person really typed. Only a fact found in it counts as said by them, and only what they said
+  stands in the prompt; a page, a file or a schedule cannot put anything there.
+- `src/capture.rs`: what memory has on a request before a turn, `/mem:` topics, and a note after it. `extract.rs`: facts
+  read out of those notes by a small model, when the person allows it.
+- `src/apps.rs`: the notes micro-apps keep, in the project's memory only. `search.rs`: the Memory page's search.
+- `src/state.rs`, `stores.rs`: the switches, and one open connection for each memory.
+- `src/old.rs`: takes in the `memory.db` of an older build once. The old file stays as a backup and forgets with the new one.
+- `src/defense.rs`: secrets and card numbers are refused, or hidden in notes. `temporal.rs`: "last spring" as a time window.
+
+Recall uses words only: nothing finds a fact by meaning alone yet. The design is `docs/plans/memory-rebuild.md`.
 
 ## Boundary and checks
 
 - **May depend on** (R1.1, `scripts/check-boundaries.sh`): `ai`, `core`, `tools`.
-- **State it owns** (R1.6): per-project memory in `~/.viv/projects/<name>-<hash>/memory/` (never inside the project, so a repository can't ship memory the app reads, and nothing remembered is committed) and the user's memory under `~/.viv/user-memory`.
+- **State it owns** (R1.6): the two folders above (never inside the project, so a repository can't ship memory the app reads, and nothing remembered is committed).
 - **Check it:** `cargo test -p vivianne-memory` and `cargo clippy -p vivianne-memory --all-targets`. Tests read no real `~/.viv` and need no network (R7.3).

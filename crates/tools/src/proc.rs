@@ -24,32 +24,8 @@ pub fn quiet(program: impl AsRef<OsStr>) -> tokio::process::Command {
     cmd
 }
 
-/// What every git the app runs on its own is given, so a repository's `.git/config` (which a sandboxed command, a
-/// partner's merge or a downloaded folder can write) cannot run a program: no file-system monitor, no hooks, and no
-/// external diff tool. Given as `GIT_CONFIG_*` variables, which outrank every config file.
-pub const SAFE_GIT_CONFIG: [(&str, &str); 3] = [
-    ("core.fsmonitor", "false"),
-    // A folder that never exists, so no hook is ever found.
-    ("core.hooksPath", "/dev/null/viv-no-hooks"),
-    ("protocol.ext.allow", "never"),
-];
-
-/// The environment for [`SAFE_GIT_CONFIG`]. With `no_attributes`, the repository's `.gitattributes` are not read
-/// either (`GIT_ATTR_SOURCE` is the empty tree), so no clean, smudge or textconv filter can run: for the app's own
-/// snapshots and scans, which never need them.
-#[must_use]
-pub fn safe_git_env(no_attributes: bool) -> Vec<(String, String)> {
-    let mut env = vec![("GIT_CONFIG_COUNT".to_owned(), SAFE_GIT_CONFIG.len().to_string())];
-    for (at, (key, value)) in SAFE_GIT_CONFIG.iter().enumerate() {
-        env.push((format!("GIT_CONFIG_KEY_{at}"), (*key).to_owned()));
-        env.push((format!("GIT_CONFIG_VALUE_{at}"), (*value).to_owned()));
-    }
-    env.push(("GIT_TERMINAL_PROMPT".to_owned(), "0".to_owned()));
-    if no_attributes {
-        env.push(("GIT_ATTR_SOURCE".to_owned(), "4b825dc642cb6eb9a060e54bf8d69288fbee4904".to_owned()));
-    }
-    env
-}
+/// What every git the app runs on its own is given, so a repository cannot run a program. Kept with the Git engine.
+pub use vivianne_git::safe::{SAFE_GIT_CONFIG, safe_git_env};
 
 /// `args` with `--no-ext-diff` after a `diff`, `show` or `log` (git's `diff.external` can't be switched off by config
 /// alone, only per command), so no diff tool the repository names is run.

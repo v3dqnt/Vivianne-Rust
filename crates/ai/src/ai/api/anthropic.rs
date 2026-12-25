@@ -3,12 +3,14 @@
 
 use std::collections::HashMap;
 
+use crate::events::Events;
 use futures::StreamExt;
 use serde::Serialize;
-use serde_json::{json, Value};
-use crate::events::Events;
+use serde_json::{Value, json};
 
-use crate::ai::types::{AssistantMessage, Context, MessageContent, StreamTokenEvent, ToolCall, Usage};
+use crate::ai::types::{
+    AssistantMessage, Context, MessageContent, StreamTokenEvent, ToolCall, Usage,
+};
 
 // ── Request / Response shapes ─────────────────────────────────────────────────
 
@@ -167,13 +169,19 @@ fn map_stop_reason(reason: &str) -> &'static str {
 fn normalize_tool_call_id(id: &str) -> String {
     let normalized: String = id
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     normalized.chars().take(64).collect()
 }
 
 fn convert_messages(context: &Context, provider: &str, model_id: &str) -> Vec<Value> {
-    use crate::ai::api::transform_messages::{transform_messages, TransformOptions};
+    use crate::ai::api::transform_messages::{TransformOptions, transform_messages};
 
     let opts = TransformOptions {
         supports_images: true,
@@ -207,16 +215,16 @@ fn convert_messages(context: &Context, provider: &str, model_id: &str) -> Vec<Va
                                     Some(json!({ "type": "text", "text": text }))
                                 }
                             }
-                            MessageContent::Image { base64, media_type, .. } => {
-                                Some(json!({
-                                    "type": "image",
-                                    "source": {
-                                        "type": "base64",
-                                        "media_type": media_type.as_deref().unwrap_or("image/jpeg"),
-                                        "data": base64.as_deref().unwrap_or("")
-                                    }
-                                }))
-                            }
+                            MessageContent::Image {
+                                base64, media_type, ..
+                            } => Some(json!({
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": media_type.as_deref().unwrap_or("image/jpeg"),
+                                    "data": base64.as_deref().unwrap_or("")
+                                }
+                            })),
                             _ => None,
                         })
                         .collect();
@@ -235,10 +243,15 @@ fn convert_messages(context: &Context, provider: &str, model_id: &str) -> Vec<Va
                                 blocks.push(json!({ "type": "text", "text": text }));
                             }
                         }
-                        MessageContent::Thinking { thinking, thinking_signature, redacted } => {
+                        MessageContent::Thinking {
+                            thinking,
+                            thinking_signature,
+                            redacted,
+                        } => {
                             if *redacted {
                                 if let Some(sig) = thinking_signature {
-                                    blocks.push(json!({ "type": "redacted_thinking", "data": sig }));
+                                    blocks
+                                        .push(json!({ "type": "redacted_thinking", "data": sig }));
                                 }
                             } else if !thinking.trim().is_empty() {
                                 if let Some(sig) = thinking_signature {
@@ -280,7 +293,13 @@ fn convert_messages(context: &Context, provider: &str, model_id: &str) -> Vec<Va
                     let text_content: String = tr
                         .content_blocks
                         .iter()
-                        .filter_map(|b| if let MessageContent::Text { text } = b { Some(text.as_str()) } else { None })
+                        .filter_map(|b| {
+                            if let MessageContent::Text { text } = b {
+                                Some(text.as_str())
+                            } else {
+                                None
+                            }
+                        })
                         .collect::<Vec<_>>()
                         .join("\n");
 
@@ -288,7 +307,10 @@ fn convert_messages(context: &Context, provider: &str, model_id: &str) -> Vec<Va
                         .content_blocks
                         .iter()
                         .filter_map(|b| {
-                            if let MessageContent::Image { base64, media_type, .. } = b {
+                            if let MessageContent::Image {
+                                base64, media_type, ..
+                            } = b
+                            {
                                 Some(json!({
                                     "type": "image",
                                     "source": {
@@ -331,22 +353,32 @@ fn convert_messages(context: &Context, provider: &str, model_id: &str) -> Vec<Va
     // A rolling cache breakpoint on the newest message: Anthropic only reads a
     // cache back from an explicit breakpoint, so without this every turn
     // re-processed the whole conversation.
-    if let Some(last) = result.last_mut() {
-        let mark = json!({ "type": "ephemeral" });
-        match last.get_mut("content") {
-            Some(Value::String(text)) if !text.is_empty() => {
-                let text = std::mem::take(text);
-                last["content"] = json!([{ "type": "text", "text": text, "cache_control": mark }]);
-            }
-            Some(Value::Array(blocks)) => {
-                if let Some(Value::Object(b)) = blocks.last_mut() {
-                    b.insert("cache_control".into(), mark);
-                }
-            }
-            _ => {}
-        }
+    //
+    // And one where the request before this one ended (the message before the newest reply). Anthropic looks back only
+    // about twenty blocks from a breakpoint, so a step with many tool calls would miss what was cached without it.
+    let newest = result.len().checked_sub(1);
+    let before = result.len().checked_sub(3);
+    for at in newest.into_iter().chain(before) {
+        mark_for_cache(&mut result[at]);
     }
     result
+}
+
+/// Makes the end of `message` a cache breakpoint.
+fn mark_for_cache(message: &mut Value) {
+    let mark = json!({ "type": "ephemeral" });
+    match message.get_mut("content") {
+        Some(Value::String(text)) if !text.is_empty() => {
+            let text = std::mem::take(text);
+            message["content"] = json!([{ "type": "text", "text": text, "cache_control": mark }]);
+        }
+        Some(Value::Array(blocks)) => {
+            if let Some(Value::Object(block)) = blocks.last_mut() {
+                block.insert("cache_control".into(), mark);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn convert_tools(context: &Context) -> Option<Vec<AnthropicTool>> {
@@ -360,9 +392,19 @@ fn convert_tools(context: &Context) -> Option<Vec<AnthropicTool>> {
             .iter()
             .enumerate()
             .map(|(i, t)| {
-                let name = t.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let description = t.get("description").and_then(|v| v.as_str()).map(|s| s.to_string());
-                let parameters = t.get("parameters").cloned().unwrap_or(json!({"type": "object", "properties": {}}));
+                let name = t
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let description = t
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let parameters = t
+                    .get("parameters")
+                    .cloned()
+                    .unwrap_or(json!({"type": "object", "properties": {}}));
                 AnthropicTool {
                     name,
                     description,
@@ -371,7 +413,11 @@ fn convert_tools(context: &Context) -> Option<Vec<AnthropicTool>> {
                     // last tool as a cache breakpoint so the whole (large)
                     // tool-schema block gets cached along with the system
                     // prompt instead of re-sent/re-processed every turn.
-                    cache_control: if i == count - 1 { Some(json!({ "type": "ephemeral" })) } else { None },
+                    cache_control: if i == count - 1 {
+                        Some(json!({ "type": "ephemeral" }))
+                    } else {
+                        None
+                    },
                 }
             })
             .collect(),
@@ -391,7 +437,16 @@ pub async fn stream(
     options: AnthropicOptions,
 ) {
     let stream_id_clone = stream_id.clone();
-    let result = stream_inner(app.clone(), stream_id.clone(), model_id, provider, base_url, context, options).await;
+    let result = stream_inner(
+        app.clone(),
+        stream_id.clone(),
+        model_id,
+        provider,
+        base_url,
+        context,
+        options,
+    )
+    .await;
 
     if let Err(e) = result {
         let error_msg = AssistantMessage {
@@ -431,7 +486,10 @@ async fn stream_inner(
     context: Context,
     options: AnthropicOptions,
 ) -> Result<(), String> {
-    let api_key = options.api_key.clone().ok_or_else(|| format!("No API key for provider: {provider}"))?;
+    let api_key = options
+        .api_key
+        .clone()
+        .ok_or_else(|| format!("No API key for provider: {provider}"))?;
     let base = base_url.as_deref().unwrap_or("https://api.anthropic.com");
     let url = format!("{}/v1/messages", base.trim_end_matches('/'));
 
@@ -468,7 +526,11 @@ async fn stream_inner(
         max_tokens: options.max_tokens.unwrap_or(4096),
         stream: true,
         system,
-        temperature: if thinking.is_some() { None } else { options.temperature },
+        temperature: if thinking.is_some() {
+            None
+        } else {
+            options.temperature
+        },
         tools,
         thinking,
         tool_choice,
@@ -495,12 +557,17 @@ async fn stream_inner(
         req = req.timeout(std::time::Duration::from_millis(ms));
     }
 
-    let resp = req.body(body_json).send().await.map_err(|e| e.to_string())?;
+    let resp = req
+        .body(body_json)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
 
     if !resp.status().is_success() {
         let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(format!("Anthropic API error {}: {}", status, body));
+        let wait = crate::ai::http::wait_said(resp.headers());
+        let body = crate::ai::http::error_text(resp).await;
+        return Err(format!("Anthropic API error {status}{wait}: {body}"));
     }
 
     // Build output message skeleton
@@ -523,7 +590,7 @@ async fn stream_inner(
     };
 
     let mut sse_state = SseState::default();
-    let mut buffer = String::new();
+    let mut lines = super::stream_lines::StreamLines::default();
     let mut blocks: Vec<Block> = Vec::new();
     let mut saw_message_start = false;
     let mut saw_message_stop = false;
@@ -532,27 +599,7 @@ async fn stream_inner(
 
     while let Some(chunk) = byte_stream.next().await {
         let chunk = chunk.map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(&chunk);
-        buffer.push_str(&text);
-
-        loop {
-            let lf = buffer.find('\n');
-            let cr = buffer.find('\r');
-            let nl_idx = match (lf, cr) {
-                (None, None) => break,
-                (Some(l), None) => l,
-                (None, Some(r)) => r,
-                (Some(l), Some(r)) => l.min(r),
-            };
-
-            let mut end = nl_idx + 1;
-            if buffer.as_bytes().get(nl_idx) == Some(&b'\r') && buffer.as_bytes().get(nl_idx + 1) == Some(&b'\n') {
-                end = nl_idx + 2;
-            }
-
-            let line = buffer[..nl_idx].to_string();
-            buffer.drain(..end);
-
+        for line in lines.push(&chunk) {
             if let Some((event, data)) = sse_state.feed_line(&line) {
                 if event == "error" {
                     return Err(data);
@@ -576,18 +623,45 @@ async fn stream_inner(
                     Err(e) => return Err(format!("SSE parse error: {e}: {data}")),
                 };
 
-                process_event(&app, &stream_id, &parsed, &mut output, &mut blocks, &mut saw_message_start, &mut saw_message_stop)?;
+                process_event(
+                    &app,
+                    &stream_id,
+                    &parsed,
+                    &mut output,
+                    &mut blocks,
+                    &mut saw_message_start,
+                    &mut saw_message_stop,
+                )?;
             }
         }
     }
 
     // Flush any remaining SSE state
-    if let Some((_event, data)) = sse_state.flush() {
+    let mut left: Vec<(String, String)> = lines
+        .rest()
+        .and_then(|line| sse_state.feed_line(&line))
+        .into_iter()
+        .collect();
+    left.extend(sse_state.flush());
+    for (_event, data) in left {
         if !data.is_empty() {
             if let Ok(parsed) = serde_json::from_str::<Value>(&data) {
-                let _ = process_event(&app, &stream_id, &parsed, &mut output, &mut blocks, &mut saw_message_start, &mut saw_message_stop);
+                let _ = process_event(
+                    &app,
+                    &stream_id,
+                    &parsed,
+                    &mut output,
+                    &mut blocks,
+                    &mut saw_message_start,
+                    &mut saw_message_stop,
+                );
             }
         }
+    }
+
+    // A block the stream never closed still said what it said.
+    for block in blocks {
+        close_block(block, &mut output);
     }
 
     if saw_message_start && !saw_message_stop {
@@ -627,8 +701,12 @@ fn process_event(
             output.usage.input = usage["input_tokens"].as_u64().unwrap_or(0) as u32;
             output.usage.output = usage["output_tokens"].as_u64().unwrap_or(0) as u32;
             output.usage.cache_read = usage["cache_read_input_tokens"].as_u64().unwrap_or(0) as u32;
-            output.usage.cache_write = usage["cache_creation_input_tokens"].as_u64().unwrap_or(0) as u32;
-            output.usage.total_tokens = output.usage.input + output.usage.output + output.usage.cache_read + output.usage.cache_write;
+            output.usage.cache_write =
+                usage["cache_creation_input_tokens"].as_u64().unwrap_or(0) as u32;
+            output.usage.total_tokens = output.usage.input
+                + output.usage.output
+                + output.usage.cache_read
+                + output.usage.cache_write;
         }
 
         "message_delta" => {
@@ -636,7 +714,9 @@ fn process_event(
                 let mapped = map_stop_reason(reason);
                 output.stop_reason = mapped.to_string();
                 if mapped == "error" {
-                    if let Some(explanation) = parsed["delta"]["stop_details"]["explanation"].as_str() {
+                    if let Some(explanation) =
+                        parsed["delta"]["stop_details"]["explanation"].as_str()
+                    {
                         output.error_message = Some(explanation.to_string());
                     }
                 }
@@ -654,7 +734,10 @@ fn process_event(
             if let Some(v) = usage["cache_creation_input_tokens"].as_u64() {
                 output.usage.cache_write = v as u32;
             }
-            output.usage.total_tokens = output.usage.input + output.usage.output + output.usage.cache_read + output.usage.cache_write;
+            output.usage.total_tokens = output.usage.input
+                + output.usage.output
+                + output.usage.cache_read
+                + output.usage.cache_write;
         }
 
         "message_stop" => {
@@ -668,12 +751,24 @@ fn process_event(
             match block_type {
                 "text" => {
                     let content_index = output.content.len();
-                    output.content.push(MessageContent::Text { text: String::new() });
-                    blocks.push(Block::Text { text: String::new(), index: api_index, content_index });
+                    output.content.push(MessageContent::Text {
+                        text: String::new(),
+                    });
+                    blocks.push(Block::Text {
+                        text: String::new(),
+                        index: api_index,
+                        content_index,
+                    });
 
                     let _ = app.emit(
                         "ai-stream-token",
-                        StreamTokenEvent { stream_id: stream_id.to_string(), delta: String::new(), done: false, message: None, is_thinking: false },
+                        StreamTokenEvent {
+                            stream_id: stream_id.to_string(),
+                            delta: String::new(),
+                            done: false,
+                            message: None,
+                            is_thinking: false,
+                        },
                     );
                 }
                 "thinking" => {
@@ -691,7 +786,10 @@ fn process_event(
                     });
                 }
                 "redacted_thinking" => {
-                    let data = parsed["content_block"]["data"].as_str().unwrap_or("").to_string();
+                    let data = parsed["content_block"]["data"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
                     output.content.push(MessageContent::Thinking {
                         thinking: "[Reasoning redacted]".to_string(),
                         thinking_signature: Some(data),
@@ -699,8 +797,14 @@ fn process_event(
                     });
                 }
                 "tool_use" => {
-                    let id = parsed["content_block"]["id"].as_str().unwrap_or("").to_string();
-                    let name = parsed["content_block"]["name"].as_str().unwrap_or("").to_string();
+                    let id = parsed["content_block"]["id"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
+                    let name = parsed["content_block"]["name"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
                     let content_index = output.content.len();
                     output.content.push(MessageContent::ToolCall(ToolCall {
                         id: id.clone(),
@@ -727,12 +831,10 @@ fn process_event(
             match delta_type {
                 "text_delta" => {
                     let text = parsed["delta"]["text"].as_str().unwrap_or("");
-                    if let Some(Block::Text { text: t, content_index, .. }) = blocks.iter_mut().find(|b| b.api_index() == api_index) {
+                    if let Some(Block::Text { text: t, .. }) =
+                        blocks.iter_mut().find(|b| b.api_index() == api_index)
+                    {
                         t.push_str(text);
-                        let ci = *content_index;
-                        if let Some(MessageContent::Text { text: ct }) = output.content.get_mut(ci) {
-                            *ct = t.clone();
-                        }
                     }
                     let _ = app.emit(
                         "ai-stream-token",
@@ -748,12 +850,10 @@ fn process_event(
 
                 "thinking_delta" => {
                     let thinking_text = parsed["delta"]["thinking"].as_str().unwrap_or("");
-                    if let Some(Block::Thinking { thinking: t, content_index, .. }) = blocks.iter_mut().find(|b| b.api_index() == api_index) {
+                    if let Some(Block::Thinking { thinking: t, .. }) =
+                        blocks.iter_mut().find(|b| b.api_index() == api_index)
+                    {
                         t.push_str(thinking_text);
-                        let ci = *content_index;
-                        if let Some(MessageContent::Thinking { thinking: ct, .. }) = output.content.get_mut(ci) {
-                            *ct = t.clone();
-                        }
                     }
                     let _ = app.emit(
                         "ai-stream-token",
@@ -768,39 +868,22 @@ fn process_event(
                 }
 
                 "input_json_delta" => {
+                    // Kept until the block is whole. It is not something the model said, so it is not sent on as text.
                     let partial = parsed["delta"]["partial_json"].as_str().unwrap_or("");
-                    if let Some(Block::ToolCall { partial_json, content_index, .. }) = blocks.iter_mut().find(|b| b.api_index() == api_index) {
+                    if let Some(Block::ToolCall { partial_json, .. }) =
+                        blocks.iter_mut().find(|b| b.api_index() == api_index)
+                    {
                         partial_json.push_str(partial);
-                        let pj = partial_json.clone();
-                        let ci = *content_index;
-                        // Parse best-effort
-                        if let Ok(args) = serde_json::from_str::<Value>(&pj) {
-                            if let Some(MessageContent::ToolCall(tc)) = output.content.get_mut(ci) {
-                                tc.arguments = args;
-                            }
-                        }
                     }
-                    let _ = app.emit(
-                        "ai-stream-token",
-                        StreamTokenEvent {
-                            stream_id: stream_id.to_string(),
-                            delta: partial.to_string(),
-                            done: false,
-                            message: None,
-                            is_thinking: false,
-                        },
-                    );
                 }
 
                 "signature_delta" => {
                     let sig = parsed["delta"]["signature"].as_str().unwrap_or("");
-                    if let Some(Block::Thinking { thinking_signature, content_index, .. }) = blocks.iter_mut().find(|b| b.api_index() == api_index) {
+                    if let Some(Block::Thinking {
+                        thinking_signature, ..
+                    }) = blocks.iter_mut().find(|b| b.api_index() == api_index)
+                    {
                         thinking_signature.push_str(sig);
-                        let ts = thinking_signature.clone();
-                        let ci = *content_index;
-                        if let Some(MessageContent::Thinking { thinking_signature: tss, .. }) = output.content.get_mut(ci) {
-                            *tss = if ts.is_empty() { None } else { Some(ts) };
-                        }
                     }
                 }
 
@@ -812,16 +895,11 @@ fn process_event(
             let api_index = parsed["index"].as_u64().unwrap_or(0) as usize;
             if let Some(pos) = blocks.iter().position(|b| b.api_index() == api_index) {
                 let block = blocks.remove(pos);
-                if let Block::ToolCall { partial_json, content_index, .. } = block {
-                    // Finalize tool call arguments
-                    if let Ok(args) = serde_json::from_str::<Value>(&partial_json) {
-                        if let Some(MessageContent::ToolCall(tc)) = output.content.get_mut(content_index) {
-                            tc.arguments = args;
-                        }
-                    }
+                if matches!(block, Block::ToolCall { .. }) {
                     // Override stop reason to toolUse if any tool call present
                     output.stop_reason = "toolUse".to_string();
                 }
+                close_block(block, output);
             }
         }
 
@@ -830,3 +908,52 @@ fn process_event(
 
     Ok(())
 }
+
+/// Puts what a block gathered into the message. Called once per block: doing it for every token copied the whole
+/// text again each time.
+fn close_block(block: Block, output: &mut AssistantMessage) {
+    match block {
+        Block::Text {
+            text,
+            content_index,
+            ..
+        } => {
+            if let Some(MessageContent::Text { text: kept }) = output.content.get_mut(content_index)
+            {
+                *kept = text;
+            }
+        }
+        Block::Thinking {
+            thinking,
+            thinking_signature,
+            content_index,
+            ..
+        } => {
+            if let Some(MessageContent::Thinking {
+                thinking: kept,
+                thinking_signature: signature,
+                ..
+            }) = output.content.get_mut(content_index)
+            {
+                *kept = thinking;
+                *signature = (!thinking_signature.is_empty()).then_some(thinking_signature);
+            }
+        }
+        Block::ToolCall {
+            partial_json,
+            content_index,
+            ..
+        } => {
+            if let (Some(MessageContent::ToolCall(call)), Ok(args)) = (
+                output.content.get_mut(content_index),
+                serde_json::from_str::<Value>(&partial_json),
+            ) {
+                call.arguments = args;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "anthropic_tests.rs"]
+mod tests;

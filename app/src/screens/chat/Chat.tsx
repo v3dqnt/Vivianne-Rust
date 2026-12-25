@@ -14,6 +14,7 @@ import { ProjectMenu, type Place } from './ProjectMenu'
 import { Standing } from './Standing'
 import type { ThreadState, ThreadStore } from './store'
 import { Working } from './Working'
+import { Nudges } from './Nudges'
 import { fill } from '../../ui/layout'
 
 /** The widest a line of conversation is, by the person's choice; bigger text keeps about as many characters on it. */
@@ -47,7 +48,7 @@ export function Chat({ store, onNewThread, folder, project, place, onSettings }:
   // One tree for an empty thread and a begun one: the message box must stay the same box, or the caret leaves it when
   // the first words move it to the bottom. What is not shown leaves its place empty.
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: empty ? 'center' : 'flex-start', ...fill, paddingLeft: narrow ? 16 : 32, paddingRight: narrow ? 16 : 32, paddingBottom: empty ? 72 : 10, gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: empty ? 'center' : 'flex-start', ...fill, position: 'relative', paddingLeft: narrow ? 16 : 32, paddingRight: narrow ? 16 : 32, paddingBottom: empty ? 72 : 10, gap: 8 }}>
       {!empty && (
         <virtual-list alignment="bottom" followTail estimatedItemHeight={80} style={{ width: '100%', ...fill, scrollbarColor: colors.hairlineStrong }}>
           {blocks(state.items).map((block, at, all) => {
@@ -89,6 +90,7 @@ export function Chat({ store, onNewThread, folder, project, place, onSettings }:
         )}
       </div>
       {boxes}
+      <Nudges nudges={state.nudges} store={store} />
     </div>
   )
 }

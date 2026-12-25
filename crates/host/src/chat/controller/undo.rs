@@ -238,6 +238,7 @@ impl Chat {
                     Ok(done) if cut => {
                         state.session.restore(done.thread, done.kept);
                         state.items.truncate(index);
+                        chat.set_calls_aside(&state);
                         chat.tell(ChatUpdate::Reset(state.items.clone()));
                         chat.tell(ChatUpdate::Copy(done.draft));
                         chat.push(&mut state, Item::Notice(said(done.restored, done.left)));
@@ -410,6 +411,7 @@ impl Chat {
                 Ok(done) => {
                     state.session.restore(done.thread, done.kept);
                     state.items.truncate(index);
+                    chat.set_calls_aside(&state);
                     chat.tell(ChatUpdate::Reset(state.items.clone()));
                     // The message gone back to, to say again differently.
                     chat.tell(ChatUpdate::Copy(done.draft));

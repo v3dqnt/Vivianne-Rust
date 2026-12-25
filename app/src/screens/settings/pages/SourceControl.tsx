@@ -10,6 +10,7 @@ import { useResource } from '../../../ui/resource'
 import type { PageProps } from '../backend'
 import { Item, Lists, Section, TINT } from '../List'
 import { Picker } from '../Picker'
+import { GithubAccount } from './GithubAccount'
 import { Tools } from './SourceTools'
 
 /** How messages are worded, and where review findings go: fixed choices, so kept here and not built on each draw. */
@@ -84,6 +85,7 @@ export function SourceControlPage(props: PageProps) {
           </Lists>
         )}
       </Read>
+      <GithubAccount api={api} />
       <Tools {...props} />
     </Lists>
   )

@@ -23,13 +23,22 @@ url = "2.5.8"
 keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service"] }
 base64 = "0.22.1"
 sha2 = "0.10.9"
+# The person's browser: its extension connects over a local WebSocket and proves who it is.
+hmac = "0.12"
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 tokio-util = "0.7"
 # Process ownership and file-mode confinement for the shell.
 vivianne-sandbox = { path = "../sandbox" }
+# The settings that keep a repository from running a program.
+vivianne-git = { path = "../git" }
+# Acting on the screen by position: the steps, their checks, and the Windows mouse and keyboard.
+vivianne-pointer = { path = "../pointer" }
+vivianne-pointer-win = { path = "../pointer-win" }
 # Pseudo terminals and the emulator that reads them, for the terminal_* tools (already in the tree: the app's terminal).
 alacritty_terminal = "0.25"
 # The model's run_code programs: a sandboxed JavaScript engine with no file, network or process access of its own (R6.1).
-rquickjs = { version = "0.8", default-features = false }
+# At least 0.15: earlier ones carry an engine with memory bugs that a short program can reach (RUSTSEC-2026-0709).
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 image = "0.25"
 which = "7.0"
 dirs = "6.0.0"

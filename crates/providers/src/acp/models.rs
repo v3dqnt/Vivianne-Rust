@@ -82,6 +82,10 @@ pub(super) fn set_preferred(harness: &str, model: &str) {
     update(harness, |e| e.preferred = Some(model.to_owned()));
 }
 
+pub(super) fn clear_preferred(harness: &str) {
+    update(harness, |e| e.preferred = None);
+}
+
 /// The slash commands this agent offered last time it was running.
 #[must_use]
 pub fn known_commands(harness: &str) -> Vec<AgentCommand> {
@@ -154,6 +158,34 @@ pub(super) async fn switch(conn: &Conn, session: &str, model_id: &str) -> Result
     Ok(())
 }
 
+/// Puts the session on the model its thread asked for, if it asked for one.
+pub(super) async fn grant_wish(
+    conn: &Conn,
+    harness: &Harness,
+    session: &str,
+) -> Result<(), String> {
+    let wish = conn
+        .wish
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let Some(wish) = wish else { return Ok(()) };
+    let (offered, current) = {
+        let info = conn
+            .info
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (info::models_of(&info), info::current_model_id(&info))
+    };
+    if current.as_ref() == Some(&wish) {
+        return Ok(());
+    }
+    if !offered.iter().any(|m| m.id == wish) {
+        return Err(format!("{} does not offer {wish} here", harness.name));
+    }
+    switch(conn, session, &wish).await
+}
+
 /// A session has opened: remember what the agent offers, and put it on the model the person chose.
 pub(super) async fn on_opened(conn: &Conn, harness: &Harness, session: &str) {
     let (offered, current) = {
@@ -181,6 +213,37 @@ pub(super) async fn on_opened(conn: &Conn, harness: &Harness, session: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::acp::conn::testing::{harness, peer};
+
+    /// Which model the session is on when a thread asked for `wish`, and what was asked of the agent.
+    async fn granted(wish: Option<&str>) -> (Result<(), String>, Option<String>) {
+        let (conn, mut agent) = peer("mock");
+        let opened = json!({ "models": {
+            "currentModelId": "big",
+            "availableModels": [{ "modelId": "big" }, { "modelId": "small" }],
+        } });
+        info::apply_opened(&mut conn.info.lock().unwrap(), &opened);
+        *conn.wish.lock().unwrap() = wish.map(str::to_owned);
+        let asking = tokio::spawn(async move { grant_wish(&conn, &harness("a"), "s1").await });
+        let mut asked = None;
+        if let Some(call) = agent.next_within(200).await {
+            assert_eq!(call["method"], "session/set_model");
+            asked = call["params"]["modelId"].as_str().map(str::to_owned);
+            agent.answer(&call["id"], json!({})).await;
+        }
+        (asking.await.unwrap(), asked)
+    }
+
+    #[tokio::test]
+    async fn a_thread_gets_the_model_it_asked_for_or_none() {
+        let small = Some("small".to_owned());
+        assert_eq!(granted(Some("small")).await, (Ok(()), small));
+        assert_eq!(granted(Some("big")).await, (Ok(()), None));
+        assert_eq!(granted(None).await, (Ok(()), None));
+        let (refused, asked) = granted(Some("gone")).await;
+        assert!(refused.is_err(), "it must not run on another model");
+        assert_eq!(asked, None);
+    }
 
     #[test]
     fn changes_made_at_once_are_all_kept() {

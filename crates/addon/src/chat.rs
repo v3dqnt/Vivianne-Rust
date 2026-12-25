@@ -198,7 +198,7 @@ impl ChatHandle {
     #[napi(catch_unwind)]
     pub fn send(&self, message: String) -> Result<String> {
         let sent: Sent = serde_json::from_str(&message).map_err(failed)?;
-        let taken = self.chat.send(Message {
+        let taken = self.chat.send_typed(Message {
             text: sent.text,
             quotes: sent.quotes,
             attachments: sent.attachments,
@@ -210,6 +210,18 @@ impl ChatHandle {
     #[napi(catch_unwind)]
     pub fn cancel(&self) {
         self.chat.cancel();
+    }
+
+    /// Says a queued message to the run under way now, instead of when the turn ends. `false` if it could not be.
+    #[napi(catch_unwind)]
+    pub fn read_now(&self, id: u32) -> bool {
+        self.chat.read_now(id)
+    }
+
+    /// Takes a queued message back, unsent. `false` if it was not queued.
+    #[napi(catch_unwind)]
+    pub fn unqueue(&self, id: u32) -> bool {
+        self.chat.unqueue(id)
     }
 
     #[allow(clippy::needless_pass_by_value)]

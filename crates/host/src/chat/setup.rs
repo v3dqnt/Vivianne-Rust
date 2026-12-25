@@ -126,7 +126,7 @@ pub fn agent_with(provider: Arc<dyn Provider>, model: &str, workspace: &std::pat
     build_agent(provider, model, workspace, Vec::new(), None, None)
 }
 
-fn build_agent(
+pub(crate) fn build_agent(
     provider: Arc<dyn Provider>,
     model: &str,
     workspace: &std::path::Path,
@@ -137,6 +137,8 @@ fn build_agent(
     let mut tools = Toolbox::coding_under(workspace, access.clone().unwrap_or_default());
     let stored = vivianne_ai::host::settings_blocking();
     vivianne_runtime::watch::set_enabled(env::watch_in(&stored));
+    vivianne_runtime::profiler::set_enabled(env::profiler_in(&stored));
+    vivianne_runtime::profiler::set_advice(env::profiler_advice_in(&stored));
     vivianne_runtime::watch::ledger::set_enabled(env::watch_ledger_in(&stored));
     if env::tool_tuning() {
         tools = tools.with_tuning(vivianne_tools::tuning::Tuning::load());
@@ -156,14 +158,7 @@ fn build_agent(
         provider: provider.id().to_owned(),
         ..ModelRef::default()
     };
-    if let Some(backend) = crate::services::get() {
-        vivianne_memory::agent::add_tools(
-            &mut tools,
-            &root,
-            &backend.events,
-            thinking_with.clone(),
-        );
-    }
+    vivianne_memory::agent::add_tools(&mut tools, &root);
     let condensed = super::remembering::when_condensed(root.clone(), thinking_with);
     let mut system = coding_system_prompt(workspace);
     // Only this chat draws cards, so only its agents are told of them.
@@ -188,7 +183,7 @@ fn build_agent(
 
 ",
         );
-        system.push_str(vivianne_tools::browser::GUIDE);
+        system.push_str(vivianne_tools::browser::guide());
         system.push_str(&vivianne_tools::reflect::learned::guide(
             vivianne_tools::reflect::Kind::Browser,
         ));
@@ -212,6 +207,7 @@ fn build_agent(
         vivianne_core::debuglog::log("app", warning.clone());
     }
     let agent = Agent::new(provider, model, Some(system), tools)
+        .with_vision(super::pictures::vision())
         .with_max_steps(settings.max_agent_steps.value)
         .with_context(ContextSource::new(move || {
             let root = root.clone();
@@ -246,6 +242,11 @@ fn build_agent(
                 },
             }
         }
+    };
+    // Attached pictures and the ones a tool saw reach the model through the store under `~/.viv`.
+    let agent = match vivianne_runtime::attachments::default_store() {
+        Some(store) => agent.with_attachments(store),
+        None => agent,
     };
     // Every change a run makes is kept in the project's edit history.
     let agent = vivianne_runtime::edits::attach(agent, workspace);

@@ -266,14 +266,6 @@ pub async fn resolve_provider_api_key(app: &Events, provider: &str) -> Option<St
 
 // ── Memory ──────────────────────────────────────────────────────────────────
 
-/// Event telling the memory store to re-embed everything (the embedding model changed).
-pub const REEMBED_EVENT: &str = "memory-reembed";
-
-/// Ask the memory store, when the app has one, to re-embed what it holds.
-pub fn reembed_everywhere(app: &Events) {
-    let _ = app.emit(REEMBED_EVENT, ());
-}
-
 // ── Downloads ───────────────────────────────────────────────────────────────
 
 pub mod download {

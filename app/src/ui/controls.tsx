@@ -1,14 +1,14 @@
 // Controls for settings: on and off, one of a few, a typed value that is kept on purpose, and a question before
 // something that cannot be taken back.
 import { useState, type ReactNode } from 'react'
-import { Button } from '@gpuix/react'
+import { Button, useGpuixRequired } from '@gpuix/react'
 import { PressButton } from './button'
 import { Box, BoxButtons } from './dialog'
 import { Field } from './field'
 import { Icon } from './icon'
-import { sunk } from './raised'
 import { Text } from './text'
 import { radius, useLook } from './theme'
+import { TYPE } from './typeset'
 
 export function Switch({ on, onChange, label, testId }: { on: boolean; onChange: (on: boolean) => void; label: string; testId?: string }) {
   const { colors, scale } = useLook()
@@ -26,7 +26,27 @@ export function Switch({ on, onChange, label, testId }: { on: boolean; onChange:
   )
 }
 
-/** One of a few, as a segmented control: the options sit in one sunken track, and the picked one is raised out of it. */
+/** A tick box: 16px, filled with the accent and a check when on, a one-pixel ring in the subtle ink when off. The
+ * press target is 28px, so a finger or a pointer does not have to find the box itself. */
+export function Checkbox({ on, onChange, label, testId, text }: { on: boolean; onChange: (on: boolean) => void; label: string; testId?: string; /** Words beside the box, pressed with it. */ text?: string }) {
+  const { colors } = useLook()
+  return (
+    <Button
+      testId={testId}
+      aria-label={label}
+      aria-selected={on}
+      onClick={() => onChange(!on)}
+      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0, gap: 4, minWidth: 28, height: 28, paddingRight: text ? 10 : 0, borderRadius: radius.row, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: 16, height: 16, marginLeft: text ? 6 : 0, borderRadius: 4, backgroundColor: on ? colors.accent : 'transparent', borderWidth: on ? 0 : 1.5, borderColor: colors.inkSubtle }}>
+        {on && <Icon name="check" color={colors.onAccent} size={12} />}
+      </div>
+      {text && <Text tone="muted">{text}</Text>}
+    </Button>
+  )
+}
+
+/** One of a few, as tabs: words on the page with no track, the picked one in full ink over a short accent line. */
 export function Choice<T extends string>({ options, value, onPick, testId }: {
   options: readonly (T | { id: T; label: string })[]
   value: T
@@ -34,11 +54,10 @@ export function Choice<T extends string>({ options, value, onPick, testId }: {
   /** Each option is `<testId>-<id>`. */
   testId: string
 }) {
-  const { colors, scale, dark } = useLook()
-  // The outer row keeps the track as wide as its options, whether it sits in a column or beside a label.
+  const { colors, scale } = useLook()
+  const renderer = useGpuixRequired()
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', minWidth: 0 }}>
-    <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minWidth: 0, gap: 2, padding: 2, borderRadius: radius.control, backgroundColor: colors.recess, boxShadow: sunk(dark) }}>
+    <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minWidth: 0, gap: 4 }}>
       {options.map(option => {
         const { id, label } = typeof option === 'string' ? { id: option, label: option } : option
         const on = value === id
@@ -49,25 +68,33 @@ export function Choice<T extends string>({ options, value, onPick, testId }: {
             aria-label={label}
             aria-selected={on}
             onClick={() => onPick(id)}
+            // Left and Right move along the choices; Enter or Space picks, so passing over one loads nothing.
+            onKeyDown={event => {
+              if (event.key === 'left') renderer.focusPrevious?.()
+              if (event.key === 'right') renderer.focusNext?.()
+            }}
             style={{
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: 'center',
-              height: 24 * scale,
+              flexShrink: 0,
+              height: 32 * scale,
               paddingLeft: 10,
               paddingRight: 10,
-              borderRadius: radius.tab,
+              borderRadius: radius.control,
               cursor: 'pointer',
-              backgroundColor: on ? colors.surface3 : 'transparent',
-              hover: on ? {} : { backgroundColor: colors.surface2 },
+              backgroundColor: 'transparent',
+              hover: { backgroundColor: colors.surface2 },
+              active: { backgroundColor: colors.surface3 },
               focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },
             }}
           >
-            <text style={{ color: on ? colors.accentText : colors.inkMuted, fontSize: 13 * scale, fontWeight: on ? 500 : 400, whiteSpace: 'nowrap' }}>{label}</text>
+            {/* One weight for both, or picking a tab would widen it and move its neighbours. */}
+            <text style={{ color: on ? colors.ink : colors.inkSubtle, fontSize: TYPE.small * scale, lineHeight: 20 * scale, marginTop: 4 * scale, fontWeight: 500, whiteSpace: 'nowrap' }}>{label}</text>
+            <div style={{ alignSelf: 'stretch', flexShrink: 0, height: 2, marginTop: 4 * scale, borderRadius: 1, backgroundColor: on ? colors.accentText : 'transparent' }} />
           </Button>
         )
       })}
-    </div>
     </div>
   )
 }

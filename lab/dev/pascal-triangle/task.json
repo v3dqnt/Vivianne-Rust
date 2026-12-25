@@ -1,0 +1,5 @@
+{
+  "request": "pascal_rows in pascal.py should return the first n rows of Pascal's triangle as a list of lists of ints, where row 0 is [1]. pascal_rows(0) gives an empty list, and a negative n should raise ValueError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

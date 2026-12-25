@@ -35,32 +35,47 @@ fn standing(result: &Review, head: &str) -> String {
 pub struct Finding {
     pub severity: &'static str,
     pub location: String,
+    /// The file the location names, when it names one inside the project.
+    pub path: Option<String>,
+    /// The line of the file's new side, when the location gave one.
+    pub line: Option<u32>,
     /// Markdown.
     pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Found {
+    /// The model that reviewed.
+    pub reviewer: String,
+    /// The pull request has newer commits than the ones reviewed.
+    pub stale: bool,
     pub standing: String,
     pub findings: Vec<Finding>,
     pub failed: Option<String>,
 }
 
-fn found(result: &Review, head: &str) -> Found {
+pub(super) fn found(result: &Review, head: &str) -> Found {
     let (findings, failed) = match &result.outcome {
         Outcome::Failed(why) => (Vec::new(), Some(why.clone())),
         Outcome::Findings(all) => (
             all.iter()
-                .map(|f| Finding {
-                    severity: f.severity.label(),
-                    location: f.location.clone(),
-                    text: f.text.clone(),
+                .map(|f| {
+                    let place = f.place();
+                    Finding {
+                        severity: f.severity.label(),
+                        location: f.location.clone(),
+                        line: place.as_ref().and_then(|p| p.line),
+                        path: place.map(|p| p.path),
+                        text: f.text.clone(),
+                    }
                 })
                 .collect(),
             None,
         ),
     };
     Found {
+        reviewer: result.reviewer.model.clone(),
+        stale: !head.is_empty() && !result.head.is_empty() && result.head != head,
         standing: standing(result, head),
         findings,
         failed,
@@ -181,6 +196,7 @@ mod tests {
             thread: "t".into(),
             at: 0,
             left_out: Vec::new(),
+            files: std::collections::BTreeMap::new(),
             outcome,
         }
     }
@@ -194,6 +210,35 @@ mod tests {
         assert!(
             said.contains("older commit") && said.contains("Partial"),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn a_finding_carries_its_file_and_line_and_a_new_commit_makes_the_review_older() {
+        let one = |location: &str| Raw {
+            severity: Severity::High,
+            location: location.into(),
+            text: "x".into(),
+        };
+        let result = result(Outcome::Findings(vec![
+            one("src/a.rs:12-14"),
+            one("../x:1"),
+            one("everywhere"),
+        ]));
+        let shown = found(&result, "b");
+        assert!(shown.stale && !found(&result, "a").stale && !found(&result, "").stale);
+        let places: Vec<_> = shown
+            .findings
+            .iter()
+            .map(|f| (f.path.clone(), f.line))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                (Some("src/a.rs".to_owned()), Some(12)),
+                (None, None),
+                (Some("everywhere".to_owned()), None)
+            ]
         );
     }
 

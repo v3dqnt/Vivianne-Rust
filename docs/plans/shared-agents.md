@@ -22,8 +22,8 @@ agent.
 | Piece | Where | Used for |
 |---|---|---|
 | Roles, membership state machine, agent capability intersection, audit events | `crates/projects` | Who may join a channel, claim, retract. Add no second membership list. |
-| The hosted service, sign-in, SQLite and Postgres stores | `crates/hub`, `supabase/migrations/0002_hub.sql`, the function in `vivianne-site` | Writes that need a server (claims, memory append) and the webhook. |
-| Client to the service, token in the keychain | `crates/hub-client` | Calls for claims and the brief. |
+| The hosted service, sign-in, SQLite and Postgres stores | `cloud/hub`, `cloud/supabase/migrations/0002_hub.sql`, the function in `vivianne-site` | Writes that need a server (claims, memory append) and the webhook. |
+| Client to the service, token in the keychain | `cloud/hub-client` | Calls for claims and the brief. |
 | Secret and personal-data filter | `crates/memory/src/defense.rs`, `crates/runtime/src/hivemind/scrub.rs` | Run on every note before upload. |
 | Text from a partner as data | `crates/multiplayer/src/collab.rs` (`peer_text`, `sanitize_peer_entry`, `PAIR_ACTIVITY_TAG`) | The same fencing for every peer message. |
 | Compaction | `crates/runtime/src/compact.rs`, called from `agent.rs` (about line 1089) | The trigger for writing shared memory. |
@@ -280,7 +280,7 @@ after removal; whether held-for-review is the default; who pays for the consolid
 | # | Slice | Proves |
 |---|---|---|
 | 1 | `crates/swarm`: envelope, caps, fencing, presence, claims and leases, `decide`, `predict_conflicts`, memory entry checks, brief shape | Pure tests, hostile input, every rule. Runs offline. |
-| 2 | `supabase/migrations/0003_swarm.sql`: tables, functions, policies, triggers | Negative and positive policy tests against a disposable database. **Cannot be run here.** |
+| 2 | `cloud/supabase/migrations/0003_swarm.sql`: tables, functions, policies, triggers | Negative and positive policy tests against a disposable database. **Cannot be run here.** |
 | 3 | `crates/realtime`: the socket, join, heartbeat, token refresh, reconnect with backoff, the outbox | A local fake server speaking the Phoenix frames; reconnect, refresh and flood tests; no network. |
 | 4 | Presence and the Team panel; `team` tool | Screen tests; a frame-budget check on the panel (`app/src/perf`). |
 | 5 | Claims, asks and answers; conflict proposals with approval | End to end over the fake server; the approval gate. |
@@ -319,7 +319,7 @@ This is a decision for the owner; nothing here can verify either option.
 
 The owner chose option 2. What it takes, in order:
 
-1. **Sign-in.** Today the hub exchanges the code, so the app never sees the provider's tokens (`crates/hub/src/signin.rs`).
+1. **Sign-in.** Today the hub exchanges the code, so the app never sees the provider's tokens (`cloud/hub/src/signin.rs`).
    The app would instead exchange the code itself with PKCE (public client, no secret), with the `offline_access` scope
    so it gets a refresh token, and keep that in the keychain (R4.8). The hub keeps its own token for projects.
 2. **A `Tokens` implementation** in `hub-client` that refreshes the token a minute before it ends and hands it to

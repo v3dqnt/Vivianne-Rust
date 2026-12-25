@@ -23,8 +23,8 @@ const LOOK_EVERY = 2000
 /** How often the agents' limits are read again while the page is open. */
 const LIMITS_EVERY = 60_000
 
-function Body({ page, ask, onAsk, onRefresh }: { page: UsagePage; ask: UsageAsk; onAsk: (ask: UsageAsk) => void; onRefresh: () => Promise<void> }) {
-  const { colors } = useLook()
+/** The page's blocks. A plain function, not a component, so the scrolling column can open the fragment and draw each block only while it is in view. */
+function body(page: UsagePage, ask: UsageAsk, onAsk: (ask: UsageAsk) => void, onRefresh: () => Promise<void>, colors: ReturnType<typeof useLook>['colors']) {
   return (
     <>
       <Summary rows={page.totals} note={page.note} />
@@ -54,6 +54,7 @@ function Body({ page, ask, onAsk, onRefresh }: { page: UsagePage; ask: UsageAsk;
 }
 
 export function Usage({ calls }: { calls: UsageCalls }) {
+  const { colors } = useLook()
   const [ask, setAsk] = useState<UsageAsk>({ range: 'month', mode: 'daily' })
   const of = useResource(() => calls.page(ask), JSON.stringify(ask))
   useEffect(() => {
@@ -86,7 +87,7 @@ export function Usage({ calls }: { calls: UsageCalls }) {
         <Choice testId="range" options={RANGES} value={ask.range} onPick={range => setAsk({ ...ask, range })} />
       </div>
       <Standing of={of} />
-      {of.data !== undefined ? <Body page={of.data} ask={ask} onAsk={setAsk} onRefresh={refresh} /> : !of.problem && <Note>Reading your usage…</Note>}
+      {of.data !== undefined ? body(of.data, ask, setAsk, refresh, colors) : !of.problem && <Note>Reading your usage…</Note>}
     </Scroll>
   )
 }

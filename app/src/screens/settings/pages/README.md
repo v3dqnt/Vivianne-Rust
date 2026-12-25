@@ -9,9 +9,9 @@ One file per settings page.
 | `Connections.tsx`, `Web.tsx`, `Computer.tsx` | apps and MCP servers; the agent browser; computer use |
 | `Advisors.tsx` | the advisor and the council: who may review, kept in settings.json |
 | `Local.tsx`, `Upkeep.tsx` | local models; components and updates. Nothing is behind these yet |
-| `Library.tsx` | skills (real: found, filtered, switched on and off); mods and the vault (nothing behind them yet) |
-| `Memory.tsx`, `MemoryEngines.tsx` | memory, its search engine and Hindsight |
-| `SourceControl.tsx`, `SourceTools.tsx` | how commits and reviews are written; tools and Linear |
+| `Library.tsx` | skills (real: found, searched with the agent's ranking, grouped by category in `SkillList.tsx`, switched on and off); mods and the vault (nothing behind them yet) |
+| `Memory.tsx` | what is remembered of the person and the project |
+| `SourceControl.tsx`, `SourceTools.tsx`, `GithubAccount.tsx` | how commits and reviews are written; tools and Linear; the GitHub account signed in with a code |
 | `Automations.tsx`, `Tasks.tsx`, `TaskBox.tsx` | automations and scheduled tasks |
 | `Machines.tsx`, `Diagnostics.tsx` | saved machines (SSH-config hosts, guided check, rename, install viv); what is recorded and sent |
 | `Appearance.tsx`, `Layout.tsx` | the look, the sidebar and shortcuts |

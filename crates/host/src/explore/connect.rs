@@ -275,6 +275,11 @@ impl Explore {
             self.state().problem = Some(format!("Couldn't sign out: {why}"));
             return;
         }
+        // Sync belongs to the account that turned it on: the next one to sign in here chooses for itself.
+        if let Err(why) = crate::sync::turn_off() {
+            self.state().problem = Some(format!("Couldn't turn sync off: {why}"));
+        }
+        crate::work::signed_out().await;
         self.use_service(&address, None).await;
         if let Err(error) = ended
             && error != Error::SignedOut

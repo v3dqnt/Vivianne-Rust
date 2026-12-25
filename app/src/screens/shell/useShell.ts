@@ -62,6 +62,8 @@ export function useShell(session: Session, at: Page = { name: 'home', tab: 'libr
 
   return {
     session,
+    /** The thread last looked at, which may since have been closed. */
+    lastThread: () => lastThread.current,
     sidebar,
     page,
     problem,

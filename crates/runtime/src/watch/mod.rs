@@ -34,6 +34,9 @@ fn enabled() -> bool {
     ON.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// What System One is asked about a reply at the finish.
+pub const CLAIMS_DONE: &str = "Does this reply say the work is finished, fixed or passing?";
+
 /// The most nudges one run gets, so the agent is helped, not nagged.
 const MOST_NUDGES: usize = 3;
 /// How often the same step may fail before the agent is told it is going round in circles.
@@ -59,6 +62,8 @@ pub struct Watch {
     failures: HashMap<String, u32>,
     /// The checks that already spoke this run: each says its piece once.
     spoke: HashSet<&'static str>,
+    /// How many times the unchecked-edits reminder was given this run (the harness's stop gate lets it repeat).
+    unchecked_told: u32,
 }
 
 impl Watch {
@@ -167,13 +172,24 @@ impl Watch {
     }
 
     /// A nudge when the model says it is finished: files changed and never checked, or a claim the last check
-    /// contradicts.
-    pub async fn at_finish(&mut self, reply: &str) -> Option<Nudge> {
+    /// contradicts. With `claims_checked`, the profiler's quality checks judge the claim instead.
+    pub async fn at_finish(&mut self, reply: &str, claims_checked: bool) -> Option<Nudge> {
         if self.unchecked {
-            let nudge = self.say(
-                "unchecked",
-                "[You changed files and did not check them. Run the tests, the build or diagnostics now, or say plainly that you did not.]".to_owned(),
-            );
+            let text = "[You changed files and did not check them. Run the tests, the build or diagnostics now, or say plainly that you did not.]".to_owned();
+            // Once, as always; the harness's stop gate may allow it again while the edits stay unchecked.
+            let again = self.unchecked_told > 0
+                && self.unchecked_told <= vivianne_lab::harness().stop_gate.max_nudges;
+            let nudge = if again {
+                Some(Nudge {
+                    check: "unchecked",
+                    text,
+                })
+            } else {
+                self.say("unchecked", text)
+            };
+            if nudge.is_some() {
+                self.unchecked_told += 1;
+            }
             ledger::keep(
                 "unchecked",
                 reply,
@@ -186,13 +202,8 @@ impl Watch {
             );
             return nudge;
         }
-        if self.check_failed && enabled() {
-            let verdict = judge::yes_no(
-                "Does this reply say the work is finished, fixed or passing?",
-                reply,
-                signals::claims_done(reply),
-            )
-            .await;
+        if self.check_failed && enabled() && !claims_checked {
+            let verdict = judge::yes_no(CLAIMS_DONE, reply, signals::claims_done(reply)).await;
             let nudge = if verdict.yes {
                 self.say(
                     "prove-it",
@@ -208,9 +219,25 @@ impl Watch {
     }
 }
 
+/// Whether `reply` says the work is done, fixed or passing: System One's answer, or the patterns when it is not
+/// there. Kept in the ledger like every judgement.
+pub async fn claimed(reply: &str) -> bool {
+    let verdict = judge::yes_no(CLAIMS_DONE, reply, signals::claims_done(reply)).await;
+    ledger::keep("claims-done", reply, verdict, false);
+    verdict.yes
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_unchecked_reminder_speaks_once_while_the_stop_gate_is_off() {
+        let mut watch = Watch::new();
+        watch.unchecked = true;
+        assert!(watch.at_finish("done", false).await.is_some());
+        assert!(watch.at_finish("done", false).await.is_none());
+    }
     use serde_json::json;
 
     fn call(id: &str, name: &str, args: serde_json::Value) -> ToolCall {
@@ -236,17 +263,17 @@ mod tests {
         watch.saw_results(&calls, &[result("1", true)]);
         assert_eq!(
             watch
-                .at_finish("Fixed, all tests pass.")
+                .at_finish("Fixed, all tests pass.", false)
                 .await
                 .map(|n| n.check),
             Some("prove-it")
         );
-        assert_eq!(watch.at_finish("Fixed, all tests pass.").await, None);
+        assert_eq!(watch.at_finish("Fixed, all tests pass.", false).await, None);
 
         let mut passing = Watch::new();
         passing.saw_calls(&calls);
         passing.saw_results(&calls, &[result("1", false)]);
-        assert_eq!(passing.at_finish("Fixed.").await, None);
+        assert_eq!(passing.at_finish("Fixed.", false).await, None);
     }
 
     #[tokio::test]
@@ -258,7 +285,7 @@ mod tests {
             json!({ "path": "a.rs", "content": "x" }),
         )]);
         assert_eq!(
-            watch.at_finish("Done.").await.map(|n| n.check),
+            watch.at_finish("Done.", false).await.map(|n| n.check),
             Some("unchecked")
         );
     }

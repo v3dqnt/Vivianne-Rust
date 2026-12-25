@@ -42,6 +42,18 @@ pub fn set_browser_domains(domains: String) -> AsyncTask<Job> {
 
 #[allow(dead_code)]
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_browser_yours(on: bool) -> AsyncTask<Job> {
+    change(move || browser::set_yours(on))
+}
+
+#[allow(dead_code)]
+#[napi(catch_unwind)]
+pub fn choose_browser(name: String) {
+    browser::choose(&name);
+}
+
+#[allow(dead_code)]
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn find_browser_release() -> AsyncTask<Job> {
     read(browser::find_release)
 }
@@ -75,6 +87,11 @@ pub fn set_computer(on: bool) -> AsyncTask<Job> {
 }
 
 #[allow(dead_code)]
+#[napi(catch_unwind)]
+pub fn set_computer_shortcut(keys: String) -> Result<()> {
+    computer::set_shortcut(&keys).map_err(napi::Error::from_reason)
+}
+
 #[napi(catch_unwind)]
 pub fn set_computer_auto(on: bool) {
     computer::set_auto(on);

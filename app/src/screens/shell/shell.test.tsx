@@ -48,7 +48,9 @@ test('the sidebar names the project, opens a thread, closes it and goes to a pag
   // Every page that asks nothing of the keychain or the network opens without a problem.
   await window.getByTestId('page-usage').click()
   await window.getByTestId('workspace-search').click()
-  await window.getByTestId('page-changes').click()
+  await window.getByTestId('page-git').click()
+  renderer.flush()
+  await window.getByTestId('git-changes').click()
   await window.getByTestId('page-inbox').click()
   renderer.flush()
   if (process.env.SHOT) await window.screenshot({ path: process.env.SHOT })

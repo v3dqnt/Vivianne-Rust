@@ -13,7 +13,7 @@ use vivianne_ai::custom_providers::CustomProvider;
 use vivianne_ai::providers::{Hub, KeySource};
 
 /// The providers that take one API key, as (id, name): the ids of the old provider registry.
-pub const CLOUD_PROVIDERS: [(&str, &str); 15] = [
+pub const CLOUD_PROVIDERS: [(&str, &str); 16] = [
     ("anthropic", "Anthropic"),
     ("openai", "OpenAI"),
     ("google", "Google"),
@@ -27,6 +27,7 @@ pub const CLOUD_PROVIDERS: [(&str, &str); 15] = [
     ("cerebras", "Cerebras"),
     ("nvidia-nim", "NVIDIA NIM"),
     ("nebius", "Nebius Token Factory"),
+    ("sarvam", "Sarvam"),
     ("huggingface", "Hugging Face"),
     ("cloudflare-workers-ai", "Cloudflare Workers AI"),
 ];

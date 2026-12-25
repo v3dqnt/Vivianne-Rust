@@ -1,0 +1,14 @@
+vivianne-git contains code from GitHalo (https://github.com/chobitsX/githalo),
+commit 900930cfa9c61679c3a8bd68ae13effadbe4c8b2.
+
+  GitHalo
+  Copyright 2026 GitHalo Contributors
+  Licensed under the Apache License, Version 2.0 (LICENSE-GITHALO).
+
+Files with ported code, each changed from the original:
+
+  src/graph.rs    from client/src/ui/graph.rs   (the lane layout; the drawing is not used)
+  src/log.rs      from client/src/history.rs    (the log format and its reading)
+  src/details.rs  from client/src/history.rs    (a commit's changed files)
+  src/patch.rs    from client/src/history.rs    (exact path matching, size limits)
+  src/safe.rs     from client/src/git.rs        (the variables taken out of git's environment)

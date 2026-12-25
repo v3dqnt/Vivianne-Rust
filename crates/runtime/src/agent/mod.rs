@@ -11,6 +11,7 @@ use futures::StreamExt;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
+use vivianne_core::unattended::{Unattended, Verdict};
 use vivianne_core::{Message, Mode, Role, Thinking, Timing, ToolCall};
 use vivianne_providers::{
     ChatEvent, ChatRequest, EventStream, Provider, ProviderError, Spent, ToolSpec,
@@ -115,6 +116,8 @@ pub struct Agent {
     /// A cheaper model for the work nobody reads as it comes (a title, a summary of old history), tried before the
     /// chosen one.
     helper: std::sync::Mutex<Option<Target>>,
+    /// What the profiler made of the run's request: its profile hides tools that cannot help.
+    profile: std::sync::Mutex<Option<crate::profiler::Profile>>,
     chain: Chain,
     system: Option<String>,
     tools: Toolbox,
@@ -141,6 +144,10 @@ pub struct Agent {
     summary_failed_at: AtomicUsize,
     /// What is added to the conversation before each model call: instruction files, the clock, the terminal's place.
     workspace: Option<WorkspaceContext>,
+    /// Set for a bot: what it may do with nobody watching (see [`Agent::with_unattended`]).
+    unattended: Option<Arc<Mutex<Unattended>>>,
+    /// Asked about a call that would run unasked (see `hazard`).
+    hazard: hazard::Judge,
     /// What each run changed, per file, when asked for.
     changes: Option<Arc<crate::changes::Recorder>>,
     /// Where every change this agent makes is kept.
@@ -170,6 +177,8 @@ pub struct Agent {
     condensed: Option<crate::Condensed>,
     /// Where attached images and files are kept. Without it a message's attachments are not sent.
     attachments: Option<Arc<vivianne_attachments::Store>>,
+    /// Whether a model takes pictures; without it every model is taken to.
+    vision: Option<crate::attachments::Vision>,
 }
 
 /// Changes a tool's result after it ran and before the model sees it (to redact, to cut, to annotate).
@@ -240,6 +249,7 @@ mod approvals;
 mod background;
 mod builder;
 mod failover;
+mod hazard;
 mod prompt;
 mod run_loop;
 mod steering;
@@ -249,6 +259,6 @@ mod tools;
 
 pub use approvals::approval_title;
 pub(crate) use failover::ProviderCounsel;
-use failover::{collect, open, send, unique_ids, usage_event};
+use failover::{collect, nudge, open, send, unique_ids, usage_event};
 #[cfg(test)]
 use tools::unknown_tool;

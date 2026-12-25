@@ -4,7 +4,8 @@ Native Rust rewrite of Vivianne (GPUI UI, no webview, no Tauri).
 
 | Folder | What |
 |---|---|
-| `crates/` | The Cargo workspace members |
+| `crates/` | The app: the Cargo workspace members the person runs |
+| `cloud/` | What runs on a server: the hub and its database migrations |
 | `docs/` | Architecture and decision records |
 | `.github/` | CI |
 

@@ -1,0 +1,5 @@
+{
+  "request": "RingBuffer in ring.py is broken once it fills up: after it wraps around, to_list() returns the items in the wrong order and the contents go wrong. Fix it so it keeps only the newest `capacity` items, to_list() returns them oldest first as a new list, and a negative capacity raises ValueError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

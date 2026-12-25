@@ -3,6 +3,7 @@
 //! of those needs; every such block says why it is sound. Gaps: `docs/subprocess-gaps.md`.
 
 pub mod confine;
+pub mod container;
 pub mod env;
 pub mod output;
 pub mod policy;

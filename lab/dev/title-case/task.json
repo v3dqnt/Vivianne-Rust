@@ -1,0 +1,5 @@
+{
+  "request": "title_case in titles.py should format a headline the way a style guide does: capitalize each word, but keep small words (a, an, the, and, but, or, for, nor, of, in, on, at, to, by, up) lowercase unless they are the first or last word. Words that are already all capitals keep their case, an apostrophe does not start a new word (don't becomes Don't), and the spacing is preserved as given.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

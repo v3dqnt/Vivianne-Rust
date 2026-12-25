@@ -10,8 +10,10 @@
 //!   Without `VIV_PROVIDER` the first of `anthropic`, `vercel`, `openai`, `google` that has a key is used.
 //! - Otherwise the old app's `~/.viv/agent/settings.json`: the last model used, then the default model,
 //!   whichever has a key. `VIV_PROVIDER` alone narrows that to one provider.
+//! - With nothing picked and a Sarvam key saved, `sarvam-105b`.
 //! - `OPENAI_BASE_URL` with provider `openai` talks to a local OpenAI-compatible server
 //!   (Ollama, llama.cpp) over chat completions; its key is optional.
+//! - `VIV_SARVAM_URL` points provider `sarvam` at another address, for tests against a stand-in.
 
 use std::sync::Arc;
 
@@ -57,9 +59,11 @@ pub fn provider_for(id: &str) -> Result<Arc<dyn Provider>, String> {
     let key = key_for(id).ok_or_else(|| {
         format!("no API key for `{id}`; save one in Vivianne or set its variable")
     })?;
-    let base = (id == "vercel")
-        .then(|| std::env::var("VIV_GATEWAY_URL").ok())
-        .flatten();
+    let base = match id {
+        "vercel" => std::env::var("VIV_GATEWAY_URL").ok(),
+        "sarvam" => std::env::var("VIV_SARVAM_URL").ok(),
+        _ => None,
+    };
     Ok(Arc::new(AiProvider::new(id, base, Some(key))))
 }
 
@@ -73,6 +77,7 @@ pub fn selection() -> Result<Selection, String> {
         return Ok(Selection { provider, model });
     }
     from_settings(&settings_blocking(), wanted.as_deref())
+        .or_else(|| unpicked(wanted.as_deref(), is_usable))
         .ok_or_else(|| "set VIV_MODEL, or pick a model with a saved key in Vivianne".to_owned())
 }
 
@@ -121,6 +126,32 @@ pub fn watch_in(settings: &Value) -> bool {
 pub fn set_watch_in(settings: &mut Value, on: bool) {
     if let Some(object) = settings.as_object_mut() {
         object.insert("watchEnabled".to_owned(), Value::Bool(on));
+    }
+}
+
+/// Whether the profiler sorts requests, trims tools and adds guidance (`profilerEnabled`, a beta: off
+/// unless turned on).
+#[must_use]
+pub fn profiler_in(settings: &Value) -> bool {
+    settings
+        .get("profilerEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Whether the profiler also gives general advice (`profilerAdvice`, off unless turned on).
+#[must_use]
+pub fn profiler_advice_in(settings: &Value) -> bool {
+    settings
+        .get("profilerAdvice")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Turns the profiler on or off (`profilerEnabled`).
+pub fn set_profiler_in(settings: &mut Value, on: bool) {
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("profilerEnabled".to_owned(), Value::Bool(on));
     }
 }
 
@@ -290,6 +321,15 @@ pub fn fallbacks_from(settings: &Value) -> Vec<Selection> {
         }
     }
     chain
+}
+
+/// A Sarvam key comes from the person's phone through their account, so nobody may ever have picked a model here.
+fn unpicked(wanted: Option<&str>, usable: impl Fn(&str) -> bool) -> Option<Selection> {
+    let ours = wanted.is_none_or(|w| w == "sarvam") && usable("sarvam");
+    ours.then(|| Selection {
+        provider: "sarvam".to_owned(),
+        model: "sarvam-105b".to_owned(),
+    })
 }
 
 fn missing_provider() -> String {
@@ -504,5 +544,13 @@ mod tests {
     fn settings_choose_nothing_when_no_provider_has_a_key() {
         let s = json!({"lastModel": {"id": "m", "provider": "no-such-provider"}});
         assert_eq!(from_settings(&s, None), None);
+    }
+
+    #[test]
+    fn a_key_from_the_phone_is_enough_to_start() {
+        let found = unpicked(None, |p| p == "sarvam").unwrap();
+        assert_eq!(found.model, "sarvam-105b");
+        assert!(unpicked(Some("openai"), |_| true).is_none());
+        assert!(unpicked(None, |_| false).is_none());
     }
 }

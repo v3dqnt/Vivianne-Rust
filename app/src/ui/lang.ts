@@ -22,7 +22,7 @@ const EXTENSIONS: Record<string, string> = {
   rs: 'rust', ts: 'typescript', tsx: 'tsx', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', py: 'python',
   go: 'go', java: 'java', kt: 'kotlin', cs: 'csharp', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', hpp: 'cpp', rb: 'ruby', php: 'php',
   swift: 'swift', lua: 'lua', json: 'json', toml: 'toml', yaml: 'yaml', yml: 'yaml', md: 'markdown', sh: 'bash', bash: 'bash',
-  zsh: 'bash', ps1: 'powershell', css: 'css', html: 'html', htm: 'html', xml: 'xml', sql: 'sql', diff: 'diff', patch: 'diff',
+  jsonl: 'json', ndjson: 'json', zsh: 'bash', ps1: 'powershell', css: 'css', html: 'html', htm: 'html', xml: 'xml', sql: 'sql', diff: 'diff', patch: 'diff',
 }
 
 /** What a fence called its language ("```ts title=a.ts", "{.rust}") as a name the highlighter knows. */
