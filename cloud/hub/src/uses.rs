@@ -68,3 +68,22 @@ pub(crate) fn take(
     }
     Ok(())
 }
+
+/// Gives back what was counted and not used. After midnight the new day is not touched below nothing.
+pub(crate) fn give_back(
+    db: &impl Cells,
+    member: &str,
+    now: u64,
+    what: &str,
+    n: u64,
+) -> Result<(), Response> {
+    for who in [member, ALL] {
+        db.change(
+            "UPDATE hub_use SET used = CASE WHEN used > $1 THEN used - $1 ELSE 0 END \
+             WHERE member = $2 AND what = $3 AND day = $4",
+            cells![n, who, what, now / DAY_MS],
+        )
+        .map_err(|e| refused(&e.into()))?;
+    }
+    Ok(())
+}

@@ -16,6 +16,7 @@ use vivianne_projects::wire::{PictureRequest, RealtimeToken, SignIn, SignInSetti
 use crate::api::Response;
 use crate::apps::Apps;
 use crate::backend::Backend;
+use crate::cloud::Cloud;
 use crate::keys::Vault;
 use crate::limits::Limits;
 use crate::people::Picture;
@@ -316,6 +317,7 @@ pub struct SignIns {
     pictures: Option<Uploads>,
     vault: Option<Arc<Vault>>,
     apps: Option<Arc<Apps>>,
+    cloud: Option<Arc<Cloud>>,
     github: Option<crate::github::Github>,
     sessions: Option<SessionVerifier>,
     slots: Semaphore,
@@ -343,6 +345,7 @@ impl SignIns {
             pictures: None,
             vault: None,
             apps: None,
+            cloud: None,
             // Public reads only; a host with a token gives it through `with_github`.
             github: crate::github::Github::new(None).ok(),
             sessions: None,
@@ -389,6 +392,19 @@ impl SignIns {
     #[must_use]
     pub(crate) fn apps(&self) -> Option<Arc<Apps>> {
         self.apps.clone()
+    }
+
+    /// Rents a machine for a person's jobs while none of their computers is on. It needs a vault: the key for the work
+    /// comes from there.
+    #[must_use]
+    pub fn with_cloud(mut self, cloud: Cloud) -> Self {
+        self.cloud = Some(Arc::new(cloud));
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn cloud(&self) -> Option<Arc<Cloud>> {
+        self.cloud.clone()
     }
 
     /// Keeps a person's provider keys for their other devices, sealed with this.

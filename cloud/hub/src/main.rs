@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use vivianne_hub::apps::Apps;
+use vivianne_hub::cloud::Cloud;
 use vivianne_hub::keys::Vault;
 use vivianne_hub::server;
 use vivianne_hub::sessions::valid_user;
@@ -60,6 +61,14 @@ fn with_keys(mut sign_ins: SignIns) -> Result<SignIns, Failed> {
     }
     if let Some(key) = given("HUB_COMPOSIO_KEY") {
         sign_ins = sign_ins.with_apps(Apps::new(&key).map_err(Failed::Usage)?);
+    }
+    if let (Some(key), Some(template)) = (given("HUB_BOAT_KEY"), given("HUB_BOAT_TEMPLATE")) {
+        let minutes = given("HUB_CLOUD_MINUTES");
+        let mut cloud = Cloud::new(&key, &template, minutes.as_deref()).map_err(Failed::Usage)?;
+        if let Some(here) = given("HUB_ADDRESS") {
+            cloud = cloud.reached_at(&here);
+        }
+        sign_ins = sign_ins.with_cloud(cloud);
     }
     Ok(sign_ins)
 }

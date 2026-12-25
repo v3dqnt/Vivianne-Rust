@@ -7,6 +7,10 @@ pub mod apps;
 #[cfg(feature = "sqlite")]
 mod apps_tests;
 pub mod backend;
+pub mod cloud;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod cloud_tests;
 pub mod devices;
 pub mod friends;
 mod friends_api;
@@ -21,6 +25,7 @@ mod jobs_api;
 mod jobs_tests;
 pub mod keys;
 pub mod limits;
+mod machines;
 pub mod memory;
 mod memory_api;
 #[cfg(test)]

@@ -138,12 +138,12 @@ pub(crate) mod fake {
                     let n = line.read(&mut more).await.unwrap_or(0);
                     bytes.extend_from_slice(&more[..n]);
                     let text = String::from_utf8_lossy(&bytes).into_owned();
-                    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                    let Some((top, body)) = text.split_once("\r\n\r\n") else {
                         assert!(n > 0, "cut off");
                         continue;
                     };
-                    let head = head.to_lowercase();
-                    let length = head
+                    let top = top.to_lowercase();
+                    let length = top
                         .lines()
                         .find_map(|l| l.strip_prefix("content-length: "))
                         .map_or(0, |n| n.parse().expect("a length"));
@@ -155,7 +155,7 @@ pub(crate) mod fake {
                         method: first.next().unwrap_or_default().to_owned(),
                         path: first.next().unwrap_or_default().to_owned(),
                         body: serde_json::from_str(body).unwrap_or(Value::Null),
-                        head,
+                        head: top,
                     };
                 };
                 let (status, said) = reply(&asked);
