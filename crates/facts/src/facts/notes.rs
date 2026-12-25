@@ -5,7 +5,7 @@ use rusqlite::{Connection, params};
 
 use super::people::words;
 use super::recall::query;
-use super::store::{Sql, wipe_journal};
+use super::store::{ME, Sql, facts, forget, wipe_journal};
 use super::{Memory, slots, unsaid, when};
 use crate::defense;
 
@@ -177,49 +177,82 @@ impl Memory {
             .query_row("SELECT count(*) FROM notes", [], |r| r.get(0))
     }
 
+    /// The one fact or note whose id starts with `id`, or why there is none.
+    ///
+    /// # Errors
+    /// The file could not be read.
+    pub fn named_by(&self, id: &str) -> Sql<Result<Forgotten, &'static str>> {
+        let like = format!("{}%", id.replace(['%', '_'], ""));
+        let mut found: Vec<Forgotten> = self
+            .conn
+            .prepare(
+                "SELECT uid, text, shown FROM facts WHERE uid LIKE ?1
+                 UNION ALL SELECT uid, text, text FROM notes WHERE uid LIKE ?1 LIMIT 2",
+            )?
+            .query_map([like], |r| {
+                Ok(Forgotten {
+                    id: r.get(0)?,
+                    text: r.get(1)?,
+                    words: r.get(2)?,
+                })
+            })?
+            .collect::<Sql<_>>()?;
+        Ok(match (found.pop(), found.is_empty()) {
+            (Some(one), true) => Ok(one),
+            (None, _) => Err("no memory has that id"),
+            _ => Err("more than one memory has an id starting like that: give more of it"),
+        })
+    }
+
     /// Forgets the one fact or note whose id starts with `id`, with every note that holds what it said. What it said,
     /// or `Err` with why nothing was done.
     ///
     /// # Errors
     /// The file could not be written.
     pub fn forget_one(&self, id: &str) -> Sql<Result<Forgotten, &'static str>> {
-        let like = format!("{}%", id.replace(['%', '_'], ""));
-        let found: Vec<(String, String, String, bool)> = self
-            .conn
-            .prepare(
-                "SELECT uid, text, shown, 1 FROM facts WHERE uid LIKE ?1
-                 UNION ALL SELECT uid, text, text, 0 FROM notes WHERE uid LIKE ?1 LIMIT 2",
-            )?
-            .query_map([like], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
-            .collect::<Sql<_>>()?;
-        let [(uid, text, shown, fact)] = &found[..] else {
-            return Ok(Err(if found.is_empty() {
-                "no memory has that id"
-            } else {
-                "more than one memory has an id starting like that: give more of it"
-            }));
+        let one = match self.named_by(id)? {
+            Ok(one) => one,
+            Err(why) => return Ok(Err(why)),
         };
-        if *fact {
-            self.forget(uid)?;
-        }
+        self.forget(&one.id)?;
         self.change(|conn| {
-            conn.execute("DELETE FROM notes WHERE uid = ?1", [uid])?;
-            scrub(conn, shown)
+            conn.execute("DELETE FROM notes WHERE uid = ?1", [&one.id])?;
+            scrub(conn, &one.words)
         })?;
         wipe_journal(&self.conn)?;
-        Ok(Ok(Forgotten {
-            id: uid.clone(),
-            text: text.clone(),
-            words: shown.clone(),
-        }))
+        Ok(Ok(one))
     }
 
-    /// Notes that hold every one of these words go.
+    /// Notes that hold every one of these words go, and none that holds them comes back from elsewhere.
     ///
     /// # Errors
     /// The file could not be written.
     pub fn forget_notes(&self, words: &str) -> Sql<usize> {
-        let gone = self.change(|conn| scrub(conn, words))?;
+        let gone = self.change(|conn| {
+            unsaid::words(conn, words)?;
+            scrub(conn, words)
+        })?;
+        wipe_journal(&self.conn)?;
+        Ok(gone)
+    }
+
+    /// Forgets every fact about the one with this id, and every note that holds `note`. How many facts.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn leave(&self, id: &str, note: &str) -> Sql<usize> {
+        let gone = self.change(|conn| {
+            let mut gone = 0;
+            if let Some(who) = super::people::from_uid(conn, id)?.filter(|who| *who != ME) {
+                for fact in facts(conn, "facts f WHERE f.subject = ?1", [who])? {
+                    gone += usize::from(forget(conn, &fact.id)?);
+                }
+            }
+            if !note.trim().is_empty() {
+                conn.execute("DELETE FROM notes WHERE instr(text, ?1) > 0", [note.trim()])?;
+            }
+            Ok(gone)
+        })?;
         wipe_journal(&self.conn)?;
         Ok(gone)
     }

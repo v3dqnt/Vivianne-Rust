@@ -5,8 +5,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use vivianne_facts::desk::{self, Heard};
-use vivianne_facts::facts::{Memory, New, when};
+use vivianne_facts::deeds::Deed;
+use vivianne_facts::facts::{Memory, when};
 use vivianne_projects::model::UserId;
 
 use crate::api::{Request, Response, body, failure, refused};
@@ -32,58 +32,6 @@ struct Doing {
     /// How many minutes the device's clock is ahead of UTC.
     #[serde(default)]
     offset: i32,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "do", rename_all = "lowercase")]
-enum Deed {
-    Remember {
-        args: Value,
-        #[serde(default)]
-        heard: Heard,
-    },
-    Recall {
-        args: Value,
-    },
-    Answer {
-        args: Value,
-        #[serde(default)]
-        heard: Heard,
-    },
-    Forget {
-        args: Value,
-    },
-    /// What goes beside a request.
-    Beside {
-        request: String,
-        #[serde(default)]
-        history: String,
-        thread: Option<String>,
-        #[serde(default)]
-        begins: bool,
-    },
-    /// A finished turn.
-    Note {
-        thread: Option<String>,
-        #[serde(default)]
-        asked: String,
-        #[serde(default)]
-        result: String,
-    },
-    /// Facts a model drew from what the person said in `lines`.
-    Learn {
-        facts: Value,
-        #[serde(default)]
-        lines: Vec<String>,
-    },
-    /// A fact a device already decided on.
-    Keep {
-        new: Box<New>,
-    },
-    /// Forgets by the words of a fact, for one whose id differs between devices.
-    Unsay {
-        text: String,
-    },
 }
 
 fn ok(body: Value) -> Response {
@@ -203,7 +151,8 @@ fn work<B: Backend>(
             doing
                 .deeds
                 .iter()
-                .map(|deed| act(&m, deed))
+                .enumerate()
+                .map(|(nth, deed)| deed.work(&m, &doing.id, nth))
                 .collect::<rusqlite::Result<Vec<Value>>>()
         })
         .map_err(broken)?;
@@ -211,11 +160,7 @@ fn work<B: Backend>(
             return Ok(ok(json!({ "rev": rev, "replies": replies })));
         }
         // What was forgotten is not kept in a reply either, this one's or an earlier one's.
-        if doing
-            .deeds
-            .iter()
-            .any(|deed| matches!(deed, Deed::Forget { .. } | Deed::Unsay { .. }))
-        {
+        if doing.deeds.iter().any(Deed::forgets) {
             m.hush().map_err(broken)?;
         }
         let again: Vec<Value> = doing
@@ -223,8 +168,8 @@ fn work<B: Backend>(
             .iter()
             .zip(&replies)
             .map(|(deed, reply)| match deed {
-                Deed::Forget { .. } | Deed::Unsay { .. } => json!({ "text": "Forgotten." }),
-                Deed::Recall { .. } | Deed::Beside { .. } => Value::Null,
+                deed if deed.forgets() => json!({ "text": "Forgotten." }),
+                deed if deed.looks() => Value::Null,
                 _ => reply.clone(),
             })
             .collect();
@@ -243,37 +188,4 @@ fn work<B: Backend>(
 
 fn at(now: u64) -> i64 {
     i64::try_from(now).unwrap_or(i64::MAX)
-}
-
-fn act(m: &Memory, deed: &Deed) -> rusqlite::Result<Value> {
-    let told = |reply: desk::Reply| json!(reply);
-    Ok(match deed {
-        Deed::Remember { args, heard } => told(desk::remember(m, args, heard)?),
-        Deed::Recall { args } => told(desk::recall(m, args)?),
-        Deed::Answer { args, heard } => told(desk::answer(m, args, heard)?),
-        Deed::Forget { args } => told(desk::forget(m, args)?),
-        Deed::Beside {
-            request,
-            history,
-            thread,
-            begins,
-        } => json!(desk::beside(
-            m,
-            request,
-            history,
-            thread.as_deref(),
-            *begins
-        )?),
-        Deed::Note {
-            thread,
-            asked,
-            result,
-        } => json!({ "kept": desk::note(m, thread.as_deref(), asked, result)? }),
-        Deed::Learn { facts, lines } => json!({ "kept": desk::learn(m, facts, lines)? }),
-        Deed::Keep { new } => {
-            m.remember((**new).clone())?;
-            json!({})
-        }
-        Deed::Unsay { text } => json!({ "forgotten": m.unsay(text)? }),
-    })
 }

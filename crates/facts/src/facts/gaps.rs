@@ -62,7 +62,7 @@ fn open(conn: &Connection, about: &str, question: &str, body: &Body) -> Sql<bool
          WHERE state = 'open'",
     )?
     .execute(params![
-        uuid::Uuid::new_v4().to_string(),
+        super::ids::id(&["gap", about]),
         about,
         question,
         body,

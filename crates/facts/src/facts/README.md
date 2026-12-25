@@ -7,7 +7,8 @@ The memory itself (docs/plans/memory-rebuild.md): facts, who they are about, and
 - `people.rs`: who a name belongs to, and joining two who turn out to be one.
 - `gaps.rs`: what is unclear or missing, as questions, and what each answer does.
 - `recall.rs`: finding what a request needs, without the network.
-- `notes.rs`: what was talked about, as text, for what fits no fact. `import.rs`: taking in an older memory, once.
+- `notes.rs`: what was talked about, as text, for what fits no fact. `import.rs`: taking in an older memory, once, or a device's into the account's.
+- `device.rs`: a device's memory kept the same as the account's. `ids.rs`: ids both sides make alike.
 - `store.rs`: the SQLite file.
 
 Links between facts:

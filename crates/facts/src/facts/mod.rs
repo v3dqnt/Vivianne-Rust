@@ -6,7 +6,9 @@
 //! and what follows from several facts is worked out when asked, never stored (`links`). See docs/plans/memory-rebuild.md.
 
 mod asked;
+mod device;
 mod gaps;
+pub mod ids;
 mod import;
 mod links;
 mod notes;
@@ -28,8 +30,9 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::defense;
+pub use device::List;
 pub use gaps::{Answer, Gap};
-pub use import::Past;
+pub use import::{Brought, Known, Past};
 pub use notes::{Forgotten, NewNote, Note};
 pub use recall::{Ask, Found, Hit};
 use slots::{Holds, Slot};
@@ -166,6 +169,10 @@ impl Memory {
 
     pub(crate) fn conn(&self) -> &Connection {
         &self.conn
+    }
+
+    pub(crate) fn conn_mut(&mut self) -> &mut Connection {
+        &mut self.conn
     }
 
     /// Runs `work` as one change: all of it, or none.
@@ -319,7 +326,7 @@ fn file(
     };
     let mut fact = Fact {
         row: 0,
-        id: uuid::Uuid::new_v4().to_string(),
+        id: ids::id(&["fact", new.slot.as_deref().unwrap_or(""), &shown, &text]),
         subject,
         object: to,
         slot: slot.map(|s| s.name.to_owned()),

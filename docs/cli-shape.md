@@ -256,7 +256,7 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `GET /v1/memory/{part}` | `rev`, the newest 200 `facts` and `notes`, and how many there are |
 | `GET /v1/memory/{part}/rev` | `rev` alone |
 | `GET /v1/memory/{part}/file` | `rev`, `body` (base64 of the compressed memory). There is no call that takes a file |
-| `POST /v1/memory/{part}` | `id`, `said_at?` (UTC milliseconds, for a list that waited), `offset?` (minutes ahead of UTC), `deeds` (at most 200): each has `do`: `remember`, `recall`, `answer`, `forget` (with `args`, and `heard` for what the person said lately), `beside`, `note`, `learn`, `keep`, `unsay`. Gives `rev` and `replies` |
+| `POST /v1/memory/{part}` | `id`, `said_at?` (UTC milliseconds, for a list that waited), `offset?` (minutes ahead of UTC), `deeds` (at most 200): each has `do`: `remember`, `recall`, `answer`, `forget` (with `args`, and `heard` for what the person said lately), `beside`, `note`, `learn`, `meet` (`known`: who and what a device's facts are about, all in one), `keep` (`fact`: `id` and `new`; the reply's `kept` is `saved`, `known`, `held` for a question, or `refused`), `unsay`, `scrub` (`words`: notes that hold them), `leave` (`id`, `note`: all about one thing). Ids are made from the list's `id`, so a device that does the same list has the same ones. Gives `rev` and `replies` |
 | `DELETE /v1/memory/{part}` | forgets everything in it |
 
 `about` is `description?`, `category?` (`app`, `library`, `tool`, `game`, `infrastructure`, `data`, `ai`, `docs`, `other`), `tags?` (up to 8), `guidance?`. Names and texts may hold no control or text-direction characters.

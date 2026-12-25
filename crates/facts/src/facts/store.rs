@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS names (
     norm TEXT NOT NULL, entity INTEGER NOT NULL, PRIMARY KEY (norm, entity)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS names_of ON names(entity);
+CREATE TABLE IF NOT EXISTS aliases (uid TEXT PRIMARY KEY, entity INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS facts (
     id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, subject INTEGER NOT NULL, object INTEGER, slot TEXT, value TEXT NOT NULL, shown TEXT NOT NULL,
     text TEXT NOT NULL, source INTEGER NOT NULL, began INTEGER NOT NULL, ended INTEGER, learned INTEGER NOT NULL,
@@ -224,6 +225,7 @@ pub(super) fn drop_entity(conn: &Connection, id: i64) -> Sql<()> {
         .query_row("SELECT uid FROM entities WHERE id = ?1", [id], |r| r.get(0))
         .optional()?;
     conn.execute("DELETE FROM names WHERE entity = ?1", [id])?;
+    conn.execute("DELETE FROM aliases WHERE entity = ?1", [id])?;
     conn.execute("DELETE FROM entities WHERE id = ?1", [id])?;
     match uid {
         Some(uid) => {

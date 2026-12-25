@@ -47,7 +47,12 @@ pub(super) fn forgot(conn: &Connection, fact: &Fact, about: &str) -> Sql<()> {
         let told = told(fact.slot.as_deref(), &fact.shown, about);
         mark(conn, &told, 0)?;
     }
-    let value = people::norm(&fact.shown);
+    words(conn, &fact.shown)
+}
+
+/// No note that holds `value` comes back.
+pub(super) fn words(conn: &Connection, value: &str) -> Sql<()> {
+    let value = people::norm(value);
     let words = value.split_whitespace().count();
     if (1..=LONGEST).contains(&words) {
         mark(conn, &hash(&["words", &value]), words)?;

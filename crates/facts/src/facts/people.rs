@@ -152,11 +152,25 @@ pub(super) fn add(conn: &Connection, name: &str, kind: &str) -> Sql<i64> {
     let rev = tick(conn)?;
     conn.execute(
         "INSERT INTO entities (uid, kind, name, rev) VALUES (?1, ?2, ?3, ?4)",
-        params![uuid::Uuid::new_v4().to_string(), kind, name.trim(), rev],
+        params![
+            super::ids::id(&["who", kind, name.trim()]),
+            kind,
+            name.trim(),
+            rev
+        ],
     )?;
     let id = conn.last_insert_rowid();
     also_called(conn, id, name, kind)?;
     Ok(id)
+}
+
+/// `uid` is another id of the entity.
+pub(super) fn also_known(conn: &Connection, uid: &str, id: i64) -> Sql<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO aliases VALUES (?1, ?2)",
+        params![uid, id],
+    )?;
+    Ok(())
 }
 
 /// Files `name` under the entity; a person answers to their first name too.
@@ -178,7 +192,10 @@ pub(super) fn uid(conn: &Connection, id: i64) -> Sql<String> {
 }
 
 pub(super) fn from_uid(conn: &Connection, uid: &str) -> Sql<Option<i64>> {
-    conn.prepare_cached("SELECT id FROM entities WHERE uid = ?1")?
+    // Two who turned out to be one, here or on another device, still answer to both ids.
+    conn.prepare_cached(
+        "SELECT id FROM entities WHERE uid = ?1 UNION ALL SELECT entity FROM aliases WHERE uid = ?1 LIMIT 1",
+    )?
         .query_row([uid], |r| r.get(0))
         .optional()
 }
@@ -269,7 +286,13 @@ pub(super) fn join(conn: &Connection, from: i64, into: i64) -> Sql<()> {
         "UPDATE facts SET object = ?2, rev = ?3 WHERE object = ?1",
         [from, into, rev],
     )?;
+    let was = uid(conn, from)?;
+    conn.execute(
+        "UPDATE aliases SET entity = ?2 WHERE entity = ?1",
+        [from, into],
+    )?;
     drop_entity(conn, from)?;
+    also_known(conn, &was, into)?;
     // Joined, they may hold two values where only one can be true now: the later one stands.
     let mut held = conn.prepare(
         "SELECT uid, slot, began FROM facts WHERE subject = ?1 AND ended IS NULL AND slot IS NOT NULL

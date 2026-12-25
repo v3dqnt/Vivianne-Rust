@@ -14,6 +14,7 @@ use crate::facts::Memory;
 
 /// The most a memory may unpack to.
 const MOST: u64 = 64 * 1024 * 1024;
+const NO_ROOM: &str = "there is no room for this memory";
 /// How long a finished list of deeds is remembered.
 const KEPT_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
@@ -39,23 +40,36 @@ impl Memory {
         if plain.len() as u64 > MOST {
             return Err("this memory is too large".to_owned());
         }
-        journalless(&mut plain);
         let mut conn = Connection::open_in_memory().map_err(|e| e.to_string())?;
-        let data = owned(&plain).ok_or("there is no room for this memory")?;
+        journalless(&mut plain);
+        let data = owned(&plain).ok_or(NO_ROOM)?;
         conn.deserialize(DatabaseName::Main, data, false)
             .map_err(|e| e.to_string())?;
         Self::on(conn).map_err(|e| e.to_string())
     }
 
-    /// # Errors
-    /// The memory could not be read.
-    pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
+    /// Loads `plain` in place of the empty database attached as `theirs`.
+    pub(crate) fn load_beside(&mut self, plain: &[u8]) -> Result<(), String> {
+        let data = owned(plain).ok_or(NO_ROOM)?;
+        self.conn_mut()
+            .deserialize(DatabaseName::Attached("theirs"), data, false)
+            .map_err(|e| e.to_string())
+    }
+
+    pub(crate) fn plain(&self) -> Result<Vec<u8>, String> {
         let data = self
             .conn()
             .serialize(DatabaseName::Main)
             .map_err(|e| e.to_string())?;
         let mut plain = data.to_vec();
         journalless(&mut plain);
+        Ok(plain)
+    }
+
+    /// # Errors
+    /// The memory could not be read.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
+        let plain = self.plain()?;
         let mut out = GzEncoder::new(Vec::new(), Compression::fast());
         out.write_all(&plain).map_err(|e| e.to_string())?;
         out.finish().map_err(|e| e.to_string())
