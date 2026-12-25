@@ -253,18 +253,24 @@ impl Apps {
     }
 
     async fn list(&self, user: &str, search: &str) -> Result<Value, Response> {
-        let query = if search.is_empty() {
-            String::new()
-        } else {
-            format!("&search={search}")
+        let found = |only: String| async move {
+            let path = format!("/toolkits?limit=50{only}");
+            self.need(user, Method::GET, &path, None).await
         };
-        let path = format!("/toolkits?limit=50{query}");
-        let said = self.need(user, Method::GET, &path, None).await?;
-        let mut apps: Vec<Value> = said["items"]
-            .as_array()
-            .into_iter()
+        // One page is not every app there is, so the person's own are asked for by themselves.
+        let pages = if search.is_empty() {
+            let (own, some) =
+                tokio::join!(found("&is_connected=true".to_owned()), found(String::new()));
+            vec![own?, some?]
+        } else {
+            vec![found(format!("&search={search}")).await?]
+        };
+        let mut seen = std::collections::HashSet::new();
+        let mut apps: Vec<Value> = pages
+            .iter()
+            .filter_map(|page| page["items"].as_array())
             .flatten()
-            .filter(|k| k["slug"].is_string())
+            .filter(|k| k["slug"].as_str().is_some_and(|slug| seen.insert(slug)))
             .map(|k| {
                 let own = k["connected_account"].is_object();
                 let open = k["is_no_auth"] == true;

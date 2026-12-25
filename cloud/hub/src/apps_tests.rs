@@ -33,6 +33,15 @@ fn composio(asked: &Asked) -> (u16, Value) {
         );
         return (200, json!({ "session_id": id }));
     }
+    if path.contains("/toolkits") && path.contains("is_connected=true") {
+        return (
+            200,
+            json!({ "items": [
+            { "slug": "gmail", "name": "Gmail", "connected_account": { "id": "x" } },
+            { "slug": "rare", "name": "Rare", "connected_account": { "id": "y" } },
+        ] }),
+        );
+    }
     if path.contains("/toolkits") {
         return (
             200,
