@@ -55,7 +55,15 @@ impl Counsel for AcpCounsel {
             prompt: flatten(system, messages),
             read_only: true,
         };
-        let (events, _unread) = mpsc::unbounded_channel();
+        let (events, mut asked) = mpsc::unbounded_channel();
+        // Nobody is there to be asked, and a question left open would hold the review up to its deadline: it is a no.
+        tokio::spawn(async move {
+            while let Some(event) = asked.recv().await {
+                if let vivianne_providers::acp::AcpEvent::Permission(request) = event {
+                    request.answer(false);
+                }
+            }
+        });
         let cancel = CancellationToken::new();
         // A deadline drops this call; the coding agent must not go on running and spending after that.
         let _stop_on_drop = cancel.clone().drop_guard();

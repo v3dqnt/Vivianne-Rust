@@ -32,7 +32,7 @@ export function Field({ label, value, onChange, onSubmit, placeholder, rows, tes
     style: { color: colors.ink, fontFamily: font, fontSize: size * scale, fontWeight: weight, lineHeight: Math.round(size * 1.45) * scale },
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6, borderRadius: radius.control, backgroundColor: colors.recess, boxShadow: sunk(dark), outlineWidth: focused ? 1 : 0, outlineColor: `${colors.ink}4d` }}>
+    <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6, borderRadius: radius.control, backgroundColor: colors.recess, boxShadow: sunk(dark), outlineWidth: focused ? 2 : 0, outlineColor: colors.accentText }}>
       {rows ? <textarea {...shared} minRows={rows} maxRows={12} /> : <input {...shared} />}
     </div>
   )

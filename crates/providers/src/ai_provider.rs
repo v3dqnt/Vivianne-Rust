@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use tokio::sync::broadcast::{Receiver, error::RecvError};
+use tokio::sync::mpsc::UnboundedReceiver;
 use vivianne_ai::ai::api::{anthropic, google, openai_completions, openai_responses};
 use vivianne_ai::ai::provider_registry::{ApiKind, ProviderSpec, provider_spec, resolve_base_url};
 use vivianne_ai::ai::types::{
@@ -92,21 +92,33 @@ impl Provider for AiProvider {
 
     async fn stream(&self, request: &ChatRequest) -> Result<EventStream, ProviderError> {
         let spec = self.spec()?;
+        let base_url = self.base_url_for(&spec)?;
+        let keyed = self.api_key.as_ref().is_some_and(|key| !key.is_empty());
+        if keyed && !vivianne_ai::ai::http::may_carry_key(&base_url) {
+            return Err(ProviderError::Unavailable(format!(
+                "`{}` has an address that is not https, where anyone on the way could read its key. Change it to https in Settings, Providers.",
+                self.provider
+            )));
+        }
         let call = StreamCall {
             kind: spec.api_kind,
-            base_url: self.base_url_for(&spec)?,
+            base_url,
             provider: self.provider.clone(),
             model: request.model.clone(),
             api_key: self.api_key.clone(),
             thinking: request.thinking,
             context: to_context(request),
         };
-        let events = Events::new();
+        let (events, tokens) = Events::to_one();
         let stream_id = new_stream_id();
-        // Listen before the stream starts, or its first tokens are missed.
-        let tokens = events.subscribe();
         tokio::spawn(call.run(events, stream_id.clone()));
         Ok(chat_events(tokens, stream_id))
+    }
+
+    async fn warm(&self) {
+        if let Ok(address) = self.spec().and_then(|spec| self.base_url_for(&spec)) {
+            vivianne_ai::ai::http::warm(&address).await;
+        }
     }
 }
 
@@ -354,7 +366,7 @@ fn assistant_blocks(message: &Message) -> Vec<MessageContent> {
 enum Phase {
     /// Reading this stream's events from the bus.
     Streaming {
-        tokens: Receiver<Event>,
+        tokens: UnboundedReceiver<Event>,
         stream_id: String,
     },
     /// The last events (final text, tool calls, `Done`) are being handed out.
@@ -363,7 +375,7 @@ enum Phase {
 
 type Step = Option<(Result<ChatEvent, ProviderError>, Option<Phase>)>;
 
-fn chat_events(tokens: Receiver<Event>, stream_id: String) -> EventStream {
+fn chat_events(tokens: UnboundedReceiver<Event>, stream_id: String) -> EventStream {
     let start = Some(Phase::Streaming { tokens, stream_id });
     Box::pin(futures::stream::unfold(start, |phase| async move {
         match phase? {
@@ -377,17 +389,17 @@ fn chat_events(tokens: Receiver<Event>, stream_id: String) -> EventStream {
 }
 
 /// Read the bus until this stream says something the agent should hear.
-async fn read_until_event(mut tokens: Receiver<Event>, stream_id: String) -> Step {
+async fn read_until_event(mut tokens: UnboundedReceiver<Event>, stream_id: String) -> Step {
     loop {
         let token = match tokens.recv().await {
-            Ok((name, payload)) if name == STREAM_TOKEN_EVENT => {
+            Some((name, payload)) if name == STREAM_TOKEN_EVENT => {
                 match serde_json::from_value::<StreamTokenEvent>(payload) {
                     Ok(token) if token.stream_id == stream_id => token,
                     _ => continue,
                 }
             }
-            Ok(_) | Err(RecvError::Lagged(_)) => continue,
-            Err(RecvError::Closed) => return Some((Ok(ChatEvent::Done), None)),
+            Some(_) => continue,
+            None => return Some((Ok(ChatEvent::Done), None)),
         };
         if token.done {
             return Some(finish(token));
@@ -515,10 +527,10 @@ mod tests {
     }
 
     async fn collect(
-        events: &Events,
+        (events, heard): (Events, UnboundedReceiver<Event>),
         tokens: Vec<StreamTokenEvent>,
     ) -> Vec<Result<ChatEvent, ProviderError>> {
-        let stream = chat_events(events.subscribe(), "a".into());
+        let stream = chat_events(heard, "a".into());
         for t in tokens {
             events.emit(STREAM_TOKEN_EVENT, t).unwrap();
         }
@@ -534,9 +546,9 @@ mod tests {
             thought_signature: None,
         });
         let done = message("toolUse", vec![call], None);
-        let events = Events::new();
+        let events = Events::to_one();
         let got = collect(
-            &events,
+            events,
             vec![
                 token("b", "not mine", false, None),
                 token("a", "Hel", false, None),
@@ -578,8 +590,8 @@ mod tests {
             total_tokens: 120,
             cost: None,
         };
-        let events = Events::new();
-        let got = collect(&events, vec![token("a", "hi", true, Some(counted))]).await;
+        let events = Events::to_one();
+        let got = collect(events, vec![token("a", "hi", true, Some(counted))]).await;
         let got: Vec<_> = got.into_iter().map(Result::unwrap).collect();
         let [ChatEvent::Text(_), ChatEvent::Usage(spent), ChatEvent::Done] = got.as_slice() else {
             panic!("unexpected events: {got:?}")
@@ -602,9 +614,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_failed_message_becomes_an_error() {
-        let events = Events::new();
+        let events = Events::to_one();
         let failed = message("error", vec![], Some("401 unauthorized"));
-        let got = collect(&events, vec![token("a", "", true, Some(failed))]).await;
+        let got = collect(events, vec![token("a", "", true, Some(failed))]).await;
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].as_ref().unwrap_err().to_string(), "401 unauthorized");
     }

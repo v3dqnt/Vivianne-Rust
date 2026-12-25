@@ -22,6 +22,7 @@ function standIn() {
   const calls: ExploreCalls = {
     page: () => now,
     crowd: () => ({ signedIn: false, handle: null, projects: [], friends: { handle: null, friends: [], asked_me: [], i_asked: [] }, friendsMissing: false, onlineMissing: false, problem: null }),
+    people: () => ({ query: '', found: [], open: null, problem: null }),
     question: action => (action.do === 'publish' ? { title: 'Publish it?', detail: 'Others will see it.', yes: 'Publish' } : null),
     run: async command => {
       sent.push(command)

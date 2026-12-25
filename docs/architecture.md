@@ -12,11 +12,17 @@
 | `tools` | Shell, browser, desktop control, and the working directory the file and shell tools start from (`workdir`). Background jobs and persistent terminals. |
 | `runtime` | The single agent loop for chats and 24/7 agents, saved threads (an append-only log per thread), checkpoints, and the views folded from a thread's history. `orchestration`: subagents (its own and coding agents over ACP) and their shared task board. |
 | `projects` | Shared projects: roles and the one permission check, membership and join-request rules, agent-run permissions, audit events. Pure, with storage behind a trait (`docs/plans/projects.md`). |
-| `hub` | `viv-hub`, the hosted service for shared projects: `projects` over SQLite, bearer sessions and an HTTP API. Nothing else depends on it. |
+| `hub` (in `cloud/`, not `crates/`) | `viv-hub`, the hosted service for shared projects: `projects` over SQLite, bearer sessions and an HTTP API. Nothing else depends on it. |
 | `swarm` | Many people's agents on one project: the message envelope, presence, claims and leases, conflict prediction and proposals, shared-memory entry checks, the joiner brief, the webhook signature check. Pure (`docs/plans/shared-agents.md`). |
 | `realtime` | The Supabase Realtime client: Phoenix frames, the session state machine, the WebSocket driver, the `swarm_*` REST calls, the outbox. Depends on `swarm` only. |
+| `metering` | Prices, money and the budget ledger for cloud model calls: pure rules, no dependencies. |
+| `voice` | Speech: audio in the services' format, dictation and live-voice protocol, barge-in. Pure. |
+| `voice-io` | The sockets and devices under `voice`: one WebSocket per voice session, the microphone and speaker (`cpal`), the dictation and live sessions. |
+| `pointer-win` | The Windows mouse, keyboard and screen behind `pointer`: the only `unsafe` of the two. |
+| `pointer` | Acting on the screen by position: the steps a model may ask for, their checks and costs (a port of the design of Opensky). Pure. |
 | `hub-client` | A person's side of `viv-hub`: the calls, the saved address and the token in the keychain. |
 | `sandbox` | Starting, owning and confining other programs. The only crate besides `addon`'s window glue that uses `unsafe`. |
+| `lab` | The harness as one value: every number the agent loop works by, grouped by mechanism and seam, and its version, stamped on each reply. Phase 0 of `docs/plans/harness-evolution.md`. No dependencies. |
 | `interaction` | Asking the person a question while the agent works: the `ask` tool, questions and answers with options and small diagrams, their checks, and the broker that holds a question open until it is answered. No drawing. |
 | `remote` | The machine-to-machine server and client, and `viv acp`, the Agent Client Protocol server. |
 | `app-api` | Local versioned API for micro-app processes. |
@@ -52,11 +58,13 @@ This is the graph `scripts/check-boundaries.sh` enforces. An arrow means "may de
 
 ```mermaid
 graph TD
-  cli --> remote & runtime & providers & tools & core & ai & attachments & interaction
-  remote --> runtime & providers & tools & core & ai & memory
+  cli --> remote & runtime & providers & tools & core & ai & attachments & interaction & app-api & lab
+  remote --> runtime & providers & tools & core & ai & memory & app-api
   memory --> tools & core & ai
   multiplayer --> tools & core & ai
-  runtime --> providers & tools & core & ai & attachments & context & interaction
+  tools --> pointer & pointer-win & sandbox
+  pointer-win --> pointer
+  runtime --> providers & tools & core & ai & attachments & context & interaction & lab
   interaction --> tools
   attachments --> core
   projects --> core
@@ -71,8 +79,9 @@ graph TD
   providers --> core & ai
   telemetry --> ai
   tools
+  ai --> lab
   core
-  ai
+  lab
 ```
 
-Known gaps between this graph and the documented layering above: `ai` is the real foundation of nine crates though it is not in the original table; `runtime` reads `ai` directly (paths, settings, failure kinds); `core` holds the tool-name lists that decide approvals although `tools` does not depend on `core`; `plugins`, `app-api` and `hub` have no dependents yet; `projects` is used by `hub`, `hub-client` and `host`.
+Known gaps between this graph and the documented layering above: `ai` is the real foundation of nine crates though it is not in the original table; `runtime` reads `ai` directly (paths, settings, failure kinds); `core` holds the tool-name lists that decide approvals although `tools` does not depend on `core`; `plugins` and `hub` have no dependents yet; `app-api` is used by `remote` (the runner) and `cli` (`viv apps`); `projects` is used by `hub`, `hub-client` and `host`.

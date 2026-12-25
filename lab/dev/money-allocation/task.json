@@ -1,0 +1,5 @@
+{
+  "request": "Splitting a shared bill with split_bill is off by a cent in a strange way: when I split 10.00 three ways between zoe, amy and bob, the spare cent lands on amy even though zoe is listed first. Refunds are broken too, since a -100.00 credit split evenly three ways comes out $0.02 short and the pieces no longer add back to the total. Everything else should keep working as before.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

@@ -1,0 +1,5 @@
+{
+  "request": "to_csv(rows) in export.py breaks when a field holds a comma, a double quote or a line break. Make it write valid CSV (RFC 4180 quoting), one line per row ending in \\r\\n.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

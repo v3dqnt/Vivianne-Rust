@@ -1,0 +1,346 @@
+[
+ {
+  "id": "presentation-outline",
+  "for": [
+   "presentation"
+  ],
+  "on": "start",
+  "say": "Agree the outline first: the audience, the one message, and a title per slide.",
+  "weight": 5
+ },
+ {
+  "id": "presentation-one-idea",
+  "for": [
+   "presentation"
+  ],
+  "on": "start",
+  "say": "One idea per slide, a headline that states the point, and few words.",
+  "weight": 4
+ },
+ {
+  "id": "presentation-real-data",
+  "for": [
+   "presentation"
+  ],
+  "on": "start",
+  "say": "Use only figures the person gave or you can source; never invent numbers or quotes.",
+  "weight": 5
+ },
+ {
+  "id": "presentation-check-file",
+  "for": [
+   "presentation"
+  ],
+  "on": "finish",
+  "say": "Open the file you made and check every slide renders: no overflowing text, no empty placeholders.",
+  "weight": 4,
+  "unless": {
+   "called": "inspect_document|read"
+  }
+ },
+ {
+  "id": "presentation-path",
+  "for": [
+   "presentation"
+  ],
+  "on": "finish",
+  "say": "Tell the person where the file is saved.",
+  "weight": 3,
+  "unless": {
+   "said": "\\.(pptx|key|pdf)"
+  }
+ },
+ {
+  "id": "document-structure",
+  "for": [
+   "document"
+  ],
+  "on": "start",
+  "say": "Lead with the conclusion or purpose, then headings that state their point.",
+  "weight": 4
+ },
+ {
+  "id": "document-voice",
+  "for": [
+   "document"
+  ],
+  "on": "start",
+  "say": "Match the tone the person asked for; keep it plain and specific.",
+  "weight": 3
+ },
+ {
+  "id": "document-facts",
+  "for": [
+   "document"
+  ],
+  "on": "start",
+  "say": "Don't invent names, dates, figures or legal terms; leave a clear blank for anything not given.",
+  "weight": 5
+ },
+ {
+  "id": "document-check",
+  "for": [
+   "document"
+  ],
+  "on": "finish",
+  "say": "Re-read the finished document once for wrong facts, repeats and leftover placeholders.",
+  "weight": 4,
+  "unless": {
+   "called": "inspect_document|read"
+  }
+ },
+ {
+  "id": "document-format",
+  "for": [
+   "document"
+  ],
+  "on": "start",
+  "say": "Save in the format asked for (.docx, .pdf, .md); ask if it wasn't said and it matters.",
+  "words": [
+   "docx",
+   "word",
+   "pdf"
+  ],
+  "weight": 3
+ },
+ {
+  "id": "spreadsheet-formulas",
+  "for": [
+   "spreadsheet"
+  ],
+  "on": "start",
+  "say": "Use formulas rather than typed results, so the sheet stays correct when inputs change.",
+  "weight": 4
+ },
+ {
+  "id": "spreadsheet-check-totals",
+  "for": [
+   "spreadsheet"
+  ],
+  "on": "finish",
+  "say": "Check the totals and a sample row by hand before handing it over.",
+  "weight": 4
+ },
+ {
+  "id": "spreadsheet-keep-original",
+  "for": [
+   "spreadsheet"
+  ],
+  "on": "start",
+  "say": "Don't overwrite the person's original file; write a new one or confirm first.",
+  "weight": 4
+ },
+ {
+  "id": "email-draft-first",
+  "for": [
+   "email"
+  ],
+  "on": "start",
+  "say": "Draft the email and show it; send only after the person says yes.",
+  "weight": 5
+ },
+ {
+  "id": "email-recipients",
+  "for": [
+   "email"
+  ],
+  "on": "start",
+  "say": "Use only recipients the person named. Confirm any address you found yourself.",
+  "weight": 5
+ },
+ {
+  "id": "email-sent-claim",
+  "for": [
+   "email"
+  ],
+  "on": "finish",
+  "say": "Say it was sent only if a send actually succeeded; otherwise say it's a draft.",
+  "weight": 5,
+  "if": {
+   "said": "\\bsent\\b"
+  },
+  "unless": {
+   "called": "send|mail|gmail|outlook"
+  }
+ },
+ {
+  "id": "email-attachments",
+  "for": [
+   "email"
+  ],
+  "on": "finish",
+  "say": "If the email mentions an attachment, make sure the file is attached.",
+  "words": [
+   "attach",
+   "attachment",
+   "enclosed"
+  ],
+  "weight": 4
+ },
+ {
+  "id": "upload-destination",
+  "for": [
+   "upload"
+  ],
+  "on": "start",
+  "say": "Confirm the exact destination (folder, link, who can see it) before uploading.",
+  "weight": 5
+ },
+ {
+  "id": "upload-sensitive",
+  "for": [
+   "upload"
+  ],
+  "on": "start",
+  "say": "Don't upload files that hold keys, passwords or personal data unless the person says to.",
+  "weight": 5
+ },
+ {
+  "id": "upload-verify",
+  "for": [
+   "upload"
+  ],
+  "on": "finish",
+  "say": "Check the upload landed: the file is there, complete, with the right sharing.",
+  "weight": 4
+ },
+ {
+  "id": "erp-sandbox",
+  "for": [
+   "erp"
+  ],
+  "on": "start",
+  "say": "Work in a test or sandbox company if one exists. Ask before posting real entries.",
+  "weight": 5
+ },
+ {
+  "id": "erp-irreversible",
+  "for": [
+   "erp"
+  ],
+  "on": "start",
+  "say": "Posting, approving and paying are hard to undo: confirm each with the person first.",
+  "weight": 5
+ },
+ {
+  "id": "erp-record-ids",
+  "for": [
+   "erp"
+  ],
+  "on": "finish",
+  "say": "Report the record numbers you created or changed (invoice, order, entry).",
+  "weight": 4
+ },
+ {
+  "id": "erp-reconcile",
+  "for": [
+   "erp"
+  ],
+  "on": "finish",
+  "say": "Check totals and tax match the source document before finishing.",
+  "words": [
+   "invoice",
+   "bill",
+   "order",
+   "payment"
+  ],
+  "weight": 4
+ },
+ {
+  "id": "computer-look-first",
+  "for": [
+   "computer"
+  ],
+  "on": "start",
+  "say": "Take a screenshot before acting, and after each important click to confirm what happened.",
+  "weight": 5
+ },
+ {
+  "id": "computer-no-secrets",
+  "for": [
+   "computer"
+  ],
+  "on": "start",
+  "say": "Never type passwords, card numbers or codes; ask the person to enter them.",
+  "weight": 5
+ },
+ {
+  "id": "computer-confirm-irreversible",
+  "for": [
+   "computer"
+  ],
+  "on": "start",
+  "say": "Ask before anything you can't undo: submit, send, delete, pay.",
+  "weight": 5
+ },
+ {
+  "id": "computer-prefer-api",
+  "for": [
+   "computer"
+  ],
+  "on": "start",
+  "say": "If a tool or connector can do this directly, use it instead of clicking through the screen.",
+  "weight": 3
+ },
+ {
+  "id": "computer-verify",
+  "for": [
+   "computer"
+  ],
+  "on": "finish",
+  "say": "Confirm on screen that the task actually completed.",
+  "weight": 4
+ },
+ {
+  "id": "research-sources",
+  "for": [
+   "research"
+  ],
+  "on": "start",
+  "say": "Use primary sources where you can, and cite where each fact came from.",
+  "weight": 5
+ },
+ {
+  "id": "research-recent",
+  "for": [
+   "research"
+  ],
+  "on": "start",
+  "say": "Check dates: prefer recent sources and say how current the answer is.",
+  "words": [
+   "latest",
+   "current",
+   "2026",
+   "today",
+   "now"
+  ],
+  "weight": 3
+ },
+ {
+  "id": "research-separate",
+  "for": [
+   "research"
+  ],
+  "on": "finish",
+  "say": "Separate what sources say from your own judgement.",
+  "weight": 3
+ },
+ {
+  "id": "work-confirm-outward",
+  "for": [
+   "work"
+  ],
+  "on": "start",
+  "say": "Anything that leaves this computer (send, post, upload, publish) needs the person's yes first.",
+  "weight": 4
+ },
+ {
+  "id": "work-deliverable",
+  "for": [
+   "work"
+  ],
+  "on": "finish",
+  "say": "Say exactly what you produced and where it is.",
+  "weight": 3
+ }
+]

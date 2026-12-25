@@ -21,6 +21,13 @@ Asked 2026-12-03: make the ACP layer faster; make every function of the other co
 - The agent list is kept for half a minute and an old registry is refreshed in the background; picking an agent starts its process.
 - Usage: the thread line shows input, output, cache read and written, cost and cache savings, and moves while a run works; the account page shows the same per model and follows new records; Claude's plan limits (state, reset time, share left when it says) show under the composer and on that page.
 
+## Built (2026-12-23)
+
+- Reliability: a byte that is not UTF-8 no longer ends an agent or its log; a line has a longest length; a message the agent never reads ends it after 30 s instead of holding every later one; answers are written off the reading loop, so the two cannot wait on each other; unused agents are ended.
+- Security: each agent gets only its own maker's credentials; install scripts do not run; the trace shown to a person has keys taken out; files that decide what runs next are asked about in Auto.
+- Every agent is offered the `skill` tool, so it finds the skills and plugin commands of all the others.
+- Usage: another session's cost and context are no longer counted as the turn's; a cost in another currency is not read as dollars; the agent's own context fill shows in the thread's line.
+
 ## Left, in order
 
 1. **Nothing here has been tried against a real agent**: running one spends the person's plan, and downloading Cursor needs their yes.

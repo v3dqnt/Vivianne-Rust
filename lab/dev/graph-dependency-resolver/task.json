@@ -1,0 +1,5 @@
+{
+  "request": "The dependency resolver treats spellings of the same package as different packages. A dependency written as Lib_B or core.util should find the package lib-b or core-util, and one package listed under two spellings or different capitals should be installed only once. Names in the install order should be canonical (lowercase, with '.' and '_' turned into '-'), siblings should still be visited alphabetically, and cycles should still raise CycleError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

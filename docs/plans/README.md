@@ -28,3 +28,7 @@ Written plans for work not yet (or only partly) built: shared projects (`project
 `agent-loop.md` is the plan for three changes to the turn loop: asking the person questions with options and diagrams, memory recalled and written throughout the work in one checked shape, and an advisor model that reviews every plan before the person sees it.
 
 `advisor.md` is the detailed plan for steps 5 and 6 of `agent-loop.md` (the advisor list, the same-context consult, the rounds, the plan gate) and for `/mem:` in the composer, which has the agent fetch the topics a person names from memory before its first model call.
+
+`memo.md` is the paused look at MeMo, memory as a small trained model: what was found, what was built and the options.
+
+`harness-evolution.md` is the plan for one self-improving layer: a fixed set of seams for harness mechanisms, a scorecard that holds up, a loop in the repository that evolves mechanisms as code and a loop on the person's machine that tunes data per model. It builds on `self-improvement.md` and the paper "Don't Train the Model, Evolve the Harness".

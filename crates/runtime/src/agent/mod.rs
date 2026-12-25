@@ -115,6 +115,8 @@ pub struct Agent {
     /// A cheaper model for the work nobody reads as it comes (a title, a summary of old history), tried before the
     /// chosen one.
     helper: std::sync::Mutex<Option<Target>>,
+    /// What the profiler made of the run's request: its profile hides tools that cannot help.
+    profile: std::sync::Mutex<Option<crate::profiler::Profile>>,
     chain: Chain,
     system: Option<String>,
     tools: Toolbox,
@@ -170,6 +172,8 @@ pub struct Agent {
     condensed: Option<crate::Condensed>,
     /// Where attached images and files are kept. Without it a message's attachments are not sent.
     attachments: Option<Arc<vivianne_attachments::Store>>,
+    /// Whether a model takes pictures; without it every model is taken to.
+    vision: Option<crate::attachments::Vision>,
 }
 
 /// Changes a tool's result after it ran and before the model sees it (to redact, to cut, to annotate).
@@ -249,6 +253,6 @@ mod tools;
 
 pub use approvals::approval_title;
 pub(crate) use failover::ProviderCounsel;
-use failover::{collect, open, send, unique_ids, usage_event};
+use failover::{collect, nudge, open, send, unique_ids, usage_event};
 #[cfg(test)]
 use tools::unknown_tool;

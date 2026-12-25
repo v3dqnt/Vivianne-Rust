@@ -10,7 +10,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// One discovered skill or plugin command.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Skill {
     pub name: String,
     pub description: String,
@@ -22,6 +22,9 @@ pub struct Skill {
     pub model_invocable: bool,
     /// A person may call it as `/name`; `user-invocable: false` in the front matter turns this off.
     pub user_invocable: bool,
+    /// The front matter's `category:`, when the author gave one. `skill_index::category_of` fills in the rest.
+    #[serde(default)]
+    pub category: Option<String>,
 }
 
 /// The folders to search. Each may be absent or missing on disk; that is not an error.
@@ -33,6 +36,8 @@ pub struct Roots {
     pub claude: Option<PathBuf>,
     /// `<workspace>/.viv/skills` and `<workspace>/.claude/skills`.
     pub project: Vec<PathBuf>,
+    /// Other agents' skill folders on this computer, each as `(origin, folder)`, laid out like `~/.claude/skills`.
+    pub extra: Vec<(String, PathBuf)>,
     /// Folders searched recursively for plugin skills, e.g. `~/.claude/plugins/cache`.
     pub plugins: Vec<PathBuf>,
 }
@@ -47,7 +52,8 @@ const MAX_PLUGIN_DIRS: usize = 5000;
 const RANK_OWN: u8 = 0;
 const RANK_PROJECT: u8 = 1;
 const RANK_CLAUDE: u8 = 2;
-const RANK_PLUGIN: u8 = 3;
+const RANK_EXTRA: u8 = 3;
+const RANK_PLUGIN: u8 = 4;
 
 /// Every skill under `roots`, in the order they are listed. A name taken by an earlier skill from the same origin
 /// is dropped; one taken by a skill from another origin is kept as `<origin>:<name>`.
@@ -63,6 +69,9 @@ pub fn discover(roots: &Roots) -> Vec<Skill> {
     if let Some(claude) = &roots.claude {
         scan_flat(claude, "claude", RANK_CLAUDE, &mut found);
     }
+    for (origin, root) in &roots.extra {
+        scan_flat(root, origin, RANK_EXTRA, &mut found);
+    }
     for root in &roots.plugins {
         walk_plugins(root, &mut found);
     }
@@ -77,16 +86,36 @@ pub fn read_body(skill: &Skill) -> Result<String, String> {
     Ok(body.trim_start_matches(['\r', '\n']).to_owned())
 }
 
-/// The roots of a person's own setup: `~/.viv/skills`, `~/.claude/skills` and the Claude plugin cache, plus the
-/// workspace's `.viv/skills` and `.claude/skills` when there is a workspace.
+/// The roots of a person's own setup: `~/.viv/skills`, `~/.claude/skills`, the other agents' skill folders and the
+/// Claude plugin folders, plus the workspace's `.viv/skills` and `.claude/skills` when there is a workspace. The list
+/// is fixed on purpose: a skill's text becomes the agent's instructions, so nothing is found by crawling the disk.
 #[must_use]
 pub fn default_roots(workspace: Option<&Path>) -> Roots {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from);
+    let under = |parts: &[&str]| {
+        home.as_ref()
+            .map(|h| parts.iter().fold(h.clone(), |path, part| path.join(part)))
+    };
+    let extra = [
+        ("agents", [".agents", "skills"].as_slice()),
+        ("codex", &[".codex", "skills"]),
+        ("cursor", &[".cursor", "skills"]),
+        ("cursor", &[".cursor", "skills-cursor"]),
+        ("gemini", &[".gemini", "skills"]),
+        ("reasonix", &["AppData", "Roaming", "reasonix", "skills"]),
+    ]
+    .into_iter()
+    .filter_map(|(origin, parts)| Some((origin.to_owned(), under(parts)?)))
+    .collect();
+    let plugins = [["cache"], ["marketplaces"], ["synced"]]
+        .iter()
+        .filter_map(|leaf| under(&[".claude", "plugins", leaf[0]]))
+        .collect();
     Roots {
         own: crate::host::viv_home().ok().map(|home| home.join("skills")),
-        claude: home.as_ref().map(|h| h.join(".claude").join("skills")),
+        claude: under(&[".claude", "skills"]),
         project: workspace
             .map(|w| {
                 vec![
@@ -95,9 +124,8 @@ pub fn default_roots(workspace: Option<&Path>) -> Roots {
                 ]
             })
             .unwrap_or_default(),
-        plugins: home
-            .map(|h| vec![h.join(".claude").join("plugins").join("cache")])
-            .unwrap_or_default(),
+        extra,
+        plugins,
     }
 }
 
@@ -109,12 +137,26 @@ fn scan_flat(root: &Path, origin: &str, rank: u8, out: &mut Vec<(u8, Skill)>) {
     for entry in entries.flatten() {
         let folder = entry.path();
         let file = folder.join("SKILL.md");
+        // A project's files come from other people: a link in it could name any file of this computer, whose text would
+        // then be read out as a skill. The person's own folders may link where they like.
+        if rank == RANK_PROJECT && !stays_in_project(root, &file) {
+            continue;
+        }
         if folder.is_dir() && file.is_file() {
             let folder_name = entry.file_name().to_string_lossy().into_owned();
             if let Some(skill) = load(&file, origin, &folder_name) {
                 out.push((rank, skill));
             }
         }
+    }
+}
+
+/// Whether `file`, under the project's skill folder `root` (`<project>/.claude/skills`), is really in the project.
+fn stays_in_project(root: &Path, file: &Path) -> bool {
+    let project = root.ancestors().nth(2).unwrap_or(root);
+    match (std::fs::canonicalize(project), std::fs::canonicalize(file)) {
+        (Ok(project), Ok(file)) => file.starts_with(project),
+        _ => false,
     }
 }
 
@@ -202,8 +244,22 @@ fn collect_commands(commands_dir: &Path, plugin_root: &Path, out: &mut Vec<(u8, 
     }
 }
 
-/// The plugin a file belongs to: the first path component below the plugin root.
+/// The plugin a file belongs to: the `name` in the nearest `.claude-plugin/plugin.json` above it (inside the plugin
+/// root), else the first path component below the root.
 fn plugin_origin(plugin_root: &Path, file: &Path) -> String {
+    for dir in file.ancestors().skip(1) {
+        if !dir.starts_with(plugin_root) || dir == plugin_root {
+            break;
+        }
+        let manifest = dir.join(".claude-plugin").join("plugin.json");
+        if let Some(name) = read_capped(&manifest)
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|json| json["name"].as_str().map(clean_name))
+            .filter(|name| !name.is_empty())
+        {
+            return name;
+        }
+    }
     file.strip_prefix(plugin_root)
         .ok()
         .and_then(|rel| rel.components().next())
@@ -232,28 +288,38 @@ fn load(file: &Path, origin: &str, folder: &str) -> Option<Skill> {
         path: file.to_path_buf(),
         model_invocable: !flag(&fields, "disable-model-invocation", false),
         user_invocable: flag(&fields, "user-invocable", true),
+        category: field(&fields, "category")
+            .map(single_line)
+            .filter(|c| !c.is_empty())
+            .map(|c| truncate(&c, MAX_NAME_CHARS)),
     })
 }
 
 /// Sorts the found skills and applies the duplicate rule. Each name is taken by its first holder; a skill from
 /// another origin with the same name is kept under `<origin>:<name>` unless that name is taken too.
-fn settle(mut found: Vec<(u8, Skill)>) -> Vec<Skill> {
+pub(crate) fn settle(mut found: Vec<(u8, Skill)>) -> Vec<Skill> {
     found.sort_by(|(ra, a), (rb, b)| (ra, &a.origin, &a.name).cmp(&(rb, &b.origin, &b.name)));
-    let mut owner: HashMap<String, String> = HashMap::new();
+    let mut owner: HashMap<String, (String, String)> = HashMap::new();
     let mut kept = Vec::new();
     for (_, mut skill) in found {
         match owner.get(&skill.name).cloned() {
             None => {
-                owner.insert(skill.name.clone(), skill.origin.clone());
+                owner.insert(
+                    skill.name.clone(),
+                    (skill.origin.clone(), skill.description.clone()),
+                );
                 kept.push(skill);
             }
-            Some(holder) if holder == skill.origin => {}
+            Some((holder, text)) if holder == skill.origin || text == skill.description => {}
             Some(_) => {
                 let prefixed = clean_name(&format!("{}:{}", skill.origin, skill.name));
                 if owner.contains_key(&prefixed) {
                     continue;
                 }
-                owner.insert(prefixed.clone(), skill.origin.clone());
+                owner.insert(
+                    prefixed.clone(),
+                    (skill.origin.clone(), skill.description.clone()),
+                );
                 skill.name = prefixed;
                 kept.push(skill);
             }

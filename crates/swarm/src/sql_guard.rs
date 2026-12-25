@@ -4,7 +4,7 @@
 use vivianne_projects::model::Policy;
 use vivianne_projects::permission::{Permission, Role, grants};
 
-const SQL: &str = include_str!("../../../supabase/migrations/0003_swarm.sql");
+const SQL: &str = include_str!("../../../cloud/supabase/migrations/0003_swarm.sql");
 
 /// The lowest role that holds `permission`, as the SQL's rank (viewer is 1).
 fn rank_needed(permission: Permission) -> usize {

@@ -87,6 +87,8 @@ pub enum Item {
         title: String,
         answer: Option<bool>,
     },
+    /// A live voice call made in this thread: what was said, what it handed to the agent, and its recording.
+    Call(super::calls::Call),
     /// The agent asks the person questions. `answer` is `None` until they answer.
     Question {
         id: String,
@@ -359,7 +361,9 @@ pub fn apply(items: &mut Vec<Item>, event: &AgentEvent) -> Change {
             )));
             Change::Appended
         }
+        // Told to the app on its own, as a toast: a reminder the agent got is not part of the conversation.
         AgentEvent::Retrying { .. }
+        | AgentEvent::Nudge { .. }
         | AgentEvent::Usage { .. }
         | AgentEvent::Stopped
         | AgentEvent::Done => Change::Nothing,

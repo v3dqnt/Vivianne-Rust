@@ -53,7 +53,7 @@ pub(super) fn walk(root: &Path) -> Option<Vec<String>> {
 }
 
 /// Whether a file's name says it holds keys. Only asked outside a repository, where nothing else says so.
-fn secret_name(name: &str) -> bool {
+pub(crate) fn secret_name(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let ends = [".env", ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"];
     let whole = [

@@ -45,6 +45,26 @@ pub struct Row {
     pub author: String,
     pub updated: String,
     pub branch: String,
+    /// What the list could not say when GitHub's GraphQL was out of reach is `None`.
+    pub extra: Option<Extra>,
+}
+
+/// What a list row says of a pull request's standing, read for every row in one request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Extra {
+    pub added: i64,
+    pub removed: i64,
+    pub files: i64,
+    /// `passing`, `failing`, `running` or `none`.
+    pub checks: &'static str,
+    /// `approved`, `changes`, `required` or `none`.
+    pub decision: &'static str,
+    /// `yes`, `no` (conflicts) or `unknown`.
+    pub mergeable: &'static str,
+    /// The person was asked to review it.
+    pub requested: bool,
+    /// The person opened it.
+    pub mine: bool,
 }
 
 fn row(pr: &Value, now: i64) -> Row {
@@ -55,6 +75,7 @@ fn row(pr: &Value, now: i64) -> Row {
         author: at(pr, &["user", "login"]).to_owned(),
         updated: time::ago(s(pr, "updated_at"), now),
         branch: at(pr, &["head", "ref"]).to_owned(),
+        extra: None,
     }
 }
 
@@ -74,6 +95,8 @@ pub struct Pull {
     pub removed: i64,
     /// Markdown.
     pub body: String,
+    /// `clean`, `dirty` (conflicts), `blocked`, `behind`, `unstable`, `unknown`, as GitHub says it.
+    pub merge_state: String,
 }
 
 fn pull(pr: &Value, now: i64) -> Pull {
@@ -91,6 +114,7 @@ fn pull(pr: &Value, now: i64) -> Pull {
         added: n(pr, "additions"),
         removed: n(pr, "deletions"),
         body: s(pr, "body").to_owned(),
+        merge_state: s(pr, "mergeable_state").to_owned(),
     }
 }
 
@@ -176,15 +200,64 @@ fn part<T>(answer: Result<Value, String>, read: impl Fn(&Value) -> Vec<T>) -> Pa
     }
 }
 
+/// Who stands where after the reviews so far: the latest approval or request for changes of each person.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Verdict {
+    pub approved: Vec<String>,
+    pub changes: Vec<String>,
+}
+
+#[must_use]
+pub fn verdict(reviews: &Value) -> Verdict {
+    let mut latest: Vec<(String, &str)> = Vec::new();
+    for v in list(reviews) {
+        let state = match s(v, "state") {
+            "APPROVED" => "approved",
+            "CHANGES_REQUESTED" => "changes",
+            "DISMISSED" => "dismissed",
+            _ => continue,
+        };
+        let who = at(v, &["user", "login"]).to_owned();
+        latest.retain(|(other, _)| *other != who);
+        latest.push((who, state));
+    }
+    let of = |wanted: &str| {
+        latest
+            .iter()
+            .filter(|(_, state)| *state == wanted)
+            .map(|(who, _)| who.clone())
+            .collect()
+    };
+    Verdict {
+        approved: of("approved"),
+        changes: of("changes"),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Detail {
     pub pull: Pull,
+    pub verdict: Verdict,
     pub reviews: Part<Said>,
     pub files: Part<File>,
     pub checks: Part<Check>,
 }
 
-pub async fn open_list(root: &str, closed: bool) -> Result<Listing<Row>, String> {
+/// The pull requests, with each one's standing read in one request (GraphQL) and, when that cannot be had, the plain
+/// list without it.
+pub async fn open_list(root: &str, closed: bool) -> Result<super::pulls_graph::Page, String> {
+    if let Ok(page) = super::pulls_graph::page(root, closed).await {
+        return Ok(page);
+    }
+    let plain = plain_list(root, closed).await?;
+    Ok(super::pulls_graph::Page {
+        rows: plain.rows,
+        capped: plain.capped,
+        viewer: None,
+    })
+}
+
+async fn plain_list(root: &str, closed: bool) -> Result<Listing<Row>, String> {
     let state = if closed { "closed" } else { "open" };
     let path = format!(
         "/repos/{{repo}}/pulls?state={state}&per_page={PER_PAGE}&sort=updated&direction=desc"
@@ -221,6 +294,7 @@ pub async fn read(root: &str, number: u64) -> Result<Detail, String> {
     .await;
     Ok(Detail {
         pull: found,
+        verdict: reviews.as_ref().map(verdict).unwrap_or_default(),
         reviews: part(reviews, |v| {
             list(v).iter().map(|v| review(v, now)).collect()
         }),

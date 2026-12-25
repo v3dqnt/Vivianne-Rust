@@ -170,11 +170,14 @@ fn cap_in(dir: &Path, content: String, limit: usize) -> String {
         return content;
     }
     let total = content.len();
-    let preview = &content[..floor_boundary(&content, PREVIEW_BYTES.min(limit))];
+    // The end matters as much as the start: a command's errors and its verdict are there.
+    let part = PREVIEW_BYTES.min(limit / 4);
+    let preview = &content[..floor_boundary(&content, part)];
+    let end = &content[floor_boundary(&content, total - part)..];
     match store_in(dir, &content) {
         Ok(id) => format!(
-            "{preview}\n\n[Result too large: {total} bytes, only the first {} are shown. It is saved as tool result {id}; read more with {TOOL_NAME} (id, offset, limit).]",
-            preview.len()
+            "{preview}\n[... {} bytes left out ...]\n{end}\n\n[Result too large: {total} bytes, only its start and end are shown. It is saved as tool result {id}; read more with {TOOL_NAME} (id, offset, limit), or its matching lines with pattern.]",
+            total - preview.len() - end.len()
         ),
         Err(why) => {
             let cut = &content[..floor_boundary(&content, limit)];
@@ -258,6 +261,8 @@ mod tests {
         let big = "line\n".repeat(1000);
         let shown = cap_in(&dir, big.clone(), 1024);
         assert!(shown.len() < big.len() && shown.contains("Result too large: 5000 bytes"));
+        let log = format!("{}error: the last line", "x\n".repeat(5000));
+        assert!(cap_in(&dir, log, 1024).contains("error: the last line"));
         let id = shown
             .split("tool result ")
             .nth(1)

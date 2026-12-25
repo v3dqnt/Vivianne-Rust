@@ -78,7 +78,11 @@ impl RunCode {
 
     /// Programs that read in `root` and start from the working directory the agent has moved to.
     #[must_use]
-    pub fn with_directory(root: &Path, directory: crate::workdir::WorkingDirectory) -> Self {
+    pub fn with_directory(
+        root: &Path,
+        directory: crate::workdir::WorkingDirectory,
+        economy: crate::economy::Switch,
+    ) -> Self {
         let persistent =
             std::env::var(STATE_ENV).is_ok_and(|v| v.eq_ignore_ascii_case("persistent"));
         Self::build(
@@ -89,23 +93,36 @@ impl RunCode {
                 ExecutionMode::PerCall
             },
             directory,
+            economy,
         )
+    }
+
+    /// The switch of the experiment (`economy`) this program box follows.
+    #[must_use]
+    pub fn economy(&self) -> &crate::economy::Switch {
+        self.inner.economy()
     }
 
     /// With the execution mode chosen outright (a test's choice).
     #[must_use]
     pub fn with_mode(root: &Path, mode: ExecutionMode) -> Self {
-        Self::build(root, mode, crate::workdir::WorkingDirectory::new(root))
+        Self::build(
+            root,
+            mode,
+            crate::workdir::WorkingDirectory::new(root),
+            crate::economy::Switch::default(),
+        )
     }
 
     fn build(
         root: &Path,
         mode: ExecutionMode,
         directory: crate::workdir::WorkingDirectory,
+        economy: crate::economy::Switch,
     ) -> Self {
         let cwd = root.to_string_lossy().into_owned();
-        let mut inner = Toolbox::with_directory(root, directory);
-        inner.add(builtin::ReadTool::new(cwd.clone()));
+        let mut inner = Toolbox::with_directory(root, directory).with_economy(economy.clone());
+        inner.add(builtin::ReadTool::new(cwd.clone()).with_economy(economy));
         inner.add(builtin::LsTool::new(cwd.clone()));
         inner.add(builtin::GrepTool::new(cwd.clone()));
         inner.add(builtin::CodeSearchTool::new(cwd.clone()));

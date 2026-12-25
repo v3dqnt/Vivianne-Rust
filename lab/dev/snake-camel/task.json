@@ -1,0 +1,5 @@
+{
+  "request": "In casing.py, camel_to_snake should convert a camelCase or PascalCase name to snake_case, treating a run of capitals as one word (HTTPServerError becomes http_server_error) and keeping digits with the word before them (getHTTP2Response becomes get_http2_response). snake_to_camel should do the reverse for snake_case: keep leading and trailing underscores, collapse repeated inner underscores, and leave the rest of each word's letters alone (user_ID becomes userID).",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

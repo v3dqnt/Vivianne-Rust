@@ -1,0 +1,5 @@
+{
+  "request": "Implement slugify(title) in text.py: lowercase, keep only ASCII letters and digits, turn every run of other characters into a single hyphen, and no hyphen at either end.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

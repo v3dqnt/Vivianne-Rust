@@ -5,7 +5,7 @@ Kept on this computer only, one per repository, under `~/.viv/agent/edit-history
 
 - `store.rs`: the append-only log and the contents beside it, with a format number, a lock for writers and a size cap.
 - `guard.rs`: which files may be read at all (never ignored or linked ones, nor secrets outside a repository), and
-  which folders may have a history.
+  which folders may have a history. Its `secret_name` is also what the review code uses to leave a file that holds keys out of what a model is shown.
 - `project.rs`: one project's history, and the rule for what counts as a change.
 - `record.rs`: a `Turn`: what the agent loop does around tool calls and at a run's two ends.
 - `attribution.rs`: who a change is put down to, the one place that decides it.

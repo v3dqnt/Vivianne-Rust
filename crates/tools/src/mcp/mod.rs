@@ -9,6 +9,7 @@
 // ponytail: the old app's MCP client, ported as it was; these are style lints it was not written against.
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
+mod media;
 pub mod oauth;
 pub mod transport;
 

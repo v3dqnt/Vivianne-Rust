@@ -7,8 +7,6 @@
 use serde_json::Value;
 use vivianne_core::ToolCall;
 
-/// Consecutive identical calls that draw a reminder: the first gently, the later ones in detail.
-const THRESHOLDS: [usize; 3] = [3, 5, 8];
 /// Characters of the arguments a detailed reminder shows.
 const PREVIEW_CHARS: usize = 500;
 
@@ -64,10 +62,12 @@ impl Repeats {
             self.count = 1;
         }
         let count = self.count;
-        if !THRESHOLDS.contains(&count) {
+        // Consecutive identical calls that draw a reminder: the first gently, the later ones in detail.
+        let thresholds = vivianne_lab::harness().repeats.thresholds;
+        if !thresholds.contains(&count) {
             return None;
         }
-        Some(if count == THRESHOLDS[0] {
+        Some(if count == thresholds[0] {
             format!("\n\n{GENTLE}")
         } else {
             format!(

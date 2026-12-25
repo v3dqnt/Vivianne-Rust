@@ -3,6 +3,10 @@
 export interface NativeChat {
   send(json: string): string
   cancel(): void
+  /** Says a queued message to the run now. `false` if it could not be. */
+  readNow(id: number): boolean
+  /** Takes a queued message back. */
+  unqueue(id: number): boolean
   answer(id: string, allow: boolean): boolean
   /** `null` once taken, else why the answer was refused; the question stays open. */
   answerQuestions(id: string, answer: string): string | null
@@ -23,6 +27,7 @@ export interface NativeChat {
   planReady(): boolean
   leavePlan(): void
   approvePlan(thinking: string): void
+  saveCall(call: string): string
   lookUpModels(): void
   models(): string
   selectModel(provider: string, id: string, agentModel?: string): void
@@ -75,6 +80,8 @@ export const native = require('../../native/vivianne.node') as {
   attachedFiles(paths: string[]): Promise<string>
   shutdown(): void
   watchWindow(): void
+  showWindow(): boolean
+  recordCrash(message: string, location: string, backtrace: string): void
   openChat(workspace: string, onUpdates: (json: string) => void): NativeChat
   openApp(workspace: string, onUpdates: (json: string) => void): NativeApp
   updateStatus(): string
@@ -89,6 +96,8 @@ export const native = require('../../native/vivianne.node') as {
   setArchiveOldThreads(on: boolean): Promise<string>
   restoreArchivedThread(id: string): Promise<string>
   setReflectOnUse(on: boolean): Promise<string>
+  setEconomyTools(on: boolean): Promise<string>
+  setToolProfile(profile: string): Promise<string>
   setHivemind(on: boolean): Promise<string>
   setHivemindModel(text: string): Promise<string>
   exportHivemind(): string
@@ -145,6 +154,7 @@ export const native = require('../../native/vivianne.node') as {
   computerPage(): string
   setComputer(on: boolean): Promise<string>
   setComputerAuto(on: boolean): void
+  setComputerShortcut(keys: string): void
   findComputerRelease(): Promise<string>
   installComputer(version: string): Promise<string>
   checkComputer(): Promise<string>
@@ -182,11 +192,21 @@ export const native = require('../../native/vivianne.node') as {
   installViv(target: string): Promise<string>
   autoImport(workspace: string): Promise<string>
   autoImportOn(): boolean
+  /** Whether the first-run walk-through is over. */
+  onboarded(): boolean
+  githubConfigured(): boolean
+  githubAccount(): Promise<string>
+  githubBegin(): Promise<string>
+  githubFinish(): Promise<string>
+  githubCancel(): void
+  githubSignOut(): Promise<string>
+  setOnboarded(done: boolean): void
   setAutoImport(on: boolean): void
   agentSessions(agent: string, workspace: string): Promise<string>
   importSession(agent: string, session: string, title: string, workspace: string): Promise<string>
   sharingPage(): Promise<string>
   skillsPage(workspace?: string | null): string
+  skillsSearch(workspace: string | null, query: string): string
   setSkillEnabled(name: string, on: boolean): void
   setSharing(on: boolean): Promise<string>
   setReportAddress(address: string): Promise<string>
@@ -267,7 +287,7 @@ export const native = require('../../native/vivianne.node') as {
     preview(link: string): string
     join(name: string, link: string): Promise<string>
   }
-  NativeExplore: new () => { page(): string; crowd(): string; run(command: string): Promise<string>; question(action: string): string }
+  NativeExplore: new () => { page(): string; crowd(): string; people(): string; run(command: string): Promise<string>; question(action: string): string }
   usageVersion(): number
   openTrace(thread: string): {
     refresh(running: boolean): Promise<string>
@@ -344,4 +364,9 @@ export const native = require('../../native/vivianne.node') as {
   machineOpenPane(machine: string, workspace: string, command: string): string
   machineType(machine: string, pane: string, line: string): void
   machineClosePane(machine: string, pane: string): void
+  startVoice(kind: string, onEvent: (json: string) => void): void
+  stopVoice(): void
+  answerVoice(callId: string, text: string): void
+  voiceRunning(): boolean
+  reportVoice(text: string): void
 }

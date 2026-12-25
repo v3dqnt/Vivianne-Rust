@@ -40,6 +40,7 @@ verification nudge.
 
 - `thread_tools.rs`: `list_threads` and `read_thread`, read-only, limited to the project's own saved conversations.
 - `watch/`: the watch, nudges from cheap checks and System One models (prove a claim, stuck, weakened tests); see its README.
+- `profiler/`: sorts each request (bug fix, migration, presentation, email, proof…), trims the tools to fit it, and pulls fitting nudges and checks from a library; see its README.
   Offered to coding agents over MCP.
 - `config.rs`: settings in layers (flag, environment, settings.json, the repository's `.viv.json` with repo-safe fields only, default), each with its origin.
 - `config/`: `stored.rs`, the shell command's default timeout and the subagent limit, read from settings.json only and kept within their ranges.
@@ -48,5 +49,6 @@ verification nudge.
 ## Boundary and checks
 
 - **May depend on** (R1.1, `scripts/check-boundaries.sh`): `core`, `ai`, `providers`, `tools`, `attachments`.
+- **Attachments:** an agent sends pictures only with a store in place (`attachments::equip`, `default_store` under `~/.viv`); `Agent::with_vision` says which models take them. What a tool saw (`seen.rs`) is private like desktop tool results and is not kept in saved threads.
 - **State it owns** (R1.6): saved threads (`~/.viv/agent/threads/<id>.json`), settings layers, agent profiles, run checkpoints (hidden git refs in the project) and the task ledger.
 - **Check it:** `cargo test -p vivianne-runtime` and `cargo clippy -p vivianne-runtime --all-targets`. Tests read no real `~/.viv` and need no network (R7.3).

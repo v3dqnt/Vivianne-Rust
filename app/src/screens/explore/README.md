@@ -7,6 +7,8 @@ Shared projects, drawn as a marketplace on Home's Discover tab. What strangers w
 | `Explore.tsx` | the marketplace, on its own or inside Home; signing in and the questions asked first |
 | `Account.tsx` | the service and who is signed in |
 | `Front.tsx` | the directory as a grid with one project shown wide, and the projects you joined |
+| `PeopleView.tsx` | the People search by username, one person's page with their projects, add friend (messaging waits for the inbox) |
+| `YouView.tsx` | your own page: picture, banner, bio, friends and requests, and the projects you are in |
 | `Market.tsx` | a project's tile, its card, the wide card and the grid |
 | `ProjectView.tsx` | one project, with the bar for unpublished changes |
 | `ProjectForm.tsx` | writing or changing one, laid out as the page it becomes |

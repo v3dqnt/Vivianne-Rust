@@ -24,6 +24,8 @@ const SCROLLBACK_LINES: usize = 10_000;
 const POLL: Duration = Duration::from_millis(50);
 /// Output quiet this long after an input means the program is waiting.
 const IDLE: Duration = Duration::from_secs(3);
+/// How long the output must be quiet when the prompt is back: the command is over.
+const AT_PROMPT: Duration = Duration::from_millis(150);
 /// A program that has said nothing at all yet is given this much longer before it counts as idle.
 const FIRST_OUTPUT: Duration = Duration::from_secs(10);
 const SEND_TIMEOUT: Duration = Duration::from_secs(30);
@@ -102,6 +104,8 @@ pub struct Session {
     input: EventLoopSender,
     /// Held while a send waits: one at a time.
     busy: AtomicBool,
+    /// The shell's prompt, as its last line read when it was first ready.
+    prompt: Mutex<Option<String>>,
 }
 
 impl std::fmt::Debug for Session {
@@ -128,6 +132,11 @@ fn blanked() -> HashMap<String, String> {
         .filter(|name| vivianne_sandbox::env::withheld(name.as_ref()))
         .map(|name| (name, String::new()))
         .collect()
+}
+
+fn is_prompt(line: &str, known: Option<&str>) -> bool {
+    (line.starts_with("PS ") && line.ends_with('>') && !line.contains("> "))
+        || known.is_some_and(|known| line == known && known.ends_with(['>', '$', '#', '%']))
 }
 
 impl Session {
@@ -166,6 +175,7 @@ impl Session {
             seen,
             input,
             busy: AtomicBool::new(false),
+            prompt: Mutex::new(None),
         })
     }
 
@@ -196,6 +206,9 @@ impl Session {
             let answered = lock(&self.seen.last_output).filter(|at| *at >= since);
             match answered {
                 Some(at) if at.elapsed() >= IDLE => return Wait::InferredIdle,
+                Some(at) if at.elapsed() >= AT_PROMPT && self.at_prompt() => {
+                    return Wait::InferredIdle;
+                }
                 None if since.elapsed() >= FIRST_OUTPUT => return Wait::InferredIdle,
                 _ => {}
             }
@@ -203,6 +216,20 @@ impl Session {
                 return Wait::Timeout;
             }
         }
+    }
+
+    /// Whether the last line is the shell waiting for a command. PowerShell's prompt is known by its form; any other
+    /// is the last line seen when the shell was first ready, if it ends as prompts do.
+    fn at_prompt(&self) -> bool {
+        let Some(last) = self.lines(false).pop() else {
+            return false;
+        };
+        is_prompt(&last, lock(&self.prompt).as_deref())
+    }
+
+    /// Notes the prompt once the shell is ready.
+    pub fn learn_prompt(&self) {
+        *lock(&self.prompt) = self.lines(false).pop();
     }
 
     fn lines(&self, from_history: bool) -> Vec<String> {
@@ -246,5 +273,20 @@ impl Drop for Session {
     fn drop(&mut self) {
         // Closing the pseudo terminal ends what is attached to it.
         let _ = self.input.send(Msg::Shutdown);
+    }
+}
+
+#[cfg(test)]
+mod prompt_tests {
+    use super::is_prompt;
+
+    #[test]
+    fn only_a_shell_waiting_for_a_command_is_at_its_prompt() {
+        assert!(is_prompt(r"PS C:\work\app>", None));
+        assert!(!is_prompt(r"PS C:\work\app> cargo test", None));
+        assert!(!is_prompt(">>", None), "a command that is not finished");
+        assert!(is_prompt("me@pc:~$", Some("me@pc:~$")));
+        assert!(!is_prompt("price: 5$", Some("me@pc:~$")));
+        assert!(!is_prompt("Password:", Some("Password:")));
     }
 }

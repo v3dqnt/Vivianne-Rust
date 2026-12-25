@@ -1,15 +1,18 @@
 // One open thread as the screen sees it. Rust sends what changed; this keeps it, so a thread that is not on screen
 // misses nothing.
-import type { openApp, AgentModels, AskAnswer, Asked, Taken, AttachedFile, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
+import type { openApp, QueuedMessage, AgentModels, AskAnswer, Asked, Taken, AttachedFile, CallRecord, ChatUpdate, Choices, Controls, Figures, Item, ModelChoice, Suggestion, Thinking } from '../../bridge'
 import { createState } from '../../ui/state'
 import { DEBUG_COMMAND, debugItems } from './debugThread'
 
 type Bridged = NonNullable<ReturnType<ReturnType<typeof openApp>['thread']>>
 
 /** What a thread's screen asks of the conversation. */
+/** How long a message said for a voice may wait for its run to begin. */
+const ASK_STARTS = 10_000
+
 export type Calls = Pick<
   Bridged,
-  'items' | 'controls' | 'send' | 'cancel' | 'answer' | 'answerQuestions' | 'setMode' | 'setSandbox' | 'setTeam' | 'teamOffNeedsOk' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'undoPreview' | 'undoDiff' | 'undoApply' | 'planReady' | 'approvePlan' | 'leavePlan' | 'choices' | 'attached' | 'agentModels' | 'setAgentModel' | 'forgetMemory' | 'rememberComposer' | 'restoreComposer'
+  'items' | 'controls' | 'send' | 'cancel' | 'readNow' | 'unqueue' | 'answer' | 'answerQuestions' | 'setMode' | 'setSandbox' | 'setTeam' | 'teamOffNeedsOk' | 'lookUpModels' | 'models' | 'selectModel' | 'suggest' | 'command' | 'undoLastRun' | 'signedIn' | 'rewind' | 'undoPreview' | 'undoDiff' | 'undoApply' | 'planReady' | 'approvePlan' | 'leavePlan' | 'saveCall' | 'choices' | 'attached' | 'agentModels' | 'setAgentModel' | 'forgetMemory' | 'rememberComposer' | 'restoreComposer'
 >
 
 export interface CardState {
@@ -39,6 +42,8 @@ export interface ThreadState {
   thinking: Thinking
   /** What is in the message box. */
   draft: string
+  /** What was said during the turn, waiting for it to end. */
+  queued: QueuedMessage[]
   /** The files that go with the next message. */
   attachments: string[]
   /** The name and size of each file ever attached here, by its path. */
@@ -66,7 +71,19 @@ export interface ThreadState {
   /** Goes up each time the caret is to be put in the message box. */
   focus: number
   problem: string | null
+  /** What the agent's own checks told it lately, shown as toasts until they time out or are closed. */
+  nudges: Nudge[]
 }
+
+export interface Nudge {
+  id: number
+  from: string
+  text: string
+}
+
+/** How long a nudge toast stays up. */
+const NUDGE_SHOWN = 10_000
+let nudgeIds = 0
 
 /** How long typing rests before the box is kept for the next launch. */
 const KEEP_AFTER = 400
@@ -78,8 +95,8 @@ const LOOKS = 100
 /** `front` is called when the thread asks to be looked at, as after a click on its notification. */
 export function createThreadStore(chat: Calls, copy: (text: string) => Promise<void>, front?: () => void) {
   const state = createState<ThreadState>({
-    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), choices: null, model: null, provider: null, thinking: 'medium', draft: '', agent: null, attachments: [], files: {}, quotes: [], revealed: [], flipped: [], cards: {}, back: 0, focus: 0,
-    offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null,
+    items: chat.items(), running: false, since: null, retry: null, controls: chat.controls(), choices: null, model: null, provider: null, thinking: 'medium', draft: '', agent: null, queued: [], attachments: [], files: {}, quotes: [], revealed: [], flipped: [], cards: {}, back: 0, focus: 0,
+    offered: [], at: 0, picker: null, figures: null, undoable: false, signIn: null, asking: null, problem: null, nudges: [],
   })
   const { get, change } = state
   let typed = 0
@@ -163,6 +180,12 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
       else if (update.kind === 'changes') next.undoable = update.value.undoable
       else if (update.kind === 'sign_in') next.signIn = update.value
       else if (update.kind === 'front') front?.()
+      else if (update.kind === 'queue') next.queued = update.value
+      else if (update.kind === 'nudge') {
+        const id = ++nudgeIds
+        next.nudges = [...(next.nudges ?? get().nudges), { id, ...update.value }].slice(-3)
+        setTimeout(() => change({ nudges: get().nudges.filter(n => n.id !== id) }), NUDGE_SHOWN)
+      }
     }
     change({ ...next, items })
     // The agent lists its models when it starts, so they are read again once a run ends.
@@ -254,6 +277,53 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
       send()
     },
     stop: () => attempt(() => chat.cancel()),
+    /** Shows a problem in the box. */
+    fail: (message: string) => change({ problem: message }),
+    /** Says `text` to the agent as a message and gives back what it answered to that message once its run ends: how a voice asks for work. A message that waits for a run under way waits for the run after it too. */
+    ask(text: string): Promise<string> {
+      return new Promise(resolve => {
+        const wasRunning = get().running
+        const from = get().items.length
+        let taken = 'nothing' as Taken
+        attempt(() => void (taken = chat.send({ text, quotes: [], attachments: [], thinking: get().thinking })))
+        if (taken === 'nothing') return resolve(get().problem ?? 'Vivianne could not take that request.')
+        // 0: the run under way must end first; 1: its own run has not begun; 2: it runs.
+        let phase = wasRunning && taken === 'words' ? 0 : 1
+        const answer = () => {
+          const items = get().items.slice(from)
+          const last = [...items].reverse().find(item => item.kind === 'assistant')?.value as string | undefined
+          const alerts = items.filter(item => item.kind === 'alert').map(item => (item.value as [string, string])[1])
+          const waiting = items.some(item => (item.kind === 'approval' && item.value.answer === null) || (item.kind === 'question' && item.value.answer === null))
+          const note = waiting ? ' It is waiting for the person to answer a question or approve something on screen.' : ''
+          return `${last ?? alerts.at(-1) ?? 'The agent finished without saying anything.'}${note}`
+        }
+        const off = state.subscribe(() => {
+          const running = get().running
+          if (phase === 0 && !running) phase = 1
+          else if (phase === 1 && running) phase = 2
+          else if (phase === 2 && !running) {
+            off()
+            clearTimeout(giveUp)
+            resolve(answer())
+          }
+        })
+        // A run that never starts (the message was refused after being taken) must not leave the voice waiting.
+        const giveUp = setTimeout(() => {
+          if (phase === 2 || phase === 0) return
+          off()
+          resolve(answer() || 'The agent did not start on that request.')
+        }, ASK_STARTS)
+      })
+    },
+    /** The models that can be picked now. */
+    models: (): ModelChoice[] => chat.models(),
+    /** Asks the providers for their models; they arrive in `models`. */
+    lookUp: () => attempt(() => chat.lookUpModels()),
+    /** Says a waiting message to the agent now, instead of when the turn ends. */
+    readNow: (id: number) => attempt(() => void chat.readNow(id)),
+    /** Takes a waiting message back. */
+    unqueue: (id: number) => attempt(() => void chat.unqueue(id)),
+    dismissNudge: (id: number) => change({ nudges: get().nudges.filter(n => n.id !== id) }),
     answer: (id: string, allow: boolean) => attempt(() => void chat.answer(id, allow)),
     /** Sends the person's answers to the agent's questions. `null` once taken, else why it was refused. */
     answerQuestions: (id: string, answer: AskAnswer): string | null => chat.answerQuestions(id, answer),
@@ -264,6 +334,8 @@ export function createThreadStore(chat: Calls, copy: (text: string) => Promise<v
       else attempt(() => chat.setSandbox(mode))
     },
     leavePlan: () => attempt(() => chat.leavePlan()),
+    /** Keeps a finished live call in the thread; it shows up as an entry. */
+    saveCall: (call: CallRecord) => attempt(() => void chat.saveCall(call)),
     pickAgentModel(id: string) {
       const agent = get().agent
       const picked = agent?.models.find(model => model.id === id)

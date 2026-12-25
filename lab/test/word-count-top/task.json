@@ -1,0 +1,5 @@
+{
+  "request": "Add a --top N option to wc.py that prints the N most common words of the file as \"word count\" lines, most common first, ties in alphabetical order. Words are lowercased runs of letters. Without --top it should keep working as it does now.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

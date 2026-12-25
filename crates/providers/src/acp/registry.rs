@@ -240,6 +240,9 @@ fn from_registry(agent: &Value) -> Option<Harness> {
     } else {
         return binary::from_registry(agent, on_path);
     };
+    if !is_package(package) {
+        return None;
+    }
     let extra: Vec<String> = extra
         .and_then(Value::as_array)
         .into_iter()
@@ -277,6 +280,35 @@ fn from_registry(agent: &Value) -> Option<Harness> {
         download: None,
         id,
     })
+}
+
+/// Whether the registry's word for a package is a published package's name and version and nothing else: not an option to
+/// npx, an address, a path or a git repository, any of which would run what is found there.
+fn is_package(spec: &str) -> bool {
+    let (name, version) = super::install::split_package(spec);
+    let part = |text: &str| {
+        !text.is_empty()
+            && text.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~'))
+    };
+    let named = match name.strip_prefix('@') {
+        Some(scoped) => scoped
+            .split_once('/')
+            .is_some_and(|(scope, name)| part(scope) && part(name)),
+        None => part(&name),
+    };
+    let versioned = version.is_none_or(|v| {
+        !v.is_empty()
+            && v.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '+'))
+    });
+    // uvx writes a version as `name==1.2.3`.
+    named && versioned
+        || spec
+            .split_once("==")
+            .is_some_and(|(n, v)| part(n) && part(v))
 }
 
 fn fallback() -> Vec<Harness> {
@@ -455,6 +487,33 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn only_a_published_packages_name_is_run() {
+        for good in [
+            "@scope/agent@1.2.3",
+            "agent",
+            "agent@2.0.0-beta.1",
+            "kimi-cli==1.4.0",
+        ] {
+            assert!(is_package(good), "{good}");
+        }
+        for bad in [
+            "-c",
+            "--call=x",
+            "git+https://x/y",
+            "https://x/y.tgz",
+            "../here",
+            "a/b",
+            "@s/n@https://x",
+            "a b",
+            "",
+            "@/x",
+            "a@",
+        ] {
+            assert!(!is_package(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn registry_entries_become_commands_and_binary_only_ones_are_left_out() {

@@ -13,20 +13,22 @@
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use futures::StreamExt;
-use serde_json::{json, Value};
 use crate::events::Events;
+use futures::StreamExt;
+use serde_json::{Value, json};
 
 use crate::ai::api::openai_prompt_cache::clamp_openai_prompt_cache_key;
 use crate::ai::api::openai_shared::{
-    parse_sse_data, resolve_api_key, ResponsesContent, ResponsesInputContent, ResponsesInputItem,
-    ResponsesReasoning, ResponsesRequest, ResponsesStreamEvent, ResponsesTool,
+    ResponsesContent, ResponsesInputContent, ResponsesInputItem, ResponsesReasoning,
+    ResponsesRequest, ResponsesStreamEvent, ResponsesTool, parse_sse_data, resolve_api_key,
 };
-use crate::ai::api::transform_messages::{transform_messages, TransformOptions};
+use crate::ai::api::transform_messages::{TransformOptions, transform_messages};
 use crate::ai::types::{
     AssistantMessage, Context, CostBreakdown, MessageContent, StreamTokenEvent, ToolCall, Usage,
 };
-use crate::ai::utils::{format_provider_error, normalize_provider_error, strip_leaked_tool_call_json};
+use crate::ai::utils::{
+    format_provider_error, normalize_provider_error, strip_leaked_tool_call_json,
+};
 
 // ─── Options ────────────────────────────────────────────────────────────────
 
@@ -75,12 +77,14 @@ fn build_input_items(context: &Context) -> Vec<ResponsesInputItem> {
                             MessageContent::Text { text } => {
                                 Some(ResponsesInputContent::InputText { text: text.clone() })
                             }
-                            MessageContent::Image { url, base64, media_type } => {
-                                Some(ResponsesInputContent::InputImage {
-                                    detail: "auto".to_string(),
-                                    image_url: image_data_url(url, base64, media_type),
-                                })
-                            }
+                            MessageContent::Image {
+                                url,
+                                base64,
+                                media_type,
+                            } => Some(ResponsesInputContent::InputImage {
+                                detail: "auto".to_string(),
+                                image_url: image_data_url(url, base64, media_type),
+                            }),
                             _ => None,
                         })
                         .collect();
@@ -159,7 +163,12 @@ fn build_input_items(context: &Context) -> Vec<ResponsesInputItem> {
                     .content_blocks
                     .iter()
                     .filter_map(|b| {
-                        if let MessageContent::Image { url, base64, media_type } = b {
+                        if let MessageContent::Image {
+                            url,
+                            base64,
+                            media_type,
+                        } = b
+                        {
                             Some(ResponsesInputContent::InputImage {
                                 detail: "auto".to_string(),
                                 image_url: image_data_url(url, base64, media_type),
@@ -188,7 +197,11 @@ fn build_input_items(context: &Context) -> Vec<ResponsesInputItem> {
     out
 }
 
-fn image_data_url(url: &Option<String>, base64: &Option<String>, media_type: &Option<String>) -> String {
+fn image_data_url(
+    url: &Option<String>,
+    base64: &Option<String>,
+    media_type: &Option<String>,
+) -> String {
     if let (Some(mt), Some(b64)) = (media_type, base64) {
         format!("data:{};base64,{}", mt, b64)
     } else {
@@ -204,7 +217,10 @@ fn build_responses_tools(tools: &[Value]) -> Vec<ResponsesTool> {
         .iter()
         .filter_map(|t| {
             let name = t.get("name")?.as_str()?.to_string();
-            let description = t.get("description").and_then(|d| d.as_str()).map(String::from);
+            let description = t
+                .get("description")
+                .and_then(|d| d.as_str())
+                .map(String::from);
             let parameters = t
                 .get("parameters")
                 .or_else(|| t.get("input_schema"))
@@ -235,10 +251,18 @@ fn build_request_body(
         .map(|t| build_responses_tools(t))
         .filter(|t| !t.is_empty());
 
-    let reasoning = options.reasoning_effort.as_ref().map(|effort| ResponsesReasoning {
-        effort: Some(effort.clone()),
-        summary: Some(options.reasoning_summary.clone().unwrap_or_else(|| "auto".to_string())),
-    });
+    let reasoning = options
+        .reasoning_effort
+        .as_ref()
+        .map(|effort| ResponsesReasoning {
+            effort: Some(effort.clone()),
+            summary: Some(
+                options
+                    .reasoning_summary
+                    .clone()
+                    .unwrap_or_else(|| "auto".to_string()),
+            ),
+        });
     let include = if reasoning.is_some() {
         Some(vec!["reasoning.encrypted_content".to_string()])
     } else {
@@ -309,7 +333,11 @@ pub async fn stream_responses(
         err_msg
     };
 
-    let api_key = match resolve_api_key(provider, options.api_key.as_deref(), options.headers.as_ref()) {
+    let api_key = match resolve_api_key(
+        provider,
+        options.api_key.as_deref(),
+        options.headers.as_ref(),
+    ) {
         Ok(k) => k,
         Err(e) => return emit_err(&e),
     };
@@ -358,9 +386,14 @@ pub async fn stream_responses(
     let status = response.status();
 
     if !status.is_success() {
-        let body_text = response.text().await.unwrap_or_default();
-        let norm = normalize_provider_error(Some(status.as_u16()), Some(body_text), format!("HTTP {}", status));
-        let msg = format_provider_error(&norm, Some("OpenAI API error"));
+        let wait = crate::ai::http::wait_said(response.headers());
+        let body_text = crate::ai::http::error_text(response).await;
+        let norm = normalize_provider_error(
+            Some(status.as_u16()),
+            Some(body_text),
+            format!("HTTP {}", status),
+        );
+        let msg = format_provider_error(&norm, Some("OpenAI API error")) + &wait;
         return emit_err(&msg);
     }
 
@@ -383,7 +416,7 @@ pub async fn stream_responses(
     };
 
     let mut byte_stream = response.bytes_stream();
-    let mut buffer = String::new();
+    let mut lines = super::stream_lines::StreamLines::default();
 
     loop {
         match byte_stream.next().await {
@@ -394,14 +427,7 @@ pub async fn stream_responses(
                 break;
             }
             Some(Ok(chunk)) => {
-                if let Ok(text) = std::str::from_utf8(&chunk) {
-                    buffer.push_str(text);
-                }
-
-                while let Some(newline_pos) = buffer.find('\n') {
-                    let line = buffer[..newline_pos].to_string();
-                    buffer.drain(..=newline_pos);
-
+                for line in lines.push(&chunk) {
                     if let Some(data) = parse_sse_data(&line) {
                         // An event that does not parse is skipped; the stream goes on.
                         if let Ok(event) = serde_json::from_str::<ResponsesStreamEvent>(data) {
@@ -467,11 +493,22 @@ fn process_event(
                 );
             }
         }
-        ResponsesStreamEvent::OutputItemDone { item: Some(item), .. } => {
+        ResponsesStreamEvent::OutputItemDone {
+            item: Some(item), ..
+        } => {
             if item.get("type").and_then(|t| t.as_str()) == Some("function_call") {
-                let call_id = item.get("call_id").and_then(|v| v.as_str()).unwrap_or_default();
-                let name = item.get("name").and_then(|v| v.as_str()).unwrap_or_default();
-                let args_str = item.get("arguments").and_then(|v| v.as_str()).unwrap_or("{}");
+                let call_id = item
+                    .get("call_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let name = item
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let args_str = item
+                    .get("arguments")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("{}");
                 let arguments = serde_json::from_str(args_str)
                     .unwrap_or_else(|_| Value::Object(Default::default()));
                 state.tool_calls.push(ToolCall {
@@ -482,7 +519,9 @@ fn process_event(
                 });
             }
         }
-        ResponsesStreamEvent::ResponseCompleted { response: Some(resp) } => {
+        ResponsesStreamEvent::ResponseCompleted {
+            response: Some(resp),
+        } => {
             if let Some(ref usage) = resp.usage {
                 let input = usage.input_tokens.unwrap_or(0);
                 let output_tokens = usage.output_tokens.unwrap_or(0);
@@ -512,7 +551,11 @@ fn process_event(
         }
         ResponsesStreamEvent::Error { message, .. } => {
             state.stop_reason = "error".to_string();
-            state.error_message = Some(message.clone().unwrap_or_else(|| "Unknown error from Responses API".to_string()));
+            state.error_message = Some(
+                message
+                    .clone()
+                    .unwrap_or_else(|| "Unknown error from Responses API".to_string()),
+            );
         }
         _ => {}
     }
@@ -541,7 +584,9 @@ fn finalize_output(output: &mut AssistantMessage, state: &StreamState) {
     // tool call item.
     let final_text = strip_leaked_tool_call_json(&final_text);
     if !final_text.is_empty() {
-        output.content.push(MessageContent::Text { text: final_text });
+        output
+            .content
+            .push(MessageContent::Text { text: final_text });
     }
 
     for tc in &state.tool_calls {
@@ -578,7 +623,11 @@ mod tests {
     use crate::ai::types::Message;
 
     fn ctx_with_system(sp: &str) -> Context {
-        Context { messages: vec![], system_prompt: Some(sp.to_string()), tools: None }
+        Context {
+            messages: vec![],
+            system_prompt: Some(sp.to_string()),
+            tools: None,
+        }
     }
 
     #[test]
@@ -586,7 +635,10 @@ mod tests {
         let ctx = ctx_with_system("You are a helpful assistant.");
         let options = OpenAIResponsesOptions::default();
         let body = build_request_body("gpt-5", &ctx, &options);
-        assert_eq!(body.instructions.as_deref(), Some("You are a helpful assistant."));
+        assert_eq!(
+            body.instructions.as_deref(),
+            Some("You are a helpful assistant.")
+        );
         assert!(body.input.is_empty());
     }
 
@@ -632,7 +684,10 @@ mod tests {
         assert_eq!(items.len(), 2);
         match &items[0] {
             ResponsesInputItem::Raw(v) => {
-                assert_eq!(v.get("type").and_then(|t| t.as_str()), Some("function_call"));
+                assert_eq!(
+                    v.get("type").and_then(|t| t.as_str()),
+                    Some("function_call")
+                );
                 assert_eq!(v.get("call_id").and_then(|t| t.as_str()), Some("call_123"));
                 assert_eq!(v.get("name").and_then(|t| t.as_str()), Some("read_file"));
             }
@@ -646,13 +701,17 @@ mod tests {
         ctx.messages.push(Message {
             role: "toolResult".to_string(),
             tool_call_id: Some("call_123".to_string()),
-            content_blocks: vec![MessageContent::Text { text: "file contents".to_string() }],
+            content_blocks: vec![MessageContent::Text {
+                text: "file contents".to_string(),
+            }],
             ..Default::default()
         });
         let items = build_input_items(&ctx);
         assert_eq!(items.len(), 1);
         match &items[0] {
-            ResponsesInputItem::FunctionCallOutput { call_id, output, .. } => {
+            ResponsesInputItem::FunctionCallOutput {
+                call_id, output, ..
+            } => {
                 assert_eq!(call_id, "call_123");
                 assert_eq!(output, "file contents");
             }
@@ -704,20 +763,43 @@ mod tests {
         assert_eq!(state.tool_calls.len(), 1);
         assert_eq!(state.tool_calls[0].id, "call_abc");
         assert_eq!(state.tool_calls[0].name, "read_file");
-        assert_eq!(state.tool_calls[0].arguments.get("path").and_then(|v| v.as_str()), Some("foo.txt"));
+        assert_eq!(
+            state.tool_calls[0]
+                .arguments
+                .get("path")
+                .and_then(|v| v.as_str()),
+            Some("foo.txt")
+        );
     }
 
     // process_event() emits Tauri events via Events, which isn't
     // constructible in a unit test; this thin wrapper duplicates only the
     // OutputItemDone branch so the parsing/finalization logic gets covered
     // without needing a real app handle.
-    fn process_event_for_test(event: &ResponsesStreamEvent, state: &mut StreamState, _output: &mut AssistantMessage) {
-        if let ResponsesStreamEvent::OutputItemDone { item: Some(item), .. } = event {
+    fn process_event_for_test(
+        event: &ResponsesStreamEvent,
+        state: &mut StreamState,
+        _output: &mut AssistantMessage,
+    ) {
+        if let ResponsesStreamEvent::OutputItemDone {
+            item: Some(item), ..
+        } = event
+        {
             if item.get("type").and_then(|t| t.as_str()) == Some("function_call") {
-                let call_id = item.get("call_id").and_then(|v| v.as_str()).unwrap_or_default();
-                let name = item.get("name").and_then(|v| v.as_str()).unwrap_or_default();
-                let args_str = item.get("arguments").and_then(|v| v.as_str()).unwrap_or("{}");
-                let arguments = serde_json::from_str(args_str).unwrap_or_else(|_| Value::Object(Default::default()));
+                let call_id = item
+                    .get("call_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let name = item
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let args_str = item
+                    .get("arguments")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("{}");
+                let arguments = serde_json::from_str(args_str)
+                    .unwrap_or_else(|_| Value::Object(Default::default()));
                 state.tool_calls.push(ToolCall {
                     id: call_id.to_string(),
                     name: name.to_string(),

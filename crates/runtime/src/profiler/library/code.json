@@ -1,0 +1,557 @@
+[
+ {
+  "id": "bugfix-reproduce",
+  "for": [
+   "bugfix"
+  ],
+  "on": "start",
+  "say": "Reproduce the failure first (a failing test or the exact command), so you can prove the fix later.",
+  "weight": 5
+ },
+ {
+  "id": "bugfix-root-cause",
+  "for": [
+   "bugfix"
+  ],
+  "on": "start",
+  "say": "Find the cause before changing code: read the stack trace and the code it names. Don't silence the error, catch it broadly, add a sleep or loosen a check.",
+  "weight": 4
+ },
+ {
+  "id": "bugfix-smallest",
+  "for": [
+   "bugfix"
+  ],
+  "on": "start",
+  "say": "Make the smallest change that fixes the cause. Leave unrelated cleanups out of a bug fix.",
+  "weight": 3
+ },
+ {
+  "id": "bugfix-regression-test",
+  "for": [
+   "bugfix"
+  ],
+  "on": "edit",
+  "say": "Add or update a test that fails without your fix and passes with it.",
+  "weight": 4,
+  "unless": {
+   "ran": "test_|_test|\\.test\\.|\\.spec\\.|/tests?/"
+  },
+  "if": [
+   {
+    "lines": 15
+   }
+  ]
+ },
+ {
+  "id": "bugfix-prove-fixed",
+  "for": [
+   "bugfix"
+  ],
+  "on": "finish",
+  "say": "You haven't shown the fix works: run the reproduction or the tests that cover it, and say what they showed.",
+  "weight": 5,
+  "unless": {
+   "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradle(w)? test|phpunit|ctest)\\b"
+  }
+ },
+ {
+  "id": "bugfix-same-bug-elsewhere",
+  "for": [
+   "bugfix"
+  ],
+  "on": "finish",
+  "say": "Check whether the same mistake exists in similar code nearby, and say so if it does."
+ },
+ {
+  "id": "bugfix-fail-read",
+  "for": [
+   "bugfix"
+  ],
+  "on": "fail",
+  "say": "Read the whole error before retrying; change one thing at a time.",
+  "weight": 3
+ },
+ {
+  "id": "feature-conventions",
+  "for": [
+   "feature"
+  ],
+  "on": "start",
+  "say": "Follow the project's existing patterns: find a similar feature and mirror its structure, naming and tests.",
+  "weight": 4
+ },
+ {
+  "id": "feature-scope",
+  "for": [
+   "feature"
+  ],
+  "on": "start",
+  "say": "Build what was asked and nothing more. No speculative options, layers or abstractions.",
+  "weight": 4
+ },
+ {
+  "id": "feature-plan-big",
+  "for": [
+   "feature"
+  ],
+  "on": "start",
+  "say": "If this touches more than a few files, outline the plan in a sentence or two before editing.",
+  "words": [
+   "system",
+   "architecture",
+   "across"
+  ]
+ },
+ {
+  "id": "feature-tests",
+  "for": [
+   "feature"
+  ],
+  "on": "edit",
+  "say": "New behaviour needs a test that exercises it through its public interface.",
+  "weight": 3
+ },
+ {
+  "id": "feature-verify",
+  "for": [
+   "feature"
+  ],
+  "on": "finish",
+  "say": "Build and run the tests before saying it's done, and say what you ran.",
+  "weight": 5,
+  "unless": {
+   "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradle(w)? test|phpunit|ctest)\\b"
+  }
+ },
+ {
+  "id": "feature-docs",
+  "for": [
+   "feature"
+  ],
+  "on": "finish",
+  "say": "If you added a command, setting, flag or endpoint, update the docs that list them.",
+  "words": [
+   "command",
+   "flag",
+   "setting",
+   "endpoint",
+   "api"
+  ]
+ },
+ {
+  "id": "feature-wired",
+  "for": [
+   "feature"
+  ],
+  "on": "finish",
+  "say": "Check the new code is actually reachable: registered, exported, routed or called from where it should be.",
+  "weight": 3
+ },
+ {
+  "id": "testing-behaviour",
+  "for": [
+   "testing"
+  ],
+  "on": "start",
+  "say": "Test behaviour through public interfaces, not internals. Expected values come from the spec or a worked example, never recomputed the way the code does.",
+  "weight": 5
+ },
+ {
+  "id": "testing-no-weaken",
+  "for": [
+   "testing"
+  ],
+  "on": "start",
+  "say": "Never delete, skip or loosen an existing assertion to make a run pass. If a test is wrong, say why.",
+  "weight": 5
+ },
+ {
+  "id": "testing-red-first",
+  "for": [
+   "testing"
+  ],
+  "on": "start",
+  "say": "Write the test, see it fail for the right reason, then make it pass.",
+  "words": [
+   "tdd",
+   "failing"
+  ],
+  "weight": 3
+ },
+ {
+  "id": "testing-flaky",
+  "for": [
+   "testing"
+  ],
+  "on": "start",
+  "say": "For a flaky test, find the source of nondeterminism (time, order, network, shared state) rather than adding retries.",
+  "words": [
+   "flaky",
+   "intermittent",
+   "sometimes"
+  ],
+  "weight": 3
+ },
+ {
+  "id": "testing-ran",
+  "for": [
+   "testing"
+  ],
+  "on": "finish",
+  "say": "Run the tests you wrote and report the actual result.",
+  "weight": 5,
+  "unless": {
+   "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradle(w)? test|phpunit|ctest)\\b"
+  }
+ },
+ {
+  "id": "testing-isolated",
+  "for": [
+   "testing"
+  ],
+  "on": "edit",
+  "say": "Keep tests isolated: no real network, home folder or shared state between tests."
+ },
+ {
+  "id": "migration-inventory",
+  "for": [
+   "migration"
+  ],
+  "on": "start",
+  "say": "List everything that uses the old thing before changing any of it, so nothing is missed.",
+  "weight": 5
+ },
+ {
+  "id": "migration-incremental",
+  "for": [
+   "migration"
+  ],
+  "on": "start",
+  "say": "Migrate in small steps that each build and pass, rather than one big switch.",
+  "weight": 4
+ },
+ {
+  "id": "migration-changelog",
+  "for": [
+   "migration"
+  ],
+  "on": "start",
+  "say": "Read the target version's migration guide or changelog for breaking changes before editing.",
+  "words": [
+   "upgrade",
+   "version",
+   "bump"
+  ],
+  "weight": 4
+ },
+ {
+  "id": "migration-data",
+  "for": [
+   "migration"
+  ],
+  "on": "start",
+  "say": "A data or schema migration needs a way back: write it reversible, or say plainly that it isn't.",
+  "words": [
+   "schema",
+   "database",
+   "sql",
+   "table",
+   "column"
+  ],
+  "weight": 4
+ },
+ {
+  "id": "migration-applied",
+  "for": [
+   "migration"
+  ],
+  "on": "start",
+  "say": "Never edit a migration that has already been applied; add a new one.",
+  "words": [
+   "migration",
+   "schema",
+   "sql"
+  ],
+  "weight": 4
+ },
+ {
+  "id": "migration-leftovers",
+  "for": [
+   "migration"
+  ],
+  "on": "finish",
+  "say": "Search for remaining uses of the old API, import or name, and list any you left on purpose.",
+  "weight": 4
+ },
+ {
+  "id": "migration-build",
+  "for": [
+   "migration"
+  ],
+  "on": "finish",
+  "say": "Build and run the full test suite after a migration, not only the files you touched.",
+  "weight": 5,
+  "unless": {
+   "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradle(w)? test|phpunit|ctest)\\b"
+  }
+ },
+ {
+  "id": "refactor-behaviour",
+  "for": [
+   "refactor"
+  ],
+  "on": "start",
+  "say": "A refactor keeps behaviour the same. Make sure tests cover the code before moving it.",
+  "weight": 5
+ },
+ {
+  "id": "refactor-small-steps",
+  "for": [
+   "refactor"
+  ],
+  "on": "start",
+  "say": "Move in small steps, building between them, so a break is easy to find.",
+  "weight": 3
+ },
+ {
+  "id": "refactor-delete-old",
+  "for": [
+   "refactor"
+  ],
+  "on": "finish",
+  "say": "Delete the code you replaced; don't leave both versions behind.",
+  "weight": 3
+ },
+ {
+  "id": "refactor-proved",
+  "for": [
+   "refactor"
+  ],
+  "on": "finish",
+  "say": "Run the tests to show behaviour is unchanged.",
+  "weight": 5,
+  "unless": {
+   "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradle(w)? test|phpunit|ctest)\\b"
+  }
+ },
+ {
+  "id": "refactor-no-new-abstraction",
+  "for": [
+   "refactor"
+  ],
+  "on": "start",
+  "say": "Simpler is the goal: prefer fewer layers and names, not new ones.",
+  "weight": 3
+ },
+ {
+  "id": "perf-measure",
+  "for": [
+   "performance"
+  ],
+  "on": "start",
+  "say": "Measure before optimising: find where the time or memory actually goes, and keep the number.",
+  "weight": 5
+ },
+ {
+  "id": "perf-compare",
+  "for": [
+   "performance"
+  ],
+  "on": "finish",
+  "say": "Show the measurement before and after the change.",
+  "weight": 5,
+  "unless": {
+   "said": "\\b(ms|s|seconds|%|x faster|MB|KB|allocations)\\b"
+  }
+ },
+ {
+  "id": "perf-correct",
+  "for": [
+   "performance"
+  ],
+  "on": "finish",
+  "say": "Confirm results are still correct, not just faster.",
+  "weight": 4,
+  "unless": {
+   "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradle(w)? test|phpunit|ctest)\\b"
+  }
+ },
+ {
+  "id": "security-threat",
+  "for": [
+   "security"
+  ],
+  "on": "start",
+  "say": "Name what an attacker controls and what they could reach before deciding on a fix.",
+  "weight": 4
+ },
+ {
+  "id": "security-no-secrets",
+  "for": [
+   "security"
+  ],
+  "on": "start",
+  "say": "Never print, log or commit keys or tokens, including in examples and test output.",
+  "weight": 5
+ },
+ {
+  "id": "security-validate-input",
+  "for": [
+   "security"
+  ],
+  "on": "edit",
+  "say": "Validate untrusted input where it enters, and use parameterised queries and safe path joins.",
+  "weight": 3
+ },
+ {
+  "id": "security-test-exploit",
+  "for": [
+   "security"
+  ],
+  "on": "finish",
+  "say": "Add a test that shows the attack no longer works.",
+  "weight": 4,
+  "unless": {
+   "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradle(w)? test|phpunit|ctest)\\b"
+  }
+ },
+ {
+  "id": "review-correctness",
+  "for": [
+   "review"
+  ],
+  "on": "start",
+  "say": "Lead with real bugs: wrong logic, unhandled cases, broken contracts. Style comes last or not at all.",
+  "weight": 5
+ },
+ {
+  "id": "review-evidence",
+  "for": [
+   "review"
+  ],
+  "on": "start",
+  "say": "Point to the exact file and line for each finding, and say how it fails.",
+  "weight": 4
+ },
+ {
+  "id": "review-no-edit",
+  "for": [
+   "review"
+  ],
+  "on": "start",
+  "say": "A review reports; change code only if asked.",
+  "weight": 3
+ },
+ {
+  "id": "devops-dry-run",
+  "for": [
+   "devops"
+  ],
+  "on": "start",
+  "say": "Prefer a dry run or plan first (terraform plan, --dry-run) before anything that changes real infrastructure.",
+  "weight": 5
+ },
+ {
+  "id": "devops-no-prod",
+  "for": [
+   "devops"
+  ],
+  "on": "start",
+  "say": "Don't deploy, push or touch production without the person's go-ahead.",
+  "weight": 5
+ },
+ {
+  "id": "devops-logs",
+  "for": [
+   "devops"
+  ],
+  "on": "fail",
+  "say": "Read the CI or build log from the first error, not the last line.",
+  "weight": 3
+ },
+ {
+  "id": "explain-read-first",
+  "for": [
+   "explain"
+  ],
+  "on": "start",
+  "say": "Read the actual code before explaining it, and cite files and lines.",
+  "weight": 5
+ },
+ {
+  "id": "explain-no-edit",
+  "for": [
+   "explain"
+  ],
+  "on": "start",
+  "say": "This is a question: answer it. Don't change files unless asked.",
+  "weight": 4
+ },
+ {
+  "id": "explain-level",
+  "for": [
+   "explain"
+  ],
+  "on": "start",
+  "say": "Start with the short answer, then the detail."
+ },
+ {
+  "id": "code-no-slop",
+  "for": [
+   "code"
+  ],
+  "on": "start",
+  "say": "Write plain code: no comments that restate it, no defensive checks for impossible cases, no needless abstraction.",
+  "weight": 3
+ },
+ {
+  "id": "code-stuck",
+  "for": [
+   "code"
+  ],
+  "on": "fail",
+  "say": "If the same approach failed twice, step back: re-read the error and consider a different approach or ask."
+ },
+ {
+  "id": "code-honest-summary",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "In your summary, say what you verified and what you didn't.",
+  "weight": 3
+ },
+ {
+  "id": "code-unchecked-edit",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "You changed files but ran no build or test: run one, or say plainly it's unverified.",
+  "weight": 4,
+  "if": {
+   "called": "^(edit|write|lsp_edit)$"
+  },
+  "unless": {
+   "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradle(w)? test|phpunit|ctest)\\b|\\b(build|check|tsc|cargo (build|check|clippy)|go (build|vet)|make|mvn (compile|package)|gradle(w)? build|dotnet build|npm run (build|lint|typecheck)|lint|typecheck)\\b"
+  }
+ },
+ {
+  "id": "code-diagnostics",
+  "for": [
+   "code"
+  ],
+  "on": "edit",
+  "say": "Check the language server's diagnostics for the files you changed.",
+  "weight": 1,
+  "unless": {
+   "called": "^diagnostics$"
+  },
+  "if": [
+   {
+    "lines": 15
+   }
+  ]
+ }
+]

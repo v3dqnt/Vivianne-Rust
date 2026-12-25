@@ -108,10 +108,23 @@ export interface AskAnswer {
   answers: AskAnswerItem[]
 }
 
+/** A live voice call kept in the thread (`vivianne-host`, `chat/calls.rs`). */
+export interface CallRecord {
+  id: string
+  at: string
+  seconds: number
+  after_users: number
+  lines: { who: 'you' | 'vivianne'; text: string }[]
+  tasks: { name: string; summary: string; result: string | null }[]
+  /** The recording's full path, when there is one. */
+  audio: string | null
+}
+
 export type Item =
   | { kind: 'user' | 'assistant' | 'thought' | 'notice'; value: string }
   | { kind: 'tool'; value: ToolItem }
   | { kind: 'alert'; value: [NoticeKind, string] }
+  | { kind: 'call'; value: CallRecord }
   | { kind: 'approval'; value: { id: string; title: string; answer: boolean | null } }
   | { kind: 'question'; value: { id: string; questions: AskQuestion[]; answer: AskAnswer | null } }
 
@@ -128,6 +141,12 @@ export interface AttachedFile {
   path: string
   name: string
   size: string
+}
+
+/** A message said during a turn, waiting for the turn to end. */
+export interface QueuedMessage {
+  id: number
+  text: string
 }
 
 /** How much of a sent message the thread took; the rest stays in the box. */
@@ -182,6 +201,8 @@ export type ChatUpdate =
   | { kind: 'running'; value: boolean }
   /** The model is being asked again: which try, of how many. */
   | { kind: 'retry'; value: [number, number] | null }
+  /** The agent was told something by its own checks: which check, and what it said. */
+  | { kind: 'nudge'; value: { from: string; text: string } }
   | { kind: 'title'; value: string }
   | { kind: 'draft' | 'copy'; value: string }
   | { kind: 'controls'; value: Controls }
@@ -192,6 +213,8 @@ export type ChatUpdate =
   | { kind: 'changes'; value: { undoable: boolean; summary: unknown } }
   | { kind: 'notify'; value: Note }
   | { kind: 'front' }
+  /** What waits for the turn to end, oldest first: the whole list. */
+  | { kind: 'queue'; value: QueuedMessage[] }
 
 /** A message as it is to be drawn (`chat/shown.rs`). */
 export interface Shown {

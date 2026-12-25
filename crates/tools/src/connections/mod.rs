@@ -18,6 +18,7 @@
 //! other MCP server by hand stays available as the advanced option.
 
 pub mod catalog;
+pub mod github_login;
 pub mod linear;
 pub mod native;
 pub mod oauth;
@@ -235,7 +236,7 @@ pub async fn connect(
         }),
         Err(e) => {
             if !matches!(entry.kind, Kind::Open { .. }) {
-                secrets::delete(&secret_key(entry.id)).await;
+                let _ = secrets::delete(&secret_key(entry.id)).await;
             }
             Err(format!(
                 "Signed in, but couldn't reach {}'s tools: {e}",
@@ -252,7 +253,7 @@ pub async fn cancel() -> Result<(), String> {
 
 pub async fn disconnect(id: String) -> Result<(), String> {
     crate::mcp::remove_server(&id).await;
-    secrets::delete(&secret_key(&id)).await;
+    let _ = secrets::delete(&secret_key(&id)).await;
     Ok(())
 }
 

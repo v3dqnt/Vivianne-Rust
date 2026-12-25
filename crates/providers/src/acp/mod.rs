@@ -18,8 +18,10 @@
 //! - `info.rs`: what the agent says about its session; `stderr.rs`: what it said on the way out.
 
 mod accounts;
+mod ask;
 mod auth;
 mod binary;
+mod child_env;
 mod conn;
 mod diffs;
 mod gates;
@@ -27,6 +29,7 @@ mod history;
 mod info;
 mod install;
 mod limits;
+mod lines;
 mod local;
 mod models;
 mod modes;
@@ -53,6 +56,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 pub use accounts::{Account, accounts};
+pub use ask::ask;
 pub use auth::{
     AuthKind, AuthMethod, AuthState, Depth, check as check_auth, options as sign_in_options,
     remembered as remembered_sign_in, says_sign_in, sign_in, usable,
@@ -66,7 +70,8 @@ pub use limits::{
     Limit, limit_line, limit_name, limits, record_limits, reported_limits, time_left,
 };
 pub use models::{known_commands, known_models, preferred_model};
-pub use own_tools::{CallFn, McpServerSpec, OfferedTool, OwnTools, ToolOutput};
+pub use own_tools::{CallFn, McpServerSpec, OfferedTool, OwnTools, SERVER_NAME, ToolOutput};
+pub use permission::changes_what_runs;
 pub use pipes::{DELEGATED, run_over};
 pub use registry::{Harness, find, harnesses, is_usable, known_name, ready_agents};
 pub use reply::Reply;
@@ -80,11 +85,43 @@ const SETUP_LIMIT: Duration = Duration::from_mins(5);
 /// How long a test prompt may take.
 const DEBUG_PROMPT_LIMIT: Duration = Duration::from_secs(90);
 
+/// How long an agent nobody has used is kept running, and how many unused ones are kept at most. Each is a process of a
+/// few hundred megabytes; the next message starts it again in the same session.
+const KEEP_IDLE: Duration = Duration::from_mins(20);
+const MOST_IDLE: usize = 4;
+const LOOK_FOR_IDLE_EVERY: Duration = Duration::from_mins(2);
+
+type Conns = Arc<Mutex<HashMap<(String, String), Arc<Conn>>>>;
+
+/// Ends the agents that have gone unused too long, or are more than are kept, the longest unused first.
+fn retire(conns: &Conns, keep_for: Duration, most: usize) -> usize {
+    let mut conns = conns.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut idle: Vec<(Duration, (String, String))> = conns
+        .iter()
+        .filter_map(|(key, conn)| Some((conn.idle()?, key.clone())))
+        .collect();
+    idle.sort_by_key(|(unused, _)| std::cmp::Reverse(*unused));
+    let over = idle.len().saturating_sub(most);
+    let gone: Vec<_> = idle
+        .into_iter()
+        .enumerate()
+        .filter(|(at, (unused, _))| *at < over || *unused >= keep_for)
+        .map(|(_, (_, key))| key)
+        .collect();
+    for key in &gone {
+        // Its process ends when the connection is dropped.
+        conns.remove(key);
+    }
+    gone.len()
+}
+
 /// The running agents, one per thread and agent, kept between turns so the conversation carries on in the same
 /// session.
 #[derive(Default)]
 pub struct Acp {
-    conns: Mutex<HashMap<(String, String), Arc<Conn>>>,
+    conns: Conns,
+    /// Whether the look for unused agents is going on.
+    looking: std::sync::atomic::AtomicBool,
     /// Held while a thread's agent is being started, so two askers get one process.
     starting: gates::Gates,
 }
@@ -148,7 +185,10 @@ impl Acp {
         let ran = startup::open_and_run(
             &conn, &harness, thread, cwd, &servers, request, events, cancel,
         );
-        let end = match ran.await {
+        let ran = ran.await;
+        // Unused from now on, not from when a long turn began.
+        conn.touch();
+        let end = match ran {
             Ok(end) => end,
             Err(why) => {
                 if auth::turn_ended(&harness.id, &Outcome::Failed(why.clone())) {
@@ -256,6 +296,24 @@ impl Acp {
         }
     }
 
+    /// Starts the look for agents nobody uses, once; it ends with this value.
+    fn look_for_idle(&self) {
+        if self.looking.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let conns = Arc::downgrade(&self.conns);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(LOOK_FOR_IDLE_EVERY).await;
+                let Some(conns) = conns.upgrade() else { return };
+                let ended = retire(&conns, KEEP_IDLE, MOST_IDLE);
+                if ended > 0 {
+                    trace("harness", format!("ended {ended} unused agent(s)"));
+                }
+            }
+        });
+    }
+
     async fn connection(
         &self,
         thread: &str,
@@ -272,9 +330,11 @@ impl Acp {
             .filter(|c| c.is_alive())
             .cloned();
         if let Some(conn) = existing {
+            conn.touch();
             return Ok(conn);
         }
         let conn = spawn(harness, cwd).await?;
+        self.look_for_idle();
         self.conns
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -590,6 +650,42 @@ async fn walk(harness: &Harness, prompt: Option<String>, report: &mut DebugRepor
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn an_unused_agent_is_ended_and_one_that_works_is_not() {
+        let conns = Conns::default();
+        let add = |name: &str| {
+            let (conn, peer) = conn::testing::peer(name);
+            conns
+                .lock()
+                .unwrap()
+                .insert((name.to_owned(), "a".to_owned()), conn.clone());
+            (conn, peer)
+        };
+        let (old, _p1) = add("old");
+        *old.used.lock().unwrap() = std::time::Instant::now()
+            .checked_sub(Duration::from_secs(60))
+            .unwrap();
+        let (busy, _p2) = add("busy");
+        *busy.used.lock().unwrap() = *old.used.lock().unwrap();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        *busy.sink.lock().unwrap() = Some(tx);
+        let (_new, _p3) = add("new");
+        assert_eq!(retire(&conns, Duration::from_secs(3600), 5), 0);
+        assert_eq!(retire(&conns, Duration::from_secs(30), 5), 1);
+        assert!(
+            !conns
+                .lock()
+                .unwrap()
+                .contains_key(&("old".to_owned(), "a".to_owned()))
+        );
+        assert_eq!(
+            retire(&conns, Duration::from_secs(3600), 0),
+            1,
+            "more than are kept"
+        );
+        assert_eq!(conns.lock().unwrap().len(), 1, "the one that works stays");
+    }
 
     #[test]
     fn setup_output_is_cut_to_its_last_lines_without_npm_warnings() {

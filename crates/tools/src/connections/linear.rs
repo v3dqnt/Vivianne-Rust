@@ -99,7 +99,7 @@ pub async fn connect(key: String) -> Result<String, String> {
 }
 
 pub async fn disconnect() {
-    secrets::delete(SAVED).await;
+    let _ = secrets::delete(SAVED).await;
 }
 
 fn rows(data: &Value) -> Assigned {

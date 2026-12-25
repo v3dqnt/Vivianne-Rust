@@ -64,6 +64,7 @@ impl Agent {
         ),
     ) -> bool {
         let mut stopped = false;
+        let mut seen = Vec::new();
         let mut next = 0;
         while next < calls.len() {
             let overlapping = vivianne_core::is_parallel_safe(&calls[next].name);
@@ -118,7 +119,16 @@ impl Agent {
                 answer.at = Some(crate::workspace_context::now_ms());
                 history.push(answer);
             }
+            seen.extend(vivianne_tools::pictures::take());
             next = end;
+        }
+        // A picture a tool saw goes to the model after every result of this turn (a user message must not come between
+        // a call and its answer), as one message from the app.
+        if let (Some(store), false) = (&self.attachments, seen.is_empty()) {
+            if let Some(mut message) = crate::seen::message(store, seen) {
+                message.at = Some(crate::workspace_context::now_ms());
+                history.push(message);
+            }
         }
         stopped
     }
@@ -138,6 +148,7 @@ impl Agent {
                 args: asked.args.clone(),
             },
         );
+        self.tools.on_demand().used(&asked.name, &asked.args);
         // The tunable layer's aliases and conversions come first, so that the check, the approval card, the path
         // guards and the tool all see the same arguments.
         let tuned = ToolCall {
@@ -183,8 +194,10 @@ impl Agent {
                 details: None,
             }
         } else if (mode.needs_approval(&call.name) && !runs_without_asking(&call.name)
-            // Leaving the standing sandbox mode is asked for whatever the approval mode is.
-            || matches!(asked, Ok(Some(_))))
+            // Leaving the standing sandbox mode is asked for whatever the approval mode is, and so is changing a file
+            // that decides what runs next.
+            || matches!(asked, Ok(Some(_)))
+            || changes_what_runs(call, &self.tools.working_directory().get()))
             && !self.approved(call, events).await
         {
             ToolResult {
@@ -338,6 +351,19 @@ pub(super) fn unknown_tool<'a>(asked: &str, names: impl Iterator<Item = &'a str>
             near.join(", ")
         )
     }
+}
+
+/// Whether the call changes a file that decides what runs next, or is a command that names one. `folder` is where its
+/// paths start.
+fn changes_what_runs(call: &ToolCall, folder: &std::path::Path) -> bool {
+    use vivianne_core::guarded::{arguments_name_one, command_names_one};
+    if matches!(call.name.as_str(), "shell" | "terminal_send") {
+        return ["command", "text"]
+            .iter()
+            .filter_map(|key| call.args[*key].as_str())
+            .any(command_names_one);
+    }
+    !vivianne_core::is_look_only(&call.name) && arguments_name_one(folder, &call.args)
 }
 
 /// Whether the user let the desktop or the browser act without asking (their own switches, apart from the mode).

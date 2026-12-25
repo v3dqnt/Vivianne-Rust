@@ -2,13 +2,15 @@
 import type { AppUpdate, ExportTarget, Sidebar, ThreadRow } from './types/app'
 import type { Machine } from './types/machines'
 import type { BackgroundWork } from './types/panels'
-import type { AgentModels, AskAnswer, Asked, AttachedFile, Taken, ChatUpdate, Choices, Controls, Item, Mode, ModelChoice, ReplyPart, Sent, Shown, Step, Suggestion, Thinking, UndoKind, UndoPlan } from './types/chat'
+import type { AgentModels, AskAnswer, Asked, AttachedFile, CallRecord, Taken, ChatUpdate, Choices, Controls, Item, Mode, ModelChoice, ReplyPart, Sent, Shown, Step, Suggestion, Thinking, UndoKind, UndoPlan } from './types/chat'
 import { native, type NativeChat } from './native'
 
 export const start = native.start
 export const shutdown = native.shutdown
 /** Has notifications follow which window is in front. For the app, never for tests. */
 export const watchWindow = native.watchWindow
+export const showWindow = native.showWindow
+export const recordCrash = native.recordCrash
 
 export const shownMessage = (text: string, revealed: boolean): Shown => JSON.parse(native.shownMessage(text, revealed))
 
@@ -26,6 +28,8 @@ function chatCalls(chat: NativeChat) {
     send: (message: Sent): Taken => JSON.parse(chat.send(JSON.stringify(message))),
     sendRaw: (json: string) => chat.send(json),
     cancel: () => chat.cancel(),
+    readNow: (id: number): boolean => chat.readNow(id),
+    unqueue: (id: number): boolean => chat.unqueue(id),
     answer: (id: string, allow: boolean) => chat.answer(id, allow),
     answerQuestions: (id: string, answer: AskAnswer): string | null => chat.answerQuestions(id, JSON.stringify(answer)),
     items: (): Item[] => JSON.parse(chat.items()),
@@ -42,6 +46,7 @@ function chatCalls(chat: NativeChat) {
     teamOffNeedsOk: () => chat.teamOffNeedsOk(),
     planReady: () => chat.planReady(),
     leavePlan: () => chat.leavePlan(),
+    saveCall: (call: CallRecord): CallRecord => JSON.parse(chat.saveCall(JSON.stringify(call))),
     approvePlan: (thinking: Thinking) => chat.approvePlan(thinking),
     lookUpModels: () => chat.lookUpModels(),
     models: (): ModelChoice[] => JSON.parse(chat.models()),

@@ -28,6 +28,10 @@ fn tools_for(spec: &AgentSpec, mut settings: Resolved) -> Toolbox {
     let mut tools = Toolbox::coding_under(&spec.folder, spec.confinement.clone());
     settings.team.value = spec.team;
     crate::surface::prepare_child(&mut tools, &spec.folder, &settings);
+    // A subagent is told which board task to claim, so the board is open from its first step.
+    if spec.team {
+        let _ = tools.on_demand().open("subagents");
+    }
     if spec.foreman {
         tools.add(super::Task);
         tools.add(super::TaskOutput);

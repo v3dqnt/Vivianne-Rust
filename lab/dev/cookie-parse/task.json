@@ -1,0 +1,5 @@
+{
+  "request": "parse_cookie_header in cookies.py should turn a request Cookie header like a=1; b=2 into a dict of name to value, the way common HTTP libraries do: values may contain =, spaces around names and values are trimmed, surrounding double quotes are removed from a value, and empty or malformed segments such as a bare flag are skipped, so an empty header gives an empty dict.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

@@ -1,4 +1,5 @@
 // The agent's edit moments and the repository's commits, newest first and in one list.
+import { TYPE } from '../../ui/typeset'
 import type { CommitRow, HistoryRow, MomentRow } from '../../bridge'
 import { PressButton } from '../../ui/button'
 import { Text } from '../../ui/text'
@@ -42,8 +43,8 @@ function Commit({ commit, state, store, indent = 0 }: Shared & { commit: CommitR
   return (
     <>
       <Head indent={indent} testId={key} open={open} title={commit.subject} under={under.filter(Boolean).join(' · ')} onPress={() => void store.toggleCommit(commit.hash)}>
-        {commit.merge && <text style={{ color: colors.inkSubtle, fontSize: 11 }}>Merge</text>}
-        {commit.pull !== null && !commit.merge && <text style={{ color: colors.inkSubtle, fontSize: 11 }}>{`PR #${commit.pull}`}</text>}
+        {commit.merge && <text style={{ color: colors.inkSubtle, fontSize: TYPE.label }}>Merge</text>}
+        {commit.pull !== null && !commit.merge && <text style={{ color: colors.inkSubtle, fontSize: TYPE.label }}>{`PR #${commit.pull}`}</text>}
         <Counts added={commit.added} removed={commit.removed} />
       </Head>
       {open && (state.files[commit.hash] ?? []).map(file => (

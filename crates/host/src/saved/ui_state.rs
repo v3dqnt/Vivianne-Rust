@@ -39,6 +39,9 @@ pub struct State {
     /// Whether other coding agents' sessions are brought in on their own. Unset means yes.
     #[serde(default)]
     pub import_sessions: Option<bool>,
+    /// Whether the first-run walk-through was finished or skipped. Unset: it was, if this install has been used.
+    #[serde(default)]
+    pub onboarded: Option<bool>,
     /// Settings, Appearance.
     #[serde(default, deserialize_with = "crate::saved::appearance::lenient")]
     pub appearance: crate::saved::appearance::Appearance,
@@ -85,6 +88,20 @@ pub fn save_thread(thread: &str, controls: ThreadControls) {
 #[must_use]
 pub fn import_sessions() -> bool {
     load().import_sessions.unwrap_or(true)
+}
+
+/// Whether the first-run walk-through is over. A file that predates it, with a model picked or threads set, is an
+/// install that has been used: it is not walked through.
+#[must_use]
+pub fn onboarded() -> bool {
+    let state = load();
+    state
+        .onboarded
+        .unwrap_or_else(|| state.model.is_some() || !state.threads.is_empty())
+}
+
+pub fn save_onboarded(done: bool) {
+    update_at(&file(), |s| s.onboarded = Some(done));
 }
 
 pub fn save_import_sessions(on: bool) {
@@ -201,6 +218,7 @@ mod tests {
                 banners: BTreeMap::new(),
                 diff: crate::saved::diff_prefs::DiffPrefs::default(),
                 appearance: crate::saved::appearance::Appearance::default(),
+                onboarded: None,
             }
         );
         std::fs::write(&path, "not json").expect("writes");

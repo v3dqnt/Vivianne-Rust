@@ -6,14 +6,17 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use futures::StreamExt;
-use serde_json::{json, Value};
 use crate::events::Events;
+use futures::StreamExt;
+use serde_json::{Value, json};
 
-use crate::ai::types::{AssistantMessage, Context, MessageContent, StreamTokenEvent, ToolCall, Usage};
 use crate::ai::api::google_shared::{
-    convert_messages, convert_tools, is_gemini3_flash_model, is_gemini3_pro_model, is_gemma4_model,
-    map_stop_reason, map_tool_choice, retain_thought_signature, is_thinking_part, GoogleThinkingLevel,
+    GoogleThinkingLevel, convert_messages, convert_tools, is_gemini3_flash_model,
+    is_gemini3_pro_model, is_gemma4_model, is_thinking_part, map_stop_reason, map_tool_choice,
+    retain_thought_signature,
+};
+use crate::ai::types::{
+    AssistantMessage, Context, MessageContent, StreamTokenEvent, ToolCall, Usage,
 };
 
 // ── Thinking configuration ────────────────────────────────────────────────────
@@ -229,7 +232,15 @@ pub async fn stream(
     options: GoogleOptions,
 ) {
     let stream_id_clone = stream_id.clone();
-    let result = stream_inner(app.clone(), stream_id.clone(), model, base_url, context, options).await;
+    let result = stream_inner(
+        app.clone(),
+        stream_id.clone(),
+        model,
+        base_url,
+        context,
+        options,
+    )
+    .await;
 
     if let Err(e) = result {
         let ts = std::time::SystemTime::now()
@@ -284,7 +295,14 @@ async fn stream_inner(
         urlencoding_encode(&model.id),
     );
 
-    let body = build_request_body(&model.id, &model.provider, &model.api, model.reasoning, &context, &options);
+    let body = build_request_body(
+        &model.id,
+        &model.provider,
+        &model.api,
+        model.reasoning,
+        &context,
+        &options,
+    );
     let body_json = serde_json::to_string(&body).map_err(|e| e.to_string())?;
 
     let client = crate::ai::http::client();
@@ -303,12 +321,17 @@ async fn stream_inner(
         req = req.timeout(std::time::Duration::from_millis(ms));
     }
 
-    let resp = req.body(body_json).send().await.map_err(|e| e.without_url().to_string())?;
+    let resp = req
+        .body(body_json)
+        .send()
+        .await
+        .map_err(|e| e.without_url().to_string())?;
 
     if !resp.status().is_success() {
         let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(format!("Google API error {}: {}", status, body));
+        let wait = crate::ai::http::wait_said(resp.headers());
+        let body = crate::ai::http::error_text(resp).await;
+        return Err(format!("Google API error {status}{wait}: {body}"));
     }
 
     let ts = std::time::SystemTime::now()
@@ -330,34 +353,14 @@ async fn stream_inner(
     };
 
     let mut sse_state = SseState::default();
-    let mut buffer = String::new();
+    let mut lines = super::stream_lines::StreamLines::default();
     let mut current_block: Option<CurrentBlock> = None;
 
     let mut byte_stream = resp.bytes_stream();
 
     while let Some(chunk) = byte_stream.next().await {
         let chunk = chunk.map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(&chunk);
-        buffer.push_str(&text);
-
-        loop {
-            let lf = buffer.find('\n');
-            let cr = buffer.find('\r');
-            let nl_idx = match (lf, cr) {
-                (None, None) => break,
-                (Some(l), None) => l,
-                (None, Some(r)) => r,
-                (Some(l), Some(r)) => l.min(r),
-            };
-            let mut end = nl_idx + 1;
-            if buffer.as_bytes().get(nl_idx) == Some(&b'\r')
-                && buffer.as_bytes().get(nl_idx + 1) == Some(&b'\n')
-            {
-                end = nl_idx + 2;
-            }
-            let line = buffer[..nl_idx].to_string();
-            buffer.drain(..end);
-
+        for line in lines.push(&chunk) {
             if let Some((_event, data)) = sse_state.feed_line(&line) {
                 if data == "[DONE]" {
                     continue;
@@ -373,7 +376,13 @@ async fn stream_inner(
     }
 
     // Flush remaining SSE
-    if let Some((_event, data)) = sse_state.flush() {
+    let mut left: Vec<(String, String)> = lines
+        .rest()
+        .and_then(|line| sse_state.feed_line(&line))
+        .into_iter()
+        .collect();
+    left.extend(sse_state.flush());
+    for (_event, data) in left {
         if !data.is_empty() && data != "[DONE]" {
             if let Ok(parsed) = serde_json::from_str::<Value>(&data) {
                 let _ = process_chunk(&app, &stream_id, &parsed, &mut output, &mut current_block);
@@ -447,7 +456,9 @@ fn process_chunk(
                         });
                     } else {
                         let ci = output.content.len();
-                        output.content.push(MessageContent::Text { text: String::new() });
+                        output.content.push(MessageContent::Text {
+                            text: String::new(),
+                        });
                         *current_block = Some(CurrentBlock::Text {
                             text: String::new(),
                             text_signature: thought_sig.map(|s| s.to_string()),
@@ -458,12 +469,20 @@ fn process_chunk(
 
                 // Append text to current block
                 match current_block {
-                    Some(CurrentBlock::Thinking { thinking, thinking_signature, content_index }) => {
+                    Some(CurrentBlock::Thinking {
+                        thinking,
+                        thinking_signature,
+                        content_index,
+                    }) => {
                         thinking.push_str(text);
-                        *thinking_signature = retain_thought_signature(thinking_signature.as_deref(), thought_sig);
+                        *thinking_signature =
+                            retain_thought_signature(thinking_signature.as_deref(), thought_sig);
                         let ci = *content_index;
-                        if let Some(MessageContent::Thinking { thinking: ct, thinking_signature: cts, .. }) =
-                            output.content.get_mut(ci)
+                        if let Some(MessageContent::Thinking {
+                            thinking: ct,
+                            thinking_signature: cts,
+                            ..
+                        }) = output.content.get_mut(ci)
                         {
                             *ct = thinking.clone();
                             *cts = thinking_signature.clone();
@@ -480,11 +499,17 @@ fn process_chunk(
                             },
                         );
                     }
-                    Some(CurrentBlock::Text { text: t, text_signature, content_index }) => {
+                    Some(CurrentBlock::Text {
+                        text: t,
+                        text_signature,
+                        content_index,
+                    }) => {
                         t.push_str(text);
-                        *text_signature = retain_thought_signature(text_signature.as_deref(), thought_sig);
+                        *text_signature =
+                            retain_thought_signature(text_signature.as_deref(), thought_sig);
                         let ci = *content_index;
-                        if let Some(MessageContent::Text { text: ct }) = output.content.get_mut(ci) {
+                        if let Some(MessageContent::Text { text: ct }) = output.content.get_mut(ci)
+                        {
                             *ct = t.clone();
                         }
                         // Emit token event for text deltas
@@ -508,21 +533,31 @@ fn process_chunk(
                 // Close any open text/thinking block
                 close_current_block(app, stream_id, current_block, output);
 
-                let fc_name = fc.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let fc_name = fc
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 let fc_args = fc.get("args").cloned().unwrap_or(json!({}));
                 let provided_id = fc.get("id").and_then(|v| v.as_str()).map(|s| s.to_string());
-                let thought_sig = part.get("thoughtSignature").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let thought_sig = part
+                    .get("thoughtSignature")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
 
                 // Generate unique ID if needed
-                let already_used = provided_id.as_ref().map(|pid| {
-                    output.content.iter().any(|b| {
-                        if let MessageContent::ToolCall(tc) = b {
-                            tc.id == *pid
-                        } else {
-                            false
-                        }
+                let already_used = provided_id
+                    .as_ref()
+                    .map(|pid| {
+                        output.content.iter().any(|b| {
+                            if let MessageContent::ToolCall(tc) = b {
+                                tc.id == *pid
+                            } else {
+                                false
+                            }
+                        })
                     })
-                }).unwrap_or(false);
+                    .unwrap_or(false);
 
                 let tool_call_id = match provided_id {
                     Some(id) if !already_used => id,
@@ -545,7 +580,11 @@ fn process_chunk(
     if let Some(reason) = candidate["finishReason"].as_str() {
         output.stop_reason = map_stop_reason(reason).to_string();
         // If any tool calls, override to toolUse
-        if output.content.iter().any(|b| matches!(b, MessageContent::ToolCall(_))) {
+        if output
+            .content
+            .iter()
+            .any(|b| matches!(b, MessageContent::ToolCall(_)))
+        {
             output.stop_reason = "toolUse".to_string();
         }
     }

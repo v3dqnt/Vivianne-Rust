@@ -41,6 +41,10 @@ pub struct Review {
     /// Changed files the reviewer was not shown.
     #[serde(default)]
     pub left_out: Vec<String>,
+    /// For a review of the working tree: each file's diff as it was reviewed, by path (a fingerprint). A file whose
+    /// diff has since changed makes its findings out of date. Empty for a pull request.
+    #[serde(default)]
+    pub files: BTreeMap<String, String>,
     pub outcome: Outcome,
 }
 
@@ -68,6 +72,21 @@ fn write<T: Serialize>(dir: &Path, file: &str, value: &T) -> Result<(), String> 
         .and_then(|()| std::fs::rename(&aside, dir.join(file)))
         .map_err(|e| e.to_string())
 }
+
+/// The repository name of a review of a folder's uncommitted changes rather than of a pull request.
+pub const LOCAL: &str = "local:";
+
+/// The file a pull request's review is kept in: working-tree reviews are apart, so `reviews.json` keeps its format.
+fn file_of(pull: &PullRef) -> &'static str {
+    if pull.repo.starts_with(LOCAL) {
+        "local.json"
+    } else {
+        "reviews.json"
+    }
+}
+
+/// Reviews of working trees kept at most: the oldest go first.
+const MOST_LOCAL: usize = 40;
 
 fn key(pull: &PullRef) -> String {
     format!("{}#{}", pull.repo.to_ascii_lowercase(), pull.number)
@@ -135,16 +154,31 @@ pub fn set_link(pull: &PullRef, thread: &str) -> Result<(), String> {
 
 #[must_use]
 pub fn review(pull: &PullRef) -> Option<Review> {
-    get(&folder()?, "reviews.json", pull)
+    get(&folder()?, file_of(pull), pull)
 }
 
 pub(super) fn set_review(pull: &PullRef, review: Review) -> Result<(), String> {
-    put(
-        &folder().ok_or("There is no home folder.")?,
-        "reviews.json",
-        pull,
-        review,
-    )
+    let dir = folder().ok_or("There is no home folder.")?;
+    put(&dir, file_of(pull), pull, review)?;
+    if file_of(pull) == "local.json" {
+        trim_local(&dir)?;
+    }
+    Ok(())
+}
+
+/// Keeps the newest [`MOST_LOCAL`] working-tree reviews.
+fn trim_local(dir: &Path) -> Result<(), String> {
+    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all: BTreeMap<String, Review> = read(dir, "local.json");
+    if all.len() <= MOST_LOCAL {
+        return Ok(());
+    }
+    let mut by_age: Vec<(u64, String)> = all.iter().map(|(k, r)| (r.at, k.clone())).collect();
+    by_age.sort();
+    for (_, old) in by_age.into_iter().take(all.len() - MOST_LOCAL) {
+        all.remove(&old);
+    }
+    write(dir, "local.json", &all)
 }
 
 #[cfg(test)]

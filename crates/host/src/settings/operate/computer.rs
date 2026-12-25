@@ -12,6 +12,8 @@ pub struct Computer {
     pub enabled: bool,
     /// It acts on apps without asking.
     pub auto: bool,
+    /// The command bar's shortcut, which works from any program.
+    pub shortcut: String,
     /// Where `agent-desktop` is, once installed.
     pub program: Option<String>,
     pub release: Option<Found>,
@@ -22,6 +24,7 @@ pub fn read() -> Computer {
     Computer {
         enabled: computer::enabled(),
         auto: computer::auto(),
+        shortcut: computer::shortcut(),
         program: computer::installed_binary().map(|p| p.display().to_string()),
         release: SHELF.found(),
     }
@@ -36,6 +39,14 @@ pub async fn set_enabled(on: bool) -> Result<(), String> {
 
 pub fn set_auto(on: bool) {
     computer::set_auto(on);
+}
+
+/// Sets the command bar's shortcut (empty for the default). It takes effect the next time the bar starts.
+///
+/// # Errors
+/// It is not a shortcut.
+pub fn set_shortcut(keys: &str) -> Result<(), String> {
+    computer::set_shortcut(keys)
 }
 
 /// # Errors

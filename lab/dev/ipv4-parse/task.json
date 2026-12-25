@@ -1,0 +1,5 @@
+{
+  "request": "parse_ipv4 in ipv4.py should turn a dotted-quad string such as 10.0.0.1 into a tuple of four ints. Accept exactly what Python's ipaddress.IPv4Address accepts, and raise ValueError for everything else.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

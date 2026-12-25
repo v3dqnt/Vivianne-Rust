@@ -11,7 +11,7 @@ use crate::events::Events;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use tokio::io::AsyncBufReadExt;
 use tokio::process::Child;
 
@@ -383,7 +383,10 @@ impl LlamaManager {
     /// Register a config without starting the process — used during initial
     /// sync from settings on app load.
     pub fn register(&self, config: LlamaProcessConfig) {
-        let mut map = self.instances.lock().expect("llama manager lock");
+        let mut map = self
+            .instances
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         map.entry(config.id.clone())
             .or_insert_with(|| LlamaInstance {
                 config,
@@ -399,7 +402,10 @@ impl LlamaManager {
         self.kill_internal(id).await;
 
         let config = {
-            let mut map = self.instances.lock().expect("llama manager lock");
+            let mut map = self
+                .instances
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             let existing = map.get_mut(id).ok_or_else(|| {
                 format!("No llama endpoint registered with id '{id}'. Add it in Settings → Local Models first.")
             })?;
@@ -474,7 +480,10 @@ impl LlamaManager {
             Ok(c) => c,
             Err(e) => {
                 let err_msg = format!("Failed to launch {binary}: {e}. {install_hint}");
-                let mut map = self.instances.lock().expect("llama manager lock");
+                let mut map = self
+                    .instances
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
                 if let Some(inst) = map.get_mut(id) {
                     inst.status = LlamaStatus::Crashed(err_msg.clone());
                 }
@@ -508,7 +517,10 @@ impl LlamaManager {
         let stop_flag = Arc::new(AtomicBool::new(false));
         let stop_flag_clone = stop_flag.clone();
         {
-            let mut map = self.instances.lock().expect("llama manager lock");
+            let mut map = self
+                .instances
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             if let Some(inst) = map.get_mut(id) {
                 inst.stop_flag = stop_flag;
                 inst.child = Some(child);
@@ -547,7 +559,7 @@ impl LlamaManager {
                 let exited = app_clone
                     .try_state::<Arc<LlamaManager>>()
                     .map(|m| {
-                        let mut map = m.instances.lock().expect("llama manager lock");
+                        let mut map = m.instances.lock().unwrap_or_else(PoisonError::into_inner);
                         map.get_mut(&id_clone)
                             .and_then(|i| i.child.as_mut())
                             .is_some_and(|c| matches!(c.try_wait(), Ok(Some(_))))
@@ -570,7 +582,10 @@ impl LlamaManager {
 
             // Update status based on health-check result
             if let Some(manager) = app_clone.try_state::<Arc<LlamaManager>>() {
-                let mut map = manager.instances.lock().expect("llama manager lock");
+                let mut map = manager
+                    .instances
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
                 if let Some(inst) = map.get_mut(&id_clone) {
                     if ready {
                         inst.status = LlamaStatus::Running;
@@ -617,8 +632,10 @@ impl LlamaManager {
                             consecutive_failures += 1;
                             if consecutive_failures >= 3 {
                                 if let Some(manager) = app_clone.try_state::<Arc<LlamaManager>>() {
-                                    let mut map =
-                                        manager.instances.lock().expect("llama manager lock");
+                                    let mut map = manager
+                                        .instances
+                                        .lock()
+                                        .unwrap_or_else(PoisonError::into_inner);
                                     if let Some(inst) = map.get_mut(&id_clone) {
                                         if inst.status == LlamaStatus::Running {
                                             inst.status = LlamaStatus::Crashed(format!(
@@ -644,7 +661,10 @@ impl LlamaManager {
             // Clean up: make sure the child process is reaped.
             if let Some(manager) = app_clone.try_state::<Arc<LlamaManager>>() {
                 let child = {
-                    let mut map = manager.instances.lock().expect("llama manager lock");
+                    let mut map = manager
+                        .instances
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
                     map.get_mut(&id_clone).and_then(|inst| inst.child.take())
                 };
                 if let Some(mut child) = child {
@@ -654,7 +674,10 @@ impl LlamaManager {
         });
 
         {
-            let map = self.instances.lock().expect("llama manager lock");
+            let map = self
+                .instances
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             let status = map
                 .get(id)
                 .map(|i| i.status.clone())
@@ -675,7 +698,10 @@ impl LlamaManager {
     pub async fn stop(&self, id: &str) -> Result<LlamaStatus, String> {
         // Extract child under the lock, then drop the guard before .await
         let child_opt = {
-            let mut map = self.instances.lock().expect("llama manager lock");
+            let mut map = self
+                .instances
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             let inst = map
                 .get_mut(id)
                 .ok_or_else(|| format!("No llama endpoint registered with id '{id}'."))?;
@@ -701,7 +727,7 @@ impl LlamaManager {
         let ids: Vec<String> = self
             .instances
             .lock()
-            .expect("llama manager lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .keys()
             .cloned()
             .collect();
@@ -712,7 +738,10 @@ impl LlamaManager {
 
     /// Internal helper: async kill (used within start to stop any running instance).
     async fn kill_internal(&self, id: &str) {
-        let mut map = self.instances.lock().expect("llama manager lock");
+        let mut map = self
+            .instances
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if let Some(inst) = map.get_mut(id) {
             inst.stop_flag.store(true, Ordering::SeqCst);
             if let Some(mut child) = inst.child.take() {
@@ -728,13 +757,19 @@ impl LlamaManager {
 
     /// Get the current status of a single instance.
     pub fn status(&self, id: &str) -> Option<LlamaStatus> {
-        let map = self.instances.lock().expect("llama manager lock");
+        let map = self
+            .instances
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         map.get(id).map(|i| i.status.clone())
     }
 
     /// List all registered instances with their config and status.
     pub fn list(&self) -> Vec<serde_json::Value> {
-        let map = self.instances.lock().expect("llama manager lock");
+        let map = self
+            .instances
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         map.values()
             .map(|i| {
                 serde_json::json!({
@@ -758,7 +793,10 @@ impl LlamaManager {
 
     /// Remove a registered instance — caller should stop() first.
     pub fn remove(&self, id: &str) {
-        let mut map = self.instances.lock().expect("llama manager lock");
+        let mut map = self
+            .instances
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         map.remove(id);
     }
 }

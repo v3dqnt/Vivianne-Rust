@@ -36,6 +36,7 @@ pub(super) fn apply(
     text: &str,
     pairs: &[(String, String)],
     replace_all: bool,
+    hints: bool,
 ) -> Result<(String, usize, String), ToolError> {
     let mut work = text.to_owned();
     let (mut made, mut account) = (0, String::new());
@@ -50,11 +51,26 @@ pub(super) fn apply(
         }
         let found = work.matches(old.as_str()).count();
         match found {
-            0 => return Err(ToolError::Failed(format!("{which}`old_string` not found"))),
+            0 => {
+                return Err(ToolError::Failed(format!(
+                    "{which}`old_string` not found{}",
+                    if hints {
+                        super::near::hint(&work, old)
+                    } else {
+                        String::new()
+                    }
+                )));
+            }
             1 => {}
             n if !replace_all => {
+                let at: Vec<String> = super::near::places(&work, old)
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect();
                 return Err(ToolError::Failed(format!(
-                    "{which}`old_string` matches {n} times; add context, or set replace_all to change every one"
+                    "{which}`old_string` matches {n} times (lines {}{}); add context, or set replace_all to change every one",
+                    at.join(", "),
+                    if n > at.len() { ", …" } else { "" }
                 )));
             }
             _ => {}
@@ -134,13 +150,13 @@ mod tests {
     #[test]
     fn several_replacements_apply_together_or_not_at_all() {
         let (out, made, account) =
-            apply("a b c", &[pair("a", "x"), pair("c", "z")], false).unwrap();
+            apply("a b c", &[pair("a", "x"), pair("c", "z")], false, false).unwrap();
         assert_eq!((out.as_str(), made), ("x b z", 2));
         assert!(
             account.contains("- a") && account.contains("+ x"),
             "{account}"
         );
-        let failed = apply("a b c", &[pair("a", "x"), pair("q", "z")], false)
+        let failed = apply("a b c", &[pair("a", "x"), pair("q", "z")], false, false)
             .unwrap_err()
             .to_string();
         assert!(
@@ -148,14 +164,14 @@ mod tests {
             "{failed}"
         );
         // An earlier edit's output can be what a later one matches; an ambiguous one needs replace_all.
-        assert_eq!(apply("a a", &[pair("a", "b")], true).unwrap().1, 2);
+        assert_eq!(apply("a a", &[pair("a", "b")], true, false).unwrap().1, 2);
         assert!(
-            apply("a a", &[pair("a", "b")], false)
+            apply("a a", &[pair("a", "b")], false, false)
                 .unwrap_err()
                 .to_string()
                 .contains("replace_all")
         );
-        assert!(apply("a", &[pair("", "b")], false).is_err());
+        assert!(apply("a", &[pair("", "b")], false, false).is_err());
     }
 
     #[test]

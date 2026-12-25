@@ -124,6 +124,32 @@ pub fn set_watch_in(settings: &mut Value, on: bool) {
     }
 }
 
+/// Whether the profiler sorts requests, trims tools and adds guidance (`profilerEnabled`, a beta: off
+/// unless turned on).
+#[must_use]
+pub fn profiler_in(settings: &Value) -> bool {
+    settings
+        .get("profilerEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Whether the profiler also gives general advice (`profilerAdvice`, off unless turned on).
+#[must_use]
+pub fn profiler_advice_in(settings: &Value) -> bool {
+    settings
+        .get("profilerAdvice")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Turns the profiler on or off (`profilerEnabled`).
+pub fn set_profiler_in(settings: &mut Value, on: bool) {
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("profilerEnabled".to_owned(), Value::Bool(on));
+    }
+}
+
 /// Whether the watch keeps its judgements as training data (`watchLedger`, off unless the user turned it on).
 #[must_use]
 pub fn watch_ledger_in(settings: &Value) -> bool {

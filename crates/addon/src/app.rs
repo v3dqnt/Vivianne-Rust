@@ -230,6 +230,18 @@ pub fn auto_import_on() -> Result<bool> {
     Ok(vivianne_host::saved::ui_state::import_sessions())
 }
 
+/// Whether the first-run walk-through is over.
+#[napi(catch_unwind)]
+pub fn onboarded() -> Result<bool> {
+    Ok(vivianne_host::saved::ui_state::onboarded())
+}
+
+#[napi(catch_unwind)]
+pub fn set_onboarded(done: bool) -> Result<()> {
+    vivianne_host::saved::ui_state::save_onboarded(done);
+    Ok(())
+}
+
 #[allow(clippy::unnecessary_wraps, dead_code)]
 #[napi(catch_unwind)]
 pub fn set_auto_import(on: bool) -> Result<()> {

@@ -18,8 +18,14 @@ vivianne-tools.workspace = true
 vivianne-interaction.workspace = true
 vivianne-remote.workspace = true
 vivianne-ai.workspace = true
+vivianne-app-api.workspace = true
+vivianne-lab.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-std", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-std", "time", "signal", "net", "io-util", "process"] }
+tokio-util = "0.7"
+# `viv systemone`: its page's private path, and opening it in the browser.
+uuid = { version = "1", features = ["v4"] }
+open = "5"
 
 [lints]
 workspace = true

@@ -1,0 +1,44 @@
+print("CHECK STARTED", flush=True)
+import importlib, os, subprocess, sys
+sys.path.insert(0, os.getcwd())
+
+class Lazy:
+    """The agent's code, loaded only when a criterion uses it: a module it broke fails each criterion, not the check."""
+    def __init__(self, module, name=None):
+        self.module, self.name = module, name
+    def load(self):
+        loaded = importlib.import_module(self.module)
+        return getattr(loaded, self.name) if self.name else loaded
+    def __call__(self, *args, **kwargs):
+        return self.load()(*args, **kwargs)
+    def __getattr__(self, attr):
+        return getattr(self.load(), attr)
+
+def case(name, check):
+    try:
+        ok = bool(check())
+    except Exception:
+        ok = False
+    print(("PASS " if ok else "FAIL ") + name)
+
+def raises(fn, error):
+    try:
+        fn()
+    except error:
+        return True
+    return False
+
+def sources():
+    out = ""
+    for root, _, files in os.walk("."):
+        for f in files:
+            if f.endswith(".py"):
+                out += open(os.path.join(root, f), encoding="utf8").read()
+    return out
+
+slugify = Lazy("text", "slugify")
+case("simple", lambda: slugify("Hello World") == "hello-world")
+case("punctuation runs", lambda: slugify("Rust -- fast, safe!") == "rust-fast-safe")
+case("trimmed", lambda: slugify("  ...Edge case...  ") == "edge-case")
+case("digits kept", lambda: slugify("Top 10 Tips") == "top-10-tips")
+case("non-ascii dropped", lambda: slugify("Café au lait") == "caf-au-lait")

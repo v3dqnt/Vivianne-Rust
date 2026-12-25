@@ -146,7 +146,7 @@ pub fn js_debug_server() -> Option<String> {
 }
 
 fn on_path(command: &str) -> Option<String> {
-    which::which(command).ok().map(|p| p.display().to_string())
+    crate::langtools::find(command)
 }
 
 // ── Configuration files ─────────────────────────────────────────────────────

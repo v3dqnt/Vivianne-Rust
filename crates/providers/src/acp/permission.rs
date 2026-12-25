@@ -32,6 +32,18 @@ pub(super) fn disposition(kind: &str, plan_mode: bool, bypass: bool) -> Disposit
     }
 }
 
+/// Whether the request is to change a file that decides what runs next, or a command that names one: asked about even
+/// when everything else is allowed.
+pub fn changes_what_runs(name: &str, args: &Value) -> bool {
+    use vivianne_core::guarded::{arguments_name_one, command_names_one};
+    let looks = matches!(name, "read" | "grep" | "think" | "web_fetch");
+    let command = args.get("command").and_then(Value::as_str);
+    // The agent's paths are whole ones, so where they start does not matter.
+    !looks
+        && (command.is_some_and(command_names_one)
+            || arguments_name_one(std::path::Path::new(""), args))
+}
+
 /// The tool name the chat draws for an agent's tool call kind.
 pub(super) fn tool_name(kind: &str) -> &'static str {
     match kind {
@@ -143,7 +155,7 @@ pub(super) fn permission_ask(params: &Value, known_kind: Option<String>) -> Perm
         .flatten()
         .filter_map(|l| l.get("path").and_then(Value::as_str))
         .collect();
-    let title = title.map(|title| naming(title, &paths));
+    let title = title.map(|title| vivianne_core::guarded::seen(&naming(title, &paths)));
     let mut args = call
         .get("rawInput")
         .filter(|v| v.is_object())
@@ -230,6 +242,26 @@ mod tests {
             json!({"kind": "reject_always", "optionId": "ra"}),
             json!({"kind": "reject_once", "optionId": "ro"}),
         ]
+    }
+
+    #[test]
+    fn a_file_that_decides_what_runs_is_asked_about_whatever_is_allowed() {
+        assert!(changes_what_runs(
+            "edit",
+            &json!({ "file_path": "/w/.mcp.json" })
+        ));
+        assert!(changes_what_runs(
+            "bash",
+            &json!({ "command": "echo {} > .claude/settings.json" })
+        ));
+        assert!(!changes_what_runs(
+            "read",
+            &json!({ "path": "/w/.mcp.json" })
+        ));
+        assert!(!changes_what_runs(
+            "edit",
+            &json!({ "file_path": "/w/src/main.rs" })
+        ));
     }
 
     #[test]

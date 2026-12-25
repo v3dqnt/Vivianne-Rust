@@ -9,7 +9,7 @@ machines, the threat model, and what must be decided before the later steps.
 | The plan needs | Vivianne has | Gap |
 |---|---|---|
 | A person identity (§4, §10) | `multiplayer/src/identity.rs`: a key that authenticates a **machine** | No user accounts, sign-in or provider identity links. |
-| A backend that authorizes every request (§4.2) | `crates/hub` (`viv-hub`), added with this work; `crates/remote` serves a person's own machines | Not deployed. One SQLite database, no outbox, no webhooks. |
+| A backend that authorizes every request (§4.2) | `cloud/hub` (`viv-hub`), added with this work; `crates/remote` serves a person's own machines | Not deployed. One SQLite database, no outbox, no webhooks. |
 | Projects (§3) | A folder. `multiplayer::state::Projects`/`Paired` calls a folder paired with one partner a "project" | The new `projects::Project` is a different thing; the pairing keeps its name and is untouched. |
 | Tasks, threads (§9) | Saved threads (`runtime::store`) | Threads have no owner or visibility. |
 | Isolated workspaces (§7) | `tools/src/git` finds and switches worktrees; `tools::workdir` keeps tools inside a folder | No workspace per run. No OS sandbox: `tools/src/code/sandbox.rs` strips credential variables and refuses a short list of destructive commands, and says itself it is not a jail. **§7.2 is not met.** |
@@ -70,7 +70,7 @@ before that check would drop `repository` on a rewrite; none is deployed. Removi
 ## 8. Where state lives
 
 **Decided: a hosted Vivianne service** holds project state and enforces permissions. `crates/projects` has the rules;
-`crates/hub` (`viv-hub`) stores them in SQLite and serves them over HTTP. It runs locally and is **not deployed**:
+`cloud/hub` (`viv-hub`) stores them in SQLite and serves them over HTTP. It runs locally and is **not deployed**:
 running it somewhere needs a host, TLS in front, backups, and a database that survives more than one node if it grows.
 
 **Decided: people sign in with Clerk** (GitHub as the button there). `viv-hub` is given the Clerk issuer and an OAuth
@@ -84,7 +84,7 @@ are stored. Supabase Auth is not used; its `profiles` table waits for a use.
 | Phase | Status |
 |---|---|
 | 0 Groundwork | This document. |
-| 1 Identity and membership | Rules, SQLite storage, token sessions and the HTTP API for create, editing a listing, visibility, lifecycle, directory with search, join request/withdraw/decide, invite/accept, roles, suspend/remove/leave/block, ownership transfer and audit. A client (`crates/hub-client`) and the app's Explore page (browse, ask to join, accept an invitation). Browser sign-in through Clerk works (tried against a development instance). Not built: `viv project`, creating and managing projects in the app, reports, rate limits, platform suspension, notifications, deployment. Exit criteria are therefore **not** met. |
+| 1 Identity and membership | Rules, SQLite storage, token sessions and the HTTP API for create, editing a listing, visibility, lifecycle, directory with search, join request/withdraw/decide, invite/accept, roles, suspend/remove/leave/block, ownership transfer and audit. A client (`cloud/hub-client`) and the app's Explore page (browse, ask to join, accept an invitation). Browser sign-in through Clerk works (tried against a development instance). Not built: `viv project`, creating and managing projects in the app, reports, rate limits, platform suspension, notifications, deployment. Exit criteria are therefore **not** met. |
 | 2 GitHub connection and sync | Not started (sync state machine only). |
 | 3 Agent contribution | Not started (permission intersection only); needs a sandbox. |
 | 4 Collaboration depth | Not started. |

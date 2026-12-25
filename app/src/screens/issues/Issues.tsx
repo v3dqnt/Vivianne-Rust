@@ -2,12 +2,14 @@
 // connected. What GitHub and its people wrote is a stranger's text, shown as written.
 import { useState } from 'react'
 import type { linearIssues, repository } from '../../bridge'
-import { PressButton, Row } from '../../ui/button'
+import { IconButton, PressButton, Row } from '../../ui/button'
+import { Choice, Keep } from '../../ui/controls'
+import { measure, TYPE } from '../../ui/typeset'
 import { Read, Scroll, Section, Standing } from '../../ui/page'
 import { KeepBox, Nothing, Pane, PaneHead, Panes } from '../../ui/panes'
 import { useResource } from '../../ui/resource'
 import { Text } from '../../ui/text'
-import { Comment } from '../reviews/parts'
+import { Comment, StateBadge } from '../reviews/parts'
 import { Mark, TINT } from '../settings/List'
 
 export type IssuesRepository = Pick<ReturnType<typeof repository>, 'issues' | 'issue' | 'createIssue' | 'setIssueOpen' | 'comment'>
@@ -32,9 +34,12 @@ function Picked({ repo, number, changed, keep }: { repo: IssuesRepository; numbe
     <Scroll id={String(number)}>
       <Read of={of}>
         {issue => (
-          <>
+          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: measure(TYPE.body) + 120, gap: 16 }}>
             <Text size="lg" weight={600}>{`${issue.row.title} #${issue.row.number}`}</Text>
-            <Text size="xs" tone="subtle">{`${issue.row.open ? 'open' : 'closed'} · ${issue.row.author} · ${issue.opened} · ${issue.row.labels.map(label => label.name).join(', ')}`}</Text>
+            <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <StateBadge state={issue.row.open ? 'open' : 'closed'} />
+              <Text size="xs" tone="subtle">{[issue.row.author, issue.opened, issue.row.labels.map(label => label.name).join(', ')].filter(Boolean).join(' · ')}</Text>
+            </div>
             <div style={{ display: 'flex', flexDirection: 'row' }}>
               <PressButton testId="issue-toggle" onPress={() => void of.run(issue.row.open ? 'Closing' : 'Reopening', () => repo.setIssueOpen(number, !issue.row.open)).then(changed)}>
                 {issue.row.open ? 'Close issue' : 'Reopen issue'}
@@ -44,7 +49,7 @@ function Picked({ repo, number, changed, keep }: { repo: IssuesRepository; numbe
             {issue.problem && <Text tone="danger">{issue.problem}</Text>}
             {issue.comments.map(said => <Comment key={said.id} who={said.who} when={said.when} text={said.text} />)}
             <KeepBox testId="issue-comment" label="Comment" placeholder="Leave a comment" action="Comment" rows={2} onKeep={text => (text.trim() ? of.run('Commenting', () => repo.comment(number, text.trim())) : false)} />
-          </>
+          </div>
         )}
       </Read>
     </Scroll>
@@ -58,16 +63,11 @@ export function Issues({ repository: repo, linear, keep }: { repository: IssuesR
   const list = useResource(() => repo.issues(closed), String(closed), undefined, keep && `issues ${keep}`)
   return (
     <Panes>
-      <Pane testId="pane-list" width={360}>
-        <PaneHead title="Issues" about="The repository's issues, and what Linear assigned you." />
+      <Pane testId="pane-list" list>
+        <PaneHead title="Issues" about="The repository's issues, and what Linear assigned you." end={<IconButton testId="issues-refresh" icon="refresh" label="Refresh" onPress={() => void list.reload()} />} />
         <Scroll padding={12} gap={12}>
-          <div style={{ display: 'flex', flexDirection: 'row', gap: 4 }}>
-            <PressButton testId="issues-open" kind="quiet" selected={!closed} onPress={() => setClosed(false)}>Open</PressButton>
-            <PressButton testId="issues-closed" kind="quiet" selected={closed} onPress={() => setClosed(true)}>Closed</PressButton>
-            <div style={{ display: 'flex', flexGrow: 1 }} />
-            <PressButton testId="issues-refresh" kind="quiet" onPress={() => void list.reload()}>Refresh</PressButton>
-          </div>
-          <KeepBox testId="issue-new" label="New issue's title" placeholder="New issue" action="Create" onKeep={title =>
+          <Choice testId="issues" value={closed ? 'closed' : 'open'} onPick={id => setClosed(id === 'closed')} options={[{ id: 'open', label: 'Open' }, { id: 'closed', label: 'Closed' }]} />
+          <Keep testId="issue-new" label="New issue's title" placeholder="New issue" action="Create" width={270} onKeep={title =>
             title.trim() ? list.run('Creating', async () => setPicked(await repo.createIssue(title.trim()))) : false} />
           <Read of={list}>
             {found => (
