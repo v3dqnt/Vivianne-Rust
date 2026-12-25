@@ -379,6 +379,7 @@ fn tools_are_offered_only_where_the_app_was_approved() {
         name: "Kit".into(),
         version: "1".into(),
         capabilities: vec![crate::Capability::Tools],
+        icon: None,
     };
     g.hello(&manifest, None, "tok");
     g.approve(
@@ -485,8 +486,44 @@ async fn a_panel_needs_its_capability_and_a_session_can_be_continued_after_a_res
         (panels[0].app.as_str(), panels[0].text.as_str()),
         ("kit", "green")
     );
+    // A board, and a button the person pressed on one of its cards, handed back once.
+    let board = rpc(
+        &mut ws,
+        20,
+        "panel.set",
+        json!({ "title": "Board", "columns": [{ "title": "Todo", "cards": [{ "id": "7", "title": "Ship", "actions": ["Done"] }] }] }),
+    )
+    .await;
+    assert!(board["error"].is_null(), "{board}");
+    assert_eq!(crate::panels::list(&home)[0].columns[0].cards[0].id, "7");
+    crate::panels::press(&home, "kit", "7", "Done").unwrap();
+    let pressed = rpc(&mut ws, 21, "panel.actions", json!({})).await;
+    assert_eq!(pressed["result"]["presses"][0]["card"], "7", "{pressed}");
+    let again_pressed = rpc(&mut ws, 22, "panel.actions", json!({})).await;
+    assert!(
+        again_pressed["result"]["presses"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     rpc(&mut ws, 3, "panel.clear", json!({})).await;
     assert!(crate::panels::list(&home).is_empty());
+
+    // Files live under the app's own folder in Vivianne's home, one place per project, and only for a project it was given.
+    let own = rpc(&mut ws, 30, "store.dir", json!({})).await;
+    let own = std::path::PathBuf::from(own["result"]["path"].as_str().unwrap());
+    assert!(own.starts_with(home.join("apps").join("kit")) && own.is_dir());
+    let mine = rpc(&mut ws, 31, "store.dir", json!({ "project": folder })).await;
+    let mine = std::path::PathBuf::from(mine["result"]["path"].as_str().unwrap());
+    assert!(mine.starts_with(home.join("apps").join("kit").join("projects")) && mine.is_dir());
+    let other = rpc(
+        &mut ws,
+        32,
+        "store.dir",
+        json!({ "project": std::env::temp_dir() }),
+    )
+    .await;
+    assert!(!other["error"].is_null(), "{other}");
 
     let started = rpc(
         &mut ws,

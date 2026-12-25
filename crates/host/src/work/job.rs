@@ -1,0 +1,559 @@
+//! One job from the phone, from its order to its finished files.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+use tokio::runtime::Runtime;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use vivianne_core::{Mode, Thinking};
+use vivianne_hub_client::{Client, Error, Transport};
+use vivianne_interaction::{Answer as Reply, AnswerItem, Intent, Question};
+use vivianne_projects::jobs::{
+    Answer, Finish, MOST_FILE_BYTES, MOST_FILES, NewEvent, NewJob, Next, Order, PART_BYTES, Status,
+    order_words, parts_of,
+};
+use vivianne_providers::acp;
+use vivianne_runtime::{Agent, AgentEvent, store};
+use vivianne_tools::confinement::{Confinement, SandboxMode, enforceable};
+
+use super::folder::{before, free_path, made, sha256};
+use super::secrets::signed;
+use super::state::{Going, State};
+use super::telling::{Said, Telling};
+use crate::chat::attachments::{AttachedFile, compose_message};
+use crate::chat::session::Session;
+
+/// How often a working computer says it is still at it. Answers and Stop come back the same way.
+const SAY_EVERY: Duration = Duration::from_secs(3);
+/// With no word through for this long, the service has given the job up.
+const LOST_AFTER: Duration = Duration::from_secs(55);
+const TRY_AGAIN: Duration = Duration::from_secs(2);
+
+/// Makes our own agent for a job, in a folder and under a file mode. A test gives one with a model of its own.
+pub type MakeAgent = Arc<dyn Fn(&Order, &Path, Confinement) -> Result<Agent, String> + Send + Sync>;
+
+/// The person's own choice, and no other: no fallbacks and no routing.
+pub(super) fn chosen_agent(
+    order: &Order,
+    folder: &Path,
+    access: Confinement,
+) -> Result<Agent, String> {
+    let provider = vivianne_providers::env::provider_for(&order.seat)?;
+    Ok(crate::chat::setup::build_agent(
+        provider,
+        &order.model,
+        folder,
+        Vec::new(),
+        None,
+        Some(access),
+    ))
+}
+
+/// What a job needs of the worker that does it.
+pub(super) struct Bench<T> {
+    pub client: Client<T>,
+    pub worker: String,
+    pub name: String,
+    pub cloud: bool,
+    pub lease: String,
+    pub code: String,
+    pub runtime: Arc<Runtime>,
+    pub make: MakeAgent,
+}
+
+enum Word {
+    Answer(Answer),
+    Stop,
+    Lost,
+}
+
+/// Ends the task it holds when it is dropped.
+struct Task(tokio::task::JoinHandle<()>);
+
+impl Drop for Task {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::UNIX_EPOCH
+        .elapsed()
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The order, if the person wrote it and it may be done.
+fn check(code: &str, new: &NewJob) -> Result<Order, String> {
+    if !signed(code, &order_words(&new.order), &new.mac) {
+        return Err(
+            "This computer is not paired with that phone. Type its pairing code in the phone's settings."
+                .to_owned(),
+        );
+    }
+    let order: Order =
+        serde_json::from_str(&new.order).map_err(|_| "The job could not be read.".to_owned())?;
+    let size = order
+        .files
+        .iter()
+        .fold(0_u64, |n, f| n.saturating_add(f.size));
+    let plain = |id: &str| {
+        !id.is_empty()
+            && id.len() <= 64
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    if !plain(&order.id) || !plain(&order.chat) {
+        return Err("The job could not be read.".to_owned());
+    }
+    if order.files.len() > MOST_FILES || size > MOST_FILE_BYTES {
+        return Err("Too many files came with it.".to_owned());
+    }
+    Ok(order)
+}
+
+enum End {
+    Done,
+    Failed(String),
+    Stopped,
+    /// It is not this worker's any more: nothing is told, since nobody would listen.
+    Lost,
+}
+
+impl<T: Transport + Clone + 'static> Bench<T> {
+    /// Does one job. Whatever comes of it is told to the service.
+    pub async fn work(self: &Arc<Self>, new: &NewJob) {
+        // Only to name the job when saying what is wrong with it.
+        let Some(id) = serde_json::from_str::<serde_json::Value>(&new.order)
+            .ok()
+            .and_then(|o| o["id"].as_str().map(str::to_owned))
+        else {
+            return;
+        };
+        let (word, mut words) = unbounded_channel();
+        let _kept = Task(tokio::spawn(self.clone().keep(id.clone(), word)));
+        let (said, to_say) = unbounded_channel();
+        let mut sender = Task(tokio::spawn(self.clone().send(id.clone(), to_say)));
+        let mut parts = 0;
+        let end = match self.start(new, &id) {
+            Err(why) => {
+                // Nothing will be said, so there is nothing to wait for below.
+                drop(said);
+                End::Failed(why)
+            }
+            Ok(order) => self.run(&order, said, &mut words, &mut parts).await,
+        };
+        let (status, error) = match end {
+            End::Lost => return,
+            End::Done => (Status::Done, String::new()),
+            End::Failed(why) => (Status::Failed, why),
+            End::Stopped => (Status::Cancelled, String::new()),
+        };
+        // Everything said has to be there before the end is. It gives up when the job is no longer ours.
+        let _ = tokio::time::timeout(LOST_AFTER, &mut sender.0).await;
+        let end = Finish {
+            lease: self.lease.clone(),
+            status,
+            error,
+            parts,
+        };
+        let _ = self
+            .insist(|| self.client.job_finish(&id, &end))
+            .await
+            .inspect_err(|why| vivianne_core::debuglog::log("work", format!("{id}: {why}")));
+    }
+
+    fn start(&self, new: &NewJob, id: &str) -> Result<Order, String> {
+        let order = check(&self.code, new)?;
+        if order.id != id {
+            return Err("The job could not be read.".to_owned());
+        }
+        let mut state = State::load();
+        state.take(&order.id, order.at, now_ms())?;
+        // Written before anything happens: a job half done must not be begun again.
+        state.save()?;
+        Ok(order)
+    }
+
+    /// Tries again while the service does not answer. `Err` is its refusal, or that it stayed away too long.
+    async fn insist<R, F: Future<Output = Result<R, Error>>>(
+        &self,
+        call: impl Fn() -> F,
+    ) -> Result<R, Error> {
+        let began = Instant::now();
+        loop {
+            match call().await {
+                Err(Error::Unreachable(_)) if began.elapsed() < LOST_AFTER => {
+                    tokio::time::sleep(TRY_AGAIN).await;
+                }
+                done => return done,
+            }
+        }
+    }
+
+    /// Keeps the job this worker's while it works, and brings what the person says.
+    async fn keep(self: Arc<Self>, job: String, to: UnboundedSender<Word>) {
+        let (mut read, mut heard) = (0, Instant::now());
+        loop {
+            let next = Next {
+                name: self.name.clone(),
+                cloud: self.cloud,
+                lease: self.lease.clone(),
+                working: Some(job.clone()),
+                read,
+                ..Next::default()
+            };
+            match self.client.work_next(&self.worker, &next).await {
+                Ok(reply) if reply.held => {
+                    heard = Instant::now();
+                    for event in reply.answers {
+                        read = read.max(event.seq);
+                        if let Ok(answer) = serde_json::from_value(event.body) {
+                            let _ = to.send(Word::Answer(answer));
+                        }
+                    }
+                    if reply.cancel {
+                        let _ = to.send(Word::Stop);
+                    }
+                }
+                Err(_) if heard.elapsed() < LOST_AFTER => {}
+                Ok(_) | Err(_) => {
+                    let _ = to.send(Word::Lost);
+                    return;
+                }
+            }
+            tokio::time::sleep(SAY_EVERY).await;
+        }
+    }
+
+    /// Sends what is said, in order, until there is no more.
+    async fn send(self: Arc<Self>, job: String, mut said: UnboundedReceiver<Said>) {
+        while let Some(said) = said.recv().await {
+            let event = NewEvent {
+                lease: self.lease.clone(),
+                mark: said.mark,
+                kind: said.kind.to_owned(),
+                body: said.body,
+            };
+            // Refused (the job has said too much, or is not ours): the rest is still tried.
+            let _ = self.insist(|| self.client.job_event(&job, &event)).await;
+        }
+    }
+
+    async fn fetch(&self, order: &Order, folder: &Path) -> Result<Vec<PathBuf>, String> {
+        let mut paths = Vec::new();
+        for (n, file) in order.files.iter().enumerate() {
+            let mut bytes = Vec::new();
+            for part in 0..parts_of(file.size) {
+                let more = self
+                    .insist(|| self.client.job_part(&order.id, n, part))
+                    .await
+                    .map_err(|e| format!("{} could not be fetched: {e}", file.name))?;
+                bytes.extend_from_slice(&more);
+                if bytes.len() as u64 > file.size {
+                    break;
+                }
+            }
+            if bytes.len() as u64 != file.size || sha256(&bytes) != file.sha256.to_lowercase() {
+                return Err(format!("{} did not arrive as it was sent.", file.name));
+            }
+            let path = free_path(folder, &file.name);
+            std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", file.name))?;
+            paths.push(path);
+        }
+        Ok(paths)
+    }
+
+    /// Sends the finished files back. How many parts they took.
+    async fn deliver(
+        &self,
+        order: &Order,
+        out: &Path,
+        then: &std::collections::BTreeMap<String, String>,
+        telling: &Telling,
+    ) -> Result<u64, String> {
+        let (files, left) = made(out, then);
+        let mut parts = 0;
+        for (n, file) in files.iter().enumerate() {
+            let pieces: Vec<&[u8]> = if file.bytes.is_empty() {
+                vec![&[]]
+            } else {
+                file.bytes.chunks(PART_BYTES).collect()
+            };
+            for (at, piece) in pieces.iter().enumerate() {
+                self.insist(|| {
+                    self.client
+                        .put_job_part(&order.id, &self.lease, n, at, piece)
+                })
+                .await
+                .map_err(|e| format!("{} could not be sent back: {e}", file.name))?;
+                parts += 1;
+            }
+            let body = json!({ "index": n, "name": file.name, "size": file.bytes.len(), "sha256": file.sha256 });
+            telling.say(format!("file:{n}"), "file", body);
+        }
+        if !left.is_empty() {
+            telling.note(
+                "left",
+                &format!(
+                    "Too large or too many to send, so still on {}: {}. They are in {}.",
+                    self.name,
+                    left.join(", "),
+                    out.display()
+                ),
+            );
+        }
+        Ok(parts)
+    }
+
+    async fn run(
+        &self,
+        order: &Order,
+        said: UnboundedSender<Said>,
+        words: &mut UnboundedReceiver<Word>,
+        parts: &mut u64,
+    ) -> End {
+        let folder = match super::home() {
+            Ok(home) => home.join("jobs").join(&order.chat),
+            Err(why) => return End::Failed(why),
+        };
+        let (inside, out) = (folder.join("in"), folder.join("out"));
+        for dir in [&inside, &out] {
+            if let Err(why) = std::fs::create_dir_all(dir) {
+                return End::Failed(why.to_string());
+            }
+        }
+        let files = tokio::select! {
+            files = self.fetch(order, &inside) => files,
+            end = stopped(words) => return end,
+        };
+        let files = match files {
+            Ok(files) => files,
+            Err(why) => return End::Failed(why),
+        };
+        let then = before(&out);
+
+        let access = Confinement::default();
+        let held = tokio::task::spawn_blocking(enforceable)
+            .await
+            .unwrap_or(false);
+        if held {
+            access.set(SandboxMode::WorkspaceWrite);
+        }
+        let own = order.seat != acp::PROVIDER;
+        let mut telling = Telling::new(
+            said,
+            &order.id,
+            &self.code,
+            folder.clone(),
+            own.then(|| access.clone()),
+        );
+        if own && !held {
+            telling.note(
+                "open",
+                "This computer cannot hold commands to the job's folder, so each one is asked for.",
+            );
+        }
+        let mut session = match self.session(order, &folder, access).await {
+            Ok(session) => session,
+            Err(why) => return End::Failed(why),
+        };
+        let fresh = resume(order, &mut session);
+        let end = self
+            .converse(order, &mut session, fresh, &files, &mut telling, words)
+            .await;
+        remember(order, &session);
+        if matches!(end, End::Lost) {
+            return end;
+        }
+        // What was finished before it failed or was stopped is still the person's.
+        match self.deliver(order, &out, &then, &telling).await {
+            Ok(sent) => *parts = sent,
+            Err(why) if matches!(end, End::Done) => return End::Failed(why),
+            Err(_) => {}
+        }
+        end
+    }
+
+    async fn session(
+        &self,
+        order: &Order,
+        folder: &Path,
+        access: Confinement,
+    ) -> Result<Session, String> {
+        let (runtime, at) = (self.runtime.clone(), folder.to_path_buf());
+        let mut session = if order.seat == acp::PROVIDER {
+            acp::usable(&order.model).await?;
+            let services = crate::services::get().ok_or("coding agents are not available here")?;
+            let agent = crate::chat::setup::placeholder_agent(folder)?;
+            let mut session = Session::new(agent, runtime, at.clone());
+            session.use_harness(&order.model, services.acp.clone(), at);
+            session
+        } else {
+            let (make, order, place) = (self.make.clone(), order.clone(), folder.to_path_buf());
+            // It reads settings and instruction files.
+            let agent = tokio::task::spawn_blocking(move || make(&order, &place, access))
+                .await
+                .map_err(|e| e.to_string())??;
+            Session::new(agent, runtime, at)
+        };
+        session.set_mode(Mode::Ask);
+        Ok(session)
+    }
+
+    async fn converse(
+        &self,
+        order: &Order,
+        session: &mut Session,
+        fresh: bool,
+        files: &[PathBuf],
+        telling: &mut Telling,
+        words: &mut UnboundedReceiver<Word>,
+    ) -> End {
+        if let (Some(services), true) = (crate::services::get(), order.seat == acp::PROVIDER) {
+            services
+                .acp
+                .use_model(session.thread_id(), order.sub.as_deref());
+        }
+        let attached: Vec<AttachedFile> = files
+            .iter()
+            .filter_map(|f| AttachedFile::from_path(f))
+            .collect();
+        let (pictures, rest) = match session.attachment_store() {
+            Some(store) => crate::chat::pictures::split(&store, &attached),
+            None => (Vec::new(), attached),
+        };
+        let text = message(order, fresh, &rest);
+        let Some(mut run) = session.send_with(text, pictures, Thinking::default()) else {
+            let why = session.take_refusal();
+            return End::Failed(why.unwrap_or_else(|| "It could not be started.".to_owned()));
+        };
+        let mut look = tokio::time::interval(Duration::from_secs(5));
+        loop {
+            let answers = tokio::select! {
+                event = run.events.recv() => match event {
+                    None => break,
+                    Some(AgentEvent::Question { id, questions }) => {
+                        let asked: Vec<&str> = questions.iter().map(|q| q.question.as_str()).collect();
+                        telling.note(&format!("asked:{id}"), &format!(
+                            "It asked: {} It was told to use its best judgement. Answer in your next message.",
+                            asked.join(" ")
+                        ));
+                        let _ = session.answer_questions(&id, use_judgement(&questions));
+                        Vec::new()
+                    }
+                    Some(event) => {
+                        let wanted = match &event {
+                            AgentEvent::Approval { id, .. } => session.wanted(id),
+                            _ => None,
+                        };
+                        telling.hear(&event, wanted).into_iter().collect()
+                    }
+                },
+                word = words.recv() => match word {
+                    Some(Word::Answer(answer)) => telling.answered(&answer),
+                    Some(Word::Stop) => {
+                        session.cancel();
+                        telling.end();
+                        return End::Stopped;
+                    }
+                    Some(Word::Lost) | None => {
+                        session.cancel();
+                        return End::Lost;
+                    }
+                },
+                _ = look.tick() => telling.given_up(),
+            };
+            for (id, allow) in answers {
+                session.answer(&id, allow);
+            }
+        }
+        telling.end();
+        let error = match run.done.await {
+            Ok(finished) => session.finish(finished),
+            Err(_) => Some(session.lost()),
+        };
+        error.map_or(End::Done, End::Failed)
+    }
+}
+
+/// Waits for the person to stop it or for it to be lost.
+async fn stopped(words: &mut UnboundedReceiver<Word>) -> End {
+    loop {
+        match words.recv().await {
+            Some(Word::Answer(_)) => {}
+            Some(Word::Stop) => return End::Stopped,
+            Some(Word::Lost) | None => return End::Lost,
+        }
+    }
+}
+
+/// The run cannot wait for a written answer from a phone, so it is told to go on, and to say what it took for granted.
+fn use_judgement(questions: &[Question]) -> Reply {
+    let answers = questions
+        .iter()
+        .map(|q| AnswerItem {
+            id: q.id.clone(),
+            selected: Vec::new(),
+            custom: (!matches!(q.intent, Some(Intent::Approval { .. }))).then(|| {
+                "I can't answer now. Use your best judgement and tell me what you assumed."
+                    .to_owned()
+            }),
+        })
+        .collect();
+    Reply { answers }
+}
+
+/// What the model is sent.
+fn message(order: &Order, fresh: bool, files: &[AttachedFile]) -> String {
+    let mut text = String::new();
+    if fresh && !order.earlier.trim().is_empty() {
+        text = format!(
+            "What was said before, on another computer:\n<earlier>\n{}\n</earlier>\n\n",
+            order.earlier.trim()
+        );
+    }
+    text += &compose_message(&order.text, files);
+    text += "\n\n(I am writing from my phone. What I attach is in `in/`. Put every file you finish for me directly in \
+             `out/`: only those reach me.)";
+    text
+}
+
+/// Goes on in the conversation this worker had, when the job before this one was done here. `true`: it starts a new one.
+fn resume(order: &Order, session: &mut Session) -> bool {
+    let state = State::load();
+    let Some(saved) = state
+        .chats
+        .get(&order.chat)
+        .filter(|going| order.after.as_deref() == Some(going.last.as_str()))
+        .and_then(|going| store::load(&going.thread))
+    else {
+        return true;
+    };
+    session.restore(saved.id, saved.history);
+    false
+}
+
+fn remember(order: &Order, session: &Session) {
+    let thread = session.thread_id().to_owned();
+    if let Some(history) = session.history().filter(|h| !h.is_empty()) {
+        let folder = session.folder().display().to_string();
+        let saved = store::checkpoint(
+            &thread,
+            &folder,
+            &order.seat,
+            &order.model,
+            Mode::Ask,
+            history,
+        );
+        if saved.is_err() {
+            return;
+        }
+        let mut state = State::load();
+        let last = order.id.clone();
+        state
+            .chats
+            .insert(order.chat.clone(), Going { thread, last });
+        let _ = state.save();
+    }
+}

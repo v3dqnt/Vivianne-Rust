@@ -28,7 +28,7 @@ export function Item({ indent = 0, children }: { indent?: number; children: Reac
   return <div style={{ display: 'flex', flexDirection: 'column', width: '100%', paddingLeft: 8 + indent, paddingRight: 8, paddingBottom: 1 }}>{children}</div>
 }
 
-export function FileRow({ testId, mark, path, selected, onPress, note, added = null, removed = null, end, indent = 0 }: {
+export function FileRow({ testId, mark, path, selected, onPress, note, added = null, removed = null, lead, end, indent = 0 }: {
   testId: string
   mark: string
   path: string
@@ -37,6 +37,8 @@ export function FileRow({ testId, mark, path, selected, onPress, note, added = n
   note?: string
   added?: number | null
   removed?: number | null
+  /** A tick box before the row, outside the part that is pressed. */
+  lead?: ReactNode
   end?: ReactNode
   indent?: number
 }) {
@@ -48,7 +50,7 @@ export function FileRow({ testId, mark, path, selected, onPress, note, added = n
   return (
     <Item indent={indent}>
       <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column' }}>
-      <Row testId={testId} label={`${mark} ${path}`} selected={selected} onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} end={end && <div onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={{ display: 'flex', opacity: shown ? 1 : 0 }}>{end}</div>}>
+      <Row testId={testId} label={`${mark} ${path}`} selected={selected} onPress={onPress} start={lead} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} end={end && <div onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={{ display: 'flex', opacity: shown ? 1 : 0 }}>{end}</div>}>
         <Mark mark={mark} />
         <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
           <Clipped>{path}</Clipped>

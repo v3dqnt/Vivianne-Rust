@@ -135,7 +135,8 @@ export function Explore({ calls, browse = openAddress, at, prepare, embedded }: 
       {confirm.box}
     </>
   )
-  if (embedded) return body
+  // Inside Home's scroller this is one block, so what is above the front (the account, a problem) needs room of its own.
+  if (embedded) return <div style={{ display: 'flex', flexDirection: 'column', gap: 16, flexShrink: 0 }}>{body}</div>
   return (
     <Scroll span={10}>
       <Text testId="explore-title" size="lg" weight={500}>Explore</Text>

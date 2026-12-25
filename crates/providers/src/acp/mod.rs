@@ -124,6 +124,8 @@ pub struct Acp {
     looking: std::sync::atomic::AtomicBool,
     /// Held while a thread's agent is being started, so two askers get one process.
     starting: gates::Gates,
+    /// The model one thread alone uses, by thread.
+    wishes: Mutex<HashMap<String, String>>,
 }
 
 impl std::fmt::Debug for Acp {
@@ -171,6 +173,13 @@ impl Acp {
             return Ok(startup::stopped_before_starting());
         };
         let conn = conn?;
+        let wish = self
+            .wishes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(thread)
+            .cloned();
+        *conn.wish.lock().unwrap_or_else(PoisonError::into_inner) = wish;
         // What the agent is handed at session start: the user's MCP servers, and Vivianne's own tools beside them.
         let mut servers = own_tools::servers_json(
             request.mcp_servers,
@@ -383,6 +392,21 @@ impl Acp {
         match session {
             Some(session) => models::switch(&conn, &session, model_id).await,
             None => Ok(()),
+        }
+    }
+
+    /// Has `thread` use `model` from its next turn on, leaving the person's saved choice for the agent as it is. A turn
+    /// whose agent does not offer that model fails; it does not run on another. `None`: the saved choice again.
+    pub fn use_model(&self, thread: &str, model: Option<&str>) {
+        let mut wishes = self.wishes.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(model) = model {
+            wishes.insert(thread.to_owned(), model.to_owned());
+        } else if wishes.remove(thread).is_some() {
+            // Its session is still on the other model, so the next turn opens one again.
+            self.conns
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .retain(|(of, _), _| of != thread);
         }
     }
 

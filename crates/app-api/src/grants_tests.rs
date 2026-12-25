@@ -21,6 +21,7 @@ fn approval_needs_the_code_the_app_shows() {
         name: "Notes".into(),
         version: "1".into(),
         capabilities: vec![],
+        icon: None,
     };
     g.hello(&m, None, "t1");
     assert!(g.approve("notes", &[], &[], None).is_err());
@@ -52,6 +53,7 @@ fn spending_is_counted_per_day_and_capped() {
             daily_tokens: Some(100),
             spent_day: 0,
             spent_tokens: 0,
+            icon: None,
         },
     );
     g.spend("a", 5, 70);
@@ -70,6 +72,7 @@ fn manifest(caps: &[Capability]) -> Manifest {
         name: "Notes".into(),
         version: "1.0".into(),
         capabilities: caps.to_vec(),
+        icon: None,
     }
 }
 
@@ -190,6 +193,7 @@ fn a_money_cap_is_a_token_ceiling_no_model_can_cost_more_than_and_never_raises_a
         name: "Kit".into(),
         version: "1".into(),
         capabilities: vec![],
+        icon: None,
     };
     g.hello(&m, None, "tok");
     g.set_daily_usd("kit", 1.5).unwrap();

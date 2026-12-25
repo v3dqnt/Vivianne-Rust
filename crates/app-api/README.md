@@ -5,7 +5,7 @@ The local, versioned API that micro-app processes talk to (ADR 0012, 0013): JSON
 - `src/lib.rs`: `API_VERSION`, the `Capability` set and the `Manifest` an app sends.
 - `src/wire.rs`: the messages, events and error codes.
 - `src/grants.rs`: pairing, approval, the kill switch and revoking, as pure rules over `apps/grants.json`, changed only under `apps/grants.lock` so an app's `hello` can never undo a `viv apps disable`. Only a token's SHA-256 is stored; a wider manifest is recorded and never granted by itself (R4.3); `network` and `write_outside_project` need their own grant.
-- `src/approvals.rs`: questions for the person, as files in `apps/approvals/`. `src/panels.rs`: one text panel per app.
+- `src/approvals.rs`: questions for the person, as files in `apps/approvals/`. `src/store.rs`: the folders an app keeps files in, under `apps/<app>/`, one for the app and one for each project. `src/panels.rs`: one panel per app, text or a board of columns of cards, and the queue of buttons the person pressed.
 - `src/audit.rs`: `apps/audit.jsonl`. A call is logged as `asked` before it acts and refused if that line cannot be written; its result (`ok` or the error code's number) follows. A tool run that cannot be logged stops its session.
 - `src/broker.rs`: the tools apps offer, and calls in flight to them (timeout, size caps, a departed app fails its calls).
 - `src/mcp.rs`: `viv apps mcp`, an MCP server that hands the agent the apps' tools.

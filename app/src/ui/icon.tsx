@@ -14,6 +14,8 @@ import settings from './icons/settings.svg' with { type: 'text' }
 import changes from './icons/clock.svg' with { type: 'text' }
 import explore from './icons/globe.svg' with { type: 'text' }
 import git from './icons/github.svg' with { type: 'text' }
+import branch from './icons/git-branch.svg' with { type: 'text' }
+import tag from './icons/tag.svg' with { type: 'text' }
 import home from './icons/folder.svg' with { type: 'text' }
 import panel from './icons/panel-right.svg' with { type: 'text' }
 import panelLeft from './icons/panel-left.svg' with { type: 'text' }
@@ -30,6 +32,7 @@ import rewind from './icons/undo.svg' with { type: 'text' }
 import bot from './icons/bot.svg' with { type: 'text' }
 import dashboard from './icons/layout-dashboard.svg' with { type: 'text' }
 import page from './icons/file.svg' with { type: 'text' }
+import apps from './icons/layout-grid.svg' with { type: 'text' }
 import folderOpen from './icons/folder-open.svg' with { type: 'text' }
 import network from './icons/network.svg' with { type: 'text' }
 import refresh from './icons/refresh-cw.svg' with { type: 'text' }
@@ -64,10 +67,15 @@ import medal from './icons/medal.svg' with { type: 'text' }
 import github from './icons/brand-github.svg' with { type: 'text' }
 import leetcode from './icons/brand-leetcode.svg' with { type: 'text' }
 import kaggle from './icons/brand-kaggle.svg' with { type: 'text' }
+import list from './icons/list.svg' with { type: 'text' }
+import columns from './icons/columns.svg' with { type: 'text' }
 
-const ICONS = { refresh, minus, link, trophy, chatBubble, rocket, share, medal, github, leetcode, kaggle, knob, user, palette, frame, heart, bookOpen, star, calendar, asterisk, bell, pencil, check, mic, audioLines, arrowUp, square, stop, failed, bot, dashboard, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
+const ICONS = { branch, tag, list, columns, refresh, minus, link, trophy, chatBubble, rocket, share, medal, github, leetcode, kaggle, knob, user, palette, frame, heart, bookOpen, star, calendar, asterisk, bell, pencil, check, mic, audioLines, arrowUp, square, stop, failed, bot, dashboard, apps, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
 
 export type IconName = keyof typeof ICONS
+
+/** The icon a name (from a micro-app's manifest, say) stands for, or nothing when the set has no such icon. */
+export const iconNamed = (name?: string | null): IconName | null => (name && Object.hasOwn(ICONS, name) ? (name as IconName) : null)
 
 export function Icon({ name, color, size = 15 }: { name: IconName; color: string; size?: number }) {
   return <svg source={ICONS[name].replaceAll('currentColor', '#000')} style={{ width: size, height: size, flexShrink: 0, color }} />

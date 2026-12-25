@@ -49,7 +49,9 @@ pub(super) async fn open_and_run(
     let Some(session) = unless_stopped(cancel, opening).await else {
         return Ok(stopped_before_starting());
     };
-    Ok(turn::run(conn, harness, &session?, thread, request, events, cancel).await)
+    let session = session?;
+    super::models::grant_wish(conn, harness, &session).await?;
+    Ok(turn::run(conn, harness, &session, thread, request, events, cancel).await)
 }
 
 #[cfg(test)]

@@ -15,6 +15,7 @@ mod developer;
 mod diagnostics;
 mod explore;
 mod front;
+mod git;
 mod history;
 mod job;
 mod machines;

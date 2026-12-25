@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { mount } from '../../ui/harness'
 import { Reviews } from './Reviews'
-import type { ReviewsRepository } from './store'
+import type { ReviewsDeveloper, ReviewsRepository } from './store'
 
 function standIn() {
   const asked: unknown[][] = []
@@ -26,13 +26,18 @@ function standIn() {
     sendFindings: async (id, chosen) => (asked.push(['sendFindings', id, chosen]), { thread: 't1', text: 'Please fix', said: 'Sent 1 finding to the thread.' }),
     explain: async () => 'It shortens the wait.',
   }
-  return { repo, asked }
+  const dev: ReviewsDeveloper = {
+    handover: async ask => (asked.push(['handover', ask]), { text: 'Please fix', said: 'Sent 1 finding.' }),
+    submitReview: async () => 'done',
+  }
+  return { repo, asked, dev }
 }
 
 test('a pull request is read, commented on, reviewed and merged only after its message is shown', async () => {
-  const { repo, asked } = standIn()
-  const delivered: string[][] = []
-  const screen = await mount(<Reviews repository={repo} deliver={async (thread, text) => void delivered.push([thread, text])} />)
+  const { repo, asked, dev } = standIn()
+  const delivered: unknown[][] = []
+  const send = { current: null, to: async (target: 'current' | 'new', text: string) => void delivered.push([target, text]) }
+  const screen = await mount(<Reviews repository={repo} developer={dev} send={send} deliver={async () => {}} />)
 
   await screen.press('pull-7')
   await screen.until(() => screen.said().includes('It waited too long.') && screen.said().includes('Looks close.'))
@@ -43,19 +48,21 @@ test('a pull request is read, commented on, reviewed and merged only after its m
   expect(asked.at(-1)).toEqual(['comment', 7, 'ok'])
 
   await screen.press('tab-files')
-  await screen.press('diff-login.rs')
-  await screen.until(() => screen.said().includes('wait(5)'))
+  // A pull request of one small file opens it.
+  await screen.until(() => screen.said().includes('Line 1') && screen.said().includes('wait'))
 
   await screen.press('tab-talk')
   await screen.until(() => screen.said().includes('unit-tests') && screen.said().includes('The wait is too short.'))
-  await screen.press('finding-0')
-  screen.renderer.nativeSimulateScrollWheel(900, 400, 0, -400)
-  screen.renderer.flush()
-  await screen.press('send-findings')
+  // A finding that points at no line of a changed file stays in the summary; the person sees what will be sent first.
+  await screen.press('finding-fix-g0')
+  await screen.shows('This is what will be sent.')
+  expect(delivered).toEqual([])
+  await screen.press('send-go')
   await screen.until(() => screen.said().includes('Sent 1 finding'))
-  expect(delivered).toEqual([['t1', 'Please fix']])
+  expect(delivered).toEqual([['new', 'Please fix']])
 
-  await screen.press('merge')
+  await screen.press('more')
+  await screen.press('menu-merge')
   await screen.until(() => screen.said().includes('1 agent credit line was taken out'))
   expect(asked.some(call => call[0] === 'merge')).toBe(false)
   if (process.env.SHOT) await screen.window.screenshot({ path: process.env.SHOT })
@@ -63,7 +70,8 @@ test('a pull request is read, commented on, reviewed and merged only after its m
   await screen.until(() => screen.said().includes('Merged.'))
   expect(asked.find(call => call[0] === 'merge')).toEqual(['merge', 7, 'Fix the login timeout (#7)', 'Shorter wait.', false])
 
-  await screen.press('checkout')
+  await screen.press('more')
+  await screen.press('menu-checkout')
   await screen.until(() => screen.said().includes('Checked out fix-login.'))
   expect(await screen.there('problem')).toBe(false)
   screen.unmount()

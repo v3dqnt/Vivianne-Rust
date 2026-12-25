@@ -32,3 +32,5 @@ Written plans for work not yet (or only partly) built: shared projects (`project
 `memo.md` is the paused look at MeMo, memory as a small trained model: what was found, what was built and the options.
 
 `harness-evolution.md` is the plan for one self-improving layer: a fixed set of seams for harness mechanisms, a scorecard that holds up, a loop in the repository that evolves mechanisms as code and a loop on the person's machine that tunes data per model. It builds on `self-improvement.md` and the paper "Don't Train the Model, Evolve the Harness".
+
+`working-motion.md` is the audit of every mark that says the agent is busy (shards, spinner, pixel grid, the running thread's line): why they do not feel like one thing, and four plans to fix it.

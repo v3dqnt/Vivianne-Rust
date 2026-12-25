@@ -557,7 +557,7 @@ mod tests {
         two.execute_batch(
             "DROP TABLE people; DROP TABLE page_media; DROP TABLE page_changes;
              DROP TABLE page_contributors; DROP TABLE page_contributor_reads; DROP TABLE reviews;
-             DROP TABLE profile_projects; DROP TABLE friends;",
+             DROP TABLE profile_projects; DROP TABLE friends; DROP TABLE threads; DROP TABLE usage;",
         )
         .expect("as it was at two");
         two.pragma_update(None, "user_version", 2)

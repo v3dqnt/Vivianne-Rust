@@ -255,6 +255,8 @@ pub(super) struct Conn {
     pub used: Mutex<std::time::Instant>,
     /// What the agent was last told about where it runs, so it is said again only when it changes.
     pub told: Mutex<Option<String>>,
+    /// The model its thread alone was asked to use, over the person's saved choice for the agent.
+    pub wish: Mutex<Option<String>>,
 }
 
 impl Conn {
@@ -674,6 +676,7 @@ pub(super) fn wire(
         mcp_http: tokio::sync::Mutex::new(None),
         used: Mutex::new(std::time::Instant::now()),
         told: Mutex::new(None),
+        wish: Mutex::new(None),
     });
     tokio::spawn(read_loop(
         stdout,

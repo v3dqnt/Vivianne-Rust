@@ -1,28 +1,38 @@
-// A second model's review of the pull request, and the findings that can be sent back to the author's thread.
-import { useEffect } from 'react'
-import { PressButton, Row } from '../../ui/button'
+// A second model's review of the pull request. Its findings are on the diff, under their lines, in Files changed;
+// here are its state, the press that starts it, and the findings that point at no line of a changed file.
+import { useEffect, useMemo } from 'react'
+import type { Message } from '../../bridge'
+import { PressButton } from '../../ui/button'
+import { findingId, FindingCard } from '../../ui/findings'
+import { placeFindings, visibleLines } from '../../ui/findingPlace'
 import { Text } from '../../ui/text'
-import { radius, useLook } from '../../ui/theme'
-import { Reply } from '../chat/Reply'
 import { Loaded } from './parts'
 import type { ReviewsState, ReviewsStore } from './store'
 
 const POLL = 2000
 
-export function ReviewTab({ state, store }: { state: ReviewsState; store: ReviewsStore }) {
-  const look = useLook()
-  const { colors } = look
+export function ReviewTab({ state, store, detail, onSend }: { state: ReviewsState; store: ReviewsStore; detail: { files: { name: string; diff: string | null }[] }; onSend: (message: Message) => void }) {
   const running = state.pane !== null && 'value' in state.pane && state.pane.value.running
   useEffect(() => {
     if (!running) return
     const timer = setInterval(() => void store.readPane(), POLL)
     return () => clearInterval(timer)
   }, [running, store])
+  const found = state.pane && 'value' in state.pane ? state.pane.value.found : null
+  const lines = useMemo(() => {
+    const out = new Map<string, Set<number>>()
+    for (const file of detail.files) if (file.diff) for (const [path, set] of visibleLines(file.diff)) out.set(path, set)
+    return out
+  }, [detail.files])
+  const names = detail.files.map(file => file.name)
+  const standing = (found?.findings ?? []).filter(finding => !state.dismissed.includes(findingId(finding)))
+  const placement = placeFindings(standing, names, path => lines.get(path))
+  const onDiff = standing.length - placement.general.length
   return (
     <Loaded read={state.pane}>
       {pane => (
         <>
-          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', flexShrink: 0, gap: 8 }}>
             {pane.running ? (
               <>
                 <Text tone="muted">The review is running…</Text>
@@ -35,35 +45,29 @@ export function ReviewTab({ state, store }: { state: ReviewsState; store: Review
             ) : (
               <PressButton testId="start-review" onPress={store.startReview}>{pane.found ? 'Review again with LLM' : 'Review with LLM'}</PressButton>
             )}
-            {pane.guides && <PressButton testId="explain" kind="quiet" onPress={store.explain}>{state.busy === 'Explaining' ? 'Explaining…' : 'Explain this change'}</PressButton>}
           </div>
-          {state.explanation && ('value' in state.explanation ? <Reply source={state.explanation.value} /> : 'problem' in state.explanation && <Text tone="danger">{state.explanation.problem}</Text>)}
           {pane.found && (
             <>
               <Text size="xs" tone="subtle">{pane.found.standing}</Text>
+              {pane.found.stale && <Text testId="review-older" size="xs" tone="muted">There are newer commits than the ones reviewed, so these findings may be out of date.</Text>}
               {pane.found.failed && <Text tone="danger">{pane.found.failed}</Text>}
               {!pane.found.failed && pane.found.findings.length === 0 && <Text tone="muted">No defects found.</Text>}
-              {pane.found.findings.map((finding, at) => {
-                const ticked = state.chosen.includes(at)
-                return (
-                  <div key={at} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4, padding: 10, borderRadius: radius.surface, backgroundColor: ticked ? colors.surface3 : colors.surface2 }}>
-                    <Row testId={`finding-${at}`} label={`${finding.severity} ${finding.location}`} selected={ticked} onPress={() => store.tick(at)}>
-                      <Text tone={ticked ? 'accent' : 'subtle'}>{ticked ? 'Chosen' : 'Choose'}</Text>
-                      <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
-                        <Text weight={600} oneLine>{`${finding.severity}  ${finding.location}`}</Text>
-                      </div>
-                    </Row>
-                    <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 8, paddingRight: 8 }}>
-                      <Text tone="muted">{finding.text}</Text>
-                    </div>
-                  </div>
-                )
-              })}
-              {state.chosen.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'row', flexShrink: 0 }}>
-                  <PressButton testId="send-findings" kind="primary" onPress={store.sendFindings}>{`Send ${state.chosen.length} to the thread`}</PressButton>
+              {onDiff > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                  <Text tone="muted">{`${onDiff} ${onDiff === 1 ? 'finding is' : 'findings are'} on the diff.`}</Text>
+                  <PressButton testId="show-findings" onPress={() => store.show('files')}>Show them in Files changed</PressButton>
                 </div>
               )}
+              {placement.general.map(({ finding, index }) => (
+                <FindingCard
+                  key={index}
+                  id={`g${index}`}
+                  finding={finding}
+                  old={pane.found?.stale}
+                  onFix={() => void store.fixMessage([findingId(finding)]).then(message => message && onSend(message))}
+                  onDismiss={() => store.dismiss(findingId(finding))}
+                />
+              ))}
             </>
           )}
         </>

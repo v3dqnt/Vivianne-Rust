@@ -6,9 +6,9 @@ test('a patch is read into numbered lines under the file it names', () => {
   expect(diffLines(patch)).toEqual([
     { kind: 'file', text: 'a.txt' },
     { kind: 'hunk', text: '@@ -4,2 +4,2 @@' },
-    { kind: 'kept', text: 'kept', number: 4 },
-    { kind: 'removed', text: '-- old', number: 5 },
-    { kind: 'added', text: '++ new', number: 5 },
+    { kind: 'kept', text: 'kept', number: 4, old: 4, now: 4 },
+    { kind: 'removed', text: '-- old', number: 5, old: 5 },
+    { kind: 'added', text: '++ new', number: 5, now: 5 },
     { kind: 'note', text: 'No newline at end of file' },
   ])
 })

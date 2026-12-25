@@ -13,6 +13,7 @@ pub mod grants;
 pub mod mcp;
 pub mod panels;
 pub mod server;
+pub mod store;
 pub mod wire;
 
 use serde::{Deserialize, Serialize};
@@ -81,6 +82,20 @@ pub struct Manifest {
     pub version: String,
     #[serde(default)]
     pub capabilities: Vec<Capability>,
+    /// A name from the desktop app's icon set, for its tile on the Apps page; unknown names get a letter. At most 24
+    /// letters, digits and `-`; anything else is dropped.
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+/// An icon name as stored: short, plain, or nothing.
+#[must_use]
+pub fn clean_icon(icon: Option<&str>) -> Option<String> {
+    let icon = icon?.trim();
+    (!icon.is_empty()
+        && icon.len() <= 24
+        && icon.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+    .then(|| icon.to_owned())
 }
 
 #[cfg(test)]

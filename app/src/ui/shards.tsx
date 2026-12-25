@@ -2,7 +2,7 @@
 // flow. A ring of kite-shaped shards whose tips lengthen and shorten on slow waves and whose angles drift, each lit
 // from one end, so the light seems to run across the whole thing. What the agent is doing sets how it moves:
 // thinking drifts slowly, running throws a bright shard round the ring, writing makes the tips pulse outward in
-// turn, waiting holds still with a slow breath. The renderer draws SVG from a string and nothing else turns, so each
+// turn, waiting is a half-closed bud that holds still and breathes. The renderer draws SVG from a string and nothing else turns, so each
 // frame is a string, set by one timer per mark. Under reduced motion it holds one shape.
 import { useLook } from './theme'
 import { useClock } from './loader'
@@ -64,8 +64,10 @@ function hold(state: ShardState, t: number) {
     // Blades grow out one after another and fall back, none turning: the star blooms.
     return { joined: 0, drift: 0, size: 1, turn: 0.3, lead: (t * 1.2) % COUNT }
   }
-  // Loose, small and far apart, barely moving.
-  return { joined: 0, drift: 15 + 2 * Math.sin(t * 0.9), size: 0.62, turn: 0.3 + 0.12 * Math.sin(t * 0.35), lead: 0 }
+  // Poised: half closed into a bud, held still, breathing slowly, the light drifting round it. Not scattered, so it
+  // reads as waiting for you and not as coming apart.
+  const breath = Math.sin(t * 1.2)
+  return { joined: 0.6 + 0.07 * breath, drift: 0, size: 0.8 + 0.04 * breath, turn: 0.3, lead: (t * 0.4) % COUNT }
 }
 
 /** Where every shard stands at time `t`. Each is a blade that can lie two ways: loose, a long kite from near the middle

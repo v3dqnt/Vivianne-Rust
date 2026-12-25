@@ -35,6 +35,27 @@ pub fn open_apps() -> AsyncTask<Job> {
     Job::task(|| json(&browse::apps()))
 }
 
+/// What micro-apps show in their panels (the Apps page).
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn app_panels() -> AsyncTask<Job> {
+    Job::task(|| json(&vivianne_host::panels::apps::current().map_err(failed)?))
+}
+
+/// The apps the person has met: name, icon, standing, what they may do.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn app_list() -> AsyncTask<Job> {
+    Job::task(|| json(&vivianne_host::panels::apps::list().map_err(failed)?))
+}
+
+/// The person pressed a button on a card of an app's panel; the app collects it.
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn app_panel_press(app: String, card: String, action: String) -> AsyncTask<Job> {
+    Job::task(move || {
+        vivianne_host::panels::apps::press(&app, &card, &action).map_err(failed)?;
+        json(&"ok")
+    })
+}
+
 /// Opens a file the agent made in the system's player, or shows it in its folder.
 #[napi(catch_unwind)]
 pub fn open_media(path: String, show_in_folder: bool) -> Result<()> {

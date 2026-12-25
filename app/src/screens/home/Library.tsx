@@ -11,7 +11,7 @@ import { SearchBar } from '../../ui/search'
 import { Clipped, Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
 import { Tile } from '../explore/Market'
-import { Finished, Working as Travel } from '../shell/motion'
+import { Finished } from '../shell/motion'
 import { Spinner } from '../../ui/spinner'
 
 const COVER = 88
@@ -105,7 +105,7 @@ function Threads({ title, threads, cursor, onOpenThread }: { title: string; thre
       <Label count={threads.length}>{title}</Label>
       {threads.map(thread => (
         <Unfolds key={thread.id} id={thread.id} at={cursor === thread.id}>
-        {/* The sidebar's two marks, so a thread looks the same at work wherever it is listed. */}
+        {/* The sidebar's finished flash, so a thread ends the same wherever it is listed. */}
         <Finished running={thread.running} color={colors.success} />
         <Row testId={`home-thread-${thread.id}`} label={thread.title} selected={cursor === thread.id} onPress={() => onOpenThread(thread.id, thread.open)}>
           <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 12, flexGrow: 1, minWidth: 0, height: 42 * scale }}>
@@ -118,7 +118,6 @@ function Threads({ title, threads, cursor, onOpenThread }: { title: string; thre
             {thread.running && <Working />}
           </div>
         </Row>
-        {thread.running && <Travel color={colors.warning} />}
         </Unfolds>
       ))}
     </>

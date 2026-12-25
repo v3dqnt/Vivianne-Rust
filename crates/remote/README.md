@@ -9,6 +9,7 @@ Several machines, one window: a port of herdr's multi-machine system. Each machi
 - `socket.rs`: the server's local socket (Unix socket 0600, or a named pipe on Windows), one per session.
 - `apps.rs` also answers `model.complete` (a tool-free model call, cut at its token limit) and app memory (`vivianne_memory::apps`).
 - `run.rs`: one agent turn on a saved conversation (toolbox, settings, memory, recorded changes, lease, checkpoints, save), shared by `server.rs` and `apps.rs` (R1.4).
+- `apps_list.rs`: the apps the person has met (name, icon, standing, what they may do, use today), for the desktop app's Apps page.
 - `apps.rs`: the micro-app API's runner (`vivianne_app_api::server::Runner`): Ask mode only, approvals refused.
 - `server.rs`: the detached server: threads, agent runs, approvals, per-connection model key held in memory only.
 - `bridge.rs`: both ends of the bridge (`viv remote-client-bridge` on the machine; opening a connection from the client).

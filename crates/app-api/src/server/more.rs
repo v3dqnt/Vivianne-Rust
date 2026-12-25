@@ -32,7 +32,15 @@ pub(super) fn is_later(method: &str) -> bool {
             | "tools.register"
             | "panel.set"
             | "panel.clear"
+            | "panel.actions"
+            | "store.dir"
     )
+}
+
+#[derive(serde::Deserialize)]
+struct StoreDir {
+    #[serde(default)]
+    project: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -40,6 +48,8 @@ struct PanelSet {
     title: String,
     #[serde(default)]
     text: String,
+    #[serde(default)]
+    columns: Vec<crate::panels::Column>,
 }
 
 fn params<T: serde::de::DeserializeOwned>(req: &wire::Request) -> Result<T, (i64, String)> {
@@ -212,9 +222,30 @@ fn prepare(
         "panel.set" => {
             need(&grants, &me, Capability::Panels)?;
             let p: PanelSet = params(req)?;
-            crate::panels::set(&shared.home, &me, &p.title, &p.text)
+            crate::panels::set(&shared.home, &me, &p.title, &p.text, p.columns)
                 .map_err(|e| (code::PARAMS, e))?;
             Ok(Box::pin(async move { Ok((json!({}), String::new())) }))
+        }
+        "panel.actions" => {
+            need(&grants, &me, Capability::Panels)?;
+            let taken = crate::panels::take_presses(&shared.home, &me);
+            Ok(Box::pin(async move {
+                Ok((json!({ "presses": taken }), String::new()))
+            }))
+        }
+        "store.dir" => {
+            let q: StoreDir = params(req)?;
+            let dir = match q.project {
+                Some(project) => {
+                    let folder = workspace(&grants, &me, &project)?;
+                    crate::store::project_dir(&shared.home, &me, &folder)
+                }
+                None => crate::store::app_dir(&shared.home, &me),
+            }
+            .map_err(|e| (code::PARAMS, e))?;
+            Ok(Box::pin(async move {
+                Ok((json!({ "path": dir }), String::new()))
+            }))
         }
         "panel.clear" => {
             need(&grants, &me, Capability::Panels)?;

@@ -26,6 +26,26 @@ export function Switch({ on, onChange, label, testId }: { on: boolean; onChange:
   )
 }
 
+/** A tick box: 16px, filled with the accent and a check when on, a one-pixel ring in the subtle ink when off. The
+ * press target is 28px, so a finger or a pointer does not have to find the box itself. */
+export function Checkbox({ on, onChange, label, testId, text }: { on: boolean; onChange: (on: boolean) => void; label: string; testId?: string; /** Words beside the box, pressed with it. */ text?: string }) {
+  const { colors } = useLook()
+  return (
+    <Button
+      testId={testId}
+      aria-label={label}
+      aria-selected={on}
+      onClick={() => onChange(!on)}
+      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0, gap: 4, minWidth: 28, height: 28, paddingRight: text ? 10 : 0, borderRadius: radius.row, cursor: 'pointer', hover: { backgroundColor: colors.surface3 }, focusVisible: { outlineWidth: 2, outlineColor: colors.accentText } }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: 16, height: 16, marginLeft: text ? 6 : 0, borderRadius: 4, backgroundColor: on ? colors.accent : 'transparent', borderWidth: on ? 0 : 1.5, borderColor: colors.inkSubtle }}>
+        {on && <Icon name="check" color={colors.onAccent} size={12} />}
+      </div>
+      {text && <Text tone="muted">{text}</Text>}
+    </Button>
+  )
+}
+
 /** One of a few, as tabs: words on the page with no track, the picked one in full ink over a short accent line. */
 export function Choice<T extends string>({ options, value, onPick, testId }: {
   options: readonly (T | { id: T; label: string })[]

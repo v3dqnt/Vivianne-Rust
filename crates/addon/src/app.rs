@@ -48,6 +48,8 @@ impl AppHandle {
     pub fn start(&self) {
         self.app.connect_agents();
         self.app.start_scheduler();
+        vivianne_host::sync::start(self.app.clone());
+        vivianne_host::work::start(&self.app);
     }
 
     #[napi(catch_unwind)]

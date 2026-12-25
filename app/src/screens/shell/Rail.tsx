@@ -11,13 +11,14 @@ import { Appear } from '../../ui/motion'
 import { radius, useLook } from '../../ui/theme'
 import { Text } from '../../ui/text'
 import { CollapseButton } from './CollapseButton'
-import { LISTED } from './page'
+import { LISTED, listedAs } from './page'
 import { Threads } from './Threads'
 import type { PickFolder } from './threadMoves'
 import type { Shell } from './useShell'
 import { PAGE_ICONS } from './pageIcons'
 import { fill } from '../../ui/layout'
-import { RAIL_WIDTH, SIDEBAR_WIDTH } from './width'
+import { INSET, RAIL_WIDTH, SIDEBAR_WIDTH } from './width'
+import { DragArea, framed } from '../../ui/frame'
 
 export function Rail({ shell, onLeft, onExpand, onSettings, pickFolder }: {
   shell: Shell
@@ -31,16 +32,19 @@ export function Rail({ shell, onLeft, onExpand, onSettings, pickFolder }: {
   const [peek, setPeek] = useState(false)
   const opener = useOpener(peek, setPeek)
   if (!sidebar) return null
-  const hue = Math.round(sidebar.hue * 360)
   const running = sidebar.open.some(thread => thread.running)
   return (
-    <div testId="rail" style={{ display: 'flex', flexDirection: 'column', width: RAIL_WIDTH, height: '100%', flexShrink: 0, backgroundColor: colors.sidebar }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 88, flexShrink: 0, background: { type: 'linear-gradient', angle: 135, stops: [{ color: `hsl(${hue}, 45%, 36%)`, position: 0 }, { color: `hsl(${(hue + 50) % 360}, 45%, 16%)`, position: 1 }] } }}>
-        <text style={{ color: '#fffffff2', fontSize: 17, fontWeight: 600 }}>{sidebar.name.slice(0, 1).toUpperCase()}</text>
+    <div testId="rail" style={{ display: 'flex', flexDirection: 'column', width: RAIL_WIDTH, height: '100%', flexShrink: 0 }}>
+      <div style={{ display: 'flex', flexDirection: 'row', height: INSET, flexShrink: 0 }}>{framed && <DragArea />}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, flexBasis: 0, minHeight: 0, marginLeft: INSET, marginRight: INSET, marginBottom: INSET, borderRadius: radius.control, backgroundColor: colors.surface1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 48, flexShrink: 0 }}>
+        <div aria-label={sidebar.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: radius.row, backgroundColor: colors.surface3 }}>
+          <Text weight={600}>{sidebar.name.slice(0, 1).toUpperCase()}</Text>
+        </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, ...fill, paddingTop: 8, paddingBottom: 8 }}>
         {LISTED.map(listed => (
-          <IconButton key={listed.name} testId={`page-${listed.name}`} icon={PAGE_ICONS[listed.name]} label={listed.title} selected={shell.page.name === listed.name} onPress={() => shell.go({ name: listed.name })} />
+          <IconButton key={listed.name} testId={`page-${listed.name}`} icon={PAGE_ICONS[listed.name]} label={listed.title} selected={listedAs(shell.page) === listed.name} onPress={() => shell.go({ name: listed.name })} />
         ))}
         <IconButton testId="rail-new" icon="newChat" label="New chat" onPress={shell.newThread} />
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 12 }}>
@@ -53,6 +57,7 @@ export function Rail({ shell, onLeft, onExpand, onSettings, pickFolder }: {
         <IconButton testId="page-usage" icon="chart" label="Usage" selected={shell.page.name === 'usage'} onPress={() => shell.go({ name: 'usage' })} />
         <IconButton testId="page-settings" icon="settings" label="Settings" onPress={onSettings} />
         <CollapseButton onPress={onExpand} />
+      </div>
       </div>
     </div>
   )

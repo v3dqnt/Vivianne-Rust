@@ -5,9 +5,12 @@ import { memo, useMemo, useState, type Dispatch, type ReactNode, type SetStateAc
 import type { UsagePage, UsagePoint } from '../../bridge'
 import { Text, Tip } from '../../ui/text'
 import { useLook } from '../../ui/theme'
+import { LEADING, TYPE } from '../../ui/typeset'
 import { Card, Note, Side, Title } from './parts'
 
 const HEIGHT = 180
+/** The height a figure on the value axis is centred in. */
+const LABEL = 16
 /** What a day's bar shows: how tall it is, from 0 to 1, and the part of that read from a cache, if the graph tells them
  * apart. */
 interface Bar {
@@ -53,21 +56,30 @@ function Graph({ id, title, said, marks, points, bars, tip, children, wide }: {
   const named = points.map((point, at) => ({ point, at })).filter(({ at }) => at % step === 0 && (at === 0 || points.length - at >= step / 2))
   const axis = 52 * scale
   const tall = HEIGHT * scale
+  const top = Math.max(0, ...marks.map(mark => mark.value))
   return (
     <Card wide={wide}>
+      {/* Always two lines of words, however they wrap: a row of cards is measured with each note on one line, so a note that wraps overflowed its card, and the graphs of neighbours sat on different lines. */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <Title>{title}</Title>
-        <Note>{said}</Note>
+        <div style={{ display: 'flex', flexDirection: 'column', minHeight: 2 * Math.round(TYPE.label * LEADING.label * scale) }}>
+          <Note>{said}</Note>
+        </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'row', gap: 8, height: tall }}>
-        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'end', flexShrink: 0, width: axis }}>
-          {marks.map(mark => <Text key={mark.value} size="label" tone="subtle">{mark.label}</Text>)}
+        {/* Each figure is centred on its own height, which is where its bar ends. */}
+        <div style={{ position: 'relative', flexShrink: 0, width: axis, height: tall }}>
+          {marks.map(mark => (
+            <div key={mark.value} style={{ position: 'absolute', right: 0, top: tall - (top > 0 ? mark.value / top : 0) * tall - LABEL / 2, height: LABEL, display: 'flex', alignItems: 'center' }}>
+              <Text size="label" tone="subtle">{mark.label}</Text>
+            </div>
+          ))}
         </div>
         <div style={{ display: 'flex', flexDirection: 'row', position: 'relative', flexGrow: 1, flexBasis: 0, minWidth: 0, height: tall }}>
           {points.map((point, at) => <Column key={at} id={id} at={at} said={over === at ? `${point.label} · ${tip(point)}` : null} share={bars[at]?.share ?? 0} cached={bars[at]?.cached} tall={tall} ink={colors.inkSubtle} soft={colors.surface3} tint={colors.ink} onOver={setOver} />)}
         </div>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'row', paddingLeft: axis + 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'row', paddingLeft: axis + 8, paddingTop: LABEL / 2 }}>
         {named.map(({ point, at }) => (
           <div key={at} style={{ display: 'flex', flexGrow: Math.min(step, points.length - at), flexBasis: 0, minWidth: 0 }}>
             <Text size="label" tone="subtle">{point.label}</Text>
@@ -99,7 +111,7 @@ export function Charts({ page }: { page: UsagePage }) {
     split: points.map(point => ({ share: point.processed / tokens, cached: point.cached / tokens })),
   }), [points, tokens, cost])
   return (
-    <>
+    <div testId="charts" style={{ display: 'flex', flexDirection: 'column', gap: 14, flexShrink: 0, width: '100%' }}>
       <Side>
       <Graph id="tokens" wide={420} title="Tokens by day" said="Processed tokens, cache included." marks={axes.tokens} points={points} bars={drawn.tokens}
         tip={point => `Processed tokens: ${point.said.processed}`} />
@@ -113,6 +125,6 @@ export function Charts({ page }: { page: UsagePage }) {
           <Key name="Read from cache" ink={colors.inkSubtle} />
         </div>
       </Graph>
-    </>
+    </div>
   )
 }

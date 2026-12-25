@@ -4,6 +4,7 @@ What the parts beside and under a conversation show and do.
 
 | File | Holds |
 | --- | --- |
+| `apps.rs` | what micro-apps show on the Apps page: the apps listed, their panels read from `~/.viv/apps/panels/`, and a press on a card queued for the app |
 | `dev_server.rs` | a folder's dev server: its state, start and stop |
 | `clipboard.rs` | putting text on the clipboard |
 | `performance.rs` | what frame times add up to, and the in-memory log |

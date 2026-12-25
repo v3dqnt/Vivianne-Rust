@@ -4,9 +4,14 @@
 pub mod avatar;
 pub mod config;
 mod http;
+pub mod jobs;
 pub mod picture;
 pub mod realtime;
 pub mod signin;
+pub mod sync;
+#[cfg(test)]
+mod sync_tests;
+pub mod usage;
 
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;

@@ -1,4 +1,4 @@
-// The sidebar: the banner with the project's menu, search and new chat, then the pages and the threads.
+// The sidebar: the project's menu and search, New thread, then the pages and the threads. A picture chosen for the project is its banner.
 import { expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,8 +15,8 @@ const session = () => createSession(folder())
 test('the sidebar lists the pages of the GPUI Kit app, and Home is reached by its search button', async () => {
   const screen = await mount(<App session={session()} />)
   await screen.until(() => screen.there('workspace'))
-  for (const page of ['inbox', 'issues', 'reviews', 'changes', 'pair']) expect(await screen.there(`page-${page}`)).toBe(true)
-  for (const page of ['git', 'explore']) expect(await screen.there(`page-${page}`)).toBe(false)
+  for (const page of ['inbox', 'git', 'pair']) expect(await screen.there(`page-${page}`)).toBe(true)
+  for (const page of ['issues', 'reviews', 'changes', 'explore']) expect(await screen.there(`page-${page}`)).toBe(false)
   // Explore, at the foot, opens Home.
   expect(await screen.there('page-home')).toBe(true)
   await screen.shows('No threads in this project yet.')

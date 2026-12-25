@@ -22,6 +22,7 @@
 | `pointer` | Acting on the screen by position: the steps a model may ask for, their checks and costs (a port of the design of Opensky). Pure. |
 | `hub-client` | A person's side of `viv-hub`: the calls, the saved address and the token in the keychain. |
 | `sandbox` | Starting, owning and confining other programs. The only crate besides `addon`'s window glue that uses `unsafe`. |
+| `git` | The Git client's engine: commits with their graph, one commit, its diffs, branches and tags, read by running `git` with a deadline, a size limit and nothing the repository names. Parts ported from GitHalo (Apache-2.0, `crates/git/NOTICE`). |
 | `lab` | The harness as one value: every number the agent loop works by, grouped by mechanism and seam, and its version, stamped on each reply. Phase 0 of `docs/plans/harness-evolution.md`. No dependencies. |
 | `interaction` | Asking the person a question while the agent works: the `ask` tool, questions and answers with options and small diagrams, their checks, and the broker that holds a question open until it is answered. No drawing. |
 | `remote` | The machine-to-machine server and client, and `viv acp`, the Agent Client Protocol server. |
@@ -58,11 +59,12 @@ This is the graph `scripts/check-boundaries.sh` enforces. An arrow means "may de
 
 ```mermaid
 graph TD
-  cli --> remote & runtime & providers & tools & core & ai & attachments & interaction & app-api & lab
+  cli --> hub-client & host & remote & runtime & providers & tools & core & ai & attachments & interaction & app-api & lab
   remote --> runtime & providers & tools & core & ai & memory & app-api
   memory --> tools & core & ai
   multiplayer --> tools & core & ai
-  tools --> pointer & pointer-win & sandbox
+  tools --> pointer & pointer-win & sandbox & git
+  git --> sandbox
   pointer-win --> pointer
   runtime --> providers & tools & core & ai & attachments & context & interaction & lab
   interaction --> tools
@@ -73,7 +75,7 @@ graph TD
   realtime --> swarm
   hub-client --> projects & ai
   addon --> host & core
-  host --> core & ai & providers & tools & runtime & memory & multiplayer & remote & telemetry & attachments & projects & hub-client & interaction & realtime & swarm
+  host --> core & ai & providers & tools & runtime & memory & multiplayer & remote & telemetry & attachments & projects & hub-client & interaction & realtime & swarm & git
   tools --> sandbox
   context --> core
   providers --> core & ai

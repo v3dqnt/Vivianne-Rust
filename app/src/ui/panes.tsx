@@ -1,21 +1,23 @@
-// A page of two cards, a list and what is picked from it, made like the chat: nothing ruled off, each card headed
-// from inside, and a message box to write in.
-import { useState, type ReactNode } from 'react'
+// A page of two columns, a list and what is picked from it, on the window's own surface as the chat is: no card, one
+// line between the two, each headed from inside, and a message box to write in.
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { IconButton } from './button'
+import { useTypingMark } from './focus'
 import { useGrid } from './grid'
 import { lifted, paper, raised } from './raised'
 import { Text } from './text'
 import { radius, useLook } from './theme'
 import { fill } from './layout'
+import { DragArea } from './frame'
+
+/** How high the room is that the window's buttons take at the top of a page. */
+export const STRIP = 40
+
+/** Whether a row of tabs stands over the page, and so already leaves that room. */
+export const UnderTabs = createContext(false)
 
 export function Panes({ children }: { children: ReactNode }) {
-  const { colors } = useLook()
-  // One surface for the list and what is picked from it, with a line between: not two cards.
-  return (
-    <div style={{ display: 'flex', flexDirection: 'row', ...fill, paddingLeft: 14, paddingRight: 14, paddingTop: 4, paddingBottom: 14 }}>
-      <div style={{ display: 'flex', flexDirection: 'row', ...fill, overflow: 'hidden', borderRadius: radius.surface + 4, backgroundColor: colors.surface1 }}>{children}</div>
-    </div>
-  )
+  return <div testId="panes" style={{ display: 'flex', flexDirection: 'row', ...fill }}>{children}</div>
 }
 
 /** `list` holds it to the side; without it the pane takes the room left. */
@@ -23,11 +25,14 @@ export function Pane({ testId, list, children }: { testId: string; list?: boolea
   const { colors } = useLook()
   // One width for every page's list, less of it where the grid has dropped columns.
   const grid = useGrid()
+  const under = useContext(UnderTabs)
   const width = list ? (grid.columns === 12 ? 380 : 300) : undefined
-  // A column of the one surface `Panes` draws; one that is held to a side has a line on its edge.
+  // One that is held to a side has a line on its edge.
   return (
     <div style={{ display: 'flex', flexDirection: 'row', ...(width ? { width, flexShrink: 0, minHeight: 0 } : fill) }}>
       <div testId={testId} style={{ display: 'flex', flexDirection: 'column', ...fill, minWidth: 0 }}>
+        {/* The window's buttons lie over this corner, and the rest of the line moves the window. */}
+        {!list && !under && <div style={{ display: 'flex', flexDirection: 'row', height: STRIP, flexShrink: 0 }}><DragArea /></div>}
         {children}
       </div>
       {width && <div style={{ width: 1, flexShrink: 0, backgroundColor: colors.hairline }} />}
@@ -74,6 +79,7 @@ export function WriteBox({ testId, send, label, placeholder, action, value, onCh
 }) {
   const look = useLook()
   const { colors, scale, font, dark } = look
+  const typing = useTypingMark()
   const shared = {
     testId,
     'aria-label': label,
@@ -81,6 +87,8 @@ export function WriteBox({ testId, send, label, placeholder, action, value, onCh
     placeholder,
     onChange: (event: { value?: string | null }) => onChange(event.value ?? ''),
     onSubmit: onSend,
+    onFocus: typing.onFocus,
+    onBlur: typing.onBlur,
     theme: { caret: colors.accentText, textMuted: colors.inkSubtle, textFaint: colors.inkSubtle, textDim: colors.inkSubtle },
     style: { color: colors.ink, fontFamily: font, fontSize: 14.5 * scale, lineHeight: 22 * scale, width: '100%' },
   } as const

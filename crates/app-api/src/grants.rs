@@ -33,6 +33,9 @@ pub struct AppGrant {
     pub spent_day: u64,
     #[serde(default)]
     pub spent_tokens: u64,
+    /// The icon its manifest named, last time it connected.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// The most a million tokens (in or out) cost on any model Vivianne offers, in US dollars: the rate a money cap uses.
@@ -292,6 +295,7 @@ impl Grants {
                         daily_tokens: None,
                         spent_day: 0,
                         spent_tokens: 0,
+                        icon: crate::clean_icon(manifest.icon.as_deref()),
                     },
                 );
                 HelloOutcome::Paired {
@@ -307,6 +311,7 @@ impl Grants {
                     app.granted.retain(|c| requested.contains(c));
                     app.requested = requested;
                     app.version.clone_from(&manifest.version);
+                    app.icon = crate::clean_icon(manifest.icon.as_deref());
                     HelloOutcome::Known
                 }
                 _ => HelloOutcome::Refused,

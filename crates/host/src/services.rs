@@ -35,6 +35,16 @@ static SERVICES: OnceLock<Services> = OnceLock::new();
 
 /// Opens the services. Call once, before the window.
 pub fn init(runtime: &Runtime) {
+    start(runtime, true);
+}
+
+/// The same for a program with no desktop, such as `viv serve`: nothing listens on the network, no other machine is
+/// called, and neither the screen nor a browser is taken over.
+pub fn init_headless(runtime: &Runtime) {
+    start(runtime, false);
+}
+
+fn start(runtime: &Runtime, desktop: bool) {
     let events = Events::new();
     let hub = runtime.block_on(Hub::start(&events));
     // The MCP servers added in an earlier session reconnect in the background, so a slow one holds nothing up.
@@ -42,32 +52,34 @@ pub fn init(runtime: &Runtime) {
         vivianne_tools::mcp::restore_servers(vivianne_tools::mcp::load_persisted_configs().await)
             .await
     });
-    // Multiplayer listens from the start, so a partner can connect without this side doing anything. It needs the
-    // network; without it, pairing is simply unavailable.
-    runtime.spawn(async {
-        let _ = vivianne_multiplayer::Multiplayer::start(std::sync::Arc::new(
-            crate::pairing::PairedProjects,
-        ))
-        .await;
-    });
-    // Computer use, when the person turned it on: its server connects in the background. A failure (the program is
-    // gone, say) leaves it off and is shown on its Settings page.
-    runtime.spawn(async {
-        if let Err(e) = vivianne_tools::computer::apply().await {
-            vivianne_core::debuglog::log("app", format!("computer use: {e}"));
-        }
-    });
-    runtime.spawn(async {
-        if let Err(e) = vivianne_tools::browser::apply().await {
-            vivianne_core::debuglog::log("app", format!("browser: {e}"));
-        }
-    });
+    if desktop {
+        // Multiplayer listens from the start, so a partner can connect without this side doing anything. It needs the
+        // network; without it, pairing is simply unavailable.
+        runtime.spawn(async {
+            let _ = vivianne_multiplayer::Multiplayer::start(std::sync::Arc::new(
+                crate::pairing::PairedProjects,
+            ))
+            .await;
+        });
+        // Computer use, when the person turned it on: its server connects in the background. A failure (the program is
+        // gone, say) leaves it off and is shown on its Settings page.
+        runtime.spawn(async {
+            if let Err(e) = vivianne_tools::computer::apply().await {
+                vivianne_core::debuglog::log("app", format!("computer use: {e}"));
+            }
+        });
+        runtime.spawn(async {
+            if let Err(e) = vivianne_tools::browser::apply().await {
+                vivianne_core::debuglog::log("app", format!("browser: {e}"));
+            }
+        });
+    }
     runtime.spawn(async {
         vivianne_core::debuglog::log("app", "services started");
     });
     // The micro-app API listens from the start (127.0.0.1 only; every app still needs the person's approval), unless
     // `VIV_APPS=0`, or `viv apps serve` is already serving it.
-    if std::env::var("VIV_APPS").as_deref() != Ok("0") {
+    if desktop && std::env::var("VIV_APPS").as_deref() != Ok("0") {
         runtime.spawn(async {
             let Ok(home) = vivianne_ai::paths::viv_home() else {
                 return;
@@ -98,7 +110,9 @@ pub fn init(runtime: &Runtime) {
         acp: Arc::new(Acp::new()),
     });
     // The saved machines connect in the background; a machine that is down never holds anything up.
-    sync_machines();
+    if desktop {
+        sync_machines();
+    }
 }
 
 /// Brings the links to the saved machines in line with the catalog (after it changed, and at start).

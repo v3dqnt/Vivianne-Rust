@@ -30,7 +30,7 @@ Send `hello`:
 ```json
 {"jsonrpc":"2.0","id":1,"method":"hello","params":{
   "api_version":1,
-  "manifest":{"id":"my-app","name":"My app","version":"0.1.0","capabilities":["tools","memory"]}
+  "manifest":{"id":"my-app","name":"My app","version":"0.1.0","capabilities":["tools","memory"],"icon":"rocket"}
 }}
 ```
 
@@ -53,7 +53,8 @@ Result: `{api_version, status, token?, granted, not_granted, projects, pairing_c
 | `model.complete` | `model_routing`, tokens left | `{provider, model, system?, messages:[{role:"user"\|"assistant", text}], max_tokens?}` | `{text, input_tokens, output_tokens, cut}` |
 | `memory.write` | `memory` | `{workspace, text}` | `{}` |
 | `memory.search` | `memory` | `{workspace, query, limit?}` | `{memories}` |
-| `panel.set` | `panels` | `{title, text}` | `{}` |
+| `panel.set` | `panels` | `{title, text, columns?}` | `{}` |
+| `panel.actions` | `panels` | none | `{presses: [{card, action}]}` |
 | `panel.clear` | `panels` | none | `{}` |
 
 `workspace` must be one of the folders the person approved for the app (`projects` in the `hello` result). A model call uses the machine's own provider keys and counts against the app's daily token allowance (default 100000, set by `--daily-tokens`).
@@ -83,7 +84,7 @@ Answer with the same `id`: `{"result":{"text":"3"}}` or `{"result":{"text":"bad 
 {"jsonrpc":"2.0","method":"session.event","params":{"session_id":"...","event":{"type":"text","text":"..."}}}
 ```
 
-`event.type` is one of `text`, `tool_start` (`name`, `summary`), `tool_end` (`name`, `is_error`), `usage` (`input`, `output`), `approval_asked` (`title`), `approval_refused` (`title`), `done`, `stopped`, `failed` (`message`). Pass `session_id` to `session.start` again to continue a conversation this app started (not while it is running; only while the same server runs). Runs stop when the connection closes. They are never learned into memory.
+`event.type` is one of `text`, `tool_start` (`name`, `summary`), `tool_end` (`name`, `is_error`), `usage` (`input`, `output`), `approval_asked` (`title`), `approval_refused` (`title`), `done`, `stopped`, `failed` (`message`). Pass `session_id` to `session.start` again to continue a conversation this app started (not while it is running; it still works after Vivianne restarted). Runs stop when the connection closes. They are never learned into memory.
 
 ### Memory
 
@@ -128,13 +129,24 @@ A note is kept in that project's memory as kind `app`, marked with your app id; 
 
 With `panels` granted: `panel.set {title, text}` shows a titled block of plain text to the person (one per app, at most 20000 characters; `viv apps panels` prints it and the desktop app shows it); `panel.clear` removes it.
 
-## 5c. SDK
+A panel can also be a **board**: add `columns: [{title, cards: [{id, title, actions: ["Doing"]}]}]` (at most 8 columns, 100 cards each, 4 buttons a card) and the desktop app draws columns of cards, each button pressable. When the person presses one, `panel.actions` returns `{presses: [{card: "3", action: "Doing"}]}` once (poll it about every second); do the move, then `panel.set` the new board. `text` stays the plain fallback shown by `viv apps panels`. A full example is `docs/micro-apps/kanban/`.
+
+## 5c. Where an app lives and keeps its files
+
+An app is named by its id, not by a project: its code can sit in `~/.viv/apps/<id>/` (or anywhere you like), and what it
+keeps goes in Vivianne's home, never in the user's repository. `store.dir {}` returns `~/.viv/apps/<id>/data/` for what
+belongs to the app as a whole; `store.dir {project: "<folder>"}` returns a folder for that project alone
+(`~/.viv/apps/<id>/projects/<name>-<hash>/`, so two projects with one name stay apart). The project must be one of the
+folders the person gave the app. `viv apps revoke` forgets the app's grants, panel and sessions but leaves these folders.
+In the SDK: `await app.storeDir()` and `await app.storeDir(project)`. The kanban example keeps one board per project this way.
+
+## 5d. SDK
 
 `sdk.mjs` (same folder; Node 22, no dependencies) does the connecting, pairing, token storage and request plumbing:
 
 ```js
 import { connect } from './sdk.mjs'
-const app = await connect({ id: 'my-app', name: 'My app', version: '0.1.0', capabilities: ['tools', 'panels'] })
+const app = await connect({ id: 'my-app', name: 'My app', version: '0.1.0', capabilities: ['tools', 'panels'], icon: 'rocket' })
 await app.tool({ name: 'hi', description: 'Say hi.' }, async () => ({ text: 'hi' }))
 await app.call('panel.set', { title: 'Status', text: 'ready' })
 // with model_routing and agent_sessions: await app.session({ workspace, provider, model, prompt }, e => console.log(e))

@@ -31,7 +31,7 @@ export function Scroll({ children, id, span, padding, gap }: { children: ReactNo
     <div key={id} style={{ display: 'flex', flexDirection: 'column', ...fill, alignItems: 'center' }}>
       <virtual-list estimatedItemHeight={120} style={{ width: '100%', maxWidth: width, ...fill, padding, scrollbarColor: colors.hairlineStrong }}>
         {blocks.map((block, at) => (
-          <div key={at} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, paddingBottom: at < blocks.length - 1 ? gap : 0 }}>
+          <div key={at} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', paddingBottom: at < blocks.length - 1 ? gap : 0 }}>
             <Fragment>{block}</Fragment>
           </div>
         ))}
@@ -82,11 +82,12 @@ export function Standing({ of }: { of: Resource<unknown> }) {
 }
 
 /** The page's content once read; until then the wait, or why there is nothing. */
-export function Read<T>({ of, children }: { of: Resource<T>; children: (data: T) => ReactNode }) {
+export function Read<T>({ of, inset, children }: { of: Resource<T>; /** In a list: its words start level with the words in the rows. */ inset?: boolean; children: (data: T) => ReactNode }) {
+  const level = (words: ReactNode) => (inset ? <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: 8, paddingRight: 8 }}>{words}</div> : words)
   return (
     <>
-      <Standing of={of} />
-      {of.data !== undefined ? children(of.data) : !of.problem && <Text tone="subtle">Reading…</Text>}
+      {level(<Standing of={of} />)}
+      {of.data !== undefined ? children(of.data) : !of.problem && level(<Text tone="subtle">Reading…</Text>)}
     </>
   )
 }

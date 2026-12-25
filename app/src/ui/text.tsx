@@ -17,6 +17,8 @@ export interface TextProps {
   weight?: 400 | 500 | 600
   /** Cut off with an ellipsis instead of wrapping. */
   oneLine?: boolean
+  /** Take the room that is left in a row, however long the words are. */
+  grow?: boolean
   /** Set in the code type. */
   mono?: boolean
   /** Set in the second typeface; small and faint words are without asking. */
@@ -24,7 +26,7 @@ export interface TextProps {
   testId?: string
 }
 
-export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLine, mono, second = false, testId }: TextProps) {
+export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLine, grow, mono, second = false, testId }: TextProps) {
   const { colors, scale } = useLook()
   const color = {
     ink: colors.ink,
@@ -43,6 +45,7 @@ export function Text({ children, size = 'sm', tone = 'ink', weight = 400, oneLin
         fontWeight: weight === 600 ? 500 : weight,
         ...(mono ? { fontFamily: 'Consolas' } : second ? { fontFamily: SECONDARY } : {}),
         ...(oneLine ? { whiteSpace: 'nowrap' as const, textOverflow: 'ellipsis' as const, overflow: 'hidden' as const, minWidth: 0 } : {}),
+        ...(grow ? { flexGrow: 1, flexBasis: 0 } : {}),
       }}
     >
       {children}

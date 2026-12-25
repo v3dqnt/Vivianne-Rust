@@ -67,11 +67,12 @@ Micro-apps: `~/.viv/apps/endpoint.json` (`url`, `api_version`; present while the
 
 ## App API (micro-apps, version 1)
 JSON-RPC 2.0 over a WebSocket at the `url` in `~/.viv/apps/endpoint.json`, one message per text frame. A handshake with an `Origin` header, or a `Host` other than `127.0.0.1:<port>` / `localhost:<port>`, is refused (403).
-- `hello` `{api_version, manifest: {id, name, version, capabilities}, token?}` → `{api_version, status, token?, granted, not_granted, projects}`. The first `hello` of an app id pairs it as `pending` and returns its `token` once; every later `hello` must send it. A manifest that declares more is recorded, never granted by itself.
+- `hello` `{api_version, manifest: {id, name, version, capabilities, icon?}, token?}` → `{api_version, status, token?, granted, not_granted, projects}`. The first `hello` of an app id pairs it as `pending` and returns its `token` once; every later `hello` must send it. A manifest that declares more is recorded, never granted by itself. `icon` is a name from the desktop app's icon set (at most 24 letters, digits and `-`; anything else is dropped) for the app's tile on the Apps page; an unknown name gets the first letter of the app's name.
 - `ping` → `"pong"`.
 - `session.start` `{workspace, provider, model, prompt, session_id?}` → `{session_id}`; needs `agent_sessions` and a `workspace` among the app's `projects`. With `session_id`, another turn in that conversation (one this app started, not running). The run uses this machine's provider keys, so it also needs `model_routing` and tokens left today; each model call is counted against them (a `usage` event) and the run stops when they are spent. It always runs in Ask mode, its looking tools may name only paths inside the folder (anything else is refused before the model sees it), at most 4 run at once, they stop when the connection closes, and its turns are never learned into memory. A connection is one app: a second `hello` as another app is refused, and a connection's calls are refused once its app was paired again.
 - `session.cancel` `{session_id}` → `{}`.
-- `panel.set` `{title, text}` → `{}`; `panel.clear` → `{}`; need `panels`. One panel per app: a title (at most 80 characters) and plain text (at most 20000; control characters dropped), kept in `~/.viv/apps/panels/<app>.json`, shown by `viv apps panels` and the desktop app.
+- `store.dir` `{project?}` → `{path}`: a folder for the app's own files under Vivianne's home, never in a project. No `project`: `~/.viv/apps/<app>/data/`. With one (a folder the app was given, else refused): `~/.viv/apps/<app>/projects/<name>-<hash of the full path>/`. The folder is made when asked. `viv apps revoke` leaves it.
+- `panel.set` `{title, text, columns?}` → `{}`; `panel.clear` → `{}`; `panel.actions` → `{presses: [{card, action}]}`; need `panels`. One panel per app: a title (at most 80 characters) and plain text (at most 20000; control characters dropped), kept in `~/.viv/apps/panels/<app>.json`, shown by `viv apps panels` and the desktop app. `columns` (at most 8) is a board: `[{title, cards: [{id, title, actions}]}]`, at most 100 cards a column and 4 buttons a card (`id` 40 characters, `title` 200, an action's label 30; text made plain like the rest), drawn as columns by the desktop app, with `text` as the fallback. The person pressing a button on a card is queued in `~/.viv/apps/panel-actions/<app>.jsonl` (at most 100); `panel.actions` hands the app what was pressed since it last asked, oldest first, and empties the queue. An app can never press for the person.
 - `model.complete` `{provider, model, system?, messages: [{role: user|assistant, text}], max_tokens?}` → `{text, input_tokens, output_tokens, cut}`, with `model.delta` `{request_id, text}` notifications first; needs `model_routing` (granted only with `--grant`) and tokens left today (-32009 when spent). No tools; `max_tokens` is capped at 8192 and at what is left.
 - `memory.write` `{workspace, text}` → `{}`; `memory.search` `{workspace, query, limit?}` → `{memories}` (at most 20); need `memory` and a `workspace` among the app's folders. A note (at most 2000 characters, secrets screened) is kept in that project's memory as kind `app`, marked with the app's id; the agent finds it by recall, never in every prompt. A search never returns the person's user-wide memories.
 - `tools.register` `{tools: [{name, description?, input_schema?}]}` → `{registered}`; needs `tools`. At most 32; a name is letters, digits, `_` and `-` (no `__`, at most 48); descriptions are made one plain line (no line breaks, control or invisible formatting characters) and cut at 512 characters; an input schema is at most 8 KiB; one message is at most 1 MiB. They last while the connection does. The server then sends the app `tool.call` `{name, arguments}` requests; the app answers with a JSON-RPC result (`{text, is_error?}` or any JSON, cut at 64 KiB) or error, within 120 seconds.
@@ -156,6 +157,34 @@ With the `team` setting on, `team_task_create`, `team_task_list`, `team_task_get
 
 
 `generate_media` (asks; arguments `kind`: `image`, `video` or `audio`, `prompt` (at most 4000 characters), optional `input`) makes media with the model the person picked for that kind in `settings.json` `media.<kind>` = `{service: "fal" | "higgsfield", model}` (Settings, Providers, Media). There are no defaults: a kind with no pick is off, and with no pick that has a key the tool is not offered at all. Files go under `~/.viv/agent/media/<day>/`, never in the project; it answers `Saved <kind> to <path>` per file. Keys: the system keychain under `fal` and `higgsfield`, else `FAL_KEY`, or `HF_API_KEY_ID` and `HF_API_KEY_SECRET`; a Higgsfield key is saved as `id:secret`. The key goes only to `queue.fal.run` or `api.higgsfield.ai`. Safeguards: 60 s per call; a submit retried only when the connection never opened, with an `Idempotency-Key`; up to 5 failed status checks in a row; a deadline of 4 minutes (image, audio) or 12 (video), after which the job is cancelled; downloads without the key, at most 300 MiB, retried, written to `.part` first.
+## `viv serve`
+
+`viv serve` (no arguments) runs the app's engine with no window, in the current folder. Each line of standard input is one JSON instruction; each line of standard output is one JSON object.
+
+| Instruction | Fields |
+| --- | --- |
+| `{"op":"new"}` | none |
+| `{"op":"send"}` | `text`; `thread` (an id, else the newest thread of this run, else a new one) |
+| `{"op":"answer"}` | `thread`, `id` (of the approval), `allow` |
+| `{"op":"cancel"}` | `thread` |
+
+Output: `{"ready":true}` once, `{"opened":id}`, `{"thread":id,"update":{"kind":..,"value":..}}` as the thread changes, and `{"error":text}`. When standard input closes, running turns finish, whatever still asks is refused, and it exits 0. `SIGTERM` and Ctrl-C stop it. It opens no network listener and starts no schedules.
+
+## `viv sync`
+
+`viv sync on|off|status|now|all|usage|delete <thread id>`. Keeps saved conversations the same across devices through the service, using the sign-in the app made. Off until `on`. `now` fetches what changed elsewhere and sends what changed here since sync was turned on; `all` sends older ones too. When both sides changed, this device's version is kept as a second conversation. Nothing is deleted on a device; `delete` removes the service's copy. A pulled conversation is in Ask mode. While sync is on the desktop app does it too: at start, after each reply and every five minutes, and an open chat takes what was fetched. Signing out turns sync off. Close a conversation in the desktop app before running `viv sync now` beside it. Attachments, call recordings and condensed earlier history are not sent. `viv serve` syncs at start, after each turn and at exit when sync is on. `VIV_HUB_TOKEN` is read only for a service on this machine. With sync on, requests, tokens and cost per day and model are reported too; `usage` prints every device's added together. It is what devices say, not a bill.
+
+## `viv work`
+
+`viv work` does jobs sent from the phone, on this computer, until Ctrl+C or `SIGTERM`. It calls out to the service and opens no listener. `viv work --cloud` does the same on a cloud machine, which takes only jobs no computer of the person's that is on could do.
+
+- `on|off|status`: whether the open desktop app does them too. Off until `on`.
+- `pair [--new|--enter]`: shows the pairing code, `--new` makes another, `--enter` reads one from standard input (for a second computer). An order without this code's signature is refused.
+- `share-keys <code>`: seals this computer's saved provider keys (never subscription sign-ins) and the pairing code for the cloud machine that printed `<code>`.
+- `export-sign-in <file>`: writes the sign-in to a new file, for a cloud machine's `agent/auth.json`.
+
+Each job works in `~/.viv/superbot/jobs/<conversation>/` (`in/`, `out/`), with the model the person chose and no other, in Ask mode, held to that folder where the computer can do that. State: `~/.viv/superbot/worker.json`, `state.json`, and with `VIV_HOME` set or no keychain `pairing` and `box-key`. One worker per `~/.viv`.
+
 ## Change-recording settings
 `max_changed_files` (500), `max_changed_file_bytes` (2097152), `change_diff_timeout_ms` (100), `change_git_timeout_ms` (30000), `change_git_output_max_bytes` (8388608). Environment: `VIV_MAX_CHANGED_FILES`, `VIV_MAX_CHANGED_FILE_BYTES`, `VIV_CHANGE_DIFF_TIMEOUT_MS`, `VIV_CHANGE_GIT_TIMEOUT_MS`, `VIV_CHANGE_GIT_OUTPUT_MAX_BYTES`. Layers: environment, `settings.json` (workspace then top level), default; `.viv.json` cannot set them (R4.4). A value of 0 is raised to 1. Listed by `viv config list --show-origin`.
 

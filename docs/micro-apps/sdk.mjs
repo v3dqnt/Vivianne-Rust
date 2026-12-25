@@ -96,6 +96,8 @@ export async function connect(manifest, { home, onPending = defaultPending(manif
       tools.push({ name: decl.name, description: decl.description, input_schema: decl.input_schema })
       await call('tools.register', { tools })
     },
+    /** A folder for the app's own files, under Vivianne's home: the app's own (no argument), or one project's. */
+    storeDir: async project => (await call('store.dir', project ? { project } : {})).path,
     complete: p => call('model.complete', p),
     remember: (workspace, text) => call('memory.write', { workspace, text }),
     recall: (workspace, query, limit) => call('memory.search', { workspace, query, limit }),

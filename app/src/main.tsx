@@ -1,4 +1,5 @@
 // Starts the app: `bun run start [folder]`.
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { render } from '@gpuix/react'
 import { explore, recordCrash, shutdown, showWindow, start, watchWindow } from './bridge'
@@ -6,9 +7,10 @@ import { realCalls } from './screens/onboarding/calls'
 import { App } from './screens/shell/App'
 import { createSession } from './screens/shell/session'
 import { framed } from './ui/frame'
+import { compiled, native } from './bridge/where'
 
 const helper = process.platform === 'win32' ? 'viv-sandbox-run.exe' : 'viv-sandbox-run'
-start(resolve(import.meta.dir, '..', 'native', helper))
+start(native(helper))
 watchWindow()
 const started = Date.now()
 const uptime = () => `${Math.round((Date.now() - started) / 1000)}s into the run`
@@ -43,7 +45,8 @@ process.on('unhandledRejection', reason => record('unhandled rejection', String(
 // An invitation link (the website opens `vivianne://join?…`) opens the Multiplayer page with it, in the usual folder.
 const given = process.argv[2]
 const invite = given && /^(vivianne:\/\/join\?|https:\/\/invite\.ninesi\.xyz\/?#)/.test(given) ? given : undefined
-const folder = resolve(invite || !given ? join(import.meta.dir, '..', '..') : given)
+// With no folder given, a program from source opens the repository it is in, and an installed one the person's home.
+const folder = resolve(invite || !given ? (compiled ? homedir() : join(import.meta.dir, '..', '..')) : given)
 const session = createSession(folder)
 session.app.start()
 // `GPUIX_BACKGROUND=1` opens the window behind the one in front, for checking that it starts.

@@ -4,12 +4,13 @@ import { threadInfo, type Sidebar, type ThreadInfo, type ThreadRow } from '../..
 import { IconButton, Row } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { Menu } from '../../ui/menu'
-import { Spinner } from '../../ui/spinner'
 import { Text, Tip, useTip } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import { threadMoves, type PickFolder } from './threadMoves'
 import type { Shell } from './useShell'
-import { Arrive, Finished, Sliding, useDrawn, useLeaving, Working, ROW } from './motion'
+import { Arrive, Finished, Sliding, useDrawn, useLeaving, ROW } from './motion'
+import { ThreadMark } from './ThreadMark'
+import { PullMark, pullWords, usePull, usePullTone, type Pull } from './PullChip'
 import { fill } from '../../ui/layout'
 
 function Note({ children }: { children: string }) {
@@ -33,8 +34,9 @@ export function infoLines(info: ThreadInfo): string[] {
 }
 
 /** The same facts laid out: where it came from as the heading, what it ran on under it, and the folder last. */
-function Card({ info, testId }: { info: ThreadInfo; testId: string }) {
+function Card({ info, pull, testId }: { info: ThreadInfo; pull: Pull | null; testId: string }) {
   const { colors } = useLook()
+  const tone = usePullTone(pull ?? { number: 0, state: 'closed', draft: false, url: '', checks: 'none', failing: [] })
   const [origin, ran, said, when, folder] = infoLines(info)
   const rule = <div style={{ height: 1, flexShrink: 0, backgroundColor: colors.hairline }} />
   return (
@@ -49,12 +51,24 @@ function Card({ info, testId }: { info: ThreadInfo; testId: string }) {
         <Text size="xs" tone="muted">{when!}</Text>
       </div>
       {rule}
+      {pull && (
+        <div testId="thread-info-pull" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Icon name="reviews" color={tone} size={14} />
+          <Text size="xs" tone="muted">{`Pull request ${pullWords(pull)}`}</Text>
+        </div>
+      )}
       <Text size="xs" tone="subtle">{folder!}</Text>
     </div>
   )
 }
 
-function Thread({ thread, shell, pickFolder }: { thread: ThreadRow; shell: Shell; pickFolder: PickFolder }) {
+/** The mark of a thread that is running, from the store that follows it; a plain spinner's place until there is one. */
+function Marked({ shell, id }: { shell: Shell; id: string }) {
+  const store = shell.session.thread(id)
+  return store ? <ThreadMark store={store} /> : null
+}
+
+function Thread({ thread, shell, pickFolder, pull }: { thread: ThreadRow; shell: Shell; pickFolder: PickFolder; pull: Pull | null }) {
   const { colors } = useLook()
   const selected = shell.page.name === 'thread' && shell.page.id === thread.id
   const [over, setOver] = useState(false)
@@ -77,24 +91,24 @@ function Thread({ thread, shell, pickFolder }: { thread: ThreadRow; shell: Shell
         onPress={() => shell.openThread(thread.id, thread.open)}
         end={
           thread.running ? (
-            <div style={{ display: 'flex', marginRight: 8 }}>
-              <Spinner color={colors.accentText} />
-            </div>
+            <Marked shell={shell} id={thread.id} />
           ) : thread.open ? (
             // Seen on the row under the pointer and on the open one.
-            <div style={{ display: 'flex', visibility: over || selected ? 'visible' : 'hidden' }}>
-              <IconButton testId={`close-${thread.id}`} icon="close" label="Close this chat" onPress={() => shell.closeThread(thread.id)} />
+            <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
+              {pull && <PullMark pr={pull} />}
+              <div style={{ display: 'flex', visibility: over || selected ? 'visible' : 'hidden' }}>
+                <IconButton testId={`close-${thread.id}`} icon="close" label="Close this chat" onPress={() => shell.closeThread(thread.id)} />
+              </div>
             </div>
-          ) : undefined
+          ) : pull ? <PullMark pr={pull} /> : undefined
         }
       >
         <div {...tip.on} style={{ display: 'flex', alignItems: 'center', flexGrow: 1, minWidth: 0, height: ROW }}>
           <Text tone={selected ? 'ink' : 'muted'} oneLine>{thread.title}</Text>
-          {tip.side && info && <Tip side={tip.side} card={<Card info={info} testId={`thread-info-${thread.id}`} />} />}
+          {tip.side && info && <Tip side={tip.side} card={<Card info={info} pull={pull} testId={`thread-info-${thread.id}`} />} />}
         </div>
       </Row>
     )} />
-    {thread.running && <Working color={colors.accentText} />}
     </div>
   )
 }
@@ -105,6 +119,8 @@ export function Threads({ sidebar, shell, pickFolder }: { sidebar: Sidebar; shel
   const rows = useLeaving(all)
   const drawn = useDrawn()
   const picked = shell.page.name === 'thread' ? shell.page.id : null
+  // The branch's pull request belongs to the thread being worked in: the open one.
+  const pull = usePull(sidebar.workspace)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 1, ...fill, overflow: 'scroll', scrollbarColor: colors.hairlineStrong }}>
       <div style={{ paddingLeft: 8, paddingTop: 16, paddingBottom: 4, flexShrink: 0 }}>
@@ -113,7 +129,7 @@ export function Threads({ sidebar, shell, pickFolder }: { sidebar: Sidebar; shel
       <Sliding at={rows.findIndex(thread => thread.id === picked)}>
         {rows.map((thread, at) => (
           <Arrive key={thread.id} fresh={drawn.current} leaving={!!thread.leaving} at={at}>
-            <Thread thread={thread} shell={shell} pickFolder={pickFolder} />
+            <Thread thread={thread} shell={shell} pickFolder={pickFolder} pull={thread.id === picked ? pull : null} />
           </Arrive>
         ))}
       </Sliding>

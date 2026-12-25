@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test'
 import { mount } from '../../ui/harness'
 import { Git, type GitRepository } from './Git'
+import { gitPage, gitTab, GIT_TABS, listedAs } from '../shell/page'
 
 test('the branch is shown and pushed when asked', async () => {
   const moves: string[] = []
@@ -16,12 +17,23 @@ test('the branch is shown and pushed when asked', async () => {
     runs: async () => ({ rows: [], capped: false }),
     releases: async () => ({ rows: [], capped: false }),
   } as unknown as GitRepository
-  const screen = await mount(<Git repository={repo} suggest={async () => ({ title: '', body: '' })} />)
+  const page = (tab: 'overview' | 'releases') => <Git tab={tab} repository={repo} suggest={async () => ({ title: '', body: '' })} />
+  const screen = await mount(page('overview'))
   await screen.shows('fix-timer')
   await screen.press('sync')
   await screen.shows('Pushed.')
   expect(moves).toEqual(['push'])
-  await screen.press('git-releases')
-  expect(await screen.window.getByTestId('problem').count()).toBe(0)
   screen.unmount()
+  const releases = await mount(page('releases'))
+  expect(await releases.window.getByTestId('problem').count()).toBe(0)
+  releases.unmount()
 }, 120_000)
+
+test('every tab is a page, and every page of the client is listed as Git', () => {
+  for (const { id } of GIT_TABS) {
+    expect(gitTab(gitPage(id))).toBe(id)
+    expect(listedAs(gitPage(id))).toBe('git')
+  }
+  expect(gitTab({ name: 'git' })).toBe('history')
+  expect(gitTab({ name: 'inbox' })).toBeUndefined()
+})

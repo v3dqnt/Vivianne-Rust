@@ -43,8 +43,8 @@ export function useFront({ shared, account }: { shared: Shared; account?: ReactN
     run({ call: 'search', text: front.search, category: picked })
   }
   return (
-    <>
-      <div testId="explore-header" style={{ display: 'flex', flexDirection: 'column', gap: 16, flexShrink: 0 }}>
+    <div testId="front" style={{ display: 'flex', flexDirection: 'column', gap: 12, flexShrink: 0 }}>
+      <div testId="explore-header" style={{ display: 'flex', flexDirection: 'column', gap: 16, flexShrink: 0, paddingBottom: 8 }}>
         <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 4 }}>
             <Text size="title" weight={600}>Explore</Text>
@@ -57,19 +57,25 @@ export function useFront({ shared, account }: { shared: Shared; account?: ReactN
           <IconButton testId="new-project" icon="plus" label="New project" primary box={36 * scale} onPress={() => run({ call: 'newProject' })} />
         </div>
       </div>
-      <Choice testId="kind" value={kind} onPick={setKind} options={[{ id: 'projects', label: 'Projects' }, { id: 'people', label: 'People' }, { id: 'you', label: 'You' }] as { id: 'projects' | 'people' | 'you'; label: string }[]} />
-      {kind === 'you' ? <YouView shared={shared} onPerson={handle => { run({ call: 'showPerson', handle }); setKind('people') }} /> : kind === 'people' ? <PeopleView shared={shared} /> : (
-      <>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 24, flexShrink: 0 }}>
-        <Choice testId="front" value={front.tab} onPick={tab => run({ call: 'front', front: tab })} options={[{ id: 'discover', label: 'Browse' }, { id: 'yours', label: 'Joined' }, ...(page.queue ? [{ id: 'review', label: page.queue.length ? `Review (${page.queue.length})` : 'Review' }] : [])] as { id: 'discover' | 'yours' | 'review'; label: string }[]} />
-        {browsing && front.categories.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 2, minWidth: 0 }}>
-            {[{ id: '', label: 'All' }, ...front.categories.map(id => ({ id, label: id.length <= 2 ? id.toUpperCase() : id[0]!.toUpperCase() + id.slice(1) }))].map(option => (
-              <PressButton key={option.id} testId={`category-${option.id}`} kind="quiet" selected={category === option.id} onPress={() => pick(option.id)}>{option.label}</PressButton>
-            ))}
-          </div>
+      <div testId="tabs" style={{ display: 'flex', flexDirection: 'column', gap: 0, flexShrink: 0, paddingBottom: 8 }}>
+        <div style={{ display: 'flex', flexDirection: 'row', marginLeft: -10 }}>
+          <Choice testId="kind" value={kind} onPick={setKind} options={[{ id: 'projects', label: 'Projects' }, { id: 'people', label: 'People' }, { id: 'you', label: 'You' }] as { id: 'projects' | 'people' | 'you'; label: string }[]} />
+        </div>
+        {kind === 'projects' && (
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 16, flexShrink: 0, marginLeft: -10 }}>
+          <Choice testId="front" value={front.tab} onPick={tab => run({ call: 'front', front: tab })} options={[{ id: 'discover', label: 'Browse' }, { id: 'yours', label: 'Joined' }, ...(page.queue ? [{ id: 'review', label: page.queue.length ? `Review (${page.queue.length})` : 'Review' }] : [])] as { id: 'discover' | 'yours' | 'review'; label: string }[]} />
+          {browsing && front.categories.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 2, minWidth: 0 }}>
+              {[{ id: '', label: 'All' }, ...front.categories.map(id => ({ id, label: id.length <= 2 ? id.toUpperCase() : id[0]!.toUpperCase() + id.slice(1) }))].map(option => (
+                <PressButton key={option.id} testId={`category-${option.id}`} kind="quiet" selected={category === option.id} onPress={() => pick(option.id)}>{option.label}</PressButton>
+              ))}
+            </div>
+          )}
+        </div>
         )}
       </div>
+      {kind === 'you' ? <YouView shared={shared} onPerson={handle => { run({ call: 'showPerson', handle }); setKind('people') }} /> : kind === 'people' ? <PeopleView shared={shared} /> : (
+      <>
       {front.tab === 'review' ? (
         <Queue shared={shared} />
       ) : front.tab === 'discover' ? (
@@ -137,6 +143,6 @@ export function useFront({ shared, account }: { shared: Shared; account?: ReactN
       )}
       </>
       )}
-    </>
+    </div>
   )
 }

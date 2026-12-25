@@ -126,7 +126,7 @@ pub fn agent_with(provider: Arc<dyn Provider>, model: &str, workspace: &std::pat
     build_agent(provider, model, workspace, Vec::new(), None, None)
 }
 
-fn build_agent(
+pub(crate) fn build_agent(
     provider: Arc<dyn Provider>,
     model: &str,
     workspace: &std::path::Path,

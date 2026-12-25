@@ -94,8 +94,12 @@ impl App {
     }
 
     /// Nobody listening is fine: the app carries on.
-    fn tell(&self, update: AppUpdate) {
+    pub(crate) fn tell(&self, update: AppUpdate) {
         let _ = self.updates.send(update);
+    }
+
+    pub(crate) fn runtime(&self) -> Arc<Runtime> {
+        self.runtime.clone()
     }
 
     /// The project shown.

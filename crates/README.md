@@ -19,6 +19,7 @@ Dependency direction: `host` -> `runtime` -> `providers`, `tools`, `plugins` -> 
 | `pointer-win` | The Windows driver for `pointer` (mouse, keyboard, screen) |
 | `pointer` | Steps on the screen by position: checks and costs (no I/O yet) |
 | `sandbox` | Starting and confining other programs; the only crate with OS-level `unsafe` |
+| `git` | The Git client's engine: history, commits, diffs, branches (no interface) |
 | `app-api` | API for micro-app processes |
 | `cli` | `viv`, headless chat through `runtime` |
 | `host` | The app's logic, with no drawing code |

@@ -32,9 +32,9 @@ export function Card({ children, testId, wide, gap = 14 }: {
   )
 }
 
-/** Cards side by side, wrapping onto a new line when the window is narrow. */
+/** Cards side by side, equal in height. They share the row and shrink, not wrap: a wrapped row is measured by its first line, which left the cards under it drawn over the taller one. */
 export function Side({ children }: { children: ReactNode }) {
-  return <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', flexShrink: 0, gap: 14 }}>{children}</div>
+  return <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'stretch', flexShrink: 0, gap: 14, width: '100%' }}>{children}</div>
 }
 
 export const Title = ({ children }: { children: string }) => <Text size="base" weight={600}>{children}</Text>

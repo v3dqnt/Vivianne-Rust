@@ -1,4 +1,5 @@
 // Loading the Rust add-on, and the shapes of what it gives. Only the other files here use it.
+import { native as nativeFile } from './where'
 
 export interface NativeChat {
   send(json: string): string
@@ -26,8 +27,8 @@ export interface NativeChat {
   teamOffNeedsOk(): boolean
   planReady(): boolean
   leavePlan(): void
-  approvePlan(thinking: string): void
   saveCall(call: string): string
+  approvePlan(thinking: string): void
   lookUpModels(): void
   models(): string
   selectModel(provider: string, id: string, agentModel?: string): void
@@ -70,7 +71,8 @@ export interface NativeApp {
   export(id: string, path: string, zip: boolean): Promise<string>
 }
 
-export const native = require('../../native/vivianne.node') as {
+// A path built at run time, so that a compiled program loads the file beside it and does not carry a copy.
+export const native = require(nativeFile('vivianne.node')) as {
   themeLook(systemDark: boolean): string
   fontFiles(): Buffer[]
   start(helperPath: string): void
@@ -225,6 +227,9 @@ export const native = require('../../native/vivianne.node') as {
   openMedia(path: string, showInFolder: boolean): void
   fileState(path: string): Promise<string>
   openApps(): Promise<string>
+  appPanels(): Promise<string>
+  appList(): Promise<string>
+  appPanelPress(app: string, card: string, action: string): Promise<string>
   openInApp(path: string, app: string): void
   copyText(text: string): Promise<string>
   openAddress(address: string): void
@@ -236,6 +241,19 @@ export const native = require('../../native/vivianne.node') as {
     discardQuestion(paths: string[]): string
     workMove(kind: string, paths: string[]): Promise<string>
     commit(message: string): Promise<string>
+  }
+  NativeGit: new (root: string) => {
+    open(scope: string): Promise<string>
+    more(): Promise<string>
+    refresh(): Promise<string>
+    search(typed: string): Promise<string>
+    extent(): string
+    rows(from: number, count: number): string
+    place(oid: string): string
+    listed(): string
+    details(oid: string, against: number): Promise<string>
+    containing(oid: string): Promise<string>
+    patch(ask: string): Promise<string>
   }
   suggestMessage(root: string, pr: boolean, base: string, branch: string): Promise<string>
   NativeRepository: new (root: string) => {
@@ -269,6 +287,25 @@ export const native = require('../../native/vivianne.node') as {
   }
   linearConnected(): Promise<string>
   linearAssigned(): Promise<string>
+  NativeDeveloper: new (root: string) => {
+    workingPane(): Promise<string>
+    workingReview(files: string, thread: string): Promise<string>
+    workingStop(): Promise<string>
+    inspect(): Promise<string>
+    handover(ask: string): Promise<string>
+    submitReview(id: number, review: string): Promise<string>
+    createIssueWith(issue: string): Promise<string>
+    editIssue(id: number, edit: string): Promise<string>
+    labels(): Promise<string>
+    assignable(): Promise<string>
+    makeLabel(name: string): Promise<string>
+    branchName(id: number, title: string): string
+    startBranch(name: string): Promise<string>
+  }
+  keptGet(scope: string): string
+  keptPut(scope: string, value: string): Promise<string>
+  diffSideBySide(): boolean
+  setDiffSideBySide(on: boolean): void
   usagePage(ask: string): Promise<string>
   usageRefreshLimits(): Promise<string>
   charactersOffered(): string
@@ -367,6 +404,6 @@ export const native = require('../../native/vivianne.node') as {
   startVoice(kind: string, onEvent: (json: string) => void): void
   stopVoice(): void
   answerVoice(callId: string, text: string): void
-  voiceRunning(): boolean
   reportVoice(text: string): void
+  voiceRunning(): boolean
 }

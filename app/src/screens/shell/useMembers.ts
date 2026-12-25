@@ -2,7 +2,7 @@
 // before.
 import { useEffect, useState } from 'react'
 import type { ExploreCalls } from '../explore/Explore'
-import type { Member } from './Banner'
+import type { Member } from './Head'
 
 export function useMembers(shared: ExploreCalls | undefined, page: string): Member[] {
   const [members, setMembers] = useState<Member[]>([])

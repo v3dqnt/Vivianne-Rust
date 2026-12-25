@@ -8,6 +8,7 @@
 
 pub mod acp;
 pub mod apps;
+pub mod apps_list;
 pub mod bridge;
 pub mod catalog;
 pub mod check;

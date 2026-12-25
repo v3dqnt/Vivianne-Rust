@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 vivianne-ai.workspace = true
 vivianne-core.workspace = true
+vivianne-git.workspace = true
 vivianne-hub-client.workspace = true
 vivianne-memory.workspace = true
 vivianne-projects.workspace = true
@@ -25,6 +26,8 @@ vivianne-voice = { path = "../voice" }
 vivianne-voice-io = { path = "../voice-io" }
 alacritty_terminal = "0.25"
 async-trait.workspace = true
+# Jobs from the phone: their codes, and keys sealed to a cloud machine.
+aws-lc-rs = "1"
 base64 = "0.22"
 chrono = "0.4"
 futures.workspace = true

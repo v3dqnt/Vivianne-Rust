@@ -341,6 +341,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "048006790404103c488e6c5616b3e7e702a71292aadda08e8f7698a9e0d2eb53"
 dependencies = [
  "aws-lc-sys",
+ "untrusted 0.7.1",
  "zeroize",
 ]
 
@@ -5000,7 +5001,7 @@ dependencies = [
  "cfg-if",
  "getrandom 0.2.17",
  "libc",
- "untrusted",
+ "untrusted 0.9.0",
  "windows-sys 0.52.0",
 ]
 
@@ -5203,7 +5204,7 @@ dependencies = [
  "aws-lc-rs",
  "ring",
  "rustls-pki-types",
- "untrusted",
+ "untrusted 0.9.0",
 ]
 
 [[package]]
@@ -6617,6 +6618,12 @@ checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
 
 [[package]]
 name = "untrusted"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
+
+[[package]]
+name = "untrusted"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
@@ -6766,6 +6773,7 @@ name = "vivianne-cli"
 version = "0.0.1"
 dependencies = [
  "open",
+ "serde",
  "serde_json",
  "tokio",
  "tokio-util",
@@ -6773,6 +6781,8 @@ dependencies = [
  "vivianne-ai",
  "vivianne-app-api",
  "vivianne-core",
+ "vivianne-host",
+ "vivianne-hub-client",
  "vivianne-interaction",
  "vivianne-lab",
  "vivianne-providers",
@@ -6805,11 +6815,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "vivianne-git"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "vivianne-sandbox",
+]
+
+[[package]]
 name = "vivianne-host"
 version = "0.0.1"
 dependencies = [
  "alacritty_terminal",
  "async-trait",
+ "aws-lc-rs",
  "base64 0.22.1",
  "chrono",
  "futures",
@@ -6825,6 +6848,7 @@ dependencies = [
  "uuid",
  "vivianne-ai",
  "vivianne-core",
+ "vivianne-git",
  "vivianne-hub",
  "vivianne-hub-client",
  "vivianne-interaction",
@@ -6875,6 +6899,7 @@ version = "0.0.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "flate2",
  "rand 0.9.5",
  "reqwest",
  "serde",
@@ -7155,6 +7180,7 @@ dependencies = [
  "toml",
  "url",
  "uuid",
+ "vivianne-git",
  "vivianne-pointer",
  "vivianne-pointer-win",
  "vivianne-sandbox",

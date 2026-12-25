@@ -476,6 +476,7 @@ impl Chat {
         self.settle_rows(&mut state);
         // Saved before the end is said, so whoever hears it finds the thread on disk.
         self.save(&state);
+        crate::sync::reply_saved();
         state.running = false;
         crate::tuning::run_ended();
         self.tell(ChatUpdate::Running(false));
@@ -652,10 +653,11 @@ impl Chat {
     }
 
     /// Fills the chat from a saved thread: what was said, its name and its mode.
-    pub fn restore(self: &Arc<Self>, saved: SavedThread) {
+    /// `false`, and nothing changes, while a reply is under way.
+    pub fn restore(self: &Arc<Self>, saved: SavedThread) -> bool {
         let mut state = self.lock();
         if state.running {
-            return;
+            return false;
         }
         let (provider, model) = (saved.provider.clone(), saved.model.clone());
         state.items = items::from_history(&saved.history);
@@ -729,6 +731,7 @@ impl Chat {
         self.restore_controls(&stored);
         self.refresh_changes();
         self.refresh_figures();
+        true
     }
 
     /// Fills the chat from the saved thread with this id.

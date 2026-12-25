@@ -14,6 +14,18 @@ use crate::signin::SignIns;
 
 /// The most a request body may be. A host reads no more than this.
 pub const MAX_BODY: usize = 64 * 1024;
+/// The one larger request: a whole conversation, whose text grows when written as JSON.
+pub const MAX_THREAD_BODY: usize = 4 * 1024 * 1024;
+
+/// The most bytes this request's body may be.
+#[must_use]
+pub fn body_limit(method: &str, path: &str) -> usize {
+    if method == "PUT" && path.starts_with("/v1/threads/") {
+        MAX_THREAD_BODY
+    } else {
+        MAX_BODY
+    }
+}
 
 /// The most a request's query string may be. The longest the service reads is a search of a few hundred characters
 /// and a page cursor, so more than this is refused before anything decodes it.
@@ -341,7 +353,7 @@ pub async fn answer<B: Backend + 'static>(
 ) -> Response {
     let request_id = random_hex(6).unwrap_or_else(|_| "-".to_owned());
     let mut done = 'reply: {
-        if request.body.len() > MAX_BODY {
+        if request.body.len() > body_limit(&request.method, &request.path) {
             break 'reply api::failure(413, "the request body is too large or was cut off");
         }
         if request.query.len() > MAX_QUERY {

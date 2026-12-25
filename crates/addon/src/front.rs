@@ -30,7 +30,8 @@ pub fn show_window() -> bool {
     {
         use windows::Win32::Foundation::{HWND, LPARAM};
         use windows::Win32::UI::WindowsAndMessaging::{
-            EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible, SW_SHOW, SetForegroundWindow, ShowWindow,
+            EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible, SW_SHOW,
+            SetForegroundWindow, ShowWindow,
         };
         use windows::core::BOOL;
 

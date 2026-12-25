@@ -518,6 +518,16 @@ impl Session {
         }
     }
 
+    /// What a coding agent's open question is about, exactly as it asked it. `None` for our own agent's, whose question
+    /// carries the call's own id.
+    pub(crate) fn wanted(&self, id: &str) -> Option<vivianne_providers::acp::ToolInfo> {
+        self.approvals
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .map(|request| request.tool.clone())
+    }
+
     /// Answer a coding agent's request. `false` if it is no longer waiting.
     pub fn answer(&self, id: &str, allow: bool) -> bool {
         if let Engine::Own(agent) = &self.engine {

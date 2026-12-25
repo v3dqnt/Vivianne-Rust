@@ -24,7 +24,8 @@ declare -A ALLOWED=(
   [context]="core"
   [plugins]=""
   [app-api]=""
-  [tools]="sandbox pointer pointer-win"
+  [git]="sandbox"
+  [tools]="sandbox pointer pointer-win git"
   [interaction]="tools"
   [telemetry]="ai"
   [providers]="core ai"
@@ -33,9 +34,9 @@ declare -A ALLOWED=(
   [memory]="ai core tools"
   [multiplayer]="ai core tools"
   [remote]="ai app-api core memory providers runtime tools"
-  [cli]="core providers runtime tools remote ai attachments interaction app-api lab"
+  [cli]="hub-client host core providers runtime tools remote ai attachments interaction app-api lab"
   [addon]="host core"
-  [host]="core ai providers tools runtime memory multiplayer remote telemetry attachments projects hub-client interaction realtime swarm voice voice-io"
+  [host]="core ai providers tools runtime memory multiplayer remote telemetry attachments projects hub-client interaction realtime swarm voice voice-io git"
 )
 
 fail=0

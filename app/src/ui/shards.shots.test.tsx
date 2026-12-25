@@ -8,7 +8,7 @@ import { Text } from './text'
 const out = process.env.VIV_SHOTS
 
 test.skipIf(!out)('pictures of the shards, each metal in each state, at chat size and large', async () => {
-  for (const size of [20, 84]) {
+  for (const size of [16, 20, 84]) {
     const screen = await mount(
       <div style={{ display: 'flex', flexDirection: 'column', gap: size > 30 ? 14 : 8, padding: 20 }}>
         <div style={{ display: 'flex', flexDirection: 'row', gap: 12, paddingLeft: 80 }}>

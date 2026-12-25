@@ -28,14 +28,18 @@ test('the sidebar folds to a rail from its own button and opens again from the r
   screen.unmount()
 }, 120_000)
 
-test('the strip names Inbox and Changes, and leaves Pair and Usage to their own headings', async () => {
+test('the strip names Inbox, and leaves Changes, Pair and Usage to their own headings', async () => {
   const screen = await mount(<App session={createSession(workspace())} />)
   const name = () => screen.window.getByTestId('strip-name').textContent()
 
   await screen.press('page-inbox')
   expect(await name()).toBe('Inbox')
-  await screen.press('page-changes')
-  expect(await name()).toBe('Changes')
+  await screen.press('page-git')
+  await screen.press('git-changes')
+  expect(await screen.there('strip-name')).toBe(false)
+  // The tabs start level with the sidebar's panel, and the list right under them.
+  const list = await screen.window.getByTestId('pane-list').bounds()
+  expect(list.y).toBe(50)
   await screen.press('page-pair')
   expect(await screen.there('strip-name')).toBe(false)
   await screen.press('page-usage')

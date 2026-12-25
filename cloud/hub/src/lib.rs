@@ -39,3 +39,13 @@ pub mod signin;
 pub mod sqlite;
 #[cfg(feature = "sqlite")]
 mod sqlite_showcase;
+pub mod threads;
+mod threads_api;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod threads_tests;
+pub mod usage;
+mod usage_api;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod usage_tests;

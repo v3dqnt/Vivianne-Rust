@@ -4,8 +4,7 @@ import type { LISTED } from './page'
 
 export const PAGE_ICONS: Record<(typeof LISTED)[number]['name'], IconName> = {
   inbox: 'inbox',
-  issues: 'issues',
-  reviews: 'reviews',
-  changes: 'changes',
+  git: 'branch',
+  apps: 'apps',
   pair: 'pair',
 }

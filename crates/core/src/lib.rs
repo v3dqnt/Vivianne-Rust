@@ -7,6 +7,7 @@ pub mod attachment;
 pub mod context;
 pub mod council;
 pub mod debuglog;
+pub mod unattended;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

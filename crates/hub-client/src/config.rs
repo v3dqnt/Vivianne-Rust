@@ -69,13 +69,44 @@ fn entry(address: &str) -> String {
     format!("viv-hub:{address}")
 }
 
-/// The token for the service at `address`.
+/// The token for the service at `address`: from the keychain, or on a machine without one from `agent/auth.json`.
 ///
 /// # Errors
-/// The keychain cannot be read.
+/// Neither has one and the keychain cannot be read.
 pub async fn token(address: &str) -> Result<Option<String>, String> {
-    let found = KeychainCredentialStore::new().read(&entry(address)).await?;
+    let kept = KeychainCredentialStore::new().read(&entry(address)).await;
+    let found = match kept {
+        Ok(Some(found)) => Some(found),
+        other => match vivianne_ai::host::SavedCredentials::default()
+            .read(&entry(address))
+            .await?
+        {
+            Some(found) => Some(found),
+            None => other?,
+        },
+    };
     Ok(found.and_then(|c| c.as_api_key().and_then(|k| k.key.clone())))
+}
+
+/// Writes the sign-in for `address` to a new file only this user can read, in the shape of `agent/auth.json`, for the
+/// person's own cloud machine.
+///
+/// # Errors
+/// Nobody is signed in, or there is a file already.
+pub async fn export(address: &str, file: &std::path::Path) -> Result<(), String> {
+    use std::io::Write as _;
+    let token = token(address)
+        .await?
+        .ok_or("Sign in from Vivianne first.")?;
+    let body = serde_json::json!({ entry(address): { "type": "api_key", "key": token } });
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+        .open(file)
+        .and_then(|mut f| f.write_all(body.to_string().as_bytes()))
+        .map_err(|e| format!("{}: {e}", file.display()))
 }
 
 /// Keeps `token` for `address`; `None` forgets it.

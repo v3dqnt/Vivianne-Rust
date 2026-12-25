@@ -1,5 +1,5 @@
 // Across the app: no header is ruled off from what is under it, nothing is edged with a line, a thread's own moves are
-// on its row's right click, the project's banner is low, and output is wrapped rather than run off to the side.
+// on its row's right click, the sidebar's head is low, and output is wrapped rather than run off to the side.
 import { expect, test } from 'bun:test'
 import { mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,7 +18,7 @@ import { createSession } from './session'
 
 const folder = () => mkdtempSync(join(tmpdir(), 'viv-merged-'))
 
-test('a conversation has no lines about it, a low banner, and its moves on the right click of its row', async () => {
+test('a conversation has no lines about it, a low head, and its moves on the right click of its row', async () => {
   const picked = folder()
   const session = createSession(folder())
   const screen = await mount(<App session={session} pickFolder={async () => picked} />)
@@ -29,7 +29,7 @@ test('a conversation has no lines about it, a low banner, and its moves on the r
 
   expect(edged(screen.renderer)).toEqual([])
   expect(await screen.there('conversation-menu')).toBe(false)
-  expect((await screen.window.getByTestId('banner').bounds()).height).toBeLessThanOrEqual(90)
+  expect((await screen.window.getByTestId('head').bounds()).height).toBeLessThanOrEqual(90)
 
   const row = tree(screen.renderer).map(({ node }) => node.testId).find(id => id?.startsWith('thread-'))!
   const box = await screen.window.getByTestId(row).bounds()
@@ -39,8 +39,9 @@ test('a conversation has no lines about it, a low banner, and its moves on the r
   await screen.shows('Exported to')
   expect(readdirSync(picked)).toHaveLength(1)
 
-  await screen.press('page-changes')
-  await screen.until(() => screen.there('strip-name'))
+  await screen.press('page-git')
+  await screen.press('git-changes')
+  await screen.until(() => screen.there('pane-list'))
   expect(edged(screen.renderer)).toEqual([])
   screen.unmount()
 }, 120_000)

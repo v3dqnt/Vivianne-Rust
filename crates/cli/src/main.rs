@@ -3,6 +3,9 @@
 //! - `viv [prompt]` chats here. Configuration is by environment, see `vivianne_providers::env`.
 //! - `viv machine ...` saves and checks machines; `viv --machine <label> --workspace <dir> <prompt>` runs a prompt on
 //!   one; `viv [--session S] server ...` and `viv [--session S] remote-client-bridge` are the machine's side.
+//! - `viv sync` keeps conversations the same across devices (`sync_cli.rs`).
+//! - `viv work` does jobs sent from the phone (`work_cli.rs`).
+//! - `viv serve` runs the app's engine with no window (`serve_cli.rs`).
 //! - `viv lab eval|compare` runs the task suite in `lab/` and compares runs (`lab_cli.rs`).
 //! - `viv apps ...` serves the micro-app API and approves, switches off or forgets apps (`apps_cli.rs`).
 
@@ -14,8 +17,11 @@ mod lab_loop;
 mod lab_observe;
 mod lsp_cli;
 mod remote_cli;
+mod serve_cli;
+mod sync_cli;
 mod systemone_cli;
 mod thread_query;
+mod work_cli;
 
 use std::io::{IsTerminal, Write};
 
@@ -75,6 +81,9 @@ async fn run() -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("machine") => return remote_cli::machine(args[1..].to_vec()).await,
         Some("server") => return remote_cli::server(&session, &args[1..]).await,
+        Some("serve") => return serve_cli::serve(&args[1..]),
+        Some("sync") => return sync_cli::run(&args[1..]).await,
+        Some("work") => return work_cli::run(&args[1..]).await,
         Some("acp") => return serve_acp(&args[1..]).await,
         Some("systemone") => return systemone_cli::systemone(args[1..].to_vec()).await,
         Some("lsp") => return lsp_cli::lsp(args[1..].to_vec()).await,

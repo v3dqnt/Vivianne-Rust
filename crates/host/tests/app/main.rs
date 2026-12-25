@@ -16,6 +16,7 @@ mod agents;
 #[path = "../support/home.rs"]
 mod home;
 mod schedule;
+mod sync;
 mod threads;
 
 pub use home::in_own_home;

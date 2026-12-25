@@ -26,6 +26,8 @@ sha2 = "0.10.9"
 tokio-util = "0.7"
 # Process ownership and file-mode confinement for the shell.
 vivianne-sandbox = { path = "../sandbox" }
+# The settings that keep a repository from running a program.
+vivianne-git = { path = "../git" }
 # Acting on the screen by position: the steps, their checks, and the Windows mouse and keyboard.
 vivianne-pointer = { path = "../pointer" }
 vivianne-pointer-win = { path = "../pointer-win" }
