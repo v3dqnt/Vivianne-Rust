@@ -20,6 +20,7 @@
 | `voice-io` | The sockets and devices under `voice`: one WebSocket per voice session, the microphone and speaker (`cpal`), the dictation and live sessions. |
 | `pointer-win` | The Windows mouse, keyboard and screen behind `pointer`: the only `unsafe` of the two. |
 | `pointer` | Acting on the screen by position: the steps a model may ask for, their checks and costs (a port of the design of Opensky). Pure. |
+| `facts` | The memory itself (facts, recall, questions, links), with no model, network or app in it, so a computer and the hub run the same code. |
 | `hub-client` | A person's side of `viv-hub`: the calls, the saved address and the token in the keychain. |
 | `sandbox` | Starting, owning and confining other programs. The only crate besides `addon`'s window glue that uses `unsafe`. |
 | `lab` | The harness as one value: every number the agent loop works by, grouped by mechanism and seam, and its version, stamped on each reply. Phase 0 of `docs/plans/harness-evolution.md`. No dependencies. |
@@ -68,7 +69,7 @@ graph TD
   interaction --> tools
   attachments --> core
   projects --> core
-  hub --> projects
+  hub --> projects & facts
   swarm --> projects
   realtime --> swarm
   hub-client --> projects & ai

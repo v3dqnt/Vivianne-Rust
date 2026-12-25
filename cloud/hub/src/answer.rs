@@ -25,8 +25,10 @@ pub fn body_limit(method: &str, path: &str) -> usize {
     let part = path.starts_with("/v1/jobs/") && path.contains("/parts/");
     if method == "PUT" && (part || path.starts_with("/v1/threads/")) {
         MAX_THREAD_BODY
-    } else if method == "POST" && path.starts_with("/v1/workers/") {
-        // The list of every model its keys reach.
+    } else if method == "POST"
+        && (path.starts_with("/v1/workers/") || path.starts_with("/v1/memory/"))
+    {
+        // The list of every model its keys reach; what a computer learned while it was offline.
         MAX_WORKER_BODY
     } else {
         MAX_BODY

@@ -247,6 +247,18 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `POST /v1/projects/{id}/owner/accept` | |
 | `GET /v1/projects/{id}/audit` | |
 
+### A person's memory
+
+`life` is the bot's part and `code` the coding agents'. Signed in, and only your own. `id` is made by the device, one for each list, and a list sent twice is done once. `409`: another device is writing, try again; `413`: full.
+
+| Call | Takes and gives |
+|---|---|
+| `GET /v1/memory/{part}` | `rev`, the newest 200 `facts` and `notes`, and how many there are |
+| `GET /v1/memory/{part}/rev` | `rev` alone |
+| `GET /v1/memory/{part}/file` | `rev`, `body` (base64 of the compressed memory). There is no call that takes a file |
+| `POST /v1/memory/{part}` | `id`, `said_at?` (UTC milliseconds, for a list that waited), `offset?` (minutes ahead of UTC), `deeds` (at most 200): each has `do`: `remember`, `recall`, `answer`, `forget` (with `args`, and `heard` for what the person said lately), `beside`, `note`, `learn`, `meet` (`known`: who and what a device's facts are about, all in one), `keep` (`fact`: `id` and `new`; the reply's `kept` is `saved`, `known`, `held` for a question, or `refused`), `unsay`, `scrub` (`words`: notes that hold them), `leave` (`id`, `note`: all about one thing). Ids are made from the list's `id`, so a device that does the same list has the same ones. Gives `rev` and `replies` |
+| `DELETE /v1/memory/{part}` | forgets everything in it |
+
 `about` is `description?`, `category?` (`app`, `library`, `tool`, `game`, `infrastructure`, `data`, `ai`, `docs`, `other`), `tags?` (up to 8), `guidance?`. Names and texts may hold no control or text-direction characters.
 
 Values are snake case: visibility `public`, `private`; join policy `open`, `approval`, `invite_only`, `closed`; lifecycle `draft`, `active`, `archived`, `deletion_pending`; role `viewer`, `contributor`, `maintainer`, `admin`, `owner`; status `active`, `suspended`, `removed`.

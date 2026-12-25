@@ -2,6 +2,7 @@
 //! this crate ships; another host brings its own.
 
 use crate::friends::Friends;
+use crate::memory::Memories;
 use crate::pages::Pages;
 use crate::people::People;
 use crate::reviews::Reviews;
@@ -18,6 +19,7 @@ pub trait Backend:
     + Friends
     + Threads
     + Usage
+    + Memories
     + crate::jobs::Cells
     + crate::showcase::Showcase
 {
