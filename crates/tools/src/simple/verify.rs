@@ -25,12 +25,14 @@ impl Shell {
     /// and the output.
     async fn check(&self, command: &str, secs: u64) -> Result<(Option<i32>, String), ToolError> {
         let mode = self.confinement.get();
+        let guard = super::guard(self.workspace.root(), mode)?;
         let argv = self.argv(command, mode)?;
         let call = background::Command {
             command,
             argv: argv.argv,
             start: self.workspace.root().to_path_buf(),
             mode,
+            guard,
             denial_signatures: argv.denial_signatures,
             failure_signatures: argv.failure_signatures,
         };

@@ -2,6 +2,7 @@
 //! mode for one call, and what the model is told. Port of the original `sandbox` contract and `sandbox-policy`.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +48,61 @@ impl Mode {
 /// there unconfined (`.git`), reads its own settings there (`.viv`), and editors and shells run what they hold
 /// (`.vscode`, `.envrc`, `.cargo`). Writing one would let a confined command reach outside the sandbox later.
 pub const PROTECTED: [&str; 5] = [".git", ".viv", ".vscode", ".envrc", ".cargo"];
+
+/// Counts runs that were allowed to write anywhere. One of those may make a protected folder on purpose, so a guard
+/// that overlapped one leaves what appeared where it is.
+static UNCONFINED: AtomicU64 = AtomicU64::new(0);
+
+/// Call for every command run under full access.
+pub fn note_unconfined() {
+    UNCONFINED.fetch_add(1, Ordering::SeqCst);
+}
+
+/// The protected names that were not there when a confined command started. A backend can only shut what exists, so one
+/// the command creates is moved aside afterwards (renamed, never deleted), where nothing will load or run it.
+#[derive(Debug, Default)]
+pub struct Guard {
+    absent: Vec<PathBuf>,
+    unconfined: u64,
+}
+
+impl Guard {
+    /// Renames every watched name that has appeared to `<name>.blocked-by-sandbox`, and gives the new paths. Safe to
+    /// call again: it looks each time.
+    #[must_use]
+    pub fn release(&self) -> Vec<PathBuf> {
+        let mut moved = Vec::new();
+        if UNCONFINED.load(Ordering::SeqCst) != self.unconfined {
+            return moved;
+        }
+        for path in &self.absent {
+            if path.symlink_metadata().is_err() {
+                continue;
+            }
+            let aside = (0..100u8).map(|n| {
+                let mut name = path.as_os_str().to_owned();
+                name.push(".blocked-by-sandbox");
+                if n > 0 {
+                    name.push(format!("-{n}"));
+                }
+                PathBuf::from(name)
+            });
+            if let Some(to) = aside.into_iter().find(|to| to.symlink_metadata().is_err())
+                && std::fs::rename(path, &to).is_ok()
+            {
+                moved.push(to);
+            }
+        }
+        moved
+    }
+}
+
+impl Drop for Guard {
+    // A command that was killed or abandoned is cleaned up too.
+    fn drop(&mut self) {
+        let _ = self.release();
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Policy {
@@ -118,6 +174,20 @@ impl Policy {
             mode,
             workspace: workspace.to_owned(),
             additional: seen,
+        })
+    }
+
+    /// Watches for protected names appearing while a command runs; watches nothing unless `workspace-write`.
+    pub fn guard(&self) -> Result<Guard, PolicyError> {
+        let absent = self
+            .workspace_roots()?
+            .iter()
+            .flat_map(|root| PROTECTED.iter().map(move |name| root.join(name)))
+            .filter(|path| path.symlink_metadata().is_err())
+            .collect();
+        Ok(Guard {
+            absent,
+            unconfined: UNCONFINED.load(Ordering::SeqCst),
         })
     }
 

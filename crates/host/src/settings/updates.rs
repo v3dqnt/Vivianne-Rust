@@ -394,6 +394,7 @@ pub async fn download() {
 /// The key a download is checked against: the release key, unless a test sets another.
 static PUBLIC_KEY_IN_USE: Mutex<String> = Mutex::new(String::new());
 
+#[allow(dead_code)]
 #[cfg(test)]
 fn use_key_for_test(key: &str) {
     *PUBLIC_KEY_IN_USE.lock().unwrap() = key.to_owned();

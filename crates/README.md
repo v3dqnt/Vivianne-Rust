@@ -10,6 +10,7 @@ Dependency direction: `host` -> `runtime` -> `providers`, `tools`, `plugins` -> 
 | `tools` | Agent tools (shell, browser, desktop control) |
 | `runtime` | The one agent loop |
 | `lab` | The harness as one value (every number the loop works by) and its version |
+| `facts` | What is remembered, the same code on a computer and in the hub |
 | `projects` | Shared projects: roles, membership and permission rules |
 | `hub` | `viv-hub`, the service that stores and serves them |
 | `hub-client` | A person's side of that service |

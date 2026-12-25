@@ -261,6 +261,10 @@ impl IdentityProvider for Oidc {
     }
 }
 
+/// Where the phone app is opened again. Another app on the phone could claim this address too, but the code alone is no
+/// use to it: the exchange also takes the verifier, which never leaves the app that asked.
+const PHONE_CALLBACK: &str = "vivianne://callback";
+
 /// Only a callback on the person's own machine, as the app listens for it.
 fn loopback_callback(uri: &str) -> bool {
     uri.strip_prefix("http://127.0.0.1:")
@@ -275,7 +279,7 @@ fn well_formed(sign_in: &SignIn) -> bool {
         && verifier
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "-._~".contains(c))
-        && loopback_callback(&sign_in.redirect_uri)
+        && (loopback_callback(&sign_in.redirect_uri) || sign_in.redirect_uri == PHONE_CALLBACK)
 }
 
 fn said(status: u16, text: &str) -> Response {

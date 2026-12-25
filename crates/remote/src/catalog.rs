@@ -239,6 +239,7 @@ impl Catalog {
         Ok(&self.ssh[self.ssh.len() - 1])
     }
 
+    #[allow(clippy::assigning_clones)]
     pub fn rename(&mut self, id_or_label: &str, label: &str) -> Result<(), String> {
         validate_label(label)?;
         let i = self.index(id_or_label)?;

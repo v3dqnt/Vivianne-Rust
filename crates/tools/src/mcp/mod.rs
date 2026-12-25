@@ -3,6 +3,8 @@
 //! distinct from LSP's Content-Length framing; HTTP transport POSTs
 //! JSON-RPC and reads a JSON response). Supports local stdio servers and
 //! remote HTTP servers, including OAuth 2.1 + PKCE for the latter.
+#![allow(clippy::non_std_lazy_statics)]
+// lazy_static! is a macro: an outer attribute does not reach it
 
 // ponytail: the old app's MCP client, ported as it was; these are style lints it was not written against.
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
@@ -86,6 +88,7 @@ pub(crate) fn tools_changed() {
 }
 
 /// Changes each time a server's tool list changed.
+#[allow(clippy::non_std_lazy_statics)]
 pub fn tools_version() -> u64 {
     TOOLS_VERSION.load(std::sync::atomic::Ordering::SeqCst)
 }
@@ -116,11 +119,13 @@ pub fn split_public_name<'a>(
 }
 
 /// Route a tool call by its public name to a connected server.
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub fn route(name: &str) -> Option<(String, String)> {
     let names = SERVER_NAMES.read().unwrap_or_else(|e| e.into_inner());
     split_public_name(name, names.iter().map(String::as_str))
 }
 
+#[allow(clippy::redundant_closure_for_method_calls)]
 fn remember_names(names: Vec<String>) {
     *SERVER_NAMES.write().unwrap_or_else(|e| e.into_inner()) = names;
 }
@@ -258,16 +263,19 @@ static SNAPSHOT_VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomi
 
 /// Stands in for the connected servers' tools, so a test needs no server.
 #[cfg(test)]
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub(crate) fn set_definitions_for_test(tools: Vec<(String, String, serde_json::Value)>) {
     *SNAPSHOT.write().unwrap_or_else(|e| e.into_inner()) = tools;
 }
 
 #[must_use]
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub fn definitions() -> Vec<(String, String, serde_json::Value)> {
     SNAPSHOT.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Reads every server's tools again if any server's list changed since the last time. Cheap when nothing did.
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub async fn refresh_tools() {
     let version = tools_version();
     if SNAPSHOT_VERSION.swap(version, std::sync::atomic::Ordering::SeqCst) == version {

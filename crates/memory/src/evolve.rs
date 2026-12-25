@@ -128,6 +128,7 @@ Decide one operation per new fact:\n\
 Memories marked (user) were stated by the user directly: never DELETE them, and UPDATE one only to add detail, never to change what it says. If a new fact disagrees with a (user) memory, choose ADD.\n\
 Respond with ONLY a JSON array, no prose: [{\"fact\": 1, \"op\": \"ADD|UPDATE|DELETE|NOOP\", \"target\": \"m3\", \"text\": \"merged text for UPDATE\"}]";
 
+#[allow(clippy::too_many_lines)]
 /// Write `candidates` into the store the way the research above says:
 /// novelty-gated, reconciled, provenance-guarded. Returns (added, updated,
 /// deleted, skipped). Best effort: a failed reconcile call adds the

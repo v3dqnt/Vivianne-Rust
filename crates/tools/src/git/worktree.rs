@@ -349,6 +349,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::too_many_lines)]
     async fn the_working_tree_stages_unstages_discards_and_commits() {
         if !have_git() {
             return;

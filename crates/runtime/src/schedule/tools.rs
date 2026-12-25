@@ -153,6 +153,7 @@ pub struct ScheduleCreate(pub Store);
 
 #[async_trait]
 impl Tool for ScheduleCreate {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "schedule_create"
     }
@@ -201,6 +202,7 @@ pub struct ScheduleList(pub Store);
 
 #[async_trait]
 impl Tool for ScheduleList {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "schedule_list"
     }
@@ -238,6 +240,7 @@ pub struct ScheduleView(pub Store);
 
 #[async_trait]
 impl Tool for ScheduleView {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "schedule_view"
     }
@@ -263,6 +266,7 @@ pub struct ScheduleEdit(pub Store);
 
 #[async_trait]
 impl Tool for ScheduleEdit {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "schedule_edit"
     }

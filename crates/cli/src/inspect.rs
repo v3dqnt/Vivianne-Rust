@@ -39,6 +39,7 @@ fn workspace() -> std::path::PathBuf {
     std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
 }
 
+#[allow(clippy::map_unwrap_or)]
 /// `viv status [--json]`
 pub fn status(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -71,6 +72,7 @@ fn check(name: &str, ok: bool, detail: impl Into<String>) -> Value {
     json!({"name": name, "ok": ok, "detail": detail.into()})
 }
 
+#[allow(clippy::format_push_string)]
 /// `viv doctor [--json]`: what is wrong, if anything. Exits 1 when a check fails.
 pub fn doctor(mut args: Vec<String>) -> Result<bool, Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -166,6 +168,7 @@ fn which_ssh() -> bool {
         .is_ok()
 }
 
+#[allow(clippy::format_push_string)]
 /// `viv config list [--show-origin] [--json]`
 pub fn config_cmd(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -209,6 +212,7 @@ pub fn config_cmd(mut args: Vec<String>) -> Result<(), Usage> {
     Ok(())
 }
 
+#[allow(clippy::format_push_string)]
 /// `viv sessions [--limit N] [--json]`: saved threads, newest first.
 pub fn sessions(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -245,6 +249,7 @@ pub fn sessions(mut args: Vec<String>) -> Result<(), Usage> {
     Ok(())
 }
 
+#[allow(clippy::format_push_string)]
 /// `viv session <id> [--tail N] [--json]`: one saved thread.
 pub fn session(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -288,6 +293,7 @@ pub fn session(mut args: Vec<String>) -> Result<(), Usage> {
     Ok(())
 }
 
+#[allow(clippy::format_push_string)]
 /// `viv profiles [--json]`
 pub fn profiles_cmd(mut args: Vec<String>) -> Result<(), Usage> {
     let json_out = take_switch(&mut args, "--json");
@@ -318,6 +324,7 @@ pub fn profiles_cmd(mut args: Vec<String>) -> Result<(), Usage> {
     Ok(())
 }
 
+#[allow(clippy::format_collect, clippy::too_many_lines)]
 /// `viv thread list|events|fork|mention`: this project's saved conversations as numbered events, branched at a turn, or
 /// named in a message.
 ///

@@ -467,6 +467,7 @@ mod tests {
         ));
     }
 
+    #[allow(clippy::cast_possible_truncation)]
     #[tokio::test]
     async fn a_message_from_a_newer_build_is_ignored_not_fatal() {
         let body = br#"{"type":"something_from_next_year","x":1}"#;

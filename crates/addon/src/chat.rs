@@ -31,24 +31,28 @@ struct Sent {
     thinking: Thinking,
 }
 
+#[allow(dead_code)]
 /// What the message box's menu of approval modes and file access offers. Finding out may start a process.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn composer_choices() -> AsyncTask<Job> {
     Job::task(|| json(&choices_here()))
 }
 
+#[allow(dead_code)]
 /// What the message box shows of the files to be attached; folders and what cannot be read are left out.
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn attached_files(paths: Vec<String>) -> AsyncTask<Job> {
     Job::task(move || json(&attached(&paths)))
 }
 
+#[allow(clippy::needless_pass_by_value, dead_code)]
 /// A message as it is to be drawn.
 #[napi(catch_unwind)]
 pub fn shown_message(text: String, revealed: bool) -> Result<String> {
     json(&shown(&text, revealed))
 }
 
+#[allow(clippy::needless_pass_by_value, dead_code)]
 /// A reply as text and cards, in order.
 #[napi(catch_unwind)]
 pub fn reply_parts(reply: String) -> Result<String> {
@@ -130,6 +134,7 @@ impl std::fmt::Debug for ChatHandle {
     }
 }
 
+#[allow(clippy::needless_pass_by_value)]
 /// Hands `rx` to a JavaScript function, one JSON array per batch. `each` sees every update first.
 pub(crate) fn listener<T: Serialize + Send + 'static>(
     env: Env,
@@ -161,6 +166,7 @@ pub(crate) fn listener<T: Serialize + Send + 'static>(
     catch_unwind,
     ts_args_type = "workspace: string, onUpdates: (json: string) => void"
 )]
+#[allow(clippy::semicolon_if_nothing_returned, dead_code)]
 pub fn open_chat(env: Env, workspace: String, on_updates: JsFunction) -> Result<ChatHandle> {
     let runtime = crate::runtime()?;
     let workspace = PathBuf::from(workspace);
@@ -179,12 +185,14 @@ pub fn open_chat(env: Env, workspace: String, on_updates: JsFunction) -> Result<
 
 #[napi]
 impl ChatHandle {
+    #[allow(clippy::needless_pass_by_value)]
     /// The sign-in run in a terminal worked.
     #[napi(catch_unwind)]
     pub fn signed_in(&self, name: String) {
         self.chat.signed_in(&name);
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// A message as JSON: `{text, quotes, attachments, thinking}`. Answers how much was taken: `all`, `words` or
     /// `nothing`.
     #[napi(catch_unwind)]
@@ -216,12 +224,14 @@ impl ChatHandle {
         self.chat.unqueue(id)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// The person's answer to a request that waits; `false` if it no longer does.
     #[napi(catch_unwind)]
     pub fn answer(&self, id: String, allow: bool) -> bool {
         self.chat.answer(&id, allow)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     /// The person's answers to the agent's questions, as JSON (`{ "answers": [...] }`). Returns `null` once it is
     /// taken, or the reason it was refused, in which case the question stays open.
     #[napi(catch_unwind)]
@@ -237,16 +247,19 @@ impl ChatHandle {
         json(&self.chat.work())
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn job_output(&self, id: String) -> Result<String> {
         self.chat.job_output(&id).map_err(failed)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn stop_job(&self, id: String) -> Result<()> {
         self.chat.stop_job(&id).map_err(failed)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
     pub fn stop_subagent(&self, id: String) -> Result<()> {
         self.chat.stop_subagent(&id).map_err(failed)

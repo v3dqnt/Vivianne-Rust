@@ -109,6 +109,7 @@ pub struct CombRead;
 
 #[async_trait]
 impl Tool for CombRead {
+    #[allow(clippy::unnecessary_literal_bound)]
     fn name(&self) -> &str {
         "comb_read"
     }

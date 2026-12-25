@@ -11,7 +11,7 @@ use serde_json::json;
 use tokio_util::sync::CancellationToken;
 use vivianne_sandbox::confine;
 use vivianne_sandbox::output::{Collected, Spill};
-use vivianne_sandbox::policy::{self, Mode};
+use vivianne_sandbox::policy::{self, Guard, Mode};
 use vivianne_sandbox::spawn::{self, Handle, Output, Spec};
 
 use super::{MAX_OUTPUT_BYTES, SimpleOutput, ToolError, truncate};
@@ -31,6 +31,7 @@ pub(super) struct Command<'a> {
     pub mode: Mode,
     pub denial_signatures: &'static [&'static str],
     pub failure_signatures: &'static [&'static str],
+    pub guard: Arc<Guard>,
 }
 
 impl Command<'_> {
@@ -85,7 +86,10 @@ impl Command<'_> {
             exit_code,
             &errors,
         );
-        if let Some(note) = note {
+        for note in [note, super::moved_note(&self.guard.release())]
+            .into_iter()
+            .flatten()
+        {
             text.push('\n');
             text.push_str(&note);
         }
@@ -110,7 +114,12 @@ pub(super) async fn foreground(
     if !handle.wait_for_exit(limit).await {
         handle.terminate();
         handle.wait_for_exit(Duration::from_secs(5)).await;
-        return Err(timed_out(limit));
+        return Err(match super::moved_note(&call.guard.release()) {
+            Some(note) => {
+                ToolError::Failed(format!("timed out after {}s\n{note}", limit.as_secs()))
+            }
+            None => timed_out(limit),
+        });
     }
     let exit_code = handle.done().await.exit_code;
     let (stdout, stderr) = handle.collected();
@@ -202,6 +211,7 @@ fn job(call: &Command<'_>, slot: &Slot, jobs: &Jobs) -> JobSpec {
     let stop = CancellationToken::new();
     spec.cancel = Some(stop.clone());
     let (mode, signatures, failures) = (call.mode, call.denial_signatures, call.failure_signatures);
+    let guard = Arc::clone(&call.guard);
     let source = |errors| {
         Box::new(Stream {
             slot: Arc::clone(slot),
@@ -236,6 +246,10 @@ fn job(call: &Command<'_>, slot: &Slot, jobs: &Jobs) -> JobSpec {
                     if let Some(note) = note.filter(|_| !killed) {
                         detail.push_str("; ");
                         detail.push_str(&note.replace('\n', " "));
+                    }
+                    if let Some(note) = super::moved_note(&guard.release()) {
+                        detail.push_str("; ");
+                        detail.push_str(&note);
                     }
                     JobOutcome {
                         status: if killed {

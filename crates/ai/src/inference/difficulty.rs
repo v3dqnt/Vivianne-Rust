@@ -721,22 +721,6 @@ pub async fn first_met(
     }
 }
 
-/// Try the classifier on a task, from Settings.
-pub async fn cmd_routing_classify(text: String) -> Result<serde_json::Value, String> {
-    let settings = crate::host::read_settings_json().await;
-    let v = classify(
-        &text,
-        super::routing::parse_config(settings.get("routing")).sorter,
-    )
-    .await;
-    Ok(serde_json::json!({
-        "level": v.level,
-        "by": v.by,
-        "laya": crate::ai::laya::installed() && crate::ai::laya::enabled().await,
-        "jev": crate::ai::jev::available().await,
-    }))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

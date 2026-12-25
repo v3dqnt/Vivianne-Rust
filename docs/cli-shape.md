@@ -220,7 +220,7 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `GET /v1/projects/{id}/me` | (your role, status, waiting request and `offered_ownership`) |
 | `PUT /v1/projects/{id}/listing` | `revision`, `name`, `summary?`, `about?`. On a listed project, words the check would hold are refused (422) |
 | `GET /v1/sign-in` | (no token: the provider's sign-in page, client id and scope; 404 when not set up) |
-| `POST /v1/sign-in` | `code`, `code_verifier`, `redirect_uri` (a loopback callback); returns a 30-day `token`, `user`, `name?` (the handle stands in when the account has no display name), `username?` and `avatar?` (an `https` picture address; no email is asked for) |
+| `POST /v1/sign-in` | `code`, `code_verifier`, `redirect_uri` (a loopback callback, or the phone app's `vivianne://callback`); returns a 30-day `token`, `user`, `name?` (the handle stands in when the account has no display name), `username?` and `avatar?` (an `https` picture address; no email is asked for) |
 | `POST /v1/sign-in/session` | the bearer is the website's Clerk session token (RS256, checked against the issuer's published keys; `iss`, `exp`, and `azp` one of `HUB_SESSION_ORIGINS`) and there is no body; returns `{token, user}` with a hub token good one hour; 401 for a token that is wrong in any way, 404 when the service has no `HUB_SESSION_ORIGINS` |
 | `POST /v1/realtime-token` | (no body; the session token asks) returns `token`, a JWT signed ES256 by the hub with `role` and `aud` `authenticated`, `sub` the caller, good 15 minutes, and `expires_at` in seconds, plus `url` (`https://<ref>.supabase.co`) and `key` (the publishable key) when the host gives them (`SignIns::with_channel`); 401 without a session, 404 when the service has no `HUB_REALTIME_KEY` |
 | `POST /v1/sign-out` | (ends the token that asks) |
@@ -232,6 +232,15 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `PUT /v1/me/projects/<id>/shown` | `shown` |
 | `PUT /v1/me/projects/<id>/description` | `description` (plain text, at most 300 characters) |
 | `DELETE /v1/me/projects/<id>` | removes one |
+| `GET /v1/workers` | returns `workers` (each `id`, `name`, `cloud`, `live`, `seen_at`, `seats`, `key`, `has_keys`) |
+| `DELETE /v1/workers/{id}` | takes a computer off the list |
+| `POST /v1/workers/{id}/next` | a worker says it is there and asks for a job |
+| `PUT /v1/workers/{id}/parcel`, `GET` | provider keys sealed to a cloud worker; the service cannot open them |
+| `POST /v1/jobs` | `order` (the exact signed text), `mac` |
+| `GET /v1/jobs`, `GET /v1/jobs/{id}?after=N` | your jobs; one job with its `order` and the `events` after N |
+| `POST /v1/jobs/{id}/submit`, `cancel`, `answer` | from the phone; `answer` takes `ask`, `say`, `mac` |
+| `POST /v1/jobs/{id}/events`, `finish` | from the worker that holds the job |
+| `PUT /v1/jobs/{id}/parts/{in or out}/{file}/{part}`, `GET` | `body` (base64, at most 1 MiB of file), `lease?`. 10 files and 20 MiB each way, kept 7 days |
 | `GET /v1/friends` | returns `handle?`, `friends`, `asked_me`, `i_asked` (each `handle`, `name?`, `avatar?`, `since`) |
 | `POST /v1/friends` | `handle`: asks them, or accepts if they asked first (409 without a handle of your own, 400 for yourself, 429 at 50 waiting, 409 at 1000 friends); returns as `GET` |
 | `POST /v1/friends/<handle>/accept` | accepts their request; returns as `GET` |
@@ -266,6 +275,18 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `POST /v1/projects/{id}/owner/offer` | `user`, `confirmed` |
 | `POST /v1/projects/{id}/owner/accept` | |
 | `GET /v1/projects/{id}/audit` | |
+
+### A person's memory
+
+`life` is the bot's part and `code` the coding agents'. Signed in, and only your own. `id` is made by the device, one for each list, and a list sent twice is done once. `409`: another device is writing, try again; `413`: full.
+
+| Call | Takes and gives |
+|---|---|
+| `GET /v1/memory/{part}` | `rev`, the newest 200 `facts` and `notes`, and how many there are |
+| `GET /v1/memory/{part}/rev` | `rev` alone |
+| `GET /v1/memory/{part}/file` | `rev`, `body` (base64 of the compressed memory). There is no call that takes a file |
+| `POST /v1/memory/{part}` | `id`, `said_at?` (UTC milliseconds, for a list that waited), `offset?` (minutes ahead of UTC), `deeds` (at most 200): each has `do`: `remember`, `recall`, `answer`, `forget` (with `args`, and `heard` for what the person said lately), `beside`, `note`, `learn`, `keep`, `unsay`. Gives `rev` and `replies` |
+| `DELETE /v1/memory/{part}` | forgets everything in it |
 
 `about` is `description?`, `category?` (`app`, `library`, `tool`, `game`, `infrastructure`, `data`, `ai`, `docs`, `other`), `tags?` (up to 8), `guidance?`. Names and texts may hold no control or text-direction characters.
 

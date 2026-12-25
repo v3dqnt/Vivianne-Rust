@@ -4,3 +4,7 @@
 .DS_Store
 /installer/stage
 /installer/out
+.viv/memory/
+.shots/
+.claude/settings.local.json
+*_out.txt

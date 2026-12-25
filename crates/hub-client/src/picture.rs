@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::avatar::{MAX_BYTES, check, sniff};
 
-const TIMEOUT: Duration = Duration::from_secs(60);
+const TIMEOUT: Duration = Duration::from_mins(1);
 
 /// The `Content-Type` for a picture's extension.
 fn media(ext: &str) -> &'static str {

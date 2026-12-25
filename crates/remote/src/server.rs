@@ -141,6 +141,11 @@ pub async fn run(session: &str) -> Result<(), String> {
     }
 }
 
+#[allow(
+    clippy::manual_let_else,
+    clippy::semicolon_if_nothing_returned,
+    clippy::too_many_lines
+)]
 async fn client(stream: Stream, shared: Arc<Shared>, stop: CancellationToken) {
     let (mut reader, mut writer) = tokio::io::split(stream);
     let hello = match tokio::time::timeout(
@@ -347,6 +352,7 @@ fn provider_for(
     vivianne_providers::env::provider_for(&request.provider)
 }
 
+#[allow(clippy::needless_pass_by_value, clippy::too_many_lines)]
 fn start_run(
     shared: &Arc<Shared>,
     out: &mpsc::UnboundedSender<ServerMessage>,

@@ -31,6 +31,7 @@ type Instances = Arc<Mutex<HashMap<String, Instance>>>;
 
 /// Dev servers by id (the project folder, for the app).
 #[derive(Default)]
+#[allow(missing_debug_implementations)]
 pub struct DevServers {
     instances: Instances,
 }

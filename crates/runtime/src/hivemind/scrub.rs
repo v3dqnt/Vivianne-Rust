@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 
+#[allow(clippy::expect_used)]
 fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a fixed pattern")
 }
@@ -130,6 +131,7 @@ fn mixed(token: &str) -> bool {
 /// `text` with everything personal or secret replaced by a placeholder such as `<email>`, and how many replacements
 /// were made. `project` is the project folder's path, replaced by `<project>` wherever it appears.
 #[must_use]
+#[allow(clippy::single_char_pattern)]
 pub fn scrub(text: &str, project: &str) -> (String, Found) {
     let mut found = 0;
     let mut t = text.to_owned();

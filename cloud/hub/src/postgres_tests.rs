@@ -1,4 +1,4 @@
-﻿//! The Postgres store against a real database. Ignored by default: it needs one, over the network (R7).
+//! The Postgres store against a real database. Ignored by default: it needs one, over the network (R7).
 //!
 //! Set `VIV_HUB_TEST_DATABASE_URL` to a connection string (and `VIV_HUB_DATABASE_CA` to the provider's certificate,
 //! PEM, if it has its own authority), then:
@@ -18,6 +18,8 @@ const REVIEWS: &str = include_str!("../../supabase/migrations/0008_project_revie
 const SHOWCASE: &str = include_str!("../../supabase/migrations/0009_profile_projects.sql");
 const FRIENDS: &str = include_str!("../../supabase/migrations/0011_friends.sql");
 const THREADS: &str = include_str!("../../supabase/migrations/0014_threads.sql");
+const JOBS: &str = include_str!("../../supabase/migrations/0015_jobs.sql");
+const MEMORY: &str = include_str!("../../supabase/migrations/0016_memory.sql");
 const USAGE: &str = include_str!("../../supabase/migrations/0013_usage.sql");
 
 /// The part of a migration between its `-- <name>:begin` line and its `-- <name>:end` marker, which it shares with
@@ -67,6 +69,8 @@ impl Schemas {
         batch(&db, between(FRIENDS, "tables")).expect("friend tables");
         batch(&db, between(THREADS, "tables")).expect("thread tables");
         batch(&db, between(USAGE, "tables")).expect("usage table");
+        batch(&db, between(JOBS, "tables")).expect("job tables");
+        batch(&db, between(MEMORY, "tables")).expect("memory table");
         db
     }
 }
@@ -121,6 +125,20 @@ fn a_password_is_not_repeated_when_the_string_is_wrong() {
 fn postgres_passes_the_same_scenarios_as_the_memory_store() {
     let schemas = Schemas::default();
     vivianne_projects::scenarios::all(|| schemas.fresh());
+}
+
+#[test]
+#[ignore = "needs a Postgres database"]
+fn a_memory_behaves_as_on_sqlite() {
+    let schemas = Schemas::default();
+    crate::memory_tests::all(|| schemas.fresh());
+}
+
+#[test]
+#[ignore = "needs a Postgres database"]
+fn jobs_behave_as_on_sqlite() {
+    let schemas = Schemas::default();
+    crate::jobs_tests::all(|| schemas.fresh());
 }
 
 #[test]

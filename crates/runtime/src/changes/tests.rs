@@ -93,6 +93,7 @@ async fn what_the_user_changed_before_the_run_is_not_the_runs_change() {
 }
 
 #[tokio::test]
+#[allow(clippy::no_effect_replace)]
 async fn the_repository_is_left_exactly_as_it_was() {
     let dir = repo("untouched");
     let (index, head, refs) = (

@@ -123,6 +123,7 @@ impl TerminalTool {
         let sending = session
             .begin_send()
             .ok_or_else(|| format!("terminal session {id} already has an active send"))?;
+        let guard = crate::simple::guard(&self.1.root, record.mode).map_err(|e| e.to_string())?;
         if args["submit"].as_bool() != Some(false) {
             input.push('\r');
         }
@@ -131,7 +132,7 @@ impl TerminalTool {
             session.write(input.into_bytes());
             let wait = session.settle(since).await;
             drop(sending);
-            return Ok(sent(&session, wait));
+            return Ok(noted(sent(&session, wait), &guard));
         }
         let stop = CancellationToken::new();
         let job = JobSpec {
@@ -156,7 +157,7 @@ impl TerminalTool {
                         wait = session.settle(since) => JobOutcome {
                             status: JobStatus::Completed,
                             detail: Some(format!("wait: {}", wait.as_str())),
-                            result: Some(sent(&session, wait)),
+                            result: Some(noted(sent(&session, wait), &guard)),
                         },
                         () = stop.cancelled() => JobOutcome {
                             status: JobStatus::Killed,
@@ -263,4 +264,13 @@ impl Tool for TerminalTool {
             Err(why) => ToolResult::error(why),
         }
     }
+}
+
+/// A send's answer, with what the sandbox moved aside while it ran.
+fn noted(mut text: String, guard: &vivianne_sandbox::policy::Guard) -> String {
+    if let Some(note) = crate::simple::moved_note(&guard.release()) {
+        text.push('\n');
+        text.push_str(&note);
+    }
+    text
 }

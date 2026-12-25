@@ -1,6 +1,35 @@
 // ponytail: this is the old app's memory code, ported as it was and tested as it was. These are style lints it was
 // not written against; tidy them if the module is reworked, not before.
 #![allow(
+    clippy::bool_to_int_with_if,
+    clippy::cast_lossless,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::default_trait_access,
+    clippy::doc_markdown,
+    clippy::expect_used,
+    clippy::float_cmp,
+    clippy::format_collect,
+    clippy::format_push_string,
+    clippy::if_not_else,
+    clippy::items_after_statements,
+    clippy::manual_let_else,
+    clippy::manual_string_new,
+    clippy::map_unwrap_or,
+    clippy::match_same_arms,
+    clippy::must_use_candidate,
+    clippy::needless_for_each,
+    clippy::needless_pass_by_value,
+    clippy::redundant_closure_for_method_calls,
+    clippy::semicolon_if_nothing_returned,
+    clippy::single_match_else,
+    clippy::struct_excessive_bools,
+    clippy::unnecessary_literal_bound,
+    clippy::unreadable_literal,
+    clippy::unused_async,
+    missing_debug_implementations,
     clippy::collapsible_if,
     clippy::type_complexity,
     clippy::manual_clamp,
@@ -919,6 +948,7 @@ async fn within<T>(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 /// `recall_in` at a chosen depth: how many hits, how many graph hops, and whether the reranker runs (see `budget`).
 pub(crate) async fn recall_with(
     root: &str,

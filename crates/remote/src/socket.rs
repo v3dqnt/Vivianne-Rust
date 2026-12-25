@@ -134,6 +134,7 @@ mod imp {
     use super::{Stream, io};
     use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer, ServerOptions};
 
+    #[allow(missing_debug_implementations)]
     pub struct Listener {
         next: NamedPipeServer,
         name: String,

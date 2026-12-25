@@ -162,6 +162,7 @@ impl Finding {
 
 /// The message that takes `chosen` to the author.
 #[must_use]
+#[allow(clippy::format_push_string)]
 pub fn to_author(number: u64, reviewer: &str, chosen: &[Finding]) -> String {
     to_thread(&format!("pull request #{number}"), reviewer, chosen)
 }

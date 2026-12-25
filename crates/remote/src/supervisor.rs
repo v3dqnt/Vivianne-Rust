@@ -9,8 +9,10 @@
 use std::time::{Duration, Instant};
 
 pub const INITIAL_RETRY_DELAY: Duration = Duration::from_millis(500);
+#[allow(clippy::duration_suboptimal_units)]
 pub const MAX_RETRY_DELAY: Duration = Duration::from_secs(120);
 pub const MAX_LOCAL_RETRY_DELAY: Duration = Duration::from_secs(30);
+#[allow(clippy::duration_suboptimal_units)]
 pub const STABLE_CONNECTION_PERIOD: Duration = Duration::from_secs(60);
 pub const WAKE_RECOVERY_PERIOD: Duration = Duration::from_secs(30);
 pub const WAKE_RETRY_DELAY: Duration = Duration::from_secs(2);
@@ -259,6 +261,7 @@ mod tests {
         assert!(s.due(t0) && s.status() == Status::Connecting);
     }
 
+    #[allow(clippy::duration_suboptimal_units)]
     #[test]
     fn nothing_starts_while_asleep_and_waking_retries_at_once_then_quickly() {
         let t0 = Instant::now();

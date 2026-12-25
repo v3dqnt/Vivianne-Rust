@@ -532,6 +532,7 @@ impl Multiplayer {
 
     /// Sends the partner everything they are owed: undelivered activity, the commits they lack (when there is no
     /// shared remote), and our usage.
+    #[allow(clippy::semicolon_if_nothing_returned)]
     async fn flush(&self, project: &Paired) {
         let (unsent, peer_head) = collab::with_store(&project.id, |s| {
             let ids: std::collections::HashSet<String> = s.unsent.drain(..).collect();
@@ -619,6 +620,7 @@ impl Multiplayer {
     }
 
     /// The partner's commits arrived: fetch them, and merge now if no agent is working, else before the next run.
+    #[allow(clippy::semicolon_if_nothing_returned)]
     async fn take_bundle(&self, project: &Paired, data: &str) {
         let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data) else {
             return;
@@ -662,6 +664,7 @@ impl Multiplayer {
         self.emit(Event::Collab(project.id.clone()));
     }
 
+    #[allow(clippy::semicolon_if_nothing_returned)]
     async fn merge_pending(&self, project: &Paired) {
         if !collab::read(&project.id).pending_merge {
             return;
@@ -752,6 +755,7 @@ impl Multiplayer {
     }
 
     /// After a run in `folder`: records and sends what it did, commits and syncs the code, sends usage.
+    #[allow(clippy::semicolon_if_nothing_returned)]
     pub async fn after_run(&self, folder: &Path, request: &str, new_messages: &[Message]) {
         let Some(project) = self.projects.for_folder(folder) else {
             return;

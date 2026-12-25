@@ -17,11 +17,19 @@ pub const MAX_BODY: usize = 64 * 1024;
 /// The one larger request: a whole conversation, whose text grows when written as JSON.
 pub const MAX_THREAD_BODY: usize = 4 * 1024 * 1024;
 
+const MAX_WORKER_BODY: usize = 1024 * 1024;
+
 /// The most bytes this request's body may be.
 #[must_use]
 pub fn body_limit(method: &str, path: &str) -> usize {
-    if method == "PUT" && path.starts_with("/v1/threads/") {
+    let part = path.starts_with("/v1/jobs/") && path.contains("/parts/");
+    if method == "PUT" && (part || path.starts_with("/v1/threads/")) {
         MAX_THREAD_BODY
+    } else if method == "POST"
+        && (path.starts_with("/v1/workers/") || path.starts_with("/v1/memory/"))
+    {
+        // The list of every model its keys reach; what a computer learned while it was offline.
+        MAX_WORKER_BODY
     } else {
         MAX_BODY
     }
@@ -90,7 +98,7 @@ fn route_label(path: &str) -> String {
     for (at, segment) in segments.iter().enumerate() {
         let after = at.checked_sub(1).map(|i| segments[i]);
         out.push(match after {
-            Some("projects") => ":id",
+            Some("projects" | "jobs" | "workers") => ":id",
             Some("members" | "join-requests") if at >= 3 => ":user",
             Some("friends") => ":user",
             _ => segment,

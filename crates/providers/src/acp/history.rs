@@ -224,6 +224,7 @@ mod tests {
     /// against_installed_agents -- --ignored --nocapture`. Neither call reaches a model.
     #[tokio::test]
     #[ignore = "needs installed agents"]
+    #[allow(clippy::semicolon_if_nothing_returned)]
     async fn against_installed_agents() {
         let cwd = std::env::current_dir()
             .map(|p| p.display().to_string())

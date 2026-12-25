@@ -62,6 +62,7 @@ pub struct Layer {
 
 /// The settings that hold for a project.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Effective {
     pub remove_agent_credits: bool,
     pub writing: Writing,
@@ -213,6 +214,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::semicolon_if_nothing_returned)]
     fn a_project_may_say_no_writer_model_where_all_projects_have_one() {
         let mut all = All::default();
         all.change(None, |l| {

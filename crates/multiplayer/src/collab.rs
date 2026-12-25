@@ -287,6 +287,7 @@ pub fn summarise_run(
 
 /// One line for an entry, as the agent reads it.
 #[must_use]
+#[allow(clippy::format_push_string)]
 pub fn entry_line(e: &ActivityEntry) -> String {
     let time = chrono::DateTime::from_timestamp_millis(i64::try_from(e.at).unwrap_or(0))
         .map(|t| t.with_timezone(&chrono::Local).format("%H:%M").to_string())
@@ -340,6 +341,7 @@ pub fn entry_line(e: &ActivityEntry) -> String {
 /// The `<pair_activity>` message for entries the agent has not seen, within budget, with a warning for files both
 /// sides touched lately. `None` when there is nothing to say.
 #[must_use]
+#[allow(clippy::format_push_string)]
 pub fn activity_block(
     partner: &str,
     fresh: &[ActivityEntry],
@@ -524,6 +526,7 @@ pub async fn commit_all(dir: &Path, author: &str, message: &str) -> Result<Optio
 }
 
 /// What a bundle carries: the base it starts after, the tip it ends at, and the bytes.
+#[allow(missing_debug_implementations)]
 pub struct Bundle {
     pub base: Option<String>,
     pub head: String,

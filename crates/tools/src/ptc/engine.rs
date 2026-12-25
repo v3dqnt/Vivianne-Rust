@@ -404,10 +404,12 @@ impl Session {
         loop {
             // The interrupt handler ends this too: jobs that queue jobs for ever are stopped as any program is.
             let threw = self.context.with(|ctx| {
-                ctx.drain_jobs().err().map(|error| match error.into_value(&ctx) {
-                    Ok(value) => self.describe(&ctx, value),
-                    Err(other) => other.to_string(),
-                })
+                ctx.drain_jobs()
+                    .err()
+                    .map(|error| match error.into_value(&ctx) {
+                        Ok(value) => self.describe(&ctx, value),
+                        Err(other) => other.to_string(),
+                    })
             });
             if self.control.stop.load(Ordering::SeqCst)
                 || self.control.timed_out()

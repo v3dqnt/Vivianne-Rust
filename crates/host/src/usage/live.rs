@@ -182,7 +182,7 @@ async fn renew(now: u64) -> Result<String, String> {
             "Claude Code's sign-in has expired and can't be renewed. Sign in to Claude Code again.",
         )?
         .to_owned();
-    let answer = reqwest::Client::new()
+    let answer = vivianne_ai::ai::http::client()
         .post(TOKEN_URL)
         .json(&serde_json::json!({
             "grant_type": "refresh_token",
@@ -231,7 +231,7 @@ async fn renew(now: u64) -> Result<String, String> {
 
 async fn claude(now: u64) -> Result<(), String> {
     let token = claude_token(now).await?;
-    let answer = reqwest::Client::new()
+    let answer = vivianne_ai::ai::http::client()
         .get(USAGE_URL)
         .bearer_auth(token)
         .header("anthropic-beta", "oauth-2025-04-20")

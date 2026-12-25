@@ -284,6 +284,7 @@ async fn ask_on_terminal(
     vivianne_interaction::Answer { answers }
 }
 
+#[allow(clippy::match_same_arms)]
 fn print_event(event: &AgentEvent) {
     match event {
         AgentEvent::Text(piece) => {

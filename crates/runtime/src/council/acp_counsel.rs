@@ -35,6 +35,7 @@ fn flatten(system: Option<String>, messages: Vec<Message>) -> String {
 }
 
 #[derive(Clone)]
+#[allow(missing_debug_implementations)]
 pub struct AcpCounsel {
     pub agent: String,
     pub folder: PathBuf,

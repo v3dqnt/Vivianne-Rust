@@ -63,6 +63,7 @@ impl NativePairing {
         })
     }
 
+    #[allow(clippy::needless_pass_by_value, clippy::unused_self)]
     /// What a pasted invitation link offers, as JSON, or why it is not one. Never the secret.
     #[napi(catch_unwind)]
     pub fn preview(&self, link: String) -> String {
@@ -127,6 +128,7 @@ impl NativePairing {
     }
 }
 
+#[allow(dead_code)]
 /// Calls back each time a Pair page should be read again.
 #[napi(catch_unwind, ts_args_type = "onChanges: (json: string) => void")]
 pub fn watch_pairing(env: Env, on_changes: JsFunction) -> Result<()> {

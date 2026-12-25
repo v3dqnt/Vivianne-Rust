@@ -569,6 +569,7 @@ pub async fn debug(id: &str, prompt: Option<String>) -> Result<DebugReport, Stri
     Ok(report)
 }
 
+#[allow(clippy::semicolon_if_nothing_returned)]
 async fn walk(harness: &Harness, prompt: Option<String>, report: &mut DebugReport) {
     let cwd = std::env::current_dir().map_or_else(|_| ".".to_owned(), |d| d.display().to_string());
     trace(&harness.name, "debug: starting");

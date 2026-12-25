@@ -43,6 +43,7 @@ async fn run_script(
     run_remote(machine, "/bin/sh -s", script, stdin_after).await
 }
 
+#[allow(clippy::duration_suboptimal_units)]
 /// Runs `command` on the machine, with `script` (and then `stdin_after`) as its input.
 async fn run_remote(
     machine: &SavedMachine,
@@ -182,6 +183,7 @@ fn signed(bytes: &[u8], text: &str) -> Result<(), String> {
 /// The most a downloaded program may be.
 const MAX_DOWNLOAD_BYTES: usize = 120 * 1024 * 1024;
 
+#[allow(clippy::duration_suboptimal_units)]
 /// Fetches a published build and the SHA-256 published beside it (`<url>.sha256`). The checksum comes from a
 /// separate file so a changed program does not carry a matching one; `install` still checks it.
 pub async fn download_release(url: &str) -> Result<(Vec<u8>, String), String> {

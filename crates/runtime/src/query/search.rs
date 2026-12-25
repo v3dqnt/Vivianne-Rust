@@ -82,6 +82,7 @@ pub struct Search {
     pub cursor: Option<String>,
 }
 
+#[allow(clippy::doc_markdown)]
 fn fingerprint(docs: &[EventDoc]) -> String {
     let mut sha = Sha256::new();
     for d in docs {
@@ -97,8 +98,10 @@ fn fingerprint(docs: &[EventDoc]) -> String {
     format!("{:x}", sha.finalize())
 }
 
+#[allow(clippy::doc_markdown)]
 /// A query a person typed, made into one FTS5 can only read as words and quoted phrases (ANDed). Nothing a person
 /// types is an operator: `NEAR`, `OR`, `*`, `-` and a stray quote are plain text.
+#[allow(unused_mut)]
 pub fn match_expression(text: &str) -> Result<String, QueryError> {
     let mut terms: Vec<String> = Vec::new();
     let mut phrase: Option<String> = None;
@@ -158,6 +161,7 @@ fn decode_cursor(cursor: &str) -> Result<(f64, i64), QueryError> {
 }
 
 /// The WHERE clauses for the filters, and what they bind.
+#[allow(clippy::format_push_string, unused_mut)]
 fn clauses(
     threads: &[ThreadFilter],
     events: &[EventFilter],
@@ -266,6 +270,7 @@ fn hit_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, f64, EventHit)> {
 impl Index {
     /// Opens the index at `path`, making it if there is none and making it again if it is damaged or from another
     /// version: it holds nothing that cannot be rebuilt.
+    #[allow(clippy::single_match_else)]
     pub fn open(path: &Path) -> Result<Self, QueryError> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(storage)?;

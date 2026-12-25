@@ -90,6 +90,7 @@ fn build(store: &Store, description: &str, include_diagnostics: bool, version: &
 
 /// Writes the report, then offers it to `send`. A failed send is reported in the result, never an error: the
 /// report is already on disk.
+#[allow(clippy::similar_names)]
 pub(crate) async fn submit<F, Fut>(
     store: &Store,
     description: &str,

@@ -28,6 +28,7 @@ struct Record {
     id: String,
     name: Option<String>,
     session: Arc<Session>,
+    mode: Mode,
 }
 
 #[derive(Debug, Default)]
@@ -125,6 +126,7 @@ impl Terminals {
             id: format!("term-{}", table.next),
             name: name.map(str::to_owned),
             session,
+            mode: self.confinement.get(),
         };
         table.records.push(record.clone());
         Ok(record)

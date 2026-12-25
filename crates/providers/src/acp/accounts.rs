@@ -11,6 +11,7 @@ use vivianne_ai::paths::{viv_home_path, write_json_atomic};
 
 /// What an agent says of the sign-in it is using.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(clippy::doc_markdown)]
 pub struct Account {
     /// `account` (a plan), `api_key`, `gateway`, `external` or `none` (signed out).
     pub kind: String,
