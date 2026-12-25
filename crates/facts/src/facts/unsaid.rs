@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 use sha2::{Digest as _, Sha256};
 
 use super::store::Sql;
-use super::{About, Fact, Memory, New, people, when};
+use super::{About, Fact, Memory, New, Source, people, when};
 
 pub(super) const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS unsaid (
     hash TEXT PRIMARY KEY, words INTEGER NOT NULL, at INTEGER NOT NULL
@@ -55,15 +55,23 @@ pub(super) fn forgot(conn: &Connection, fact: &Fact, about: &str) -> Sql<()> {
     Ok(())
 }
 
-/// Whether `new`, learned at `at`, was forgotten after that.
+/// Whether `new`, learned at `at`, was forgotten after that. What the person did not say themselves stays forgotten for
+/// good: only their own words bring it back.
 pub(super) fn fact(conn: &Connection, new: &New, at: i64) -> Sql<bool> {
     let about = match &new.about {
         About::Named { name, .. } => name.as_str(),
         About::Me => "you",
         About::Known(_) => "",
     };
-    Ok(since(conn, ALL, at)?
-        || since(conn, &hash(&["text", &people::norm(&new.text)]), at)?
+    if since(conn, ALL, at)? {
+        return Ok(true);
+    }
+    let at = if new.source == Source::Said {
+        at
+    } else {
+        i64::MIN
+    };
+    Ok(since(conn, &hash(&["text", &people::norm(&new.text)]), at)?
         || since(conn, &told(new.slot.as_deref(), &new.value, about), at)?)
 }
 

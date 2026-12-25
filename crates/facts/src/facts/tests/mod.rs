@@ -134,6 +134,34 @@ fn learning_the_answer_closes_the_question() {
 }
 
 #[test]
+fn only_the_persons_own_words_bring_back_what_was_forgotten() {
+    let m = memory();
+    let new = || {
+        of(
+            "Priya",
+            None,
+            "birthday",
+            "May 3",
+            "Priya's birthday is May 3",
+        )
+    };
+    let Kept::Saved { id, .. } = m.remember(new()).unwrap() else {
+        panic!("not kept")
+    };
+    assert!(m.forget(&id).unwrap());
+    for source in [Source::Inferred, Source::Seen] {
+        let guess = New { source, ..new() };
+        assert!(matches!(m.remember(guess).unwrap(), Kept::Refused(_)));
+    }
+    assert!(texts(&m, "Priya's birthday").is_empty());
+    let again = New {
+        learned: Some(now() + 1000),
+        ..new()
+    };
+    assert!(matches!(m.remember(again).unwrap(), Kept::Saved { .. }));
+}
+
+#[test]
 fn forgetting_leaves_nothing_in_any_index() {
     let m = memory();
     let kept = m
