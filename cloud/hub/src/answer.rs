@@ -98,7 +98,7 @@ fn route_label(path: &str) -> String {
     for (at, segment) in segments.iter().enumerate() {
         let after = at.checked_sub(1).map(|i| segments[i]);
         out.push(match after {
-            Some("projects" | "jobs" | "workers") => ":id",
+            Some("projects" | "jobs" | "workers" | "devices" | "threads" | "apps") => ":id",
             Some("members" | "join-requests") if at >= 3 => ":user",
             Some("friends") => ":user",
             _ => segment,
@@ -324,6 +324,9 @@ async fn dispatch<B: Backend + 'static>(
     }
     // A project page reads GitHub, and its upload address asks the file storage: both wait on the network.
     if let Some(done) = crate::page_answer::answer(&db, sign_ins, now, &request).await {
+        return done;
+    }
+    if let Some(done) = crate::keys::answer(&db, sign_ins, now, &request).await {
         return done;
     }
     // Publishing reads the repository from GitHub before the check decides.

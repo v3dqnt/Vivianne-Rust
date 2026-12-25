@@ -43,8 +43,7 @@ pub fn offers(seats: &[Seat], seat: &str, model: &str) -> bool {
         .any(|s| s.id == seat && s.models.iter().any(|m| m.id == model))
 }
 
-/// What the person asked for. It travels as text with a code made from that exact text, so the service can neither
-/// write nor change one.
+/// What the person asked for. It travels as text, signed as that exact text by the device they wrote it on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Order {
     pub id: String,
@@ -56,6 +55,12 @@ pub struct Order {
     /// One of a coding agent's own models.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sub: Option<String>,
+    /// The conversation on the person's computer that this goes on with. Without one the job has a folder of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
+    /// The one computer that may do it: where that conversation lives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker: Option<String>,
     /// The job before it in the same conversation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
@@ -132,8 +137,40 @@ impl Status {
 pub struct NewJob {
     /// The exact text of an [`Order`].
     pub order: String,
-    /// HMAC-SHA256 of it under the pairing code, in hex.
+    /// Whose word it is and the proof: see [`Signed`].
     pub mac: String,
+}
+
+/// A device that may give a person's computers work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    /// Its Ed25519 public key, in hex. The other half never leaves it.
+    pub key: String,
+    /// When it was added, in milliseconds.
+    #[serde(default)]
+    pub since: u64,
+}
+
+/// `<device>.<Ed25519 signature in hex>`, as a job and an answer carry it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Signed<'a> {
+    pub device: &'a str,
+    pub signature: &'a str,
+}
+
+impl<'a> Signed<'a> {
+    #[must_use]
+    pub fn read(text: &'a str) -> Option<Self> {
+        let (device, signature) = text.split_once('.')?;
+        let plain = (1..=64).contains(&device.len())
+            && device
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        (plain && signature.len() == 128 && signature.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then_some(Self { device, signature })
+    }
 }
 
 /// A worker's one regular call, `POST /v1/workers/<id>/next`: it is here, it keeps the job it has, or it takes one.
@@ -180,6 +217,9 @@ pub struct NextReply {
     /// When the sealed keys waiting for it were put there; 0 for none.
     #[serde(default)]
     pub parcel_at: u64,
+    /// The devices whose orders and answers count. Sent with a job and with answers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<Device>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,7 +254,7 @@ pub struct Ask {
 }
 
 impl Ask {
-    /// What an answer's code covers.
+    /// What an answer's signature covers.
     #[must_use]
     pub fn shown(&self) -> String {
         format!("{}\n{}\n{}", self.title, self.detail, self.always)
@@ -255,7 +295,7 @@ pub struct Part {
     pub lease: Option<String>,
 }
 
-/// The text an order's code is made from, and an answer's. `shown` is what the person was shown, so a yes to one
+/// The text that is signed for an order, and for an answer. `shown` is what the person was shown, so a yes to one
 /// question is no yes to another.
 #[must_use]
 pub fn order_words(order: &str) -> String {

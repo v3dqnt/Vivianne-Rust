@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::keys::Vault;
 use crate::sqlite::Database;
 
 const NOW: u64 = 1_000_000;
@@ -255,4 +256,46 @@ fn a_very_long_query_is_refused_before_anything_reads_it() {
     short.query = "q=rust".to_owned();
     let allowed = runtime.block_on(answer(rig.db.clone(), &rig.sign_ins, NOW, short));
     assert_eq!(allowed.status, 200);
+}
+
+#[test]
+fn a_provider_key_follows_the_person_and_nobody_else() {
+    let mut rig = Rig::new();
+    let (ada, bob) = (rig.token("ada"), rig.token("bob"));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let call = |rig: &Rig, token: &str, method: &str, query: &str, body: &str| {
+        let asked = Incoming {
+            query: query.to_owned(),
+            ..request(method, "/v1/keys/sarvam", Some(token), body)
+        };
+        runtime.block_on(answer(rig.db.clone(), &rig.sign_ins, NOW, asked))
+    };
+    let sent = r#"{"key":"sk_test_1234"}"#;
+    // Never kept unsealed.
+    assert_eq!(call(&rig, &ada, "PUT", "", sent).status, 503);
+    rig.sign_ins = SignIns::new(None).with_vault(Vault::new(&"s".repeat(40)).expect("a vault"));
+    assert_eq!(call(&rig, "vivs_x", "GET", "", "").status, 401);
+    assert_eq!(call(&rig, &ada, "GET", "", "").body, json!({ "rev": 0 }));
+    assert_eq!(
+        call(&rig, &ada, "PUT", "", r#"{"key":"has a space"}"#).status,
+        400
+    );
+    assert_eq!(call(&rig, &ada, "PUT", "", sent).body, json!({ "rev": 1 }));
+    assert_eq!(
+        call(&rig, &ada, "GET", "", "").body,
+        json!({ "rev": 1, "key": "sk_test_1234" })
+    );
+    assert_eq!(
+        call(&rig, &ada, "GET", "have=1", "").body,
+        json!({ "rev": 1 })
+    );
+    assert_eq!(call(&rig, &bob, "GET", "", "").body, json!({ "rev": 0 }));
+    // Taken away on one device, the others hear of it.
+    assert_eq!(call(&rig, &ada, "DELETE", "", "").body, json!({ "rev": 2 }));
+    assert_eq!(
+        call(&rig, &ada, "GET", "have=1", "").body,
+        json!({ "rev": 2, "key": null })
+    );
 }

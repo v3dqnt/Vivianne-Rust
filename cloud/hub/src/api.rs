@@ -234,6 +234,11 @@ fn route<B: Backend>(
         return done;
     }
     if let Some(done) =
+        crate::devices::route(projects.store, &call.user, call.now, segments, request)
+    {
+        return done;
+    }
+    if let Some(done) =
         crate::memory_api::route(projects.store, &call.user, call.now, segments, request)
     {
         return done;

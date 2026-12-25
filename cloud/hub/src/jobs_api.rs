@@ -1,6 +1,6 @@
 //! The calls for jobs (see `jobs`). Every one needs a sign-in and reaches only the caller's own. The service checks
-//! sizes and turns; whether an order or an answer is really the person's is the worker's to check, since only it and
-//! the phone have the code for that.
+//! sizes and turns; whether an order or an answer is really the person's is the worker's to check, against the keys of
+//! the person's devices (see `devices`).
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use vivianne_projects::jobs::{
     Answer, Finish, MOST_EVENT, MOST_FILE_BYTES, MOST_FILES, MOST_ORDER, NewEvent, NewJob, Next,
-    NextReply, Order, PART_BYTES, Part, Seat, Status, offers, parts_of,
+    NextReply, Order, PART_BYTES, Part, Seat, Signed, Status, offers, parts_of,
 };
 use vivianne_projects::model::UserId;
 use vivianne_projects::store::Stored;
@@ -170,6 +170,9 @@ impl<B: Backend> Calls<'_, B> {
         } else if !next.only_here {
             reply.job = self.take(id, &next.lease, next.cloud, &me.seats, &all)?;
         }
+        if reply.job.is_some() || !reply.answers.is_empty() {
+            reply.devices = stored(crate::devices::all(self.0.db, self.0.member))?;
+        }
         Ok(ok(json!(reply)))
     }
 
@@ -193,6 +196,15 @@ impl<B: Backend> Calls<'_, B> {
             }));
         }
         for j in stored(self.0.waiting())? {
+            // One that goes on with a conversation on a computer is for that computer, and never for the cloud.
+            let Ok(order) = serde_json::from_str::<Order>(&j.order) else {
+                continue;
+            };
+            if order.worker.as_ref().is_some_and(|only| only != id)
+                || (cloud && order.thread.is_some())
+            {
+                continue;
+            }
             // The cloud does only what no computer of theirs that is on could do.
             let at_home = cloud
                 && all
@@ -251,7 +263,13 @@ impl<B: Backend> Calls<'_, B> {
         let order: Order =
             serde_json::from_str(&new.order).map_err(|_| failure(400, "that is not a job"))?;
         let names = [&order.id, &order.chat];
-        if !names.iter().all(|id| plain_id(id)) || !hex(&new.mac, 64) {
+        let one = [&order.thread, &order.worker];
+        if !names.iter().all(|id| plain_id(id))
+            || !one
+                .iter()
+                .all(|id| id.as_ref().is_none_or(|id| plain_id(id)))
+            || Signed::read(&new.mac).is_none()
+        {
             return Err(failure(400, "that is not a job"));
         }
         let size: u64 = order.files.iter().fold(0, |n, f| n.saturating_add(f.size));
@@ -328,7 +346,7 @@ impl<B: Backend> Calls<'_, B> {
 
     fn answer(&self, id: &str, answer: &Answer) -> Done {
         if !plain_id(&answer.ask)
-            || !hex(&answer.mac, 64)
+            || Signed::read(&answer.mac).is_none()
             || !matches!(answer.say.as_str(), "allow" | "always" | "refuse")
         {
             return Err(failure(400, "that is not an answer"));

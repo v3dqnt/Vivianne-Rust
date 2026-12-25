@@ -2,6 +2,7 @@
 //! with its own client id, so the code can only have been issued to Vivianne's client, then asks who it is and
 //! issues the same kind of token the operator would. Nothing from the provider is kept.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -14,6 +15,7 @@ use vivianne_projects::wire::{PictureRequest, RealtimeToken, SignIn, SignInSetti
 
 use crate::api::Response;
 use crate::backend::Backend;
+use crate::keys::Vault;
 use crate::limits::Limits;
 use crate::people::Picture;
 use crate::pictures::{Uploads, path_for};
@@ -311,6 +313,7 @@ pub struct SignIns {
     /// Where the channel is, said with each token: the Supabase address and its publishable key.
     channel: Option<(String, String)>,
     pictures: Option<Uploads>,
+    vault: Option<Arc<Vault>>,
     github: Option<crate::github::Github>,
     sessions: Option<SessionVerifier>,
     slots: Semaphore,
@@ -336,6 +339,7 @@ impl SignIns {
             realtime: None,
             channel: None,
             pictures: None,
+            vault: None,
             // Public reads only; a host with a token gives it through `with_github`.
             github: crate::github::Github::new(None).ok(),
             sessions: None,
@@ -370,6 +374,18 @@ impl SignIns {
     pub fn with_pictures(mut self, uploads: Uploads) -> Self {
         self.pictures = Some(uploads);
         self
+    }
+
+    /// Keeps a person's provider keys for their other devices, sealed with this.
+    #[must_use]
+    pub fn with_vault(mut self, vault: Vault) -> Self {
+        self.vault = Some(Arc::new(vault));
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn vault(&self) -> Option<Arc<Vault>> {
+        self.vault.clone()
     }
 
     /// Reads project pages' contributors and releases from GitHub with the operator's `github` client.

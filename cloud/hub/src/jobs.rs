@@ -51,22 +51,22 @@ pub trait Cells {
 }
 
 /// The columns of one row, taken in order.
-struct Row(std::vec::IntoIter<Cell>);
+pub(crate) struct Row(std::vec::IntoIter<Cell>);
 
 impl Row {
-    fn text(&mut self) -> Stored<String> {
+    pub(crate) fn text(&mut self) -> Stored<String> {
         match self.0.next() {
             Some(Cell::Text(v)) => Ok(v),
             _ => Err(StoreError::Unavailable),
         }
     }
-    fn int(&mut self) -> Stored<u64> {
+    pub(crate) fn int(&mut self) -> Stored<u64> {
         match self.0.next() {
             Some(Cell::Int(v)) => Ok(u64::try_from(v).unwrap_or(0)),
             _ => Err(StoreError::Unavailable),
         }
     }
-    fn bytes(&mut self) -> Stored<Vec<u8>> {
+    pub(crate) fn bytes(&mut self) -> Stored<Vec<u8>> {
         match self.0.next() {
             Some(Cell::Bytes(v)) => Ok(v),
             _ => Err(StoreError::Unavailable),
@@ -74,7 +74,7 @@ impl Row {
     }
 }
 
-fn rows<T>(
+pub(crate) fn rows<T>(
     db: &impl Cells,
     sql: &str,
     values: &[Cell],
@@ -86,7 +86,7 @@ fn rows<T>(
         .collect()
 }
 
-fn one<T>(
+pub(crate) fn one<T>(
     db: &impl Cells,
     sql: &str,
     values: &[Cell],
@@ -98,6 +98,7 @@ fn one<T>(
 macro_rules! cells {
     ($($v:expr),* $(,)?) => { &[$(Cell::from($v)),*] };
 }
+pub(crate) use cells;
 
 #[derive(Debug, Clone)]
 pub struct Worker {
