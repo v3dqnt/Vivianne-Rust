@@ -20,3 +20,5 @@ Links between facts:
 - `seek.rs`: finding someone by several things known of them.
 
 A link is a fact whose value names someone or something (`object`). What follows from links is never stored.
+- `when.rs`: what time it is for the person, also when the service works on their memory.
+- `unsaid.rs`: that something was forgotten (hashes only), so an old copy cannot bring it back.

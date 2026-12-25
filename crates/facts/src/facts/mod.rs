@@ -17,6 +17,8 @@ mod seek;
 pub mod slots;
 mod store;
 mod ties;
+mod unsaid;
+pub mod when;
 mod whose;
 
 use std::path::Path;
@@ -32,6 +34,7 @@ pub use notes::{Forgotten, NewNote, Note};
 pub use recall::{Ask, Found, Hit};
 use slots::{Holds, Slot};
 use store::{ME, Sql};
+use when::now;
 use whose::Ends;
 
 /// How a fact is known, weakest first.
@@ -142,10 +145,6 @@ pub struct Memory {
     conn: Connection,
     /// The standing facts as last written out, and the revision they were written at.
     standing: Mutex<Option<(i64, usize, String)>>,
-}
-
-fn now() -> i64 {
-    chrono::Utc::now().timestamp_millis()
 }
 
 impl Memory {
@@ -287,6 +286,9 @@ fn keep(conn: &Connection, new: &New) -> Sql<Kept> {
             "Health, belief, politics, sexuality and money are kept only when the person says them.",
         ));
     }
+    if unsaid::fact(conn, new, new.learned.unwrap_or_else(now))? {
+        return Ok(Kept::Refused("This was forgotten after it was said."));
+    }
     match whose::ends(conn, new, slot)? {
         Ok(ends) => file(conn, new, slot, ends),
         Err(kept) => Ok(kept),
@@ -326,7 +328,7 @@ fn file(
         private: slot.is_some_and(|s| s.sensitive) || touchy(new),
         text,
         source: new.source,
-        began: new.began.unwrap_or(learned),
+        began: new.began.unwrap_or_else(|| when::wall(learned)),
         ended: new.ended,
         learned,
         evidence: new.evidence.clone(),

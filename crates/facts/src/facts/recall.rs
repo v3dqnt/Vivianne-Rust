@@ -119,7 +119,7 @@ impl Memory {
         if let Some(found) = self.sought(&it, &then, ask.limit)? {
             return Ok(found);
         }
-        let today = chrono::Utc::now().date_naive();
+        let today = super::when::today();
         let window = ask
             .as_of
             .is_none()

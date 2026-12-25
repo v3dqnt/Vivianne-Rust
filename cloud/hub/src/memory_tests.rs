@@ -68,6 +68,14 @@ pub(crate) fn all<B: Backend>(fresh: impl Fn() -> B) {
     assert!(ask(&db, &ada, "where does Zubin live").contains("Leeds"));
     let rev = send(&db, &ada, "GET", "/v1/memory/life/rev", &Value::Null);
     assert_eq!(rev.body["rev"], 1);
+    let beside = json!([{ "do": "beside", "request": "where does Zubin live", "begins": true }]);
+    let said = tell(&db, &ada, "asking-2", &beside);
+    assert_eq!(said.body["rev"], 1);
+    assert!(
+        said.body["replies"][0]["recalled"]
+            .as_str()
+            .is_some_and(|t| t.contains("Leeds"))
+    );
     // The coding agents' part is apart.
     let code = send(&db, &ada, "GET", "/v1/memory/code", &Value::Null);
     assert_eq!(code.body["fact_count"], 0);

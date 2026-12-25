@@ -423,7 +423,7 @@ fn settle(conn: &Connection, gap: &str, answer: &Answer) -> Sql<Option<Kept>> {
         (Body::Clash { new, old }, Answer::Yes) => {
             conn.execute("DELETE FROM gaps WHERE uid = ?1", [gap])?;
             // The old one was wrong, or is over. Either way it is not true now.
-            store::close(conn, &old, super::now(), "")?;
+            store::close(conn, &old, super::when::wall(super::now()), "")?;
             let source = Source::Said;
             Some(keep(
                 conn,

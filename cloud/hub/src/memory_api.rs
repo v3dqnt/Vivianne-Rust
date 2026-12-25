@@ -6,7 +6,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vivianne_facts::desk::{self, Heard};
-use vivianne_facts::facts::{Memory, New};
+use vivianne_facts::facts::{Memory, New, when};
 use vivianne_projects::model::UserId;
 
 use crate::api::{Request, Response, body, failure, refused};
@@ -17,6 +17,8 @@ use crate::memory::{MOST_BYTES, part};
 const MOST_DEEDS: usize = 200;
 /// How often a change is tried again when another device's came first.
 const TRIES: usize = 5;
+/// The furthest a clock is from UTC, in minutes.
+const DAY: i32 = 14 * 60;
 /// Facts and notes a listing gives.
 const LISTED: usize = 200;
 
@@ -25,6 +27,11 @@ struct Doing {
     /// Made by the device, one for each list.
     id: String,
     deeds: Vec<Deed>,
+    /// When it was said, in UTC milliseconds, for a list that waited for a connection. Now, when left out.
+    said_at: Option<u64>,
+    /// How many minutes the device's clock is ahead of UTC.
+    #[serde(default)]
+    offset: i32,
 }
 
 #[derive(Deserialize)]
@@ -156,12 +163,12 @@ fn file<B: Backend>(db: &B, user: &UserId, part: &str) -> Result<Response, Respo
 
 /// An empty memory in its place, so that a device with the old one sees that it changed.
 fn erase<B: Backend>(db: &B, user: &UserId, part: &str, now: u64) -> Result<Response, Response> {
-    let empty = Memory::fresh()
-        .map_err(broken)?
-        .to_bytes()
-        .map_err(broken)?;
     for _ in 0..TRIES {
-        let rev = stored(db.memory_rev(user, part))?;
+        let (rev, m) = open(db, user, part)?;
+        let empty = when::during(at(now), 0, || m.emptied())
+            .map_err(broken)?
+            .to_bytes()
+            .map_err(broken)?;
         if rev == 0 || stored(db.put_memory(user, part, rev, &empty, now))? {
             return Ok(ok(json!({})));
         }
@@ -190,12 +197,16 @@ fn work<B: Backend>(
             return Ok(ok(json!({ "rev": rev, "replies": replies })));
         }
         let start = m.changes();
-        let replies = doing
-            .deeds
-            .iter()
-            .map(|deed| act(&m, deed, now))
-            .collect::<rusqlite::Result<Vec<Value>>>()
-            .map_err(broken)?;
+        // A clock that runs ahead does not write into the future.
+        let said = at(doing.said_at.unwrap_or(now).min(now));
+        let replies = when::during(said, doing.offset.clamp(-DAY, DAY), || {
+            doing
+                .deeds
+                .iter()
+                .map(|deed| act(&m, deed))
+                .collect::<rusqlite::Result<Vec<Value>>>()
+        })
+        .map_err(broken)?;
         if m.changes() == start {
             return Ok(ok(json!({ "rev": rev, "replies": replies })));
         }
@@ -234,7 +245,7 @@ fn at(now: u64) -> i64 {
     i64::try_from(now).unwrap_or(i64::MAX)
 }
 
-fn act(m: &Memory, deed: &Deed, now: u64) -> rusqlite::Result<Value> {
+fn act(m: &Memory, deed: &Deed) -> rusqlite::Result<Value> {
     let told = |reply: desk::Reply| json!(reply);
     Ok(match deed {
         Deed::Remember { args, heard } => told(desk::remember(m, args, heard)?),
@@ -257,7 +268,7 @@ fn act(m: &Memory, deed: &Deed, now: u64) -> rusqlite::Result<Value> {
             thread,
             asked,
             result,
-        } => json!({ "kept": desk::note(m, thread.as_deref(), asked, result, at(now))? }),
+        } => json!({ "kept": desk::note(m, thread.as_deref(), asked, result)? }),
         Deed::Learn { facts, lines } => json!({ "kept": desk::learn(m, facts, lines)? }),
         Deed::Keep { new } => {
             m.remember((**new).clone())?;

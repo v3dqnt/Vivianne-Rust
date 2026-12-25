@@ -90,7 +90,7 @@ fn a_forgotten_or_ended_tie_takes_what_followed_with_it() {
     assert_eq!(after.missing.as_deref(), Some("Who is Priya's husband?"));
 
     let (m, ids) = sister_and_husband();
-    let then = now() + 1_000;
+    let then = when::wall(now()) + 1_000;
     m.change(|c| store::close(c, &ids[2], then, "")).unwrap();
     assert!(found(&m, HIS).hits.is_empty());
     // It was so before.

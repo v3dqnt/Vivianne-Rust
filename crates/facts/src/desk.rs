@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::facts::when;
 use crate::facts::{About, Answer, Ask, Gap, Hit, Kept, Memory, NewNote, Note, Source};
 use crate::shape::{self, Whose, Write as Checked};
 use crate::words;
@@ -81,7 +82,7 @@ fn head(text: &str, chars: usize) -> String {
     text.trim().chars().take(chars).collect()
 }
 
-/// The UTC day of a time in milliseconds, `YYYY-MM-DD`.
+/// The day of a time in milliseconds, as the memory keeps it, `YYYY-MM-DD`.
 #[must_use]
 pub fn day(at: i64) -> String {
     chrono::DateTime::from_timestamp_millis(at)
@@ -459,7 +460,7 @@ pub fn beside(
 ///
 /// # Errors
 /// The memory could not be written.
-pub fn note(m: &Memory, thread: Option<&str>, asked: &str, result: &str, at: i64) -> Sql<bool> {
+pub fn note(m: &Memory, thread: Option<&str>, asked: &str, result: &str) -> Sql<bool> {
     let mut parts = Vec::new();
     if !asked.trim().is_empty() {
         parts.push(format!("Asked: {}", head(asked, 300)));
@@ -475,7 +476,7 @@ pub fn note(m: &Memory, thread: Option<&str>, asked: &str, result: &str, at: i64
         thread: thread.map(str::to_owned),
         asked: head(asked, 2_000),
         text: parts.join(". "),
-        at,
+        at: when::wall(when::now()),
         read: false,
     })
 }
@@ -567,7 +568,6 @@ mod tests {
             Some("one"),
             "how do we release the kiosk?",
             "Tag, then publish.",
-            1,
         )
         .unwrap();
         let there = beside(&m, "release the kiosk again", "", Some("two"), false).unwrap();
@@ -587,5 +587,77 @@ mod tests {
         forget(&m, &json!({"id": saved.fact.unwrap()})).unwrap();
         let after = recall(&m, &json!({"query": "do I like jasmine tea"})).unwrap();
         assert!(!after.text.contains("jasmine tea ("), "{}", after.text);
+    }
+
+    /// 01:00 on 25 December in India is still the 24th in UTC.
+    const ONE_AT_NIGHT: i64 = 1_798_140_600_000;
+    const HOUR: i64 = 3_600_000;
+
+    #[test]
+    fn yesterday_is_the_persons_and_not_the_servers() {
+        let m = Memory::fresh().unwrap();
+        let noted = |at, asked: &str| {
+            when::during(at, 330, || note(&m, None, asked, "done")).unwrap();
+        };
+        noted(ONE_AT_NIGHT - 3 * HOUR, "paint the kiosk");
+        noted(ONE_AT_NIGHT, "sand the kiosk");
+        let m = Memory::from_bytes(&m.to_bytes().unwrap()).unwrap();
+        let found = recall(&m, &json!({"query": "kiosk"})).unwrap().text;
+        assert!(found.contains("2026-12-24] Asked: paint"), "{found}");
+        assert!(found.contains("2026-12-25] Asked: sand"), "{found}");
+        let did = |at, what: &str| {
+            let args = json!({"text": format!("The user {what}"), "about": "me", "slot": null, "value": what});
+            when::during(at, 330, || remember(&m, &args, &heard(&[]))).unwrap();
+        };
+        did(ONE_AT_NIGHT - 3 * HOUR, "planted basil");
+        did(ONE_AT_NIGHT - 48 * HOUR, "fixed a fence");
+        let found = when::during(ONE_AT_NIGHT, 330, || {
+            recall(&m, &json!({"query": "what did I do yesterday"}))
+        });
+        let found = found.unwrap().text;
+        assert!(
+            found.contains("basil") && !found.contains("fence"),
+            "{found}"
+        );
+    }
+
+    #[test]
+    fn what_was_forgotten_is_nowhere_and_an_old_copy_does_not_bring_it_back() {
+        let m = Memory::fresh().unwrap();
+        let args = json!({"text": "The user likes xylophones", "about": "me", "slot": "likes", "value": "xylophones"});
+        let own = heard(&["i like xylophones"]);
+        let at = ONE_AT_NIGHT;
+        let tell = |at| when::during(at, 330, || remember(&m, &args, &own)).unwrap();
+        let jot =
+            |at| when::during(at, 330, || note(&m, None, "xylophones, again?", "ok")).unwrap();
+        let id = tell(at).fact.unwrap();
+        jot(at);
+        learn(&m, &json!([args]), &own.lines).unwrap();
+        when::during(at + HOUR, 330, || forget(&m, &json!({"id": id}))).unwrap();
+        let bytes = m.conn().serialize(rusqlite::DatabaseName::Main).unwrap();
+        let bytes = String::from_utf8_lossy(&bytes).to_lowercase();
+        assert!(!bytes.contains("xylophon"));
+        // What a device held on to from before is turned away; what is said again since is not.
+        assert!(tell(at + 1).failed);
+        assert!(!jot(at + 1));
+        assert!(tell(at + 2 * HOUR).fact.is_some());
+        assert!(jot(at + 2 * HOUR));
+    }
+
+    #[test]
+    fn what_was_erased_stays_erased() {
+        let m = Memory::fresh().unwrap();
+        let args = json!({"text": "Zubin lives in Leeds", "about": "Zubin", "slot": "lives_in", "value": "Leeds"});
+        m.did("list-0001", "[1]", ONE_AT_NIGHT).unwrap();
+        let empty = when::during(ONE_AT_NIGHT, 0, || m.emptied()).unwrap();
+        assert_eq!(empty.done("list-0001").unwrap().as_deref(), Some("[]"));
+        let old = when::during(ONE_AT_NIGHT - HOUR, 0, || {
+            remember(&empty, &args, &heard(&[]))
+        });
+        assert!(old.unwrap().failed);
+        let new = when::during(ONE_AT_NIGHT + HOUR, 0, || {
+            remember(&empty, &args, &heard(&[]))
+        });
+        assert!(new.unwrap().fact.is_some());
     }
 }

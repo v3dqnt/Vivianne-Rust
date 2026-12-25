@@ -71,6 +71,7 @@ pub(super) fn ready(conn: Connection) -> Sql<Connection> {
     )?;
     conn.execute_batch(SCHEMA)?;
     conn.execute_batch(super::notes::SCHEMA)?;
+    conn.execute_batch(super::unsaid::SCHEMA)?;
     conn.execute(
         "INSERT INTO words(words, rank) VALUES ('secure-delete', 1)",
         [],
@@ -178,8 +179,14 @@ pub(super) fn forget(conn: &Connection, uid: &str) -> Sql<bool> {
     let Some(fact) = by_id(conn, uid)? else {
         return Ok(false);
     };
+    super::unsaid::forgot(conn, &fact, &super::people::name(conn, fact.subject)?)?;
     conn.execute("DELETE FROM facts WHERE id = ?1", [fact.row])?;
-    conn.execute("DELETE FROM gaps WHERE instr(body, ?1) > 0", [uid])?;
+    // A question about it goes too, and one that waits with the same words.
+    conn.execute(
+        "DELETE FROM gaps WHERE instr(body, ?1) > 0
+         OR (length(?2) > 3 AND (instr(lower(body), lower(?2)) > 0 OR instr(lower(question), lower(?2)) > 0))",
+        [uid, &fact.shown],
+    )?;
     buried(conn, uid)?;
     for id in [Some(fact.subject), fact.object].into_iter().flatten() {
         let_go(conn, id)?;

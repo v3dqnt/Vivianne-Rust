@@ -6,7 +6,7 @@ use rusqlite::{Connection, params};
 use super::people::words;
 use super::recall::query;
 use super::store::{Sql, wipe_journal};
-use super::{Memory, slots};
+use super::{Memory, slots, unsaid, when};
 use crate::defense;
 
 pub(super) const SCHEMA: &str = "
@@ -47,6 +47,7 @@ pub struct NewNote {
     pub thread: Option<String>,
     pub asked: String,
     pub text: String,
+    /// As [`when::wall`] gives it.
     pub at: i64,
     /// Nothing is left to draw from it.
     pub read: bool,
@@ -58,6 +59,10 @@ pub(super) fn add(conn: &Connection, note: &NewNote) -> Sql<bool> {
     let hide = |text: &str| defense::apply_redaction(text.trim()).text;
     let text = hide(&note.text);
     if text.is_empty() || slots::touchy(&text, "") {
+        return Ok(false);
+    }
+    let whole = format!("{text}\n{}", note.asked);
+    if unsaid::note(conn, &whole, note.at - when::wall(0))? {
         return Ok(false);
     }
     let added = conn
