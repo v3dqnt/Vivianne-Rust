@@ -162,7 +162,7 @@ fn to_thirteen(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     tx.execute_batch(
         "CREATE TABLE hub_devices (member TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL,
              sign_key TEXT NOT NULL, gone INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (member, id));
-         CREATE TABLE hub_keys (member TEXT NOT NULL, name TEXT NOT NULL, rev INTEGER NOT NULL,
+         CREATE TABLE hub_account_keys (member TEXT NOT NULL, name TEXT NOT NULL, rev INTEGER NOT NULL,
              updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL, body BLOB NOT NULL, PRIMARY KEY (member, name));
          CREATE TABLE hub_use (member TEXT NOT NULL, what TEXT NOT NULL, day INTEGER NOT NULL,
              used INTEGER NOT NULL, PRIMARY KEY (member, what, day));
