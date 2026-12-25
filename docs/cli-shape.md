@@ -209,6 +209,7 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `GET /v1/apps?search=TEXT` | returns `apps` (each `slug`, `name`, `connected`, and `own` when there is a connection to let go of). All of `/v1/apps` is `503` when the service has no `HUB_COMPOSIO_KEY`, and `429` once a day's 500 calls are used |
 | `POST /v1/apps/find`, `/run`, `/link` | `find` takes `want` and returns `text` (JSON for a model: tools, their inputs, which apps are connected). `run` takes `right` (`look`, `act`, `all`), `tool`, `args` and returns `ok`, `refused` (that right leaves the tool out), `text`. `link` takes `app` and returns the `url` where the person connects it |
 | `DELETE /v1/apps/{slug}` | lets go of your connections to that app |
+| `POST /v1/search` | `want` (1 to 400 characters), `news?`; returns `results` (at most 5; each `title`, `url`, `text`, `date`). `503` when the service has no `HUB_TAVILY_KEY`, `429` once a day's 200 searches or the Tavily plan are used |
 | `GET /v1/cloud` | returns `ready`: whether the service has cloud machines and your Sarvam key for them |
 | `POST /v1/cloud/wake` | starts a cloud machine for a waiting job that no computer of yours could do, one step a call: ask again until `state` is `on` or `off` (`starting` before; `why` says why it is `off`). `429` once the day's minutes are used, `503` when the service has none |
 | `POST /v1/cloud/sleep` | ends it now and gives back the minutes it did not use. The machine calls it itself when it has had nothing to do for a while |
