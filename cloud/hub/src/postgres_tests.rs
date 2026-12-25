@@ -1,4 +1,4 @@
-﻿//! The Postgres store against a real database. Ignored by default: it needs one, over the network (R7).
+//! The Postgres store against a real database. Ignored by default: it needs one, over the network (R7).
 //!
 //! Set `VIV_HUB_TEST_DATABASE_URL` to a connection string (and `VIV_HUB_DATABASE_CA` to the provider's certificate,
 //! PEM, if it has its own authority), then:
@@ -123,6 +123,13 @@ fn a_password_is_not_repeated_when_the_string_is_wrong() {
 fn postgres_passes_the_same_scenarios_as_the_memory_store() {
     let schemas = Schemas::default();
     vivianne_projects::scenarios::all(|| schemas.fresh());
+}
+
+#[test]
+#[ignore = "needs a Postgres database"]
+fn jobs_behave_as_on_sqlite() {
+    let schemas = Schemas::default();
+    crate::jobs_tests::all(|| schemas.fresh());
 }
 
 #[test]

@@ -77,9 +77,6 @@ fn a_token_that_is_wrong_in_any_way_is_refused() {
     assert!(with(&|c| c["exp"] = json!(NOW / 1000 - 3600)));
     assert!(with(&|c| c["nbf"] = json!(NOW / 1000 + 3600)));
     assert!(with(&|c| c["sub"] = json!("a b")));
-    assert!(with(&|c| {
-        c.as_object_mut().expect("object").remove("azp");
-    }));
 }
 
 #[test]
@@ -105,6 +102,30 @@ fn only_rs256_signed_by_a_known_key_is_taken() {
     assert!(verified(&swapped).is_err());
     assert!(verified("not.a.token").is_err());
     assert!(verified(&"a".repeat(MAX_TOKEN + 1)).is_err());
+}
+
+/// A phone app has no page, so Clerk leaves `azp` out. Anything else there is refused.
+#[test]
+fn a_token_without_a_page_is_from_the_app_and_one_with_a_strange_page_is_not() {
+    let of = |azp: Option<Value>| {
+        let mut claims = claims();
+        match azp {
+            Some(azp) => claims["azp"] = azp,
+            None => {
+                claims.as_object_mut().expect("claims").remove("azp");
+            }
+        }
+        verified(&sign(&pair(), &header(), &claims))
+    };
+    assert_eq!(of(None).expect("the app"), "user_abc");
+    for strange in [
+        json!(""),
+        json!(7),
+        json!([SITE]),
+        json!("https://evil.example.com"),
+    ] {
+        assert!(of(Some(strange)).is_err());
+    }
 }
 
 #[test]

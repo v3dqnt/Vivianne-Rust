@@ -5,19 +5,19 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::api::{Request, Response, handle};
+use crate::backend::Backend;
 use crate::sqlite::Database;
 
 const LEASE: &str = "0123456789abcdef0123456789abcdef";
 const OTHER: &str = "ffffffffffffffffffffffffffffffff";
 
-struct Hub {
-    db: Database,
+struct Hub<B> {
+    db: B,
     token: String,
 }
 
-impl Hub {
-    fn new() -> Self {
-        let db = Database::in_memory().expect("opens");
+impl<B: Backend> Hub<B> {
+    fn new(db: B) -> Self {
         let token = db
             .issue_token(&"ada".into(), 0, u64::from(u32::MAX))
             .expect("issued");
@@ -84,9 +84,7 @@ fn part(text: &str) -> Value {
     json!({ "body": STANDARD.encode(text) })
 }
 
-#[test]
-fn another_account_sees_and_changes_nothing() {
-    let hub = Hub::new();
+fn another_account_sees_and_changes_nothing<B: Backend>(hub: &Hub<B>) {
     let bob = hub
         .db
         .issue_token(&"bob".into(), 0, 1_000_000)
@@ -114,9 +112,7 @@ fn another_account_sees_and_changes_nothing() {
     assert_eq!(hub.status(2, "j1"), "running");
 }
 
-#[test]
-fn a_job_waits_for_all_its_files_and_goes_to_one_worker() {
-    let hub = Hub::new();
+fn a_job_waits_for_all_its_files_and_goes_to_one_worker<B: Backend>(hub: &Hub<B>) {
     let files = json!([{ "name": "a.txt", "size": 3, "sha256": "x" }]);
     assert_eq!(hub.job(1, "j1", &files).status, 409, "nothing has arrived");
     assert_eq!(hub.next(1, "pc", false, LEASE)["job"], Value::Null);
@@ -140,9 +136,7 @@ fn a_job_waits_for_all_its_files_and_goes_to_one_worker() {
     assert_eq!(hub.call(3, "GET", at, &Value::Null).body, part("abc"));
 }
 
-#[test]
-fn the_same_job_sent_again_is_one_job_and_a_changed_one_is_refused() {
-    let hub = Hub::new();
+fn the_same_job_sent_again_is_one_job_and_a_changed_one_is_refused<B: Backend>(hub: &Hub<B>) {
     hub.job(1, "j1", &json!([]));
     assert_eq!(hub.job(1, "j1", &json!([])).body["status"], "queued");
     let mut changed = new("j1", &json!([]));
@@ -157,9 +151,7 @@ fn the_same_job_sent_again_is_one_job_and_a_changed_one_is_refused() {
     assert_eq!(listed["jobs"].as_array().map(Vec::len), Some(1));
 }
 
-#[test]
-fn a_worker_that_went_away_loses_the_job_and_it_is_not_run_again() {
-    let hub = Hub::new();
+fn a_worker_that_went_away_loses_the_job_and_it_is_not_run_again<B: Backend>(hub: &Hub<B>) {
     hub.job(1, "j1", &json!([]));
     hub.next(1, "pc", false, LEASE);
     assert_eq!(hub.working(50_000, "pc", LEASE, "j1")["held"], true);
@@ -176,9 +168,7 @@ fn a_worker_that_went_away_loses_the_job_and_it_is_not_run_again() {
     assert_eq!(hub.next(late, "laptop", false, OTHER)["job"], Value::Null);
 }
 
-#[test]
-fn the_cloud_takes_only_what_no_computer_that_is_on_could_do() {
-    let hub = Hub::new();
+fn the_cloud_takes_only_what_no_computer_that_is_on_could_do<B: Backend>(hub: &Hub<B>) {
     hub.next(1, "pc", false, LEASE);
     hub.job(2, "j1", &json!([]));
     assert_eq!(hub.next(3, "cloud", true, OTHER)["job"], Value::Null);
@@ -186,9 +176,7 @@ fn the_cloud_takes_only_what_no_computer_that_is_on_could_do() {
     assert!(hub.next(46_002, "cloud", true, OTHER)["job"].is_object());
 }
 
-#[test]
-fn a_worker_without_the_model_leaves_the_job_waiting() {
-    let hub = Hub::new();
+fn a_worker_without_the_model_leaves_the_job_waiting<B: Backend>(hub: &Hub<B>) {
     hub.job(1, "j1", &json!([]));
     let body = json!({ "name": "pc", "lease": LEASE, "seats": [] });
     let reply = hub.call(1, "POST", "/v1/workers/pc/next", &body).body;
@@ -196,9 +184,7 @@ fn a_worker_without_the_model_leaves_the_job_waiting() {
     assert_eq!(hub.status(1, "j1"), "queued");
 }
 
-#[test]
-fn a_question_is_answered_once_and_only_if_it_was_asked() {
-    let hub = Hub::new();
+fn a_question_is_answered_once_and_only_if_it_was_asked<B: Backend>(hub: &Hub<B>) {
     hub.job(1, "j1", &json!([]));
     hub.next(1, "pc", false, LEASE);
     let answer = |ask: &str, say: &str| {
@@ -223,9 +209,9 @@ fn a_question_is_answered_once_and_only_if_it_was_asked() {
     assert_eq!(seen["events"].as_array().map(Vec::len), Some(1));
 }
 
-#[test]
-fn it_is_done_only_when_every_finished_file_arrived_and_what_was_sent_is_deleted() {
-    let hub = Hub::new();
+fn it_is_done_only_when_every_finished_file_arrived_and_what_was_sent_is_deleted<B: Backend>(
+    hub: &Hub<B>,
+) {
     let files = json!([{ "name": "a.txt", "size": 3, "sha256": "x" }]);
     hub.job(1, "j1", &files);
     hub.call(1, "PUT", "/v1/jobs/j1/parts/in/0/0", &part("abc"));
@@ -259,9 +245,7 @@ fn it_is_done_only_when_every_finished_file_arrived_and_what_was_sent_is_deleted
     assert_eq!(hub.call(week, "GET", out, &Value::Null).status, 404);
 }
 
-#[test]
-fn stopping_ends_a_waiting_job_and_tells_the_worker_of_a_running_one() {
-    let hub = Hub::new();
+fn stopping_ends_a_waiting_job_and_tells_the_worker_of_a_running_one<B: Backend>(hub: &Hub<B>) {
     hub.job(1, "j1", &json!([]));
     let stop = |id: &str| hub.call(2, "POST", &format!("/v1/jobs/{id}/cancel"), &Value::Null);
     assert_eq!(stop("j1").body["status"], "cancelled");
@@ -271,9 +255,7 @@ fn stopping_ends_a_waiting_job_and_tells_the_worker_of_a_running_one() {
     assert_eq!(hub.working(3, "pc", LEASE, "j2")["cancel"], true);
 }
 
-#[test]
-fn sealed_keys_reach_only_the_key_they_were_sealed_to() {
-    let hub = Hub::new();
+fn sealed_keys_reach_only_the_key_they_were_sealed_to<B: Backend>(hub: &Hub<B>) {
     let here = |key: &str| {
         let body =
             json!({ "name": "c", "cloud": true, "lease": LEASE, "key": key, "only_here": true });
@@ -292,9 +274,7 @@ fn sealed_keys_reach_only_the_key_they_were_sealed_to() {
     assert_eq!(here("KEY3"), 0, "a new key empties it");
 }
 
-#[test]
-fn too_much_is_refused() {
-    let hub = Hub::new();
+fn too_much_is_refused<B: Backend>(hub: &Hub<B>) {
     let big = json!([{ "name": "a", "size": 21 * 1024 * 1024, "sha256": "x" }]);
     assert_eq!(
         hub.call(1, "POST", "/v1/jobs", &new("j1", &big)).status,
@@ -320,4 +300,34 @@ fn too_much_is_refused() {
         hub.call(1, "PUT", "/v1/jobs/j2/parts/in/0/0", &two).status,
         413
     );
+}
+
+/// Every test above: one by one on SQLite, and all of them on any other store (`postgres_tests` has one).
+macro_rules! on_every_store {
+    ($($name:ident,)*) => {
+        mod on_sqlite {
+            use super::{Database, Hub};
+            $(#[test]
+            fn $name() {
+                super::$name(&Hub::new(Database::in_memory().expect("opens")));
+            })*
+        }
+        #[cfg(feature = "postgres")]
+        pub fn all<B: Backend>(fresh: impl Fn() -> B) {
+            $($name(&Hub::new(fresh()));)*
+        }
+    };
+}
+on_every_store! {
+    another_account_sees_and_changes_nothing,
+    a_job_waits_for_all_its_files_and_goes_to_one_worker,
+    the_same_job_sent_again_is_one_job_and_a_changed_one_is_refused,
+    a_worker_that_went_away_loses_the_job_and_it_is_not_run_again,
+    the_cloud_takes_only_what_no_computer_that_is_on_could_do,
+    a_worker_without_the_model_leaves_the_job_waiting,
+    a_question_is_answered_once_and_only_if_it_was_asked,
+    it_is_done_only_when_every_finished_file_arrived_and_what_was_sent_is_deleted,
+    stopping_ends_a_waiting_job_and_tells_the_worker_of_a_running_one,
+    sealed_keys_reach_only_the_key_they_were_sealed_to,
+    too_much_is_refused,
 }

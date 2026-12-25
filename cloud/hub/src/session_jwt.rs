@@ -245,9 +245,16 @@ fn check_claims(claims: &Value, issuer: &str, origins: &[String], now_s: u64) ->
     if claims["iss"].as_str()?.trim_end_matches('/') != issuer {
         return None;
     }
-    let azp = claims["azp"].as_str()?.trim_end_matches('/');
-    if !origins.iter().any(|o| o == azp) {
-        return None;
+    // Clerk names the page that asked in `azp`, and leaves it out for a phone app, which has no page. One that is
+    // there must be ours: a token another site was given is no good here.
+    match &claims["azp"] {
+        Value::Null => {}
+        azp => {
+            let azp = azp.as_str()?.trim_end_matches('/');
+            if !origins.iter().any(|o| o == azp) {
+                return None;
+            }
+        }
     }
     if claims["exp"].as_u64()?.saturating_add(LEEWAY_S) < now_s {
         return None;
