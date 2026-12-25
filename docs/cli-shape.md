@@ -206,6 +206,9 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `GET /v1/devices` | returns `devices`: the phones that may give your computers work (each `id`, `name`, `key`, `since`) |
 | `PUT /v1/devices/{id}`, `DELETE` | `name`, `key` (its Ed25519 public key, 64 hex digits; an id keeps its first key, `409`). A removed id does not come back (`410`). At most 20 |
 | `GET /v1/keys/sarvam?have=N`, `PUT`, `DELETE` | your Sarvam key for your other devices. `PUT` takes `key`; each returns `rev`, and `GET` the `key` too (`null` once it was removed) unless `have` is that `rev`. `503` when the service has no `HUB_KEYS_SECRET` to seal it with |
+| `GET /v1/apps?search=TEXT` | returns `apps` (each `slug`, `name`, `connected`, and `own` when there is a connection to let go of). All of `/v1/apps` is `503` when the service has no `HUB_COMPOSIO_KEY`, and `429` once a day's 500 calls are used |
+| `POST /v1/apps/find`, `/run`, `/link` | `find` takes `want` and returns `text` (JSON for a model: tools, their inputs, which apps are connected). `run` takes `right` (`look`, `act`, `all`), `tool`, `args` and returns `ok`, `refused` (that right leaves the tool out), `text`. `link` takes `app` and returns the `url` where the person connects it |
+| `DELETE /v1/apps/{slug}` | lets go of your connections to that app |
 | `GET /v1/workers` | returns `workers` (each `id`, `name`, `cloud`, `live`, `seen_at`, `seats`, `key`, `has_keys`) |
 | `DELETE /v1/workers/{id}` | takes a computer off the list |
 | `POST /v1/workers/{id}/next` | a worker says it is there and asks for a job. With a job, or answers, come your `devices` to check them against |

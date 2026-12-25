@@ -11,6 +11,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use vivianne_hub::apps::Apps;
 use vivianne_hub::keys::Vault;
 use vivianne_hub::server;
 use vivianne_hub::sessions::valid_user;
@@ -56,6 +57,9 @@ fn with_keys(mut sign_ins: SignIns) -> Result<SignIns, Failed> {
     let given = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
     if let Some(secret) = given("HUB_KEYS_SECRET") {
         sign_ins = sign_ins.with_vault(Vault::new(&secret).map_err(Failed::Usage)?);
+    }
+    if let Some(key) = given("HUB_COMPOSIO_KEY") {
+        sign_ins = sign_ins.with_apps(Apps::new(&key).map_err(Failed::Usage)?);
     }
     Ok(sign_ins)
 }

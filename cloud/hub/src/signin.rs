@@ -14,6 +14,7 @@ use vivianne_projects::store::Stored;
 use vivianne_projects::wire::{PictureRequest, RealtimeToken, SignIn, SignInSettings, SignedIn};
 
 use crate::api::Response;
+use crate::apps::Apps;
 use crate::backend::Backend;
 use crate::keys::Vault;
 use crate::limits::Limits;
@@ -314,6 +315,7 @@ pub struct SignIns {
     channel: Option<(String, String)>,
     pictures: Option<Uploads>,
     vault: Option<Arc<Vault>>,
+    apps: Option<Arc<Apps>>,
     github: Option<crate::github::Github>,
     sessions: Option<SessionVerifier>,
     slots: Semaphore,
@@ -340,6 +342,7 @@ impl SignIns {
             channel: None,
             pictures: None,
             vault: None,
+            apps: None,
             // Public reads only; a host with a token gives it through `with_github`.
             github: crate::github::Github::new(None).ok(),
             sessions: None,
@@ -374,6 +377,18 @@ impl SignIns {
     pub fn with_pictures(mut self, uploads: Uploads) -> Self {
         self.pictures = Some(uploads);
         self
+    }
+
+    /// Lets people use other apps through the operator's Composio project.
+    #[must_use]
+    pub fn with_apps(mut self, apps: Apps) -> Self {
+        self.apps = Some(Arc::new(apps));
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn apps(&self) -> Option<Arc<Apps>> {
+        self.apps.clone()
     }
 
     /// Keeps a person's provider keys for their other devices, sealed with this.

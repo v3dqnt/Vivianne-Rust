@@ -326,6 +326,9 @@ async fn dispatch<B: Backend + 'static>(
     if let Some(done) = crate::page_answer::answer(&db, sign_ins, now, &request).await {
         return done;
     }
+    if let Some(done) = crate::apps::answer(&db, sign_ins, now, &request).await {
+        return done;
+    }
     if let Some(done) = crate::keys::answer(&db, sign_ins, now, &request).await {
         return done;
     }

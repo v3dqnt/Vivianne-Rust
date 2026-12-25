@@ -2,6 +2,10 @@
 
 pub mod answer;
 pub mod api;
+pub mod apps;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod apps_tests;
 pub mod backend;
 pub mod devices;
 pub mod friends;
@@ -22,6 +26,7 @@ mod memory_api;
 #[cfg(test)]
 #[cfg(feature = "sqlite")]
 mod memory_tests;
+mod outside;
 mod page_answer;
 pub mod page_api;
 pub mod pages;
@@ -61,3 +66,4 @@ mod usage_api;
 #[cfg(test)]
 #[cfg(feature = "sqlite")]
 mod usage_tests;
+mod uses;
