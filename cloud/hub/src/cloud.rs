@@ -54,16 +54,12 @@ impl std::fmt::Debug for Cloud {
 }
 
 impl Cloud {
-    /// `minutes` is what a day allows one person and everybody: `60/600`.
+    /// `minutes` is what a day allows one person and everybody: `60/600`. `address` is for a stand-in on this machine.
     ///
     /// # Errors
     /// One of them is not what it should be.
-    pub fn new(key: &str, template: &str, minutes: Option<&str>) -> Result<Self, String> {
-        Self::at(ADDRESS, key, template, minutes)
-    }
-
-    pub(crate) fn at(
-        address: &str,
+    pub fn new(
+        address: Option<&str>,
         key: &str,
         template: &str,
         minutes: Option<&str>,
@@ -85,7 +81,11 @@ impl Cloud {
             return Err("HUB_BOAT_TEMPLATE is the name of a saved snapshot".to_owned());
         }
         Ok(Self {
-            boat: Outside::new(address, "authorization", &format!("Bearer {}", key.trim()))?,
+            boat: Outside::new(
+                address.unwrap_or(ADDRESS),
+                "authorization",
+                &format!("Bearer {}", key.trim()),
+            )?,
             template: template.to_owned(),
             here: None,
             most,

@@ -60,11 +60,19 @@ fn with_keys(mut sign_ins: SignIns) -> Result<SignIns, Failed> {
         sign_ins = sign_ins.with_vault(Vault::new(&secret).map_err(Failed::Usage)?);
     }
     if let Some(key) = given("HUB_COMPOSIO_KEY") {
-        sign_ins = sign_ins.with_apps(Apps::new(&key).map_err(Failed::Usage)?);
+        sign_ins = sign_ins.with_apps(
+            Apps::new(given("HUB_COMPOSIO_ADDRESS").as_deref(), &key).map_err(Failed::Usage)?,
+        );
     }
     if let (Some(key), Some(template)) = (given("HUB_BOAT_KEY"), given("HUB_BOAT_TEMPLATE")) {
         let minutes = given("HUB_CLOUD_MINUTES");
-        let mut cloud = Cloud::new(&key, &template, minutes.as_deref()).map_err(Failed::Usage)?;
+        let mut cloud = Cloud::new(
+            given("HUB_BOAT_ADDRESS").as_deref(),
+            &key,
+            &template,
+            minutes.as_deref(),
+        )
+        .map_err(Failed::Usage)?;
         if let Some(here) = given("HUB_ADDRESS") {
             cloud = cloud.reached_at(&here);
         }

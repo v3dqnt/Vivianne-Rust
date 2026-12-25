@@ -87,7 +87,8 @@ impl Rig {
         let (address, heard) = start(composio).await;
         Self {
             db: Arc::new(Database::in_memory().expect("opens")),
-            sign_ins: SignIns::new(None).with_apps(Apps::at(&address, "k_secret").expect("a key")),
+            sign_ins: SignIns::new(None)
+                .with_apps(Apps::new(Some(&address), "k_secret").expect("a key")),
             heard,
         }
     }

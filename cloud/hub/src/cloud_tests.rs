@@ -37,8 +37,8 @@ impl Rig {
             )
         })
         .await;
-        let cloud = Cloud::at(
-            &format!("{address}/api/v1/"),
+        let cloud = Cloud::new(
+            Some(&format!("{address}/api/v1/")),
             "boat_x",
             "viv",
             Some(minutes),

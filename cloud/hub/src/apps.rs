@@ -171,15 +171,13 @@ fn wrong(status: u16, said: &Value) -> Response {
 }
 
 impl Apps {
+    /// `address` is for a stand-in on this machine.
+    ///
     /// # Errors
     /// The key is not one that can be sent.
-    pub fn new(key: &str) -> Result<Self, String> {
-        Self::at(ADDRESS, key)
-    }
-
-    pub(crate) fn at(address: &str, key: &str) -> Result<Self, String> {
+    pub fn new(address: Option<&str>, key: &str) -> Result<Self, String> {
         Ok(Self {
-            composio: Outside::new(address, "x-api-key", key)?,
+            composio: Outside::new(address.unwrap_or(ADDRESS), "x-api-key", key)?,
             sessions: Mutex::default(),
         })
     }
