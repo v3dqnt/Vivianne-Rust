@@ -12,6 +12,7 @@
 //!   whichever has a key. `VIV_PROVIDER` alone narrows that to one provider.
 //! - `OPENAI_BASE_URL` with provider `openai` talks to a local OpenAI-compatible server
 //!   (Ollama, llama.cpp) over chat completions; its key is optional.
+//! - `VIV_SARVAM_URL` points provider `sarvam` at another address, for tests against a stand-in.
 
 use std::sync::Arc;
 

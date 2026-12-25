@@ -33,6 +33,15 @@ pub fn telling(text: &str) -> HashSet<String> {
         .collect()
 }
 
+/// Whether `text` says that something is not so.
+#[must_use]
+pub fn denies(text: &str) -> bool {
+    text.to_lowercase()
+        .replace('\u{2019}', "'")
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .any(|w| matches!(w, "not" | "no" | "never" | "cannot" | "without") || w.ends_with("n't"))
+}
+
 /// "moved" and "move", "sister" and "sister's".
 fn alike(a: &str, b: &str) -> bool {
     let same = a.chars().zip(b.chars()).take_while(|(a, b)| a == b).count();

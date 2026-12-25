@@ -180,6 +180,7 @@ Output: `{"ready":true}` once, `{"opened":id}`, `{"thread":id,"update":{"kind":.
 
 `viv work` does jobs sent from the phone, on this computer, until Ctrl+C or `SIGTERM`. It calls out to the service and opens no listener. `viv work --cloud` does the same on a cloud machine, which takes only jobs no computer of the person's that is on could do.
 
+- `--cloud --setup`: how the service starts a machine it rented. Reads one JSON object from standard input (whose job, a token for this machine only, the model key), because arguments can be read by other programs, and stops by itself when there is nothing to do.
 - `on|off`: whether the open desktop app does them too. On for whoever is signed in, until `off`.
 - `status`: whether jobs are taken, and the phones that may give them: every one signed in to the account. `forget <phone>`: nothing that phone signs is done any more.
 - `share-keys <code>`: seals this computer's saved provider keys (never subscription sign-ins) for the cloud machine that printed `<code>`.
