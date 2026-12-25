@@ -210,8 +210,9 @@ impl<B: Backend> Calls<'_, B> {
                 && all
                     .iter()
                     .any(|w| !w.cloud && w.live(self.0.now) && offers(&w.seats, &j.seat, &j.model));
+            // A conversation of its own goes on with the model it is on there, listed or not.
             if !at_home
-                && offers(seats, &j.seat, &j.model)
+                && (order.thread.is_some() || offers(seats, &j.seat, &j.model))
                 && stored(self.0.claim(&j.id, id, lease))?
             {
                 return Ok(Some(NewJob {

@@ -359,6 +359,8 @@ fn a_conversation_on_a_computer_goes_on_only_there<B: Backend>(hub: &Hub<B>) {
         serde_json::from_str(job["order"].as_str().expect("text")).expect("json");
     order["thread"] = json!("t1");
     order["worker"] = json!("pc");
+    // It may be on a model the computer does not list any more.
+    order["model"] = json!("not listed");
     job["order"] = json!(order.to_string());
     assert_eq!(hub.call(1, "POST", "/v1/jobs", &job).status, 200);
     hub.call(1, "POST", "/v1/jobs/j1/submit", &Value::Null);
