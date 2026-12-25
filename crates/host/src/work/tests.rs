@@ -12,11 +12,10 @@ use vivianne_core::{Role, ToolCall};
 use vivianne_providers::{ChatEvent, ChatRequest, EventStream, Provider, ProviderError};
 
 use super::folder::sha256;
-use super::secrets::sign;
+use super::secrets::tests::{phone, sign};
 use super::*;
 
 const CHILD: &str = "VIV_WORK_TEST_CHILD";
-const CODE: &str = "0123456789ABCDEFGHJKMNPQRS";
 
 fn in_own_home() -> bool {
     let current = std::thread::current();
@@ -34,6 +33,10 @@ fn in_own_home() -> bool {
         .args(["--exact", test, "--nocapture"])
         .env(CHILD, "1")
         .env("VIV_HOME", &home)
+        // For the window of one test. Nothing is asked of it.
+        .env("VIV_PROVIDER", "openai")
+        .env("VIV_MODEL", "none")
+        .env("OPENAI_API_KEY", "none")
         .status()
         .unwrap();
     let _ = std::fs::remove_dir_all(&home);
@@ -75,7 +78,7 @@ impl Transport for Service {
                 .cloned()
                 .collect();
             let job = if working { None } else { kept.jobs.pop_front() };
-            json!({ "job": job, "held": working, "answers": new })
+            json!({ "job": job, "held": working, "answers": new, "devices": [phone("p", 7)] })
         } else if path.ends_with("/events") {
             let mark = body["mark"].as_str().unwrap().to_owned();
             if body["kind"] == "ask" {
@@ -85,7 +88,7 @@ impl Transport for Service {
                 if let Some(say) = kept.say.get(&ask.ask).copied() {
                     let words =
                         vivianne_projects::jobs::answer_words(job, &ask.ask, say, &ask.shown());
-                    let answer = json!({ "ask": ask.ask, "say": say, "mac": sign(CODE, &words) });
+                    let answer = json!({ "ask": ask.ask, "say": say, "mac": sign("p", 7, &words) });
                     let seq = kept.answers.len() + 1;
                     kept.answers
                         .push(json!({ "seq": seq, "kind": "answer", "body": answer }));
@@ -149,15 +152,24 @@ fn order(id: &str, after: Option<&str>, file: &[u8]) -> Value {
         "files": [{ "name": "../note.txt", "size": file.len(), "sha256": sha256(file) }],
     })
     .to_string();
-    let mac = sign(CODE, &vivianne_projects::jobs::order_words(&text));
+    let mac = sign("p", 7, &vivianne_projects::jobs::order_words(&text));
     json!({ "order": text, "mac": mac })
 }
 
 /// Runs a worker until `ends` jobs are over.
 fn work_until(service: &Service, ends: usize, model: Arc<dyn Provider>) {
+    work_with(service, ends, model, None);
+}
+
+fn work_with(
+    service: &Service,
+    ends: usize,
+    model: Arc<dyn Provider>,
+    app: Option<Arc<crate::app::App>>,
+) {
     let runtime = Arc::new(Runtime::new().unwrap());
-    runtime.block_on(keep(CODE)).unwrap();
     let mut setup = Setup::new(runtime.clone(), false);
+    setup.app = app;
     setup.seats = Some(Vec::new());
     setup.make = Arc::new(move |order, folder, access| {
         Ok(crate::chat::setup::build_agent(
@@ -237,7 +249,7 @@ fn an_order_that_is_not_the_persons_or_was_done_before_does_nothing() {
         kept.parts
             .insert("/v1/jobs/j1/parts/in/0/0".to_owned(), b"x".to_vec());
         let mut forged = order("j0", None, b"x");
-        forged["mac"] = json!("0".repeat(64));
+        forged["mac"] = json!(sign("p", 8, forged["order"].as_str().unwrap()));
         // Another text under a real signature.
         let mut changed = order("j0", None, b"x");
         changed["order"] = json!(changed["order"].as_str().unwrap().replace("Copy", "Send"));
@@ -261,7 +273,7 @@ fn an_order_that_is_not_the_persons_or_was_done_before_does_nothing() {
         kept.ends[0]["error"]
             .as_str()
             .unwrap()
-            .contains("not paired")
+            .contains("not come from a phone")
     );
     // Refused, so nothing was written.
     assert!(!kept.parts.keys().any(|k| k.contains("/out/")));
@@ -324,4 +336,119 @@ fn a_yes_for_the_whole_job_does_not_let_a_command_out_of_its_folder() {
         kept.events
     );
     assert!(!home().unwrap().join("jobs/escaped.txt").exists());
+}
+
+/// Says what it was sent last, and with which model.
+#[derive(Debug)]
+struct Echoes;
+
+#[async_trait]
+impl Provider for Echoes {
+    fn id(&self) -> &'static str {
+        "openai"
+    }
+
+    async fn stream(&self, request: &ChatRequest) -> Result<EventStream, ProviderError> {
+        let mut all = request.messages.iter().rev();
+        let last = all
+            .find(|m| m.role == Role::User && m.text.contains("Go on"))
+            .unwrap();
+        let text = format!("{} heard: {}", request.model, last.text);
+        Ok(Box::pin(stream::iter([
+            Ok(ChatEvent::Text(text)),
+            Ok(ChatEvent::Done),
+        ])))
+    }
+}
+
+#[test]
+fn a_conversation_of_this_computer_goes_on_where_it_is() {
+    use vivianne_runtime::store::{self, SavedThread};
+    if !in_own_home() {
+        return;
+    }
+    let project = home().unwrap().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let saved = SavedThread {
+        id: "t1".to_owned(),
+        workspace: project.display().to_string(),
+        title: "The parser".to_owned(),
+        title_source: "user".to_owned(),
+        provider: "openai".to_owned(),
+        model: "gpt-its-own".to_owned(),
+        mode: vivianne_core::Mode::Auto,
+        updated_at: 1,
+        history: vec![
+            vivianne_core::Message::new(Role::User, "Fix the parser".to_owned()),
+            vivianne_core::Message::new(Role::Assistant, "Fixed.".to_owned()),
+        ],
+        parent: None,
+    };
+    store::save(&saved).unwrap();
+    let going = |id: &str, thread: &str, worker: &str| {
+        let text = json!({
+            "id": id, "chat": thread, "thread": thread, "worker": worker, "text": "Go on",
+            "seat": "", "model": "", "earlier": "", "at": now(), "files": [],
+        })
+        .to_string();
+        json!({ "mac": sign("p", 7, &vivianne_projects::jobs::order_words(&text)), "order": text })
+    };
+    // It is on the screen, as it mostly is.
+    let (updates, _heard) = tokio::sync::mpsc::unbounded_channel();
+    let runtime = Arc::new(Runtime::new().unwrap());
+    let app = crate::app::App::new(runtime, project, updates).unwrap();
+    let open = app.open_saved("t1").unwrap();
+    let service = Service::default();
+    let me = id().unwrap();
+    service.0.lock().unwrap().jobs.extend([
+        going("j1", "t1", &me),
+        going("j2", "t1", "another"),
+        going("j3", "nowhere", &me),
+    ]);
+    work_with(&service, 3, Arc::new(Echoes), Some(app));
+    let kept = service.0.lock().unwrap();
+    let ends: Vec<_> = kept
+        .ends
+        .iter()
+        .map(|e| e["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(ends, ["done", "failed", "failed"], "{:?}", kept.ends);
+    // Its own model, in its own words: nothing about phones or folders is added.
+    let after = store::load("t1").unwrap();
+    assert_eq!(
+        (after.title.as_str(), after.mode),
+        ("The parser", saved.mode)
+    );
+    assert_eq!(after.workspace, saved.workspace);
+    assert_eq!(after.history[..2], saved.history[..]);
+    assert_eq!(
+        after.history.last().unwrap().text,
+        "gpt-its-own heard: Go on"
+    );
+    // The window has it too, and there is no second copy.
+    assert_eq!(open.items().len(), 4);
+    assert_eq!(store::list_everywhere().len(), 1);
+    // The next one may be said from the window: nothing holds on to it.
+    drop(store::lease("t1").unwrap());
+}
+
+#[test]
+fn a_rented_machine_leaves_when_there_is_nothing_to_do() {
+    if !in_own_home() {
+        return;
+    }
+    let runtime = Arc::new(Runtime::new().unwrap());
+    let mut setup = Setup::new(runtime.clone(), true);
+    setup.seats = Some(Vec::new());
+    setup.leave_after = Some(Duration::from_millis(50));
+    let given =
+        json!({ "worker": "w1", "token": "vivw_x", "address": "https://hub.test", "keys": {} });
+    let client = Client::new(Service::default(), Some("t".to_owned()));
+    let done = async {
+        assert!(super::settle("{}").await.is_err());
+        super::settle(&given.to_string()).await.unwrap();
+        assert_eq!(super::state::Switch::load().id, "w1");
+        tokio::time::timeout(Duration::from_secs(20), run(client, setup)).await
+    };
+    runtime.block_on(done).expect("it left").unwrap();
 }

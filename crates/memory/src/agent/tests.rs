@@ -25,36 +25,138 @@ fn id_in<'a>(reply: &'a str, before: &str) -> &'a str {
     &rest[..8]
 }
 
+async fn keep_all(root: &str, all: Value) {
+    for args in all.as_array().unwrap() {
+        heard(root, args["text"].as_str().unwrap());
+        ok(root, "remember", args.clone()).await;
+    }
+}
+
 #[tokio::test]
-async fn what_the_person_says_is_known_in_another_project() {
-    let (here, there) = ("tools-here", "tools-there");
+async fn what_was_built_in_one_project_is_known_in_another() {
+    let (here, there) = ("tools-kiosk", "tools-turnstile");
     enable(here).await.unwrap();
     enable(there).await.unwrap();
-    heard(
-        here,
-        "my sister Ishani lives in Trieste and her husband is Marek",
-    );
-    let saved = ok(here, "remember", json!({ "text": "Ishani is my sister", "about": "Ishani", "slot": "relationship", "value": "sister" })).await;
-    assert!(
-        saved.contains("relationship = sister, of the user"),
-        "{saved}"
-    );
-    let tie = ok(here, "remember", json!({ "text": "Marek is Ishani's husband", "about": "Marek", "slot": "relationship", "value": "husband", "of": "Ishani" })).await;
-    assert!(
-        tie.contains("Marek") && tie.contains("husband, of"),
-        "{tie}"
-    );
-    assert!(!tie.contains("not said by the user"), "{tie}");
+    keep_all(here, json!([
+        { "text": "The badge scanner is debounced for 300 ms", "about": "badge scanner", "kind": "part", "slot": "fixed_by", "value": "a 300 ms debounce" },
+        { "text": "The badge scanner read each card twice", "about": "badge scanner", "kind": "part", "slot": "problem", "value": "read each card twice" },
+        { "text": "The kiosk stores visits in SQLite because it has to work offline", "about": "project", "slot": "because", "value": "it has to work offline" },
+    ])).await;
     let found = ok(
         there,
         "recall",
-        json!({ "query": "who is my sister's husband" }),
+        json!({ "query": "what fixed the badge scanner" }),
     )
     .await;
-    assert!(
-        found.contains("Marek is Ishani's husband") && found.contains("said by the user"),
-        "{found}"
-    );
+    assert!(found.contains("debounced for 300 ms"), "{found}");
+    let why = ok(
+        there,
+        "recall",
+        json!({ "query": "why did we store visits in SQLite" }),
+    )
+    .await;
+    assert!(why.contains("work offline"), "{why}");
+    // It comes in beside a request by itself, and says it is of another project.
+    let brought =
+        crate::capture::recall_context(there, Some("t"), &[], "the badge scanner reads twice")
+            .await
+            .unwrap();
+    assert!(brought.contains("debounced"), "{brought}");
+    // A part knows its project.
+    let whole = ok(
+        there,
+        "recall",
+        json!({ "query": "what is the badge scanner part of" }),
+    )
+    .await;
+    assert!(whole.contains("is part of tools-kiosk"), "{whole}");
+    // Said of one project alone, it does not stand in the prompt of the other.
+    assert!(!core_block(there).await.unwrap().contains("offline"));
+    // Forgotten here, it is gone there.
+    let id = id_in(&found, "(id ").to_owned();
+    ok(there, "forget", json!({ "id": id })).await;
+    for root in [here, there] {
+        let left = ok(
+            root,
+            "recall",
+            json!({ "query": "what fixed the badge scanner" }),
+        )
+        .await;
+        assert!(!left.contains("debounced for 300 ms"), "{left}");
+    }
+}
+
+/// The one promise that must never break: everything an agent can be given is looked through for a life it heard of.
+#[tokio::test]
+async fn nothing_of_the_persons_life_reaches_a_coding_agent() {
+    let root = "tools-wall";
+    enable(root).await.unwrap();
+    // Kept by their bot, as after a sync.
+    let life = [
+        ("Ishani is my sister", "Ishani", "relationship", "sister"),
+        ("Ishani is my manager", "Ishani", "relationship", "manager"),
+        ("Ishani lives in Trieste", "Ishani", "lives_in", "Trieste"),
+        ("I work at Quillfeather", "me", "works_at", "Quillfeather"),
+        ("I have asthma", "me", "health", "asthma"),
+        (
+            "I prefer tabs over spaces",
+            "me",
+            "prefers",
+            "tabs over spaces",
+        ),
+    ];
+    for (text, about, slot, value) in life {
+        let deed: Deed = serde_json::from_value(json!({ "do": "remember",
+            "args": { "text": text, "about": about, "slot": slot, "value": value }, "heard": { "lines": [text] } }))
+        .unwrap();
+        stores::with(USER_ROOT, move |m| m.tell(&[deed]))
+            .await
+            .unwrap();
+    }
+    let mut seen = core_block(root).await.unwrap();
+    // A question is given back with its answer; what was asked tells nothing.
+    let without = |ask: &str, said: String| said.replace(ask, "");
+    assert!(seen.contains("tabs over spaces"), "{seen}");
+    for ask in [
+        "who is Ishani",
+        "where does my sister live",
+        "who is my manager",
+        "where do I work",
+        "do I have asthma",
+        "what do you know about me",
+        "how is Ishani connected to Trieste",
+        "when is my birthday",
+    ] {
+        seen += &without(ask, ok(root, "recall", json!({ "query": ask })).await);
+        let beside = crate::capture::recall_context(root, Some("w"), &[], ask).await;
+        seen += &without(ask, beside.unwrap_or_default());
+        let topic = crate::capture::recall_topic(root, ask).await;
+        seen += &without(ask, topic.unwrap_or_default());
+        seen += &crate::capture::topic_choices(root, ask).await.join(" ");
+    }
+    // Nor does keeping something tell it what is there already.
+    heard(root, "Ishani moved to Vienna");
+    seen += &ok(root, "remember", json!({ "text": "Ishani lives in Vienna", "about": "Ishani", "slot": "lives_in", "value": "Vienna" })).await;
+    heard(root, "I have asthma");
+    seen += &ok(
+        root,
+        "remember",
+        json!({ "text": "I have asthma", "about": "me", "slot": "health", "value": "asthma" }),
+    )
+    .await;
+    for private in [
+        "sister",
+        "manager",
+        "Trieste",
+        "Quillfeather",
+        "asthma",
+        "Vienna",
+    ] {
+        assert!(!seen.contains(private), "{private} in {seen}");
+    }
+    // Their bot has it.
+    let there = stores::look(USER_ROOT, |m| m.latest(50)).await;
+    assert!(there.iter().any(|h| h.text == "Ishani is my sister"));
 }
 
 #[tokio::test]
@@ -79,100 +181,42 @@ async fn a_rule_the_person_gave_stands_in_its_own_project_only() {
     assert!(!core_block(other).await.unwrap().contains("squash commits"));
 }
 
-/// "Colleague" is the model's word for "from work", so the second Tobiah waits for an answer. Until then nothing new
-/// may land on the first.
-#[tokio::test]
-async fn while_it_is_asked_if_there_are_two_nothing_is_put_on_the_one() {
-    let root = "tools-doubt";
-    enable(root).await.unwrap();
-    heard(
-        root,
-        "Corvin from work and Corvin my cousin are both coming. Corvin is allergic to nuts",
-    );
-    ok(root, "remember", json!({ "text": "Corvin is my cousin", "about": "Corvin", "which": "my cousin", "slot": "relationship", "value": "cousin" })).await;
-    let second = ok(root, "remember", json!({ "text": "Corvin is my colleague", "about": "Corvin", "which": "my colleague", "slot": "relationship", "value": "colleague" })).await;
-    assert!(second.contains("Ask the user:"), "{second}");
-    // Said, and guessed.
-    for (slot, value) in [("diet", "allergic to nuts"), ("likes", "jazz")] {
-        let held = ok(root, "remember", json!({ "text": format!("Corvin {slot} {value}"), "about": "Corvin", "slot": slot, "value": value })).await;
-        assert!(held.starts_with("Not saved yet. Ask the user:"), "{held}");
-    }
-    // Which one is meant is said, so there is nothing to doubt.
-    let known = ok(root, "remember", json!({ "text": "My cousin Corvin likes tea", "about": "Corvin", "which": "my cousin", "slot": "likes", "value": "tea" })).await;
-    assert!(known.contains("your cousin"), "{known}");
-    // Two of them, once the person says so.
-    heard(root, "different people");
-    let id = id_in(&second, "call answer with id ").to_owned();
-    let settled = ok(root, "answer", json!({ "id": id, "reply": "new" })).await;
-    assert!(settled.contains("Saved as"), "{settled}");
-    let found = ok(root, "recall", json!({ "query": "who is Corvin" })).await;
-    assert!(
-        found.contains("cousin") && found.contains("colleague"),
-        "{found}"
-    );
-    assert!(
-        found.contains("[said by the user] Corvin is my colleague"),
-        "{found}"
-    );
-}
-
 #[tokio::test]
 async fn a_question_is_settled_only_by_what_the_person_then_says() {
     let root = "tools-which";
     enable(root).await.unwrap();
-    heard(
-        root,
-        "Tobiah my colleague and Tobiah my cousin are both coming. Tobiah is allergic to nuts",
-    );
-    ok(root, "remember", json!({ "text": "Tobiah is my cousin", "about": "Tobiah", "which": "my cousin", "slot": "relationship", "value": "cousin" })).await;
-    ok(root, "remember", json!({ "text": "Tobiah is my colleague", "about": "Tobiah", "which": "my colleague", "slot": "relationship", "value": "colleague" })).await;
-    let held = ok(root, "remember", json!({ "text": "Tobiah is allergic to nuts", "about": "Tobiah", "slot": "diet", "value": "allergic to nuts" })).await;
+    keep_all(root, json!([{ "text": "The deadline of the relay is May 3", "about": "relay", "kind": "part", "slot": "deadline", "value": "May 3" }])).await;
+    // Something read later does not agree with what they said.
+    let held = ok(root, "remember", json!({ "text": "The deadline of the relay is June 9", "about": "relay", "kind": "part", "slot": "deadline", "value": "June 9" })).await;
     assert!(held.starts_with("Not saved yet. Ask the user:"), "{held}");
     let id = id_in(&held, "call answer with id ").to_owned();
-    let early = call(root, "answer", json!({ "id": id, "reply": "1" })).await;
+    let early = call(root, "answer", json!({ "id": id, "reply": "yes" })).await;
     assert!(
         early.is_error && early.content.contains("not replied yet"),
         "{}",
         early.content
     );
-    heard(root, "my cousin");
-    let at = if held.contains("1 for")
-        && held
-            .split("1 for")
-            .nth(1)
-            .unwrap()
-            .split("2 for")
-            .next()
-            .unwrap()
-            .contains("cousin")
-    {
-        "1"
-    } else {
-        "2"
-    };
-    let settled = ok(root, "answer", json!({ "id": id, "reply": at })).await;
-    assert!(
-        settled.contains("Saved as") && settled.contains("nuts"),
-        "{settled}"
-    );
-    let found = ok(
-        root,
-        "recall",
-        json!({ "query": "what can my cousin Tobiah not eat" }),
-    )
-    .await;
-    assert!(found.contains("allergic to nuts"), "{found}");
+    heard(root, "yes, it moved");
+    let settled = ok(root, "answer", json!({ "id": id, "reply": "yes" })).await;
+    assert!(settled.contains("June 9"), "{settled}");
+    // The other projects hear of the answer too.
+    let told = stores::look(CODE_ROOT, |m| m.latest(200)).await;
+    let now: Vec<_> = told
+        .iter()
+        .filter(|h| h.text.contains("of the relay") && h.ended.is_none())
+        .collect();
+    assert!(now.len() == 1 && now[0].text.contains("June 9"), "{told:?}");
 }
 
 #[tokio::test]
 async fn forgetting_takes_a_fact_and_the_conversation_it_came_from() {
     let root = "tools-forget";
     enable(root).await.unwrap();
-    heard(root, "I play the theremin");
-    let saved = ok(root, "remember", json!({ "text": "I play the theremin", "about": "me", "slot": "plays", "value": "theremin" })).await;
+    heard(root, "we built a theremin mode");
+    let saved = ok(root, "remember", json!({ "text": "We built a theremin mode", "about": "project", "slot": "built", "value": "theremin mode" })).await;
     let model = vivianne_ai::host::ModelRef::default();
     let done = [Message::assistant(
-        "Noted, the theremin.".to_owned(),
+        "Noted, the theremin mode.".to_owned(),
         Vec::new(),
     )];
     crate::capture::after_turn(
@@ -180,13 +224,15 @@ async fn forgetting_takes_a_fact_and_the_conversation_it_came_from() {
         &vivianne_ai::events::Events::new(),
         &model,
         Some("t"),
-        "I play the theremin",
+        "we built a theremin mode",
         &done,
     )
     .await;
     assert_eq!(crate::search::search(root, "theremin").await.len(), 2);
     ok(root, "forget", json!({ "id": id_in(&saved, "(id ") })).await;
     assert_eq!(crate::search::search(root, "theremin").await, []);
+    let elsewhere = stores::look(CODE_ROOT, |m| m.notes_on("theremin", None, 5)).await;
+    assert_eq!(elsewhere, []);
     assert!(call(root, "forget", json!({ "id": "ab" })).await.is_error);
 }
 
@@ -202,27 +248,4 @@ async fn while_memory_is_off_the_tools_say_so_and_keep_nothing() {
     assert!(refused.is_error && refused.content.contains("Memory is off"));
     assert_eq!(core_block(root).await, None);
     assert!(!stores::exists(root));
-}
-
-#[tokio::test]
-async fn a_private_fact_is_never_brought_in_unasked() {
-    let root = "tools-private";
-    enable(root).await.unwrap();
-    heard(
-        root,
-        "remember I have asthma, it matters for my running plan",
-    );
-    ok(
-        root,
-        "remember",
-        json!({ "text": "I have asthma", "about": "me", "slot": "health", "value": "asthma" }),
-    )
-    .await;
-    let brought = crate::capture::recall_context(root, Some("t2"), &[], "asthma and running").await;
-    assert!(brought.is_none_or(|b| !b.contains("I have asthma")));
-    let asked = ok(root, "recall", json!({ "query": "do I have asthma" })).await;
-    assert!(
-        asked.contains("private") && asked.contains("asthma"),
-        "{asked}"
-    );
 }

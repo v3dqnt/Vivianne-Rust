@@ -279,6 +279,7 @@ impl Explore {
         if let Err(why) = crate::sync::turn_off() {
             self.state().problem = Some(format!("Couldn't turn sync off: {why}"));
         }
+        crate::work::signed_out().await;
         self.use_service(&address, None).await;
         if let Err(error) = ended
             && error != Error::SignedOut

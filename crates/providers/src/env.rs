@@ -57,9 +57,11 @@ pub fn provider_for(id: &str) -> Result<Arc<dyn Provider>, String> {
     let key = key_for(id).ok_or_else(|| {
         format!("no API key for `{id}`; save one in Vivianne or set its variable")
     })?;
-    let base = (id == "vercel")
-        .then(|| std::env::var("VIV_GATEWAY_URL").ok())
-        .flatten();
+    let base = match id {
+        "vercel" => std::env::var("VIV_GATEWAY_URL").ok(),
+        "sarvam" => std::env::var("VIV_SARVAM_URL").ok(),
+        _ => None,
+    };
     Ok(Arc::new(AiProvider::new(id, base, Some(key))))
 }
 

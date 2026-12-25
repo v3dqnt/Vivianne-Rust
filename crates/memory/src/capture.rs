@@ -6,16 +6,18 @@ use vivianne_ai::events::Events;
 use vivianne_ai::host::ModelRef;
 use vivianne_core::Message;
 
-use crate::agent::{both, note_line, standing, what_was_done, worth_asking};
-use crate::facts::NewNote;
+use crate::agent::{both, note_line, notes_on, standing, what_was_done, worth_asking};
+use crate::facts::{NewNote, when};
 use crate::state::{note_model, state_snapshot};
-use crate::{extract, stores, trace, typed};
+use crate::{extract, project, stores, trace, typed};
 
 const REQUEST_CHARS: usize = 300;
 const ASKED_CHARS: usize = 2_000;
 const SUMMARY_CHARS: usize = 1_500;
 /// How much of earlier memory rides in with a request: a few short lines, since they stay in the conversation.
 const CONTEXT_HITS: usize = 3;
+/// What other projects may add to that.
+const CONTEXT_OTHERS: usize = 2;
 const CONTEXT_NOTES: usize = 2;
 const CONTEXT_LINE_CHARS: usize = 300;
 /// What a topic the person named brings in: more than an automatic recall, as they asked for it.
@@ -43,21 +45,16 @@ pub async fn recall_context(
     }
     let started = std::time::Instant::now();
     let query = head(request, 2_000);
-    let (words, own) = (query.clone(), thread.map(str::to_owned));
-    let ((mine, project), (person, of_project), notes) = tokio::join!(
+    let ((others, project), (person, of_project), notes) = tokio::join!(
         both(root, &query, None, CONTEXT_HITS),
         standing(root),
-        stores::look(root, move |m| m.notes_on(
-            &words,
-            own.as_deref(),
-            CONTEXT_NOTES
-        )),
+        notes_on(root, &query, thread, CONTEXT_NOTES),
     );
     let said = |part: &str| history.iter().any(|m| m.text.contains(part));
-    let mut lines: Vec<String> = mine
+    let mut lines: Vec<String> = project
         .hits
         .iter()
-        .chain(&project.hits)
+        .chain(&others.hits)
         .filter(|hit| !hit.private)
         .filter(|hit| {
             // A fact come to by a step is told with the step, even when it stands already.
@@ -65,15 +62,10 @@ pub async fn recall_context(
         })
         .map(|hit| head(&crate::agent::fact_line(hit), CONTEXT_LINE_CHARS))
         .filter(|line| !said(line))
+        .take(CONTEXT_HITS + CONTEXT_OTHERS)
         .collect();
-    if let Some(unclear) = &mine.unclear {
+    if let Some(unclear) = &project.unclear {
         lines.push(format!("- Not clear who is meant: {unclear}"));
-    }
-    if mine.hits.is_empty()
-        && project.hits.is_empty()
-        && let Some(missing) = &mine.missing
-    {
-        lines.push(format!("- Memory does not have this: {missing}"));
     }
     lines.extend(
         notes
@@ -90,7 +82,7 @@ pub async fn recall_context(
         "context",
         &query,
         started.elapsed(),
-        &mine,
+        &others,
         &project,
         notes.len(),
     );
@@ -109,15 +101,14 @@ pub async fn recall_context(
 }
 
 async fn on_topic(root: &str, topic: &str) -> Vec<String> {
-    let words = topic.to_owned();
-    let ((mine, project), notes) = tokio::join!(
+    let ((others, project), notes) = tokio::join!(
         both(root, topic, None, TOPIC_HITS),
-        stores::look(root, move |m| m.notes_on(&words, None, TOPIC_NOTES)),
+        notes_on(root, topic, None, TOPIC_NOTES),
     );
-    let mut lines: Vec<String> = mine
+    let mut lines: Vec<String> = project
         .hits
         .iter()
-        .chain(&project.hits)
+        .chain(&others.hits)
         .map(crate::agent::fact_line)
         .collect();
     lines.extend(notes.iter().map(|n| note_line(n, 400)));
@@ -150,12 +141,10 @@ pub async fn topic_choices(root: &str, query: &str) -> Vec<String> {
     if query.trim().is_empty() || !state_snapshot(root).await.enabled {
         return Vec::new();
     }
-    let (words, query) = (query.to_owned(), head(query, 200));
-    let ((mine, project), notes) = tokio::join!(
-        both(root, &query, None, 6),
-        stores::look(root, move |m| m.notes_on(&words, None, 6)),
-    );
-    let facts = mine.hits.into_iter().chain(project.hits).map(|h| h.text);
+    let query = head(query, 200);
+    let ((others, project), notes) =
+        tokio::join!(both(root, &query, None, 6), notes_on(root, &query, None, 6),);
+    let facts = project.hits.into_iter().chain(others.hits).map(|h| h.text);
     facts
         .chain(notes.into_iter().map(|n| n.text))
         .take(6)
@@ -169,7 +158,7 @@ async fn note_down(root: &str, thread: Option<&str>, asked: &str, text: String) 
         thread: thread.map(str::to_owned),
         asked: head(asked, ASKED_CHARS),
         text,
-        at: chrono::Utc::now().timestamp_millis(),
+        at: when::wall(when::now()),
         read: false,
     };
     stores::with(root, move |m| m.note_down(&note))
@@ -198,16 +187,15 @@ pub async fn after_turn(
     if !asked.is_empty() {
         parts.push(format!("Asked: {asked}"));
     }
-    parts.extend(what_was_done(new_messages));
-    if !parts.is_empty()
-        && note_down(
-            root,
-            thread,
-            &typed::typed_in(root, request),
-            parts.join(". "),
-        )
-        .await
-    {
+    let done = what_was_done(new_messages);
+    parts.extend(done.touched.clone());
+    parts.extend(done.ran);
+    if !done.said.is_empty() {
+        parts.push(format!("Result: {}", head(&done.said, 400)));
+    }
+    let words = typed::typed_in(root, request);
+    if !parts.is_empty() && note_down(root, thread, &words, parts.join(". ")).await {
+        project::share_note(root, thread, &words, done.touched.as_deref(), &done.said).await;
         extract::when_due(root, events, false).await;
     }
 }

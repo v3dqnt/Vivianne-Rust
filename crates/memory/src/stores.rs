@@ -3,8 +3,12 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
+use serde_json::json;
+pub(crate) use vivianne_facts::deeds::Deed;
+
 use crate::facts::{Forgotten, Memory};
-use crate::state::{self, USER_ROOT};
+use crate::project;
+use crate::state::{self, CODE_ROOT, USER_ROOT};
 
 pub(crate) const FILE: &str = "facts.db";
 
@@ -40,11 +44,18 @@ pub(crate) async fn with<T: Send + 'static>(
     root: &str,
     work: impl FnOnce(&Memory) -> rusqlite::Result<T> + Send + 'static,
 ) -> Result<T, String> {
+    with_mut(root, |m| work(m).map_err(|e| format!("memory failed: {e}"))).await
+}
+
+pub(crate) async fn with_mut<T: Send + 'static>(
+    root: &str,
+    work: impl FnOnce(&mut Memory) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     let root = root.to_owned();
     tokio::task::spawn_blocking(move || {
         let memory = open(&root)?;
-        let memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
-        work(&memory).map_err(|e| format!("memory failed: {e}"))
+        let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
+        work(&mut memory)
     })
     .await
     .map_err(|e| format!("memory failed: {e}"))?
@@ -67,12 +78,17 @@ pub(crate) async fn look<T: Default + Send + 'static>(
 /// The fewest characters of an id that name one memory.
 const SHORTEST_ID: usize = 6;
 
-/// Forgets the one memory whose id starts with `id`, in this project's memory or the person's own, and gives back
-/// what it said. It goes from every project's notes and from the older memory's files too.
+/// Forgets the one memory whose id starts with `id`, in this project's memory, the person's own or that of all
+/// projects, and gives back what it said. It goes from every project's notes and from the older memory's files too.
 ///
 /// # Errors
 /// An id too short to be safe, one nothing has, or one several memories share.
 pub async fn forget_id(root: &str, id: &str) -> Result<String, String> {
+    forget_whose(root, id).await.map(|(text, _)| text)
+}
+
+/// [`forget_id`], and whether it was in the person's own memory.
+pub(crate) async fn forget_whose(root: &str, id: &str) -> Result<(String, bool), String> {
     let id = id.trim().to_owned();
     if id.len() < SHORTEST_ID {
         return Err(
@@ -80,15 +96,28 @@ pub async fn forget_id(root: &str, id: &str) -> Result<String, String> {
         );
     }
     let mut why = "no memory has that id";
-    for place in [USER_ROOT, root] {
+    for place in [USER_ROOT, root, CODE_ROOT] {
         if !exists(place) {
             continue;
         }
         let one = id.clone();
-        match with(place, move |m| m.forget_one(&one)).await? {
+        let gone = with(place, move |m| {
+            let one = match m.named_by(&one)? {
+                Ok(one) => one,
+                Err(why) => return Ok(Err(why)),
+            };
+            m.tell(&forgetting(&one))?;
+            Ok(Ok(one))
+        })
+        .await?;
+        match gone {
             Ok(gone) => {
-                everywhere(root, place, &gone).await;
-                return Ok(gone.text);
+                if ![USER_ROOT, CODE_ROOT].contains(&place) && exists(CODE_ROOT) {
+                    let deeds = forgetting(&gone);
+                    with(CODE_ROOT, move |m| m.tell(&deeds)).await?;
+                }
+                everywhere(place, &gone).await;
+                return Ok((gone.text, place == USER_ROOT));
             }
             Err(reason) if reason != "no memory has that id" => why = reason,
             Err(_) => {}
@@ -97,43 +126,70 @@ pub async fn forget_id(root: &str, id: &str) -> Result<String, String> {
     Err(why.to_owned())
 }
 
-/// Removes what was forgotten from the other places it may stand.
-async fn everywhere(root: &str, place: &str, gone: &Forgotten) {
-    let mut dirs = vec![state::dir(USER_ROOT), state::dir(root)];
-    if place == USER_ROOT {
-        // Said of the person, it may stand in the notes of any project.
-        let words = gone.words.clone();
-        look(root, move |m| m.forget_notes(&words)).await;
-        let own = state::dir(root);
-        let projects = own.parent().and_then(std::path::Path::parent);
-        for entry in projects
-            .and_then(|p| std::fs::read_dir(p).ok())
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let dir = entry.path().join("memory");
-            if dir != own && dir.is_dir() {
-                dirs.push(dir);
-            }
+/// By its id, by what it said where that is known under another, and the notes that tell it.
+fn forgetting(one: &Forgotten) -> [Deed; 3] {
+    [
+        Deed::Forget {
+            args: json!({ "id": one.id }),
+        },
+        Deed::Unsay {
+            text: one.text.clone(),
+        },
+        Deed::Scrub {
+            words: one.words.clone(),
+        },
+    ]
+}
+
+/// Removes what was forgotten from the other places it may stand: said of the person, in the notes of any project;
+/// known of a project, in its own memory, whichever that is.
+pub(crate) async fn everywhere(place: &str, gone: &Forgotten) {
+    if place == USER_ROOT && exists(CODE_ROOT) {
+        let deeds = [Deed::Scrub {
+            words: gone.words.clone(),
+        }];
+        if let Err(why) = with(CODE_ROOT, move |m| m.tell(&deeds)).await {
+            log::warn!("[memory] notes may still hold what was forgotten: {why}");
         }
     }
-    let gone = gone.clone();
+    let (gone, person) = (gone.clone(), place == USER_ROOT);
     let done = tokio::task::spawn_blocking(move || {
-        for (at, dir) in dirs.iter().enumerate() {
-            if at > 1
-                && dir.join(FILE).exists()
-                && let Err(e) =
-                    Memory::open(&dir.join(FILE)).and_then(|m| m.forget_notes(&gone.words))
+        for dir in projects().into_iter().chain([state::dir(USER_ROOT)]) {
+            let file = dir.join(FILE);
+            if dir != state::dir(USER_ROOT)
+                && file.exists()
+                && let Err(e) = Memory::open(&file).and_then(|m| {
+                    if person {
+                        m.forget_notes(&gone.words)?;
+                    } else {
+                        let _ = m.forget_one(&gone.id)?;
+                    }
+                    Ok(())
+                })
             {
-                log::warn!("[memory] a project's notes may still hold what was forgotten: {e}");
+                log::warn!("[memory] a project may still hold what was forgotten: {e}");
             }
-            if let Err(e) = crate::old::forget(dir, &gone) {
+            if let Err(e) = crate::old::forget(&dir, &gone) {
                 log::warn!("[memory] the older memory may still hold what was forgotten: {e}");
             }
         }
     });
     let _ = done.await;
+}
+
+/// The memory folder of every project there is.
+fn projects() -> Vec<std::path::PathBuf> {
+    // Any project's folder tells where they all are.
+    let one = state::dir("any");
+    one.parent()
+        .and_then(std::path::Path::parent)
+        .and_then(|all| std::fs::read_dir(all).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path().join("memory"))
+        .filter(|dir| dir.is_dir())
+        .collect()
 }
 
 /// Erases a memory with everything in its folder. Whether there was one.
@@ -144,6 +200,9 @@ pub async fn purge(root: &str) -> Result<bool, String> {
     let dir = state::dir(root);
     if !dir.exists() {
         return Ok(false);
+    }
+    if ![USER_ROOT, CODE_ROOT].contains(&root) {
+        project::leave(root).await;
     }
     // An open file cannot be removed on Windows.
     let open = OPEN

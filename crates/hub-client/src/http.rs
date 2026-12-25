@@ -9,7 +9,8 @@ use serde_json::Value;
 use crate::{Request, Transport, config};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
-const MAX_REPLY: usize = 2 * 1024 * 1024;
+/// The largest thing kept there is a memory, 3 MiB, which comes as text a third longer.
+const MAX_REPLY: usize = 5 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct Http {

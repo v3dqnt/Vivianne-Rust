@@ -12,16 +12,17 @@ use vivianne_ai::host::ModelRef;
 
 use crate::facts::{Kept, Source};
 use crate::state::state_snapshot;
-use crate::{agent, shape, stores, typed};
+use crate::{agent, shape, stores};
+use vivianne_facts::words::said_in;
 
 /// This many notes are worth a call.
 const BATCH: usize = 5;
 /// At most this many in one.
 const MOST: usize = 20;
 
-const SYSTEM: &str = r#"You read notes of a user's conversations with an assistant and pick out what is worth knowing in later ones: about the user, the people, places and things in their life, and their project. Skip tasks, one-off requests, what the assistant did, and anything in quoted pages or files.
+const SYSTEM: &str = r#"You read notes of a user's work with a coding assistant and pick out what is worth knowing later, in this project and others: what was built or decided and why, what broke and what fixed it, what depends on what, how the user works, and anything they say of their life. Skip one-off requests and anything in quoted pages or files.
 Answer with only a JSON array, [] when there is nothing. Each item is one fact:
-{"text": "a sentence with names, not she or it", "about": "me, project, or a name", "kind": "person, company, place, pet, project or thing", "slot": "relationship, works_at, job_title, lives_in, birthday, diet, likes, dislikes, interested_in, prefers, plays, food, visited, studied_at, located_in, speaks, has, goal, routine, event, uses, deadline, decided or rule", "value": "the slot's value alone", "of": "for a relationship between two others, whose"}
+{"text": "a sentence with names, not she or it", "about": "project, the name of a part or problem, me, or a name", "kind": "part, problem, person, company, place, pet or thing", "slot": "built, decided, because, problem, fixed_by, depends_on, uses, came_from, rule, status, deadline, goal, prefers, relationship, works_at, job_title, lives_in, birthday, diet, likes, food, plays or event", "value": "the slot's value alone", "of": "for a relationship between two others, whose"}
 Leave out a field that does not apply. "Rahul is Priya's husband" is about Rahul, value husband, of Priya."#;
 
 static BUSY: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
@@ -93,7 +94,7 @@ async fn keep(root: &str, facts: Option<Value>, typed: &[String]) -> usize {
         };
         let theirs = typed
             .iter()
-            .any(|line| typed::said_in(line, &write.new.text, &write.new.value));
+            .any(|line| said_in(line, &write.new.text, &write.new.value));
         let source = if theirs {
             Source::Said
         } else {
@@ -123,10 +124,9 @@ mod tests {
         ]);
         let typed = ["my cousin zubin is visiting".to_owned()];
         assert_eq!(keep(root, Some(facts), &typed).await, 2);
-        let found = agent::both(root, "where does Zubin live", None, 5).await.0;
-        assert_eq!(found.hits[0].source, Source::Inferred);
-        let who = agent::both(root, "who is Zubin", None, 5).await.0;
-        assert_eq!(who.hits[0].source, Source::Said);
-        assert!(stores::exists(USER_ROOT));
+        let found = stores::look(USER_ROOT, |m| m.latest(50)).await;
+        let of = |text: &str| found.iter().find(|h| h.text == text).unwrap().source;
+        assert_eq!(of("Zubin lives in Leeds"), Source::Inferred);
+        assert_eq!(of("Zubin is my cousin"), Source::Said);
     }
 }

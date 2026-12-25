@@ -328,7 +328,7 @@ const PROVIDER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 
 /// Providers whose model lists are fetched live, and how.
 const PROVIDERS: &[&str] = &[
-    "anthropic", "google", "openai", "mistral", "groq", "xai", "deepseek", "together", "fireworks", "openrouter", "cerebras", "nvidia-nim", "nebius",
+    "anthropic", "google", "openai", "mistral", "groq", "xai", "deepseek", "together", "fireworks", "openrouter", "cerebras", "nvidia-nim", "nebius", "sarvam",
 ];
 
 async fn fetch_one(auth: &AuthState, provider: &str) -> Vec<DiscoveredModel> {
@@ -347,6 +347,7 @@ async fn fetch_one(auth: &AuthState, provider: &str) -> Vec<DiscoveredModel> {
             "openrouter" => fetch_openai_style("https://openrouter.ai/api/v1", &key, "openrouter", "openai-chat", &[]).await,
             "cerebras" => fetch_openai_style("https://api.cerebras.ai/v1", &key, "cerebras", "openai-chat", &[]).await,
             "nvidia-nim" => fetch_openai_style("https://integrate.api.nvidia.com/v1", &key, "nvidia-nim", "openai-chat", &[]).await,
+            "sarvam" => fetch_openai_style(&std::env::var("VIV_SARVAM_URL").unwrap_or_else(|_| "https://api.sarvam.ai/v2".to_owned()), &key, "sarvam", "openai-chat", &[]).await,
             // Nebius Token Factory lists the models the account can use,
             // Nemotron tiers included; ids come from here, never hard-coded.
             "nebius" => fetch_openai_style("https://api.tokenfactory.nebius.com/v1", &key, "nebius", "openai-chat", &[]).await,

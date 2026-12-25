@@ -1,7 +1,7 @@
 //! What a worker remembers between runs, under `~/.viv/superbot`: outside the folders jobs work in, so no job can
 //! change it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -10,10 +10,14 @@ const DAY: u64 = 24 * 60 * 60 * 1000;
 /// An order older than this is not done. What was done is remembered for a day longer, so none is done twice.
 const OLDEST: u64 = 7 * DAY;
 
-/// Whether this computer does jobs, and its name to the service.
+/// Whether this computer does jobs, and its name to the service. Being signed in is enough: only the person's own `off`
+/// keeps it from them.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub(super) struct Switch {
-    pub on: bool,
+    /// Not the `on` of earlier versions: that said `false` for everybody who had never chosen.
+    #[serde(default)]
+    pub off: bool,
+    #[serde(default)]
     pub id: String,
 }
 
@@ -35,9 +39,12 @@ pub(super) struct State {
     /// When the keys last unpacked were left with the service.
     #[serde(default)]
     pub parcel_at: u64,
+    /// The phones that gave work here before.
+    #[serde(default)]
+    pub known: BTreeSet<String>,
 }
 
-fn load<T: Default + serde::de::DeserializeOwned>(name: &str) -> T {
+pub(super) fn load<T: Default + serde::de::DeserializeOwned>(name: &str) -> T {
     super::home()
         .ok()
         .and_then(|h| std::fs::read(h.join(name)).ok())
@@ -45,7 +52,7 @@ fn load<T: Default + serde::de::DeserializeOwned>(name: &str) -> T {
         .unwrap_or_default()
 }
 
-fn save(name: &str, value: &impl Serialize) -> Result<(), String> {
+pub(super) fn save(name: &str, value: &impl Serialize) -> Result<(), String> {
     let path: PathBuf = super::home()?.join(name);
     vivianne_ai::paths::write_json_atomic(&path, value)
 }

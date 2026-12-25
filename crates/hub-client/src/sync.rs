@@ -60,6 +60,10 @@ pub struct State {
 struct Seen {
     rev: u64,
     hash: String,
+    /// For one that came from another device: where that device says it lives, or `Null`. It goes back with it, so
+    /// changing a phone's conversation here does not make it this computer's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    home: Option<Value>,
 }
 
 /// What one sync did.
@@ -107,6 +111,8 @@ fn portable(thread: &Value) -> Value {
     if let Some(fields) = out.as_object_mut() {
         fields.insert("workspace".to_owned(), json!(""));
         fields.insert("mode".to_owned(), json!("ask"));
+        // Where it lives is said anew by whoever sends it.
+        fields.remove("home");
     }
     if let Some(history) = out.get_mut("history").and_then(Value::as_array_mut) {
         for message in history.iter_mut().filter_map(Value::as_object_mut) {
@@ -180,6 +186,11 @@ pub trait Local: Sync {
     fn lease(&self, id: &str) -> Option<Box<dyn Any + Send>>;
     /// The folder a thread new to this device works in.
     fn workspace(&self) -> String;
+    /// Where a thread lives, for a phone to send the next message there: this computer's id and name, and the name of
+    /// its folder. `Null`: it is not said.
+    fn home(&self, _thread: &Value) -> Value {
+        Value::Null
+    }
     /// A name for a copy, unused on any device.
     fn new_id(&self) -> String;
 }
@@ -277,6 +288,7 @@ impl<T: Transport> Client<T> {
             ));
             return;
         };
+        let home = incoming.get("home").cloned().unwrap_or(Value::Null);
         incoming = portable(&incoming);
         incoming["id"] = json!(id);
         if !incoming["parent"]["thread"].as_str().is_none_or(plain_id) {
@@ -309,6 +321,7 @@ impl<T: Transport> Client<T> {
                     rev: fetched.rev,
                     // What the store kept, which may not be all that was given.
                     hash: hash(&device.load(id).unwrap_or(incoming)),
+                    home: Some(home),
                 };
                 state.threads.insert(id.to_owned(), seen);
                 report.pulled.push(id.to_owned());
@@ -351,7 +364,13 @@ impl<T: Transport> Client<T> {
             return;
         }
         let base = seen.map_or(0, |s| s.rev);
-        let body = packed(&portable(&thread).to_string()).unwrap_or_default();
+        let mut sent = portable(&thread);
+        let came = seen.and_then(|s| s.home.clone());
+        let home = came.clone().unwrap_or_else(|| device.home(&thread));
+        if !home.is_null() {
+            sent["home"] = home;
+        }
+        let body = packed(&sent.to_string()).unwrap_or_default();
         if body.is_empty() || body.len() > MOST_BYTES {
             report
                 .skipped
@@ -367,6 +386,7 @@ impl<T: Transport> Client<T> {
                 let seen = Seen {
                     rev: written.rev,
                     hash: now,
+                    home: came,
                 };
                 state.threads.insert(id.to_owned(), seen);
                 report.pushed.push(id.to_owned());

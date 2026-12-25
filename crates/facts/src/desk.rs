@@ -6,8 +6,8 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::facts::when;
 use crate::facts::{About, Answer, Ask, Gap, Hit, Kept, Memory, NewNote, Note, Source};
+use crate::facts::{ids, when};
 use crate::shape::{self, Whose, Write as Checked};
 use crate::words;
 
@@ -31,7 +31,7 @@ const LEARNED: usize = 20;
 type Sql<T> = rusqlite::Result<T>;
 
 /// What the person did lately, which is what makes a fact theirs.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Heard {
     /// What they typed or said, oldest first.
     #[serde(default)]
@@ -472,7 +472,7 @@ pub fn note(m: &Memory, thread: Option<&str>, asked: &str, result: &str) -> Sql<
         return Ok(false);
     }
     m.note_down(&NewNote {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: ids::id(&["note", &parts.join(". ")]),
         thread: thread.map(str::to_owned),
         asked: head(asked, 2_000),
         text: parts.join(". "),

@@ -1,6 +1,7 @@
 //! The memory itself, the same code on a computer and in the account service. See README.md.
 
 // Its patterns are fixed, and a test compiles them all.
+pub mod deeds;
 #[allow(clippy::expect_used)]
 pub mod defense;
 pub mod desk;

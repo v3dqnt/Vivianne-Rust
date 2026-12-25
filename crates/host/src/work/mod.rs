@@ -1,9 +1,13 @@
 //! Jobs from the person's phone, done on this computer (`docs/plans/phone-jobs.md`). The computer calls out for them;
-//! nothing here listens. Off until the person turns it on, and nothing is done for a phone without the pairing code.
+//! nothing here listens. Being signed in turns it on, the person can turn it off, and nothing is done that a phone
+//! signed in to the same account did not sign.
 
 mod folder;
+mod going;
 mod job;
+mod keys;
 mod parcel;
+mod rented;
 mod secrets;
 mod state;
 mod telling;
@@ -16,11 +20,11 @@ use std::time::{Duration, Instant};
 
 use tokio::runtime::Runtime;
 use vivianne_hub_client::{Client, Error, Transport};
-use vivianne_projects::jobs::{Model, Next, Seat};
+use vivianne_projects::jobs::{Device, Model, Next, Seat};
 use vivianne_providers::acp;
 
 pub use job::MakeAgent;
-pub use secrets::{code, keep, new_code, shown};
+pub use rented::settle;
 
 use crate::chat::models::{self, ModelChoice};
 use state::{State, Switch};
@@ -39,21 +43,26 @@ fn home() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Whether a conversation's folder is one a job from the phone was given.
+pub(crate) fn is_job_folder(folder: &str) -> bool {
+    home().is_ok_and(|home| std::path::Path::new(folder).starts_with(home.join("jobs")))
+}
+
 #[must_use]
 pub fn is_on() -> bool {
-    Switch::load().on
+    !Switch::load().off
 }
 
 /// # Errors
 /// The switch cannot be written.
 pub fn turn(on: bool) -> Result<(), String> {
     let mut switch = Switch::load();
-    switch.on = on;
+    switch.off = !on;
     switch.save()
 }
 
 /// This computer's id to the service, made the first time.
-fn id() -> Result<String, String> {
+pub(crate) fn id() -> Result<String, String> {
     let mut switch = Switch::load();
     if switch.id.is_empty() {
         switch.id = uuid::Uuid::new_v4().to_string();
@@ -62,7 +71,7 @@ fn id() -> Result<String, String> {
     Ok(switch.id)
 }
 
-fn computer_name() -> String {
+pub(crate) fn computer_name() -> String {
     ["COMPUTERNAME", "HOSTNAME"]
         .iter()
         .find_map(|k| std::env::var(k).ok())
@@ -128,7 +137,11 @@ pub struct Setup {
     pub runtime: Arc<Runtime>,
     /// A cloud machine: it takes only what no computer of the person's that is on could do, and is sent its keys.
     pub cloud: bool,
+    /// A machine rented for one person ends after this long with nothing to do. It has its keys already.
+    pub leave_after: Option<Duration>,
     pub make: MakeAgent,
+    /// The window's app, so an open conversation shows what the phone added to it.
+    pub app: Option<Arc<crate::app::App>>,
     /// The models, when they are not to be looked up.
     pub seats: Option<Vec<Seat>>,
     /// Asked before each call; `false` ends it.
@@ -151,7 +164,9 @@ impl Setup {
         Self {
             runtime,
             cloud,
+            leave_after: None,
             make: Arc::new(job::chosen_agent),
+            app: None,
             seats: None,
             go_on: Box::new(|| true),
             say: Box::new(|text| vivianne_core::debuglog::log("work", text)),
@@ -174,8 +189,7 @@ pub async fn run<T: Transport + Clone + 'static>(
         computer_name(),
         uuid::Uuid::new_v4().simple().to_string(),
     );
-    let lock = setup
-        .cloud
+    let lock = (setup.cloud && setup.leave_after.is_none())
         .then(parcel::Lock::of_this_machine)
         .transpose()?;
     if let Some(lock) = &lock {
@@ -187,24 +201,34 @@ pub async fn run<T: Transport + Clone + 'static>(
     let (mut sent, mut looked): (Option<Vec<Seat>>, Option<Instant>) = (None, None);
     let mut fresh: Option<Vec<Seat>> = setup.seats.clone();
     let mut busy_at: Option<Instant> = None;
+    let began = Instant::now();
     // Looked up beside the loop: a provider that is slow to answer must not make this computer look off.
     let (found, mut finding) = tokio::sync::mpsc::unbounded_channel();
     let mut away = false;
-    while (setup.go_on)() {
+    while (setup.go_on)()
+        && setup
+            .leave_after
+            .is_none_or(|most| busy_at.unwrap_or(began).elapsed() < most)
+    {
         if setup.seats.is_none() && looked.is_none_or(|at| at.elapsed() >= MODELS_EVERY) {
-            let found = found.clone();
-            tokio::spawn(async move { found.send(seats().await) });
+            let (found, client) = (found.clone(), client.clone());
+            let rented = setup.leave_after.is_some();
+            tokio::spawn(async move {
+                // A service that keeps no keys, or is away, changes nothing here.
+                if !rented && keys::take(&client).await == Ok(true) {
+                    vivianne_ai::host::discover_models(true).await;
+                }
+                found.send(seats().await)
+            });
             looked = Some(Instant::now());
         }
         while let Ok(list) = finding.try_recv() {
             fresh = Some(list);
         }
-        let code = code().await;
         let next = Next {
             name: name.clone(),
             cloud: setup.cloud,
             lease: lease.clone(),
-            only_here: code.is_none(),
             seats: fresh.clone().filter(|list| sent.as_ref() != Some(list)),
             key: lock.as_ref().map(parcel::Lock::public_text),
             ..Next::default()
@@ -223,25 +247,25 @@ pub async fn run<T: Transport + Clone + 'static>(
                 {
                     (setup.say)(
                         &match take_keys(&client, &worker, lock, reply.parcel_at).await {
-                            Ok(n) => format!("Took {n} provider keys and the pairing code."),
+                            Ok(n) => format!("Took {n} provider keys."),
                             Err(why) => why,
                         },
                     );
                     looked = None;
                     continue;
                 }
-                if let (Some(new), Some(code)) = (reply.job, code) {
+                if let Some(new) = reply.job {
                     let bench = Arc::new(job::Bench {
                         client: client.clone(),
                         worker: worker.clone(),
                         name: name.clone(),
                         cloud: setup.cloud,
                         lease: lease.clone(),
-                        code,
+                        app: setup.app.clone(),
                         runtime: setup.runtime.clone(),
                         make: setup.make.clone(),
                     });
-                    bench.work(&new).await;
+                    bench.work(&new, &reply.devices).await;
                     busy_at = Some(Instant::now());
                     // An agent that ran for the first time has said which models it has.
                     looked = None;
@@ -284,18 +308,15 @@ async fn take_keys<T: Transport>(
     Ok(contents.keys.len())
 }
 
-/// Seals this computer's provider keys and pairing code for the cloud machine that printed `typed`. What was shared.
+/// Seals this computer's provider keys for the cloud machine that printed `typed`. What was shared.
 ///
 /// # Errors
-/// This computer has no pairing code, no such machine is there, or the service refused.
+/// No such machine is there, there are no keys, or the service refused.
 pub async fn share_keys<T: Transport>(
     client: &Client<T>,
     typed: &str,
 ) -> Result<(String, Vec<String>), String> {
     let typed = parcel::Typed::read(typed)?;
-    let code = code()
-        .await
-        .ok_or("Pair your phone first: `viv work pair`.")?;
     let machine = client
         .workers()
         .await
@@ -317,7 +338,7 @@ pub async fn share_keys<T: Transport>(
         return Err("There are no provider keys saved on this computer to share.".to_owned());
     }
     let names = keys.keys().cloned().collect();
-    let sealed = typed.seal(&machine.key, &parcel::Contents { code, keys })?;
+    let sealed = typed.seal(&machine.key, &parcel::Contents { keys })?;
     client
         .put_parcel(&machine.id, &machine.key, &sealed)
         .await
@@ -325,22 +346,43 @@ pub async fn share_keys<T: Transport>(
     Ok((machine.name, names))
 }
 
+/// Somebody signed out here: what their account put on this computer goes.
+pub(crate) async fn signed_out() {
+    if let Err(why) = keys::leave().await {
+        vivianne_core::debuglog::log("work", why);
+    }
+}
+
+/// The phones that may give this computer work: every one signed in to the account that was not removed.
+///
+/// # Errors
+/// The service refused or did not answer.
+pub async fn phones<T: Transport>(client: &Client<T>) -> Result<Vec<Device>, String> {
+    client.devices().await.map_err(|e| e.to_string())
+}
+
 /// Does jobs while the switch is on, for as long as the app runs.
-pub fn start(app: &crate::app::App) {
-    let runtime = app.runtime();
+pub fn start(app: &Arc<crate::app::App>) {
+    let (runtime, app) = (app.runtime(), app.clone());
     runtime.clone().spawn(async move {
+        let mut told = String::new();
         loop {
             if is_on() {
                 let done = match crate::sync::client().await {
                     Ok(client) => {
                         let mut setup = Setup::new(runtime.clone(), false);
                         setup.go_on = Box::new(is_on);
+                        setup.app = Some(app.clone());
                         run(client, setup).await
                     }
                     Err(why) => Err(why),
                 };
                 if let Err(why) = done {
-                    vivianne_core::debuglog::log("work", why);
+                    // Nobody signed in is the usual one, and is said once.
+                    if told != why {
+                        vivianne_core::debuglog::log("work", &why);
+                        told = why;
+                    }
                     tokio::time::sleep(Duration::from_mins(1)).await;
                 }
             }

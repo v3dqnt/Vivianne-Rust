@@ -1,4 +1,4 @@
-//! `viv sync`: saved conversations kept the same on a person's devices (`vivianne_hub_client::sync`). Off until
+//! `viv sync`: saved conversations and memories kept the same on a person's devices (`vivianne_hub_client::sync`). Off until
 //! turned on, and only the user can turn it on: the switch lives in `~/.viv`, which no repository writes.
 
 use vivianne_host::sync;
@@ -41,7 +41,8 @@ pub(crate) async fn run(args: &[String]) -> Result<(), String> {
                 "Sync is on. Conversations you have from now on are sent, with everything in them, tool output\n\
                  included, to your account on the service, where whoever runs it can read them.\n\
                  Tokens and cost per day and model are sent too.\n\
-                 `viv sync all` sends the older ones too."
+                 What Vivianne remembers of you, and of the projects where memory is on, is kept there as well.\n\
+                 `viv sync all` sends the older conversations too."
             );
         }
         ["off"] => {

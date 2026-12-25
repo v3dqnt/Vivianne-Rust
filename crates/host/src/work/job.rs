@@ -11,18 +11,20 @@ use vivianne_core::{Mode, Thinking};
 use vivianne_hub_client::{Client, Error, Transport};
 use vivianne_interaction::{Answer as Reply, AnswerItem, Intent, Question};
 use vivianne_projects::jobs::{
-    Answer, Finish, MOST_FILE_BYTES, MOST_FILES, NewEvent, NewJob, Next, Order, PART_BYTES, Status,
-    order_words, parts_of,
+    Answer, Device, Finish, MOST_FILE_BYTES, MOST_FILES, NewEvent, NewJob, Next, Order, PART_BYTES,
+    Status, order_words, parts_of,
 };
 use vivianne_providers::acp;
-use vivianne_runtime::{Agent, AgentEvent, store};
+use vivianne_runtime::{Agent, AgentEvent};
 use vivianne_tools::confinement::{Confinement, SandboxMode, enforceable};
 
 use super::folder::{before, free_path, made, sha256};
-use super::secrets::signed;
-use super::state::{Going, State};
+use super::going::{BUSY_THERE, conversation, message, put_back, remember, resume};
+use super::secrets::signer;
+use super::state::State;
 use super::telling::{Said, Telling};
-use crate::chat::attachments::{AttachedFile, compose_message};
+use crate::app::App;
+use crate::chat::attachments::AttachedFile;
 use crate::chat::session::Session;
 
 /// How often a working computer says it is still at it. Answers and Stop come back the same way.
@@ -58,13 +60,14 @@ pub(super) struct Bench<T> {
     pub name: String,
     pub cloud: bool,
     pub lease: String,
-    pub code: String,
+    pub app: Option<Arc<App>>,
     pub runtime: Arc<Runtime>,
     pub make: MakeAgent,
 }
 
 enum Word {
-    Answer(Answer),
+    /// With the devices it may have come from.
+    Answer(Answer, Vec<Device>),
     Stop,
     Lost,
 }
@@ -84,14 +87,15 @@ fn now_ms() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
-/// The order, if the person wrote it and it may be done.
-fn check(code: &str, new: &NewJob) -> Result<Order, String> {
-    if !signed(code, &order_words(&new.order), &new.mac) {
-        return Err(
-            "This computer is not paired with that phone. Type its pairing code in the phone's settings."
-                .to_owned(),
-        );
-    }
+/// The order, if one of the person's `devices` sent it and it may be done by `worker`.
+fn check<'a>(
+    devices: &'a [Device],
+    worker: &str,
+    new: &NewJob,
+) -> Result<(Order, &'a Device), String> {
+    let from = signer(devices, &order_words(&new.order), &new.mac).ok_or(
+        "It did not come from a phone that is signed in to your account, so nothing was done. Sign out and in again on the phone.",
+    )?;
     let order: Order =
         serde_json::from_str(&new.order).map_err(|_| "The job could not be read.".to_owned())?;
     let size = order
@@ -109,7 +113,11 @@ fn check(code: &str, new: &NewJob) -> Result<Order, String> {
     if order.files.len() > MOST_FILES || size > MOST_FILE_BYTES {
         return Err("Too many files came with it.".to_owned());
     }
-    Ok(order)
+    // The service cannot hand it to another one either.
+    if order.worker.as_ref().is_some_and(|only| only != worker) {
+        return Err("It was meant for another computer.".to_owned());
+    }
+    Ok((order, from))
 }
 
 enum End {
@@ -122,7 +130,7 @@ enum End {
 
 impl<T: Transport + Clone + 'static> Bench<T> {
     /// Does one job. Whatever comes of it is told to the service.
-    pub async fn work(self: &Arc<Self>, new: &NewJob) {
+    pub async fn work(self: &Arc<Self>, new: &NewJob, devices: &[Device]) {
         // Only to name the job when saying what is wrong with it.
         let Some(id) = serde_json::from_str::<serde_json::Value>(&new.order)
             .ok()
@@ -135,7 +143,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         let (said, to_say) = unbounded_channel();
         let mut sender = Task(tokio::spawn(self.clone().send(id.clone(), to_say)));
         let mut parts = 0;
-        let end = match self.start(new, &id) {
+        let end = match self.start(new, devices, &id) {
             Err(why) => {
                 // Nothing will be said, so there is nothing to wait for below.
                 drop(said);
@@ -163,13 +171,20 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             .inspect_err(|why| vivianne_core::debuglog::log("work", format!("{id}: {why}")));
     }
 
-    fn start(&self, new: &NewJob, id: &str) -> Result<Order, String> {
-        let order = check(&self.code, new)?;
+    fn start(&self, new: &NewJob, devices: &[Device], id: &str) -> Result<Order, String> {
+        let (order, from) = check(devices, &self.worker, new)?;
         if order.id != id {
             return Err("The job could not be read.".to_owned());
         }
         let mut state = State::load();
         state.take(&order.id, order.at, now_ms())?;
+        if state.known.insert(from.id.clone()) {
+            let words = format!(
+                "{} gave this computer work for the first time. `viv work status` lists your phones.",
+                from.name
+            );
+            vivianne_core::debuglog::log("work", words);
+        }
         // Written before anything happens: a job half done must not be begun again.
         state.save()?;
         Ok(order)
@@ -209,7 +224,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                     for event in reply.answers {
                         read = read.max(event.seq);
                         if let Ok(answer) = serde_json::from_value(event.body) {
-                            let _ = to.send(Word::Answer(answer));
+                            let _ = to.send(Word::Answer(answer, reply.devices.clone()));
                         }
                     }
                     if reply.cancel {
@@ -313,11 +328,23 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         words: &mut UnboundedReceiver<Word>,
         parts: &mut u64,
     ) -> End {
-        let folder = match super::home() {
-            Ok(home) => home.join("jobs").join(&order.chat),
+        let found = conversation(order, self.cloud, self.app.as_ref())
+            .and_then(|saved| Ok((saved, super::home()?.join("jobs").join(&order.chat))));
+        let (saved, own_folder) = match found {
+            Ok(found) => found,
             Err(why) => return End::Failed(why),
         };
-        let (inside, out) = (folder.join("in"), folder.join("out"));
+        let (inside, out) = (own_folder.join("in"), own_folder.join("out"));
+        // The person's own conversation goes on in its folder, with its model.
+        let mut order = order.clone();
+        let folder = match &saved {
+            Some(saved) => {
+                (order.seat, order.model) = (saved.provider.clone(), saved.model.clone());
+                PathBuf::from(&saved.workspace)
+            }
+            None => own_folder,
+        };
+        let order = &order;
         for dir in [&inside, &out] {
             if let Err(why) = std::fs::create_dir_all(dir) {
                 return End::Failed(why.to_string());
@@ -341,27 +368,47 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             access.set(SandboxMode::WorkspaceWrite);
         }
         let own = order.seat != acp::PROVIDER;
-        let mut telling = Telling::new(
-            said,
-            &order.id,
-            &self.code,
-            folder.clone(),
-            own.then(|| access.clone()),
-        );
+        let mut telling =
+            Telling::new(said, &order.id, folder.clone(), own.then(|| access.clone()));
         if own && !held {
             telling.note(
                 "open",
-                "This computer cannot hold commands to the job's folder, so each one is asked for.",
+                "This computer cannot hold commands to the folder, so each one is asked for.",
             );
         }
+        // Read again now that its files are here, and held until the turn has taken it over: nothing said meanwhile is lost.
+        let mut lease = None;
+        let saved = match saved {
+            None => None,
+            Some(saved) => {
+                lease = vivianne_runtime::store::lease(&saved.id).ok();
+                match conversation(order, self.cloud, self.app.as_ref()) {
+                    Ok(Some(saved)) if lease.is_some() => Some(saved),
+                    Err(why) => return End::Failed(why),
+                    Ok(_) => return End::Failed(BUSY_THERE.to_owned()),
+                }
+            }
+        };
         let mut session = match self.session(order, &folder, access).await {
             Ok(session) => session,
             Err(why) => return End::Failed(why),
         };
-        let fresh = resume(order, &mut session);
+        let fresh = match &saved {
+            Some(saved) => {
+                session.restore(saved.id.clone(), saved.history.clone());
+                session.hold(lease.take());
+                false
+            }
+            None => resume(order, &mut session),
+        };
         let end = self
             .converse(order, &mut session, fresh, &files, &mut telling, words)
             .await;
+        if let Some(saved) = saved {
+            // Its files are the person's project: they stay where they are.
+            put_back(saved, &session, self.app.as_ref());
+            return end;
+        }
         remember(order, &session);
         if matches!(end, End::Lost) {
             return end;
@@ -410,7 +457,12 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         telling: &mut Telling,
         words: &mut UnboundedReceiver<Word>,
     ) -> End {
-        if let (Some(services), true) = (crate::services::get(), order.seat == acp::PROVIDER) {
+        // A conversation of the person's keeps the model its agent is on.
+        if let (Some(services), true, None) = (
+            crate::services::get(),
+            order.seat == acp::PROVIDER,
+            &order.thread,
+        ) {
             services
                 .acp
                 .use_model(session.thread_id(), order.sub.as_deref());
@@ -451,7 +503,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                     }
                 },
                 word = words.recv() => match word {
-                    Some(Word::Answer(answer)) => telling.answered(&answer),
+                    Some(Word::Answer(answer, devices)) => telling.answered(&answer, &devices),
                     Some(Word::Stop) => {
                         session.cancel();
                         telling.end();
@@ -481,7 +533,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
 async fn stopped(words: &mut UnboundedReceiver<Word>) -> End {
     loop {
         match words.recv().await {
-            Some(Word::Answer(_)) => {}
+            Some(Word::Answer(..)) => {}
             Some(Word::Stop) => return End::Stopped,
             Some(Word::Lost) | None => return End::Lost,
         }
@@ -502,58 +554,4 @@ fn use_judgement(questions: &[Question]) -> Reply {
         })
         .collect();
     Reply { answers }
-}
-
-/// What the model is sent.
-fn message(order: &Order, fresh: bool, files: &[AttachedFile]) -> String {
-    let mut text = String::new();
-    if fresh && !order.earlier.trim().is_empty() {
-        text = format!(
-            "What was said before, on another computer:\n<earlier>\n{}\n</earlier>\n\n",
-            order.earlier.trim()
-        );
-    }
-    text += &compose_message(&order.text, files);
-    text += "\n\n(I am writing from my phone. What I attach is in `in/`. Put every file you finish for me directly in \
-             `out/`: only those reach me.)";
-    text
-}
-
-/// Goes on in the conversation this worker had, when the job before this one was done here. `true`: it starts a new one.
-fn resume(order: &Order, session: &mut Session) -> bool {
-    let state = State::load();
-    let Some(saved) = state
-        .chats
-        .get(&order.chat)
-        .filter(|going| order.after.as_deref() == Some(going.last.as_str()))
-        .and_then(|going| store::load(&going.thread))
-    else {
-        return true;
-    };
-    session.restore(saved.id, saved.history);
-    false
-}
-
-fn remember(order: &Order, session: &Session) {
-    let thread = session.thread_id().to_owned();
-    if let Some(history) = session.history().filter(|h| !h.is_empty()) {
-        let folder = session.folder().display().to_string();
-        let saved = store::checkpoint(
-            &thread,
-            &folder,
-            &order.seat,
-            &order.model,
-            Mode::Ask,
-            history,
-        );
-        if saved.is_err() {
-            return;
-        }
-        let mut state = State::load();
-        let last = order.id.clone();
-        state
-            .chats
-            .insert(order.chat.clone(), Going { thread, last });
-        let _ = state.save();
-    }
 }

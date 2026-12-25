@@ -1,4 +1,4 @@
-//! Saved conversations kept the same on a person's devices (`vivianne_hub_client::sync`). Off until turned on, and
+//! Saved conversations and memories kept the same on a person's devices (`vivianne_hub_client::{sync, memory}`). Off until turned on, and
 //! only the user can turn it on: the switch lives in `~/.viv`, which no repository writes. `viv sync` and the app
 //! both go through here; the app also does it by itself (see [`start`]).
 
@@ -8,13 +8,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
+use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::Notify;
 use vivianne_ai::inference::usage_store;
+use vivianne_hub_client::memory::Kept;
 use vivianne_hub_client::sync::{Local, Report, State};
 use vivianne_hub_client::usage::Row;
 use vivianne_hub_client::{Client, Error, Http, config};
+use vivianne_memory::sync::{self as shared, List, Part};
 use vivianne_runtime::store::{self, SavedThread};
 
 use crate::app::{App, AppUpdate};
@@ -39,46 +42,54 @@ pub fn start(app: Arc<App>) {
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
-    let runtime = app.runtime();
-    runtime.spawn(async move {
-        let mut failures = 0;
-        let mut reported: Option<Instant> = None;
-        loop {
-            if is_on() {
-                let usage = reported.is_none_or(|at| at.elapsed() >= USAGE_EVERY);
-                let workspace = app.workspace().display().to_string();
-                match sync_now(workspace, Some(app.clone()), false, usage).await {
-                    Ok(report) => {
-                        failures = 0;
-                        for (id, why) in &report.skipped {
-                            vivianne_core::debuglog::log("sync", format!("{id}: {why}"));
-                        }
-                        if usage {
-                            reported = Some(Instant::now());
-                        }
-                        if !report.pulled.is_empty() || !report.kept_both.is_empty() {
-                            app.tell(AppUpdate::Lists);
-                        }
+    app.runtime().spawn(keep(Some(app.clone())));
+}
+
+/// Syncs while the switch is on, for as long as it is polled. `app`: the open window, if there is one.
+pub async fn keep(app: Option<Arc<App>>) {
+    let mut failures = 0;
+    let mut reported: Option<Instant> = None;
+    loop {
+        if is_on() {
+            let usage = reported.is_none_or(|at| at.elapsed() >= USAGE_EVERY);
+            let workspace = match &app {
+                Some(app) => app.workspace().to_path_buf(),
+                None => std::env::current_dir().unwrap_or_default(),
+            };
+            let workspace = workspace.display().to_string();
+            match sync_now(workspace, app.clone(), false, usage).await {
+                Ok(report) => {
+                    failures = 0;
+                    for (id, why) in &report.skipped {
+                        vivianne_core::debuglog::log("sync", format!("{id}: {why}"));
                     }
-                    Err(why) if why == BUSY => {}
-                    Err(why) => {
-                        failures = (failures + 1).min(3);
-                        vivianne_core::debuglog::log("sync", why);
+                    if usage {
+                        reported = Some(Instant::now());
+                    }
+                    if let Some(app) = &app
+                        && !(report.pulled.is_empty() && report.kept_both.is_empty())
+                    {
+                        app.tell(AppUpdate::Lists);
                     }
                 }
-            }
-            // A service that is failing is asked less often, whatever is said meanwhile.
-            let wait = LOOK_EVERY * (1 << failures);
-            if failures > 0 {
-                tokio::time::sleep(wait).await;
-            } else if tokio::time::timeout(wait, REPLY_SAVED.notified())
-                .await
-                .is_ok()
-            {
-                tokio::time::sleep(AFTER_A_REPLY).await;
+                Err(why) if why == BUSY => {}
+                Err(why) => {
+                    failures = (failures + 1).min(3);
+                    vivianne_core::debuglog::log("sync", why);
+                }
             }
         }
-    });
+        // A service that is failing is asked less often, whatever is said meanwhile.
+        let wait = LOOK_EVERY * (1 << failures);
+        if failures > 0 {
+            tokio::time::sleep(wait).await;
+        } else if tokio::time::timeout(wait, REPLY_SAVED.notified())
+            .await
+            .is_ok()
+        {
+            tokio::time::sleep(AFTER_A_REPLY).await;
+        }
+    }
 }
 
 #[must_use]
@@ -93,6 +104,7 @@ pub fn turn_on() -> Result<(), String> {
     if !switch.on {
         (switch.on, switch.since) = (true, store::now());
     }
+    switch.memory = true;
     if switch.device.is_empty() {
         switch.device = uuid::Uuid::new_v4().to_string();
     }
@@ -123,6 +135,8 @@ impl Local for Threads {
     fn ids(&self) -> Vec<String> {
         store::list_everywhere()
             .into_iter()
+            // What the phone gave this computer is in the phone's own conversation already.
+            .filter(|(folder, _)| !crate::work::is_job_folder(folder))
             .map(|(_, thread)| thread.id)
             .collect()
     }
@@ -153,8 +167,62 @@ impl Local for Threads {
     fn workspace(&self) -> String {
         self.workspace.clone()
     }
+    fn home(&self, thread: &Value) -> Value {
+        let folder = thread["workspace"].as_str().unwrap_or_default();
+        let folder = std::path::Path::new(folder).file_name();
+        match (crate::work::id(), folder) {
+            (Ok(worker), Some(folder)) => serde_json::json!({
+                "worker": worker,
+                "name": crate::work::computer_name(),
+                "folder": folder.to_string_lossy(),
+            }),
+            _ => Value::Null,
+        }
+    }
     fn new_id(&self) -> String {
         uuid::Uuid::new_v4().to_string()
+    }
+}
+
+struct Shared(Part);
+
+#[async_trait]
+impl Kept for Shared {
+    type List = List;
+    fn part(&self) -> &'static str {
+        self.0.name()
+    }
+    async fn join(&self) -> Result<(), String> {
+        shared::join(self.0).await
+    }
+    async fn next(&self) -> Result<Option<List>, String> {
+        shared::next(self.0).await
+    }
+    async fn sent(&self, list: List, replies: Vec<Value>) -> Result<(), String> {
+        shared::sent(self.0, list, replies).await
+    }
+    async fn held(&self) -> Result<u64, String> {
+        shared::held(self.0).await
+    }
+    async fn take(&self, packed: Vec<u8>, rev: u64) -> Result<bool, String> {
+        shared::take(self.0, packed, rev).await
+    }
+}
+
+/// Empties the person's memory in their account, when it is kept there: erased here alone, it would come back.
+///
+/// # Errors
+/// The service did not do it. Nothing should be erased here either then.
+pub(crate) async fn erase_life() -> Result<(), String> {
+    let switch = Switch::load();
+    if !switch.on || !switch.memory {
+        return Ok(());
+    }
+    match client().await?.erase_memory(Part::Life.name()).await {
+        Ok(()) | Err(Error::NotFound) => Ok(()),
+        Err(why) => Err(format!(
+            "Nothing was erased, because your account could not be reached: {why}"
+        )),
     }
 }
 
@@ -167,6 +235,9 @@ fn file(name: &str) -> Result<PathBuf, String> {
 struct Switch {
     on: bool,
     since: u64,
+    /// Memories too. Not for those who turned sync on before it covered them, until they turn it on again.
+    #[serde(default)]
+    memory: bool,
     /// What this device's usage is filed under.
     #[serde(default)]
     device: String,
@@ -231,9 +302,21 @@ pub async fn sync_now(
     (state.on, state.since) = (true, switch.since);
     let client = client().await?;
     let threads = Threads { workspace, app };
-    let done = client.sync(&threads, &mut state, all).await;
+    let mut done = client.sync(&threads, &mut state, all).await;
     // What did go through is remembered even when the rest failed.
     state.save(&path)?;
+    if let (Ok(report), true) = (&mut done, switch.memory) {
+        for part in Part::ALL {
+            match client.sync_memory(&Shared(part)).await {
+                // A service without it yet.
+                Ok(_) | Err(Error::NotFound) => {}
+                Err(why) => {
+                    let name = format!("{} memory", part.name());
+                    report.skipped.push((name, why.to_string()));
+                }
+            }
+        }
+    }
     if usage && done.is_ok() {
         report_usage(&client, &switch, all)
             .await

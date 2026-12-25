@@ -5,7 +5,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::json;
-use vivianne_projects::jobs::{Finish, NewEvent, Next, NextReply, Part};
+use vivianne_projects::jobs::{Device, Finish, NewEvent, Next, NextReply, Part};
 
 use crate::{Client, Error, Request, Transport, segment};
 
@@ -27,6 +27,27 @@ struct All {
 }
 
 #[derive(Deserialize)]
+struct Devices {
+    devices: Vec<Device>,
+}
+
+/// A provider key the account keeps. `key` is missing when it is the one asked with, or was removed.
+#[derive(Deserialize)]
+pub struct Key {
+    pub rev: u64,
+    #[serde(default)]
+    pub key: Option<String>,
+}
+
+impl std::fmt::Debug for Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Key")
+            .field("rev", &self.rev)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Deserialize)]
 struct Bytes {
     body: String,
 }
@@ -45,6 +66,33 @@ impl<T: Transport> Client<T> {
             .call(Request::get("/v1/workers".to_owned()), true)
             .await?;
         Ok(all.workers)
+    }
+
+    /// A rented machine, saying it has nothing more to do: the service ends it.
+    pub async fn cloud_sleep(&self) -> Result<(), Error> {
+        let done: Result<IgnoredAny, _> = self
+            .call(Request::post("/v1/cloud/sleep".to_owned(), json!({})), true)
+            .await;
+        done.map(drop)
+    }
+
+    pub async fn devices(&self) -> Result<Vec<Device>, Error> {
+        let all: Devices = self
+            .call(Request::get("/v1/devices".to_owned()), true)
+            .await?;
+        Ok(all.devices)
+    }
+
+    /// Nothing that phone signs counts any more.
+    pub async fn forget_device(&self, id: &str) -> Result<(), Error> {
+        let path = format!("/v1/devices/{}", segment(id));
+        self.done(Request::delete(path)).await
+    }
+
+    /// The account's key for `provider`, if it is another than revision `have`.
+    pub async fn provider_key(&self, provider: &str, have: u64) -> Result<Key, Error> {
+        let path = format!("/v1/keys/{}?have={have}", segment(provider));
+        self.call(Request::get(path), true).await
     }
 
     /// A worker's regular call: it is here, it keeps its job, or it is given one.

@@ -180,12 +180,12 @@ Output: `{"ready":true}` once, `{"opened":id}`, `{"thread":id,"update":{"kind":.
 
 `viv work` does jobs sent from the phone, on this computer, until Ctrl+C or `SIGTERM`. It calls out to the service and opens no listener. `viv work --cloud` does the same on a cloud machine, which takes only jobs no computer of the person's that is on could do.
 
-- `on|off|status`: whether the open desktop app does them too. Off until `on`.
-- `pair [--new|--enter]`: shows the pairing code, `--new` makes another, `--enter` reads one from standard input (for a second computer). An order without this code's signature is refused.
-- `share-keys <code>`: seals this computer's saved provider keys (never subscription sign-ins) and the pairing code for the cloud machine that printed `<code>`.
+- `on|off`: whether the open desktop app does them too. On for whoever is signed in, until `off`.
+- `status`: whether jobs are taken, and the phones that may give them: every one signed in to the account. `forget <phone>`: nothing that phone signs is done any more.
+- `share-keys <code>`: seals this computer's saved provider keys (never subscription sign-ins) for the cloud machine that printed `<code>`.
 - `export-sign-in <file>`: writes the sign-in to a new file, for a cloud machine's `agent/auth.json`.
 
-Each job works in `~/.viv/superbot/jobs/<conversation>/` (`in/`, `out/`), with the model the person chose and no other, in Ask mode, held to that folder where the computer can do that. State: `~/.viv/superbot/worker.json`, `state.json`, and with `VIV_HOME` set or no keychain `pairing` and `box-key`. One worker per `~/.viv`.
+Each job works in `~/.viv/superbot/jobs/<conversation>/` (`in/`, `out/`), with the model the person chose and no other, in Ask mode, held to that folder where the computer can do that. State: `~/.viv/superbot/worker.json`, `state.json`, `keys.json` (which key the account last put here, as a hash), and with `VIV_HOME` set or no keychain `box-key`. One worker per `~/.viv`.
 
 ## Change-recording settings
 `max_changed_files` (500), `max_changed_file_bytes` (2097152), `change_diff_timeout_ms` (100), `change_git_timeout_ms` (30000), `change_git_output_max_bytes` (8388608). Environment: `VIV_MAX_CHANGED_FILES`, `VIV_MAX_CHANGED_FILE_BYTES`, `VIV_CHANGE_DIFF_TIMEOUT_MS`, `VIV_CHANGE_GIT_TIMEOUT_MS`, `VIV_CHANGE_GIT_OUTPUT_MAX_BYTES`. Layers: environment, `settings.json` (workspace then top level), default; `.viv.json` cannot set them (R4.4). A value of 0 is raised to 1. Listed by `viv config list --show-origin`.

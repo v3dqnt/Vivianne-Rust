@@ -8,6 +8,9 @@ use vivianne_ai::host::ModelRef;
 /// Stands for the person's own memory, which goes with them into every project.
 pub const USER_ROOT: &str = "<user>";
 
+/// Stands for the memory of all projects together, for coding agents.
+pub(crate) const CODE_ROOT: &str = "<code>";
+
 /// A project's switches (`state.json` beside its memory). Off until the person turns memory on.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +44,9 @@ pub(crate) fn dir(root: &str) -> PathBuf {
         if root == USER_ROOT {
             return home.join("user-memory");
         }
+        if root == CODE_ROOT {
+            return home.join("code-memory");
+        }
         crate::paths::project_memory_dir_in(&home.join("projects"), Path::new(root), &|_| false)
     }
     #[cfg(not(test))]
@@ -51,6 +57,9 @@ pub(crate) fn dir(root: &str) -> PathBuf {
         static PLACES: LazyLock<Mutex<HashMap<String, PathBuf>>> = LazyLock::new(Default::default);
         if root == USER_ROOT {
             return vivianne_ai::paths::viv_home_path(&["user-memory"]);
+        }
+        if root == CODE_ROOT {
+            return vivianne_ai::paths::viv_home_path(&["code-memory"]);
         }
         PLACES
             .lock()

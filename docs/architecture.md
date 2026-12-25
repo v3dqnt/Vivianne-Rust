@@ -63,7 +63,7 @@ This is the graph `scripts/check-boundaries.sh` enforces. An arrow means "may de
 graph TD
   cli --> hub-client & host & remote & runtime & providers & tools & core & ai & attachments & interaction & app-api & lab
   remote --> runtime & providers & tools & core & ai & memory & app-api
-  memory --> tools & core & ai
+  memory --> tools & facts & core & ai
   multiplayer --> tools & core & ai
   tools --> pointer & pointer-win & sandbox & git
   git --> sandbox

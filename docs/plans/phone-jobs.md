@@ -13,7 +13,7 @@ The worker calls out; nothing listens on the PC.
 
 ## Pieces
 
-- **Worker:** `host::work`, a loop the desktop app runs while its switch is on (off by default). `viv work` is the same
+- **Worker:** `host::work`, a loop the desktop app runs while somebody is signed in, unless they turned it off (`viv work off`). `viv work` is the same
   loop with no window, for the cloud. A lock file keeps two from running on one computer.
 - **Seen:** every 15 seconds while idle, 3 while it works. The list of models (names only) goes when it changed.
 - **Job:** `uploading → queued → running → done | failed | cancelled`. The phone chooses the id and submits once every
@@ -25,21 +25,30 @@ The worker calls out; nothing listens on the PC.
 
 ## Trust
 
-The service carries jobs but may not start one. `viv work pair` makes a 128-bit code, kept in the keychain and typed
-into the phone once.
+Being signed in to the same account pairs a phone with a computer; there is no code. Each phone makes an Ed25519 key of its
+own, keeps the secret half in its secure store and puts the public half in the account (`PUT /v1/devices/{id}`). The
+service gives a worker those public halves (`devices`) with each job and with each answer.
 
-- A job is sent as the exact text of the order plus `HMAC-SHA256(code, "viv-job\n" + order)`. The order names the job,
-  the words, the model, and each file's size and SHA-256. The worker acts on the order alone, does each id once, and refuses one more than 7 days old. (Each computer remembers what it did
-  itself, so within that week the service could give the same order to a second one.)
+- A job is sent as the exact text of the order plus `mac`: `<device id>.<signature of "viv-job\n" + order>`. The order
+  names the job, the words, the model, and each file's size and SHA-256. The worker acts on the order alone, does each id
+  once, and refuses one more than 7 days old. An order that names a `worker` is done by that one only, and the worker
+  checks that itself. (Each computer remembers what it did itself, so within that week the service could give any other
+  order to a second one.)
 - An answer is signed too, together with what the person was shown:
-  `HMAC-SHA256(code, "viv-answer\n<job>\n<question>\n<allow|always|refuse>\n<title>\n<detail>\n<always>")`. So the service
-  cannot show one question and get a yes to another.
+  `"viv-answer\n<job>\n<question>\n<allow|always|refuse>\n<title>\n<detail>\n<always>"`. So the service cannot show one
+  question and get a yes to another.
+- A device id keeps its first key, and a removed one never comes back. `viv work status` lists the phones and
+  `viv work forget <id>` removes one; a phone's first job is written to the log.
+- **What this does not stop:** the service says which phones are the person's. So whoever runs it, or gets into the
+  account, can add a phone and give the person's computers work. Until 2026-12-25 a code typed by hand prevented that; it
+  was given up so that signing in is all there is to do. What remains is Ask mode and its questions (which the added phone
+  would also answer), the folder the commands are held to, and `viv work off`.
 - A question shows everything it is about, or is not asked: a command over 4,000 characters, or a request that does not
   say what it is for, is refused and the person is told. Only a file's own words may be cut, after everything else, and
   never for a file that decides what runs next. A coding agent's question carries the call it asked about; when the
   agent sent only a description, the phone says so. "Always" covers what follows without showing it, and for a coding
   agent that is everything it asks for in that job.
-- Unsigned: stopping a job, and what comes back. So the service could stop or misreport a job, never start one. It can
+- Unsigned: stopping a job, and what comes back. So the service could stop or misreport a job. It can
   read what passes through it; nothing here is end-to-end encrypted.
 
 ## Who does a job
@@ -66,11 +75,25 @@ into the phone once.
 
 ## Keys in the cloud
 
-The service never holds a readable key. A cloud worker makes a key pair and prints two 80-bit halves on its own console:
-the fingerprint of its public key, and a secret the service never sees. `viv work share-keys <both>` on the PC refuses
-any other key, then seals the provider keys and the pairing code to it (X25519, HKDF-SHA256 with the secret as salt,
-AES-256-GCM). Without the secret nobody can seal one the worker opens, so the service cannot plant a pairing code of its
-own. Subscriptions and coding-agent sign-ins are never shared.
+A cloud worker makes a key pair and prints two 80-bit halves on its own console: the fingerprint of its public key, and a
+secret the service never sees. `viv work share-keys <both>` on the PC refuses any other key, then seals the provider keys
+to it (X25519, HKDF-SHA256 with the secret as salt, AES-256-GCM). Without the secret nobody can seal one the worker opens.
+Subscriptions and coding-agent sign-ins are never shared.
+
+## The Sarvam key on every device
+
+Typed once, on the phone, it is kept by the service for the person's other devices: sealed with `HUB_KEYS_SECRET`, which is
+in the service's environment and not in its database. So a copy of the database gives no key away, but whoever runs the
+service can open them. A worker looks every few minutes (`GET /v1/keys/sarvam?have=N`) and puts it where the app keeps
+keys, or takes it away once it was removed. A key typed on the computer itself is never replaced or removed.
+
+## Going on with a computer's own conversation
+
+A synced conversation says where it lives (`home`: the computer's id and name, and the name of its folder; never the
+path). A message the phone sends in it is an order with `thread` and `worker`. The computer uses the folder and the model
+its own copy has, whatever the order says, adds the turn to that conversation in Ask mode, and the next sync takes it to
+the phone. It is refused when the conversation, or its folder, is gone, or when it is at work there. Its files stay in the
+project: nothing is sent back but words. A cloud worker is never given one.
 
 ## Needs the person
 

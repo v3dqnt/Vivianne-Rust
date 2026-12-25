@@ -5,6 +5,9 @@ pub mod avatar;
 pub mod config;
 mod http;
 pub mod jobs;
+pub mod memory;
+#[cfg(test)]
+mod memory_tests;
 pub mod picture;
 pub mod realtime;
 pub mod signin;

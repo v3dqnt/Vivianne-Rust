@@ -13,7 +13,7 @@ use crate::sync::{Local, Report, State};
 use crate::{Client, Request, Transport};
 
 #[derive(Clone)]
-struct Service(Arc<Database>);
+pub(crate) struct Service(pub(crate) Arc<Database>);
 
 #[async_trait]
 impl Transport for Service {
@@ -80,10 +80,18 @@ impl Local for Folder<'_> {
     fn workspace(&self) -> String {
         "/here".to_owned()
     }
+    fn home(&self, _: &Value) -> Value {
+        json!({ "worker": self.0.file_name().and_then(|n| n.to_str()) })
+    }
     fn new_id(&self) -> String {
         static COPIES: AtomicU32 = AtomicU32::new(0);
         format!("copy-{}", COPIES.fetch_add(1, Ordering::SeqCst))
     }
+}
+
+/// Where a thread that was fetched says it lives.
+fn came_from(state: &State, id: &str) -> Value {
+    serde_json::to_value(state).expect("json")["threads"][id]["home"].clone()
 }
 
 async fn sync(client: &Client<Service>, folder: &Path, state: &mut State) -> Report {
@@ -114,10 +122,13 @@ async fn a_conversation_moves_over_and_nothing_is_lost_when_both_change_it() {
 
     save(&b, "one", "from b");
     sync(&client, &b, &mut on_b).await;
+    // It still lives where it began, whoever changed it.
+    assert_eq!(came_from(&on_b, "one"), json!({ "worker": "a" }));
     save(&a, "one", "from a");
     let report = sync(&client, &a, &mut on_a).await;
     assert_eq!(load(&a, "one")["history"][0]["text"], "from b");
     assert_eq!(load(&a, "one")["workspace"], "C:/mine");
+    assert_eq!(came_from(&on_a, "one"), json!({ "worker": "a" }));
     let copy = &report.kept_both[0];
     assert_eq!(load(&a, copy)["history"][0]["text"], "from a");
 

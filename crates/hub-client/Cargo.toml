@@ -25,6 +25,7 @@ flate2 = "1"
 [dev-dependencies]
 # The tests talk to the real API, in memory.
 vivianne-hub = { path = "../../cloud/hub" }
+vivianne-facts.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt", "time"] }
 
 [lints]

@@ -20,7 +20,7 @@ To do jobs from the phone while your computer is off:
 
 Commands are held to the job's folder with bubblewrap, which needs user namespaces: some hosts and Docker's default
 seccomp profile refuse them. Without them every command is asked for on the phone. The sign-in lasts 30 days. The keys
-and the pairing code are files in `/data` that the agent itself could read, so use a machine that only you use.
+are files in `/data` that the agent itself could read, so use a machine that only you use.
 
 - State lives in `/data` (`VIV_HOME`). Keep it on a volume.
 - Keys come from the environment (`docker run -e`). Never copy them into the image.

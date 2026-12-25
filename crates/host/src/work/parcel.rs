@@ -1,4 +1,4 @@
-//! Provider keys and the pairing code, sealed on the person's computer for one cloud machine. The service carries the
+//! Provider keys, sealed on the person's computer for one cloud machine. The service carries the
 //! parcel: it can neither open it nor make one the machine would open, because the secret half of what the machine
 //! prints on its own console goes into the seal and never through the service.
 
@@ -11,7 +11,6 @@ use aws_lc_rs::{digest, hkdf};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use vivianne_ai::ai::auth::{Credential, CredentialStore as _};
 
 use super::secrets::{grouped, letters, plain, random, write_private};
@@ -22,7 +21,6 @@ const HALF_LETTERS: usize = 16;
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Contents {
-    pub code: String,
     /// By provider.
     pub keys: BTreeMap<String, String>,
 }
@@ -191,19 +189,12 @@ pub(super) async fn saved_keys(providers: &[String]) -> BTreeMap<String, String>
     keys
 }
 
-/// Keeps what a parcel held on this cloud machine, in the file it reads keys from.
+/// Keeps what a parcel held on this cloud machine.
 pub(super) async fn unpack(contents: &Contents) -> Result<(), String> {
-    let path = vivianne_ai::paths::viv_agent_dir()?.join("auth.json");
-    let mut all: Value = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .filter(Value::is_object)
-        .unwrap_or_else(|| json!({}));
     for (provider, key) in &contents.keys {
-        all[provider] = json!({ "type": "api_key", "key": key });
+        super::secrets::keep_key(provider, Some(key)).await?;
     }
-    write_private(&path, &all.to_string())?;
-    super::secrets::keep(&contents.code).await
+    Ok(())
 }
 
 #[cfg(test)]
@@ -214,7 +205,6 @@ mod tests {
     fn a_parcel_opens_only_where_it_was_meant_to_and_only_whole() {
         let machine = Lock::new().unwrap();
         let contents = Contents {
-            code: "C".to_owned(),
             keys: [("openai".to_owned(), "sk-1".to_owned())].into(),
         };
         let typed = Typed::read(&machine.shown().to_lowercase()).unwrap();

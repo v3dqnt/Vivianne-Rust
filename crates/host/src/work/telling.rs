@@ -6,12 +6,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
-use vivianne_projects::jobs::{Answer, Ask, answer_words};
+use vivianne_projects::jobs::{Answer, Ask, Device, answer_words};
 use vivianne_providers::acp::ToolInfo;
 use vivianne_runtime::AgentEvent;
 use vivianne_tools::confinement::Confinement;
 
-use super::secrets::signed;
+use super::secrets::signer;
 use crate::chat::headers::header_of;
 use crate::chat::items::{self, Change, Item, ToolItem};
 
@@ -56,7 +56,6 @@ struct Open {
 pub(super) struct Telling {
     pub to: UnboundedSender<Said>,
     pub job: String,
-    pub code: String,
     pub folder: PathBuf,
     /// The file mode our own agent is held to; `None` for a coding agent.
     pub access: Option<Confinement>,
@@ -92,14 +91,12 @@ impl Telling {
     pub fn new(
         to: UnboundedSender<Said>,
         job: &str,
-        code: &str,
         folder: PathBuf,
         access: Option<Confinement>,
     ) -> Self {
         Self {
             to,
             job: job.to_owned(),
-            code: code.to_owned(),
             folder,
             access,
             items: Vec::new(),
@@ -274,18 +271,18 @@ impl Telling {
         None
     }
 
-    /// The person's answer to an open question, if it is really theirs: what the run is to be told.
-    pub fn answered(&mut self, answer: &Answer) -> Vec<(String, bool)> {
+    /// The person's answer to an open question, if one of their `devices` gave it: what the run is to be told.
+    pub fn answered(&mut self, answer: &Answer, devices: &[Device]) -> Vec<(String, bool)> {
         let Some(open) = self.open.get(&answer.ask) else {
             return Vec::new();
         };
         let words = answer_words(&self.job, &answer.ask, &answer.say, &open.ask.shown());
         let always = answer.say == "always" && !open.ask.always.is_empty();
         let yes = answer.say == "allow" || always;
-        if !signed(&self.code, &words, &answer.mac) || !(yes || answer.say == "refuse") {
+        if signer(devices, &words, &answer.mac).is_none() || !(yes || answer.say == "refuse") {
             self.note(
                 &format!("unsigned:{}", answer.ask),
-                "An answer that did not come from your phone was ignored.",
+                "An answer that did not come from a phone of yours was ignored.",
             );
             return Vec::new();
         }
@@ -337,7 +334,7 @@ mod tests {
     use tokio::sync::mpsc::unbounded_channel;
     use vivianne_tools::confinement::SandboxMode;
 
-    use super::super::secrets::sign;
+    use super::super::secrets::tests::{phone, sign};
     use super::*;
 
     fn telling() -> (Telling, tokio::sync::mpsc::UnboundedReceiver<Said>) {
@@ -345,7 +342,7 @@ mod tests {
         let access = Confinement::default();
         access.set(SandboxMode::WorkspaceWrite);
         let folder = std::env::temp_dir();
-        (Telling::new(to, "j1", "CODE", folder, Some(access)), heard)
+        (Telling::new(to, "j1", folder, Some(access)), heard)
     }
 
     fn asks(t: &mut Telling, id: &str, name: &str, args: Value) -> Option<(String, bool)> {
@@ -370,7 +367,7 @@ mod tests {
         Answer {
             ask: ask.to_owned(),
             say: say.to_owned(),
-            mac: sign(&t.code, &answer_words(&t.job, ask, say, shown)),
+            mac: sign("p", 7, &answer_words(&t.job, ask, say, shown)),
         }
     }
 
@@ -415,31 +412,33 @@ mod tests {
     #[test]
     fn a_yes_must_be_signed_for_what_was_shown() {
         let (mut t, _heard) = telling();
+        let mine = [phone("p", 7)];
         assert!(asks(&mut t, "1", "shell", json!({ "command": "ls" })).is_none());
         let shown = t.open["q1"].ask.shown();
         let mut forged = answer(&t, "q1", "allow", &shown);
-        forged.mac = "0".repeat(64);
-        assert!(t.answered(&forged).is_empty());
+        forged.mac = sign("p", 8, "x");
+        assert!(t.answered(&forged, &mine).is_empty());
         // Signed, but the service showed the person something else.
         let other = answer(&t, "q1", "allow", "shell?\nls -la\nshell");
-        assert!(t.answered(&other).is_empty());
+        assert!(t.answered(&other, &mine).is_empty());
         let refused = answer(&t, "q1", "refuse", &shown);
         let turned = Answer {
             say: "allow".to_owned(),
             ..refused
         };
-        assert!(t.answered(&turned).is_empty());
+        assert!(t.answered(&turned, &mine).is_empty());
         let yes = answer(&t, "q1", "allow", &shown);
-        assert_eq!(t.answered(&yes), [("1".to_owned(), true)]);
-        assert!(t.answered(&yes).is_empty(), "once");
+        assert_eq!(t.answered(&yes, &mine), [("1".to_owned(), true)]);
+        assert!(t.answered(&yes, &mine).is_empty(), "once");
     }
 
     #[test]
     fn always_covers_one_tool_and_never_what_leaves_the_folder() {
         let (mut t, _heard) = telling();
+        let mine = [phone("p", 7)];
         asks(&mut t, "1", "shell", json!({ "command": "ls" }));
         let yes = answer(&t, "q1", "always", &t.open["q1"].ask.shown());
-        assert_eq!(t.answered(&yes), [("1".to_owned(), true)]);
+        assert_eq!(t.answered(&yes, &mine), [("1".to_owned(), true)]);
         let again = asks(&mut t, "2", "shell", json!({ "command": "pwd" }));
         assert_eq!(again, Some(("2".to_owned(), true)));
         assert!(asks(&mut t, "3", "write", json!({ "path": "a", "content": "" })).is_none());
@@ -448,7 +447,7 @@ mod tests {
         // It was not offered, so it is not a yes either.
         let sly = answer(&t, "q3", "always", &t.open["q3"].ask.shown());
         assert!(t.open["q3"].ask.always.is_empty());
-        assert!(t.answered(&sly).is_empty());
+        assert!(t.answered(&sly, &mine).is_empty());
     }
 
     #[test]
@@ -519,7 +518,7 @@ mod tests {
     #[test]
     fn a_coding_agents_question_shows_the_command_and_not_only_its_own_words() {
         let (to, mut heard) = unbounded_channel();
-        let mut t = Telling::new(to, "j1", "CODE", std::env::temp_dir(), None);
+        let mut t = Telling::new(to, "j1", std::env::temp_dir(), None);
         let mut wants = |t: &mut Telling, id: &str, args: Value| {
             let event = AgentEvent::Approval {
                 id: id.to_owned(),
@@ -554,7 +553,7 @@ mod tests {
         let (_, said) = wants(&mut t, "ask-3", json!({ "title": "tidy up" }));
         assert_eq!(said.body["detail"], "rm -rf dist");
         // Nothing at all.
-        let mut u = Telling::new(t.to.clone(), "j2", "CODE", std::env::temp_dir(), None);
+        let mut u = Telling::new(t.to.clone(), "j2", std::env::temp_dir(), None);
         let (told, said) = wants(&mut u, "ask-4", json!({ "title": null }));
         assert_eq!(
             (told, said.kind),

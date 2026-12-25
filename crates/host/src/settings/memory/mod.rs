@@ -97,6 +97,9 @@ pub async fn erase(root: &str, whose: &str) -> Result<(), String> {
         "project" => root,
         _ => return Err(format!("There is no memory called {whose}.")),
     };
+    if root == USER_ROOT {
+        crate::sync::erase_life().await?;
+    }
     vivianne_memory::purge(root).await.map(drop)
 }
 

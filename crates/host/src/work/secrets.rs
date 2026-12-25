@@ -1,17 +1,14 @@
-//! The pairing code: what makes an order from the phone the person's and nobody else's. The service carries orders and
-//! never sees the code (`docs/plans/phone-jobs.md`).
+//! Whose word an order is: each phone signs with a key of its own, and the service says which phones are the person's
+//! (`docs/plans/phone-jobs.md`). And the small things secrets are made and kept with here.
 
-use std::path::PathBuf;
-
-use aws_lc_rs::hmac;
+use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
+use serde_json::{Value, json};
 use vivianne_ai::ai::auth::{ApiKeyCredential, Credential, CredentialStore as _};
 use vivianne_ai::ai::keychain_store::KeychainCredentialStore;
+use vivianne_projects::jobs::{Device, Signed};
 
 /// Letters and digits nobody mixes up (Crockford's base32).
 const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-const ENTRY: &str = "viv-work:pairing";
-/// 128 bits.
-const CODE_LETTERS: usize = 26;
 
 #[must_use]
 pub(super) fn letters(bytes: &[u8]) -> String {
@@ -76,28 +73,55 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// Whether `mac` is the person's code for `words`. Takes as long whichever way it goes.
+/// The device that signed `words`, if it is one of the person's.
 #[must_use]
-pub(super) fn signed(code: &str, words: &str, mac: &str) -> bool {
-    let key = hmac::Key::new(hmac::HMAC_SHA256, code.as_bytes());
-    unhex(mac).is_some_and(|tag| hmac::verify(&key, words.as_bytes(), &tag).is_ok())
-}
-
-/// The code for `words`, as the phone makes it.
-#[cfg(test)]
-pub(super) fn sign(code: &str, words: &str) -> String {
-    let key = hmac::Key::new(hmac::HMAC_SHA256, code.as_bytes());
-    hex(hmac::sign(&key, words.as_bytes()).as_ref())
-}
-
-fn file() -> Result<PathBuf, String> {
-    Ok(super::home()?.join("pairing"))
+pub(super) fn signer<'a>(devices: &'a [Device], words: &str, signed: &str) -> Option<&'a Device> {
+    let signed = Signed::read(signed)?;
+    let device = devices.iter().find(|d| d.id == signed.device)?;
+    let key = UnparsedPublicKey::new(&ED25519, unhex(&device.key)?);
+    key.verify(words.as_bytes(), &unhex(signed.signature)?)
+        .is_ok()
+        .then_some(device)
 }
 
 /// Whether secrets go in the keychain. A home of its own (a cloud machine's, a test's) keeps its own, in a file only
 /// this user can read.
 fn in_keychain() -> bool {
     std::env::var_os("VIV_HOME").is_none() && KeychainCredentialStore::is_available()
+}
+
+/// Keeps a provider's key where the app looks for it, or takes it away.
+pub(super) async fn keep_key(provider: &str, key: Option<&str>) -> Result<(), String> {
+    if !in_keychain() {
+        let path = vivianne_ai::paths::viv_agent_dir()?.join("auth.json");
+        let mut all: Value = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        match (key, all.as_object_mut()) {
+            (Some(key), _) => all[provider] = json!({ "type": "api_key", "key": key }),
+            (None, Some(all)) => drop(all.remove(provider)),
+            (None, None) => {}
+        }
+        return write_private(&path, &all.to_string());
+    }
+    let store = KeychainCredentialStore::new();
+    let Some(key) = key else {
+        return store.delete(provider).await;
+    };
+    let credential = Credential::ApiKey(ApiKeyCredential {
+        kind: "api_key".to_owned(),
+        key: Some(key.to_owned()),
+        env: None,
+    });
+    store
+        .modify(
+            provider,
+            Box::new(move |_| Box::pin(async move { Some(credential) })),
+        )
+        .await
+        .map(drop)
 }
 
 /// Writes a file that only this user can read.
@@ -116,88 +140,59 @@ pub(super) fn write_private(path: &std::path::Path, text: &str) -> Result<(), St
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The pairing code, if this computer has one.
-pub async fn code() -> Option<String> {
-    let found = if in_keychain() {
-        let kept = KeychainCredentialStore::new().read(ENTRY).await.ok()??;
-        kept.as_api_key()?.key.clone()?
-    } else {
-        std::fs::read_to_string(file().ok()?).ok()?
-    };
-    let found = plain(&found);
-    (found.len() == CODE_LETTERS).then_some(found)
-}
-
-/// Keeps `typed` as the pairing code.
-///
-/// # Errors
-/// It is not a pairing code, or it cannot be kept.
-pub async fn keep(typed: &str) -> Result<(), String> {
-    let code = plain(typed);
-    if code.len() != CODE_LETTERS || !code.bytes().all(|b| LETTERS.contains(&b)) {
-        return Err(format!(
-            "A pairing code has {CODE_LETTERS} letters and digits."
-        ));
-    }
-    if !in_keychain() {
-        return write_private(&file()?, &code);
-    }
-    let credential = Credential::ApiKey(ApiKeyCredential {
-        kind: "api_key".to_owned(),
-        key: Some(code),
-        env: None,
-    });
-    KeychainCredentialStore::new()
-        .modify(
-            ENTRY,
-            Box::new(move |_| Box::pin(async move { Some(credential) })),
-        )
-        .await
-        .map(drop)
-}
-
-/// Makes a new pairing code and keeps it. A phone with the old one has to be given this one.
-///
-/// # Errors
-/// It cannot be kept.
-pub async fn new_code() -> Result<String, String> {
-    let code = letters(&random::<16>()?);
-    keep(&code).await?;
-    Ok(code)
-}
-
-/// The code as it is shown to the person.
-#[must_use]
-pub fn shown(code: &str) -> String {
-    grouped(code, 5)
-}
-
 #[cfg(test)]
-mod tests {
+pub(in crate::work) mod tests {
+    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
+
     use super::*;
 
+    fn pair(seed: u8) -> Ed25519KeyPair {
+        Ed25519KeyPair::from_seed_unchecked(&[seed; 32]).unwrap()
+    }
+
+    /// A phone whose key is made from `seed`.
+    pub fn phone(id: &str, seed: u8) -> Device {
+        Device {
+            id: id.to_owned(),
+            name: "Phone".to_owned(),
+            key: hex(pair(seed).public_key().as_ref()),
+            since: 0,
+        }
+    }
+
+    /// `words` signed as that phone does it.
+    pub fn sign(id: &str, seed: u8, words: &str) -> String {
+        format!("{id}.{}", hex(pair(seed).sign(words.as_bytes()).as_ref()))
+    }
+
     #[test]
-    fn a_code_reads_back_however_it_was_typed() {
+    fn letters_are_grouped_and_read_back_however_they_were_typed() {
         let code = letters(&[0xff; 16]);
-        assert_eq!(code.len(), CODE_LETTERS);
-        assert_eq!(plain(&shown(&code).to_lowercase()), code);
+        assert_eq!(plain(&grouped(&code, 5).to_lowercase()), code);
         assert_eq!(plain("o1-il"), "0111");
         assert_eq!(letters(&[0, 0, 0, 0, 1]), "00000001");
     }
 
     #[test]
-    fn a_signature_is_the_standard_one_and_covers_every_letter() {
-        // RFC 4231, test case 2, so the phone's own HMAC can be held to the same line.
-        let mac = "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843";
-        assert_eq!(sign("Jefe", "what do ya want for nothing?"), mac);
-        assert!(signed("Jefe", "what do ya want for nothing?", mac));
-        assert!(!signed("Jefe", "what do ya want for nothing!", mac));
-        assert!(!signed("jefe", "what do ya want for nothing?", mac));
-        for bad in ["", "zz", "5bd", &mac[..62], "é"] {
-            assert!(
-                !signed("Jefe", "what do ya want for nothing?", bad),
-                "{bad}"
-            );
+    fn only_a_device_of_the_persons_signs_and_for_every_letter() {
+        // The phone's own test holds it to the same signature.
+        let words = "viv-job\n{\"id\":\"a\"}";
+        let made = "p.d02124ae3e2ed7770610bff63d3d37a6a0c60f88c5cda8c6b33e4a41ae23a084e537f1533c67ff7d8a3b4886f71b783503bb50bb3dcee2e7f2c26cc3bf8f2a0b";
+        assert_eq!(sign("p", 7, words), made);
+        let mine = [phone("other", 8), phone("p", 7)];
+        assert_eq!(signer(&mine, words, made).map(|d| d.id.as_str()), Some("p"));
+        assert!(signer(&mine, "viv-job\n{\"id\":\"b\"}", made).is_none());
+        assert!(signer(&mine[..1], words, made).is_none(), "a removed one");
+        assert!(signer(&[phone("p", 8)], words, made).is_none());
+        for bad in [
+            "",
+            "p",
+            "p.",
+            &made[2..],
+            &made[..100],
+            &made.replace("p.", "other."),
+        ] {
+            assert!(signer(&mine, words, bad).is_none(), "{bad}");
         }
     }
 }

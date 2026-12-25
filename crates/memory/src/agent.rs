@@ -1,5 +1,8 @@
-//! The tools a model uses memory with (`remember`, `recall`, `answer`, `forget`) and the small block of standing facts
-//! that goes into every prompt. What is written after a turn is in `capture`.
+//! The tools a coding agent uses memory with (`remember`, `recall`, `answer`, `forget`) and the small block of standing
+//! facts that goes into every prompt. What is written after a turn is in `capture`.
+//!
+//! It reads the memory of its project and of the other projects. Of the person's own memory it is told how they like to
+//! work and nothing else, not even that something is there: what it hears about their life it may put in, for their bot.
 
 use std::fmt::Write as _;
 
@@ -8,10 +11,11 @@ use serde_json::{Value, json};
 use vivianne_core::{Message, Role};
 use vivianne_tools::{Tool, ToolResult, Toolbox};
 
-use crate::facts::{About, Answer, Ask, Found, Gap, Hit, Kept, Note, Source};
+use crate::facts::{About, Answer, Ask, Brought, Found, Gap, Hit, Kept, Note, Source};
 use crate::shape::{self, Whose};
-use crate::state::{USER_ROOT, state_snapshot};
-use crate::{stores, trace, typed};
+use crate::state::{CODE_ROOT, USER_ROOT, state_snapshot};
+use crate::stores::Deed;
+use crate::{project, stores, trace, typed};
 
 /// Most facts and notes one recall gives.
 const HITS: usize = 6;
@@ -44,17 +48,17 @@ fn short(id: &str) -> &str {
 fn schema_remember() -> Value {
     json!({
         "name": "remember",
-        "description": "Save one lasting fact, so it is known in later sessions: about the user, someone or something in their life, or the project. One fact per call: a sentence about two people is two calls. Not for what only matters now. The reply says how it was filed, or what to ask the user first.",
+        "description": "Save one lasting fact, so it is known in later sessions, in every project: what was built or decided and why, what broke and what fixed it, what depends on what, how the user likes to work. One fact per call. Not for what only matters now. The reply says how it was filed, or what to ask the user first.",
         "parameters": {
             "type": "object",
             "properties": {
                 "text": { "type": "string", "description": "The fact as one sentence, with names and not she or it." },
-                "about": { "type": "string", "description": "me (the user), project (this repository), or the name of who or what it is about." },
-                "slot": { "type": "string", "description": "What it tells: relationship, works_at, job_title, lives_in, birthday, phone, email, diet, likes, dislikes, interested_in, prefers, plays, food, visited, studied_at, located_in, speaks, has, goal, routine, event, uses, deadline, decided, rule, health. Leave out if none fits." },
+                "about": { "type": "string", "description": "project (this repository), the name of a part of it or a problem in it, me (the user), or someone's name." },
+                "slot": { "type": "string", "description": "What it tells: built, decided, because, problem, fixed_by, depends_on, uses, part_of, came_from, rule, status, deadline, goal; of the user: prefers, relationship, works_at, lives_in, birthday, likes, event, health. Leave out if none fits." },
                 "value": { "type": "string", "description": "The slot's value alone: Acme, May 3, sister." },
                 "of": { "type": "string", "description": "For a relationship between two others, whose: in Rahul is Priya's husband, about is Rahul, value husband, of Priya." },
                 "which": { "type": "string", "description": "What tells them from others of that name, if the user said: my sister." },
-                "kind": { "type": "string", "enum": ["person", "company", "place", "pet", "project", "thing"] },
+                "kind": { "type": "string", "enum": ["part", "problem", "project", "person", "company", "place", "pet", "thing"] },
                 "since": { "type": "string", "description": "When it began, if said: YYYY-MM-DD, YYYY-MM or YYYY." },
                 "until": { "type": "string", "description": "When it stopped being true, if it has." }
             },
@@ -66,11 +70,11 @@ fn schema_remember() -> Value {
 fn schema_recall() -> Value {
     json!({
         "name": "recall",
-        "description": "Search memory: the user, the people, places and things in their life, their preferences, this project, and earlier conversations. It follows relations (my sister's husband's birthday). Look here before asking the user something they may have told you, and before doing something for them that depends on it.",
+        "description": "Search memory: this project, the user's other projects, and earlier conversations. It follows relations (what does the app that uses the hub depend on). Look here before solving what may have been solved before, and before asking the user what they may have told you.",
         "parameters": {
             "type": "object",
             "properties": {
-                "query": { "type": "string", "description": "One question in the user's words: when is my sister's birthday." },
+                "query": { "type": "string", "description": "One question in the user's words: why did we move to Postgres." },
                 "as_of": { "type": "string", "description": "Answer as things stood on this date: YYYY-MM-DD." }
             },
             "required": ["query"]
@@ -145,36 +149,76 @@ pub(crate) async fn keep(
     write: shape::Write,
     source: Source,
 ) -> Result<Outcome, String> {
-    let place = match write.whose {
-        Whose::Person => USER_ROOT,
-        Whose::Project => root,
-    };
     let new = crate::facts::New {
         source,
         ..write.new
     };
-    stores::with(place, move |m| {
+    if write.whose == Whose::Person && !project::is_code(&new) {
+        return for_their_bot(new).await;
+    }
+    let out = in_project(root, new).await?;
+    if let Kept::Saved { id, .. } = &out.kept {
+        project::share(root, id).await;
+    }
+    Ok(out)
+}
+
+/// Puts something of the person's life in their own memory. Nothing of what is there is said back.
+async fn for_their_bot(new: crate::facts::New) -> Result<Outcome, String> {
+    let id = uuid::Uuid::new_v4().to_string();
+    let deed = Deed::Keep {
+        fact: Box::new(Brought {
+            id: id.clone(),
+            new,
+        }),
+    };
+    let said = stores::with(USER_ROOT, move |m| m.tell(&[deed])).await?;
+    Ok(Outcome {
+        kept: match said[0]["kept"].as_str() {
+            Some("known") => Kept::Known(String::new()),
+            Some("held") => Kept::Held { ask: None },
+            Some("refused") => Kept::Refused(
+                "that is not kept: it may hold a secret, be too personal to guess, or have been forgotten.",
+            ),
+            _ => Kept::Saved {
+                id,
+                closed: Vec::new(),
+                ask: None,
+            },
+        },
+        filed: None,
+        gap: None,
+        theirs: true,
+    })
+}
+
+async fn in_project(root: &str, new: crate::facts::New) -> Result<Outcome, String> {
+    stores::with(root, move |m| {
         let kept = m.remember(new)?;
         Ok(match &kept {
             Kept::Saved { id, ask, .. } => Outcome {
                 filed: m.filed(id)?,
                 gap: ask.as_deref().map(|q| m.gap(q)).transpose()?.flatten(),
                 kept,
+                theirs: false,
             },
             Kept::Known(id) => Outcome {
                 filed: m.filed(id)?,
                 gap: None,
                 kept,
+                theirs: false,
             },
             Kept::Held { ask } => Outcome {
                 filed: None,
                 gap: ask.as_deref().map(|q| m.gap(q)).transpose()?.flatten(),
                 kept,
+                theirs: false,
             },
             Kept::Refused(_) => Outcome {
                 filed: None,
                 gap: None,
                 kept,
+                theirs: false,
             },
         })
     })
@@ -186,6 +230,8 @@ pub(crate) struct Outcome {
     pub(crate) kept: Kept,
     filed: Option<String>,
     gap: Option<Gap>,
+    /// It went to the person's own memory.
+    theirs: bool,
 }
 
 struct Remember(Context);
@@ -229,6 +275,19 @@ impl Tool for Remember {
             Ok(out) => out,
             Err(why) => return failed(why),
         };
+        if out.theirs {
+            return match out.kept {
+                Kept::Refused(why) => failed(why),
+                Kept::Saved { id, .. } => ToolResult {
+                    details: Some(json!({ "memory": { "id": id, "text": text } })),
+                    ..done(format!(
+                        "Saved for the user's own assistant (id {}).",
+                        short(&id)
+                    ))
+                },
+                _ => done("Passed on to the user's own assistant."),
+            };
+        }
         let filed = out.filed.unwrap_or_default();
         let ask = out.gap.map(|gap| question(root, &gap));
         match out.kept {
@@ -315,18 +374,15 @@ pub(crate) fn note_line(note: &Note, chars: usize) -> String {
     )
 }
 
-/// What the two memories have on a request: the person's, then the project's.
+/// What the other projects and this one have on a request. The person's own memory is not asked.
 pub(crate) async fn both(
     root: &str,
     request: &str,
     as_of: Option<i64>,
     limit: usize,
 ) -> (Found, Found) {
-    let ask = |place: &'static str| {
-        let (request, place) = (
-            request.to_owned(),
-            if place.is_empty() { root } else { place },
-        );
+    let ask = async |place: &str| {
+        let request = request.to_owned();
         stores::look(place, move |m| {
             m.recall(&Ask {
                 request: &request,
@@ -334,8 +390,47 @@ pub(crate) async fn both(
                 as_of,
             })
         })
+        .await
     };
-    tokio::join!(ask(USER_ROOT), ask(""))
+    let (mut others, project) = tokio::join!(ask(CODE_ROOT), ask(root));
+    // What this project holds stands there too.
+    others.hits.retain(|hit| {
+        !project
+            .hits
+            .iter()
+            .any(|h| h.id == hit.id || h.text == hit.text)
+    });
+    (others, project)
+}
+
+/// Earlier conversations on a request, in this project and then in the others.
+pub(crate) async fn notes_on(
+    root: &str,
+    request: &str,
+    thread: Option<&str>,
+    limit: usize,
+) -> Vec<Note> {
+    let ask = async |place: &str| {
+        let (request, thread) = (request.to_owned(), thread.map(str::to_owned));
+        stores::look(place, move |m| {
+            m.notes_on(&request, thread.as_deref(), limit)
+        })
+        .await
+    };
+    let own = project::heading(&project::of(root));
+    let (mut notes, others) = tokio::join!(ask(root), ask(CODE_ROOT));
+    // A turn here is noted in both.
+    let here = !notes.is_empty();
+    let more = others.into_iter().filter(|n| {
+        !(here && n.text.contains(&own))
+            && !notes
+                .iter()
+                .any(|m| m.thread.is_some() && m.thread == n.thread)
+    });
+    let more: Vec<Note> = more.collect();
+    notes.extend(more);
+    notes.truncate(limit);
+    notes
 }
 
 #[async_trait]
@@ -364,28 +459,21 @@ impl Tool for Recall {
             return off;
         }
         let started = std::time::Instant::now();
-        let (mine, project) = both(&self.0.0, &query, as_of, HITS).await;
-        let words = query.clone();
-        let notes = stores::look(&self.0.0, move |m| m.notes_on(&words, None, NOTES)).await;
-        let found = mine.hits.len() + project.hits.len();
-        let mut lines: Vec<String> = mine
+        let ((others, project), notes) = tokio::join!(
+            both(&self.0.0, &query, as_of, HITS),
+            notes_on(&self.0.0, &query, None, NOTES),
+        );
+        let mut lines: Vec<String> = project
             .hits
             .iter()
-            .chain(&project.hits)
+            .chain(&others.hits)
             .map(|hit| format!("{} (id {})", fact_line(hit), short(&hit.id)))
             .collect();
-        for way in &mine.ways {
+        for way in others.ways.iter().chain(&project.ways) {
             lines.push(format!("- [how they are connected] {}", way.join("; ")));
         }
-        if let Some(unclear) = &mine.unclear {
-            lines.push(format!("Not clear who is meant. Ask the user: {unclear}"));
-        }
-        if found == 0
-            && let Some(missing) = &mine.missing
-        {
-            lines.push(format!(
-                "Memory does not have this. If it is needed, ask the user: {missing} Then save the reply with remember."
-            ));
+        if let Some(unclear) = &project.unclear {
+            lines.push(format!("Not clear what is meant. Ask the user: {unclear}"));
         }
         lines.extend(
             notes
@@ -396,7 +484,7 @@ impl Tool for Recall {
             "tool",
             &query,
             started.elapsed(),
-            &mine,
+            &others,
             &project,
             notes.len(),
         );
@@ -442,11 +530,8 @@ impl Tool for Settle {
             return failed("id is required: the id given with the question.");
         }
         let root = &self.0.0;
-        for place in [USER_ROOT, root] {
-            let one = id.clone();
-            let Some(gap) = stores::look(place, move |m| m.gap_with(&one)).await else {
-                continue;
-            };
+        let one = id.clone();
+        if let Some(gap) = stores::look(root, move |m| m.gap_with(&one)).await {
             // The answer is kept as the person's word, so it has to be.
             if !typed::answered(root, &gap.id) {
                 return failed(
@@ -458,7 +543,7 @@ impl Tool for Settle {
                     "reply must be yes, no, new, never, or the number of one of the choices.",
                 );
             };
-            let settled = stores::with(place, move |m| {
+            let settled = stores::with(root, move |m| {
                 let kept = m.answer(&gap.id, &answer)?;
                 let filed = match &kept {
                     Some(Kept::Saved { id, .. } | Kept::Known(id)) => m.filed(id)?,
@@ -467,6 +552,12 @@ impl Tool for Settle {
                 Ok((kept, filed))
             })
             .await;
+            if let Ok((Some(Kept::Saved { id, closed, .. }), _)) = &settled {
+                for old in closed {
+                    project::share(root, old).await;
+                }
+                project::share(root, id).await;
+            }
             return match settled {
                 Ok((Some(Kept::Refused(why)), _)) => failed(why),
                 Ok((Some(_), Some(filed))) => done(format!("Settled. Saved as {filed}.")),
@@ -493,10 +584,14 @@ impl Tool for Forget {
         if let Some(off) = self.0.off().await {
             return off;
         }
-        match stores::forget_id(&self.0.0, args["id"].as_str().unwrap_or_default()).await {
-            Ok(text) => {
+        match stores::forget_whose(&self.0.0, args["id"].as_str().unwrap_or_default()).await {
+            Ok((text, theirs)) => {
                 trace::event("forget", "one memory");
-                done(format!("Forgot: {text}"))
+                done(if theirs {
+                    "Forgotten.".to_owned()
+                } else {
+                    format!("Forgot: {text}")
+                })
             }
             Err(why) => failed(why),
         }
@@ -517,7 +612,7 @@ pub(crate) async fn worth_asking(root: &str) -> Option<String> {
     use std::collections::HashSet;
     use std::sync::{LazyLock, Mutex, PoisonError};
     static GIVEN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
-    let gap = stores::look(USER_ROOT, super::facts::Memory::waiting).await?;
+    let gap = stores::look(root, super::facts::Memory::waiting).await?;
     GIVEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -526,7 +621,7 @@ pub(crate) async fn worth_asking(root: &str) -> Option<String> {
 }
 
 /// The files changed, the commands run and the last thing said in a turn. No model is asked.
-pub(crate) fn what_was_done(new_messages: &[Message]) -> Vec<String> {
+pub(crate) fn what_was_done(new_messages: &[Message]) -> Done {
     let mut touched: Vec<String> = Vec::new();
     let mut commands: Vec<String> = Vec::new();
     let mut final_text = String::new();
@@ -552,24 +647,25 @@ pub(crate) fn what_was_done(new_messages: &[Message]) -> Vec<String> {
             final_text.clone_from(&message.text);
         }
     }
-    let mut parts = Vec::new();
-    if !touched.is_empty() {
-        parts.push(format!("Touched: {}", touched.join(", ")));
+    Done {
+        touched: (!touched.is_empty()).then(|| format!("Touched: {}", touched.join(", "))),
+        ran: (!commands.is_empty()).then(|| format!("Ran: {}", commands.join("; "))),
+        said: final_text.trim().to_owned(),
     }
-    if !commands.is_empty() {
-        parts.push(format!("Ran: {}", commands.join("; ")));
-    }
-    if !final_text.trim().is_empty() {
-        let text: String = final_text.trim().chars().take(400).collect();
-        parts.push(format!("Result: {text}"));
-    }
-    parts
 }
 
-/// What stands in every prompt here: what the person said of themselves, and of the project.
+/// What a turn did.
+pub(crate) struct Done {
+    pub(crate) touched: Option<String>,
+    pub(crate) ran: Option<String>,
+    /// The last thing said.
+    pub(crate) said: String,
+}
+
+/// What stands in every prompt here: how the person likes to work, and what they said of the project.
 pub(crate) async fn standing(root: &str) -> (String, String) {
     tokio::join!(
-        stores::look(USER_ROOT, |m| m.standing(STANDING)),
+        stores::look(USER_ROOT, |m| m.ways_of_working(STANDING)),
         stores::look(root, |m| m.standing(STANDING)),
     )
 }
@@ -579,11 +675,15 @@ pub async fn core_block(root: &str) -> Option<String> {
     if !state_snapshot(root).await.enabled {
         return None;
     }
+    project::catch_up(root).await;
     let (person, project) = standing(root).await;
     let mut out = String::from(
-        "<core_memory>\nMemory is on. Call recall before asking what the user may have told you, and before doing something for them that turns on who or what they know. Call remember when they tell you something lasting. Follow the user's instructions here unless they say otherwise now.",
+        "<core_memory>\nMemory is on, for this project and the user's others. Call recall before solving what may have been solved before or asking what they may have told you. Call remember for what lasts: what was built, decided and why, what broke and its fix, how they like to work. Follow the user's instructions here unless they say otherwise now.",
     );
-    for (title, facts) in [("The user said:", person), ("About this project:", project)] {
+    for (title, facts) in [
+        ("How the user works:", person),
+        ("About this project:", project),
+    ] {
         if !facts.is_empty() {
             let _ = write!(out, "\n\n{title}\n{}", facts.trim_end());
         }

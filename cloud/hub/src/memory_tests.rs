@@ -4,7 +4,7 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
-use vivianne_facts::facts::Memory;
+use vivianne_facts::facts::{About, Memory, New, Source};
 
 use crate::api::{Request, Response, handle};
 use crate::backend::Backend;
@@ -149,10 +149,11 @@ fn nothing_else_gets_in() {
         404
     );
     assert_eq!(tell(&db, &ada, "short", &json!([])).status, 400);
-    let secret = json!([{ "do": "keep", "new": { "about": "me", "slot": null, "value": "x",
+    let secret = json!([{ "do": "keep", "fact": { "id": "fact-0001", "new": { "about": "me", "slot": null, "value": "x",
         "text": "My card is 4111 1111 1111 1111", "source": "said", "began": null, "ended": null,
-        "learned": null, "evidence": null } }]);
-    assert_eq!(tell(&db, &ada, "list-0003", &secret).status, 200);
+        "learned": null, "evidence": null } } }]);
+    let told = tell(&db, &ada, "list-0003", &secret);
+    assert_eq!(told.body["replies"][0]["kept"], "refused");
     let listed = send(&db, &ada, "GET", "/v1/memory/life", &none);
     assert_eq!(listed.body["fact_count"], 0);
 }
@@ -212,4 +213,136 @@ fn how_long_a_call_takes() {
             held.body.len() / 1024
         );
     }
+}
+
+fn told(name: &str, slot: &str, value: &str, text: &str) -> New {
+    New {
+        about: About::Named {
+            name: name.into(),
+            kind: "person".into(),
+            hint: None,
+        },
+        of: None,
+        slot: Some(slot.into()),
+        value: value.into(),
+        text: text.into(),
+        source: Source::Said,
+        began: None,
+        ended: None,
+        learned: None,
+        evidence: None,
+    }
+}
+
+/// A computer that remembered for months signs in to an account the phone already told things.
+#[test]
+fn what_a_device_already_knows_is_taken_in_whole() {
+    let db = Database::in_memory().expect("opens");
+    let ada = token(&db, "user_ada");
+    let phone = json!([
+        { "do": "remember", "args": { "text": "Priya is my sister", "about": "Priya", "slot": "relationship", "value": "sister" },
+          "heard": { "lines": ["Priya is my sister"] } },
+        { "do": "remember", "args": { "text": "Priya's birthday is May 3", "about": "Priya", "slot": "birthday", "value": "May 3" },
+          "heard": { "lines": ["Priya's birthday is May 3"] } },
+    ]);
+    tell(&db, &ada, "phone-0001", &phone);
+
+    let desk = Memory::fresh().expect("opens");
+    for new in [
+        told("Priya", "relationship", "sister", "Priya is my sister"),
+        told("Priya", "birthday", "May 9", "Priya's birthday is May 9"),
+        told("Priya", "relationship", "manager", "Priya is my manager"),
+        told("Rahul", "lives_in", "Pune", "Rahul lives in Pune"),
+        told("Rahul", "lives_in", "Delhi", "Rahul lives in Delhi"),
+    ] {
+        desk.remember(new).expect("kept");
+    }
+    let (known, facts) = desk.all().expect("read");
+    let people = known.iter().filter(|k| k.kind == "person").count();
+    assert_eq!(people, 3, "two Priyas and Rahul: {known:?}");
+    let mut kept = Vec::new();
+    // Twice: the first answer may be lost on the way.
+    for round in 0..2 {
+        let met = tell(
+            &db,
+            &ada,
+            &format!("meeting-{round}"),
+            &json!([{ "do": "meet", "known": known }]),
+        );
+        let ids = &met.body["replies"][0]["ids"];
+        let here = |about: &About| match about {
+            About::Known(id) => {
+                let at = known.iter().position(|k| k.id == *id).expect("known");
+                About::Known(ids[at].as_str().expect("met").into())
+            }
+            other => other.clone(),
+        };
+        let deeds: Vec<Value> = facts
+            .iter()
+            .map(|f| {
+                let new = New {
+                    about: here(&f.new.about),
+                    of: f.new.of.as_ref().map(&here),
+                    ..f.new.clone()
+                };
+                json!({ "do": "keep", "fact": { "id": f.id, "new": new } })
+            })
+            .collect();
+        let reply = tell(&db, &ada, &format!("bringing-{round}"), &json!(deeds));
+        assert_eq!(reply.status, 200, "{:?}", reply.body);
+        kept = reply.body["replies"]
+            .as_array()
+            .expect("replies")
+            .iter()
+            .map(|r| r["kept"].clone())
+            .collect();
+        assert!(kept.iter().all(|k| k != "refused"), "{kept:?}");
+    }
+    let file = send(&db, &ada, "GET", "/v1/memory/life/file", &Value::Null);
+    let bytes = STANDARD
+        .decode(file.body["body"].as_str().expect("body"))
+        .expect("base64");
+    let held = Memory::from_bytes(&bytes).expect("a memory");
+    let (there, all) = held.all().expect("read");
+    assert_eq!(
+        there.iter().filter(|k| k.names[0] == "Priya").count(),
+        2,
+        "sister and manager stay two"
+    );
+    // The birthday that clashes waits to be asked about; everything else is there, once, the past included.
+    assert_eq!(all.len(), 5, "{all:?}");
+    assert_eq!(kept.iter().filter(|k| *k == "held").count(), 1, "{kept:?}");
+    assert!(held.waiting().expect("read").is_some());
+    assert!(
+        all.iter()
+            .any(|f| f.new.value == "Pune" && f.new.ended.is_some())
+    );
+    // What the computer showed is found under the id it had.
+    let moved = facts
+        .iter()
+        .find(|f| f.new.value == "Delhi")
+        .expect("Delhi");
+    assert!(held.forget(&moved.id).expect("written"));
+}
+
+#[test]
+fn a_device_doing_the_same_list_gives_the_same_ids() {
+    use vivianne_facts::deeds::Deed;
+    let db = Database::in_memory().expect("opens");
+    let ada = token(&db, "user_ada");
+    let desk = Memory::fresh().expect("opens");
+    let list = lives("Zubin", "Leeds");
+    for (at, deed) in serde_json::from_value::<Vec<Deed>>(list.clone())
+        .expect("deeds")
+        .iter()
+        .enumerate()
+    {
+        deed.work(&desk, "list-0001", at).expect("done");
+    }
+    tell(&db, &ada, "list-0001", &list);
+    let there = send(&db, &ada, "GET", "/v1/memory/life", &Value::Null);
+    assert_eq!(
+        there.body["facts"][0]["id"],
+        json!(desk.latest(1).expect("read")[0].id)
+    );
 }

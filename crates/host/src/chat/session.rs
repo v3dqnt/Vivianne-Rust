@@ -221,6 +221,11 @@ impl Session {
         self.before_run = None;
     }
 
+    /// Uses a right to write this conversation that was taken before it was read.
+    pub(crate) fn hold(&mut self, lease: Option<vivianne_runtime::lease::Lease>) {
+        self.lease = lease;
+    }
+
     /// What has been said so far. `None` while a run owns it.
     #[must_use]
     pub fn history(&self) -> Option<&[Message]> {
