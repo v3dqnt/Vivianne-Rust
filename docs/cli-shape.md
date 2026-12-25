@@ -203,13 +203,16 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `PUT /v1/me/projects/<id>/shown` | `shown` |
 | `PUT /v1/me/projects/<id>/description` | `description` (plain text, at most 300 characters) |
 | `DELETE /v1/me/projects/<id>` | removes one |
+| `GET /v1/devices` | returns `devices`: the phones that may give your computers work (each `id`, `name`, `key`, `since`) |
+| `PUT /v1/devices/{id}`, `DELETE` | `name`, `key` (its Ed25519 public key, 64 hex digits; an id keeps its first key, `409`). A removed id does not come back (`410`). At most 20 |
+| `GET /v1/keys/sarvam?have=N`, `PUT`, `DELETE` | your Sarvam key for your other devices. `PUT` takes `key`; each returns `rev`, and `GET` the `key` too (`null` once it was removed) unless `have` is that `rev`. `503` when the service has no `HUB_KEYS_SECRET` to seal it with |
 | `GET /v1/workers` | returns `workers` (each `id`, `name`, `cloud`, `live`, `seen_at`, `seats`, `key`, `has_keys`) |
 | `DELETE /v1/workers/{id}` | takes a computer off the list |
-| `POST /v1/workers/{id}/next` | a worker says it is there and asks for a job |
+| `POST /v1/workers/{id}/next` | a worker says it is there and asks for a job. With a job, or answers, come your `devices` to check them against |
 | `PUT /v1/workers/{id}/parcel`, `GET` | provider keys sealed to a cloud worker; the service cannot open them |
-| `POST /v1/jobs` | `order` (the exact signed text), `mac` |
+| `POST /v1/jobs` | `order` (the exact signed text), `mac` (`<device id>.<Ed25519 signature>`, 128 hex digits). An order may name a `worker`, the only one that is given it, and a `thread` of that computer's to go on with |
 | `GET /v1/jobs`, `GET /v1/jobs/{id}?after=N` | your jobs; one job with its `order` and the `events` after N |
-| `POST /v1/jobs/{id}/submit`, `cancel`, `answer` | from the phone; `answer` takes `ask`, `say`, `mac` |
+| `POST /v1/jobs/{id}/submit`, `cancel`, `answer` | from the phone; `answer` takes `ask`, `say`, `mac` (as above) |
 | `POST /v1/jobs/{id}/events`, `finish` | from the worker that holds the job |
 | `PUT /v1/jobs/{id}/parts/{in or out}/{file}/{part}`, `GET` | `body` (base64, at most 1 MiB of file), `lease?`. 10 files and 20 MiB each way, kept 7 days |
 | `GET /v1/friends` | returns `handle?`, `friends`, `asked_me`, `i_asked` (each `handle`, `name?`, `avatar?`, `since`) |

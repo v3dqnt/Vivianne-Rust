@@ -11,6 +11,11 @@ use crate::sqlite::Database;
 const LEASE: &str = "0123456789abcdef0123456789abcdef";
 const OTHER: &str = "ffffffffffffffffffffffffffffffff";
 
+/// What the service looks at: the shape of a signature, not whose it is.
+fn signed(letter: &str) -> String {
+    format!("phone-1.{}", letter.repeat(128))
+}
+
 struct Hub<B> {
     db: B,
     token: String,
@@ -77,7 +82,7 @@ fn seats() -> Value {
 fn new(id: &str, files: &Value) -> Value {
     let order = json!({ "id": id, "chat": "c1", "text": "do it", "seat": "openai", "model": "m",
         "files": files, "at": 1 });
-    json!({ "order": order.to_string(), "mac": "a".repeat(64) })
+    json!({ "order": order.to_string(), "mac": signed("a") })
 }
 
 fn part(text: &str) -> Value {
@@ -188,7 +193,7 @@ fn a_question_is_answered_once_and_only_if_it_was_asked<B: Backend>(hub: &Hub<B>
     hub.job(1, "j1", &json!([]));
     hub.next(1, "pc", false, LEASE);
     let answer = |ask: &str, say: &str| {
-        let body = json!({ "ask": ask, "say": say, "mac": "b".repeat(64) });
+        let body = json!({ "ask": ask, "say": say, "mac": signed("b") });
         hub.call(2, "POST", "/v1/jobs/j1/answer", &body).status
     };
     assert_eq!(answer("q1", "allow"), 409);
@@ -302,6 +307,69 @@ fn too_much_is_refused<B: Backend>(hub: &Hub<B>) {
     );
 }
 
+fn devices_pair_by_the_account_and_a_removed_one_stays_out<B: Backend>(hub: &Hub<B>) {
+    let device = |letter: &str| json!({ "name": "Phone\n", "key": letter.repeat(64) });
+    let put = |id: &str, body: &Value| {
+        hub.call(5, "PUT", &format!("/v1/devices/{id}"), body)
+            .status
+    };
+    assert_eq!(put("phone-1", &device("a")), 200);
+    assert_eq!(put("phone-1", &device("a")), 200);
+    assert_eq!(
+        put("phone-1", &device("b")),
+        409,
+        "nobody takes over another's id"
+    );
+    assert_eq!(put("phone-2", &device("z")), 400);
+    let all = json!({ "devices": [{ "id": "phone-1", "name": "Phone", "key": "a".repeat(64), "since": 5 }] });
+    assert_eq!(hub.call(5, "GET", "/v1/devices", &Value::Null).body, all);
+    // Nobody else sees it, or can take it away.
+    let bob = hub.db.issue_token(&"bob".into(), 0, 1000).expect("issued");
+    let seen = hub.call_as(&bob, 5, "GET", "/v1/devices", &Value::Null);
+    assert_eq!(seen.body, json!({ "devices": [] }));
+    assert_eq!(
+        hub.call_as(&bob, 5, "DELETE", "/v1/devices/phone-1", &Value::Null)
+            .status,
+        404
+    );
+    // The computer is told with a job whose word counts, and not while there is nothing to check.
+    assert!(hub.next(5, "pc", false, LEASE).get("devices").is_none());
+    hub.job(6, "j1", &json!([]));
+    assert_eq!(hub.next(6, "pc", false, LEASE)["devices"], all["devices"]);
+    assert_eq!(
+        hub.call(7, "DELETE", "/v1/devices/phone-1", &Value::Null)
+            .status,
+        200
+    );
+    assert_eq!(
+        hub.call(7, "DELETE", "/v1/devices/phone-1", &Value::Null)
+            .status,
+        404
+    );
+    assert_eq!(put("phone-1", &device("a")), 410);
+    assert_eq!(
+        hub.call(7, "GET", "/v1/devices", &Value::Null).body,
+        json!({ "devices": [] })
+    );
+}
+
+fn a_conversation_on_a_computer_goes_on_only_there<B: Backend>(hub: &Hub<B>) {
+    let mut job = new("j1", &json!([]));
+    let mut order: Value =
+        serde_json::from_str(job["order"].as_str().expect("text")).expect("json");
+    order["thread"] = json!("t1");
+    order["worker"] = json!("pc");
+    // It may be on a model the computer does not list any more.
+    order["model"] = json!("not listed");
+    job["order"] = json!(order.to_string());
+    assert_eq!(hub.call(1, "POST", "/v1/jobs", &job).status, 200);
+    hub.call(1, "POST", "/v1/jobs/j1/submit", &Value::Null);
+    assert!(hub.next(2, "laptop", false, OTHER)["job"].is_null());
+    // Not even one that says it is that computer, when it is a cloud machine.
+    assert!(hub.next(2, "pc", true, OTHER)["job"].is_null());
+    assert!(hub.next(3, "pc", false, LEASE)["job"].is_object());
+}
+
 /// Every test above: one by one on SQLite, and all of them on any other store (`postgres_tests` has one).
 macro_rules! on_every_store {
     ($($name:ident,)*) => {
@@ -330,4 +398,6 @@ on_every_store! {
     stopping_ends_a_waiting_job_and_tells_the_worker_of_a_running_one,
     sealed_keys_reach_only_the_key_they_were_sealed_to,
     too_much_is_refused,
+    devices_pair_by_the_account_and_a_removed_one_stays_out,
+    a_conversation_on_a_computer_goes_on_only_there,
 }

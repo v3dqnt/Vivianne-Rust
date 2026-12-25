@@ -3,6 +3,7 @@
 pub mod answer;
 pub mod api;
 pub mod backend;
+pub mod devices;
 pub mod friends;
 mod friends_api;
 #[cfg(test)]
@@ -14,6 +15,7 @@ mod jobs_api;
 #[cfg(test)]
 #[cfg(feature = "sqlite")]
 mod jobs_tests;
+pub mod keys;
 pub mod limits;
 pub mod memory;
 mod memory_api;

@@ -11,6 +11,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use vivianne_hub::keys::Vault;
 use vivianne_hub::server;
 use vivianne_hub::sessions::valid_user;
 use vivianne_hub::signin::{IdentityProvider, Oidc, SignIns};
@@ -48,6 +49,15 @@ fn switch(args: &mut Vec<String>, flag: &str) -> bool {
 
 fn open(path: &Path) -> Result<Database, Failed> {
     Database::open(path).map_err(|e| Failed::Run(e.to_string()))
+}
+
+/// What the service was given for its shared parts, from the environment: an argument is in the process list.
+fn with_keys(mut sign_ins: SignIns) -> Result<SignIns, Failed> {
+    let given = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    if let Some(secret) = given("HUB_KEYS_SECRET") {
+        sign_ins = sign_ins.with_vault(Vault::new(&secret).map_err(Failed::Usage)?);
+    }
+    Ok(sign_ins)
 }
 
 async fn run(mut args: Vec<String>) -> Result<(), Failed> {
@@ -96,7 +106,8 @@ async fn run(mut args: Vec<String>) -> Result<(), Failed> {
             let stop = async {
                 let _ = tokio::signal::ctrl_c().await;
             };
-            server::serve_with(listener, db, Arc::new(SignIns::new(provider)), stop)
+            let sign_ins = with_keys(SignIns::new(provider))?;
+            server::serve_with(listener, db, Arc::new(sign_ins), stop)
                 .await
                 .map_err(|e| Failed::Run(e.to_string()))
         }

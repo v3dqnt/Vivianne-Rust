@@ -559,7 +559,8 @@ mod tests {
              DROP TABLE page_contributors; DROP TABLE page_contributor_reads; DROP TABLE reviews;
              DROP TABLE profile_projects; DROP TABLE friends; DROP TABLE threads; DROP TABLE usage;
              DROP TABLE hub_workers; DROP TABLE hub_jobs; DROP TABLE hub_job_events; DROP TABLE hub_job_parts;
-             DROP TABLE hub_memories;",
+             DROP TABLE hub_memories; DROP TABLE hub_devices; DROP TABLE hub_account_keys; DROP TABLE hub_use;
+             DROP TABLE hub_machines;",
         )
         .expect("as it was at two");
         two.pragma_update(None, "user_version", 2)

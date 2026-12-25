@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use vivianne_projects::about::searchable;
 use vivianne_projects::model::Project;
 
-pub(crate) const SCHEMA_VERSION: i64 = 12;
+pub(crate) const SCHEMA_VERSION: i64 = 13;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE projects (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, listed INTEGER NOT NULL,
@@ -157,6 +157,22 @@ fn to_twelve(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
     )
 }
 
+/// 12 to 13: devices, provider keys, daily use and cloud machines, by the same names as on Postgres.
+fn to_thirteen(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE hub_devices (member TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL,
+             sign_key TEXT NOT NULL, gone INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (member, id));
+         CREATE TABLE hub_account_keys (member TEXT NOT NULL, name TEXT NOT NULL, rev INTEGER NOT NULL,
+             updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL, body BLOB NOT NULL, PRIMARY KEY (member, name));
+         CREATE TABLE hub_use (member TEXT NOT NULL, what TEXT NOT NULL, day INTEGER NOT NULL,
+             used INTEGER NOT NULL, PRIMARY KEY (member, what, day));
+         CREATE TABLE hub_machines (member TEXT PRIMARY KEY, id TEXT NOT NULL, box TEXT NOT NULL,
+             token BLOB NOT NULL, state TEXT NOT NULL, why TEXT NOT NULL, started_at INTEGER NOT NULL,
+             awake_until INTEGER NOT NULL, lock_until INTEGER NOT NULL);
+         CREATE INDEX hub_machines_token ON hub_machines (token);",
+    )
+}
+
 /// Makes the tables of a new file (`version` 0), or brings an older one up, in one transaction.
 pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Result<()> {
     if version >= SCHEMA_VERSION {
@@ -199,6 +215,9 @@ pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Re
     }
     if version < 12 {
         to_twelve(&tx)?;
+    }
+    if version < 13 {
+        to_thirteen(&tx)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()
