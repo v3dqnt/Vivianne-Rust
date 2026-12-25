@@ -241,6 +241,11 @@ async fn ask(
             if let AgentEvent::Question { id, questions } = &event {
                 loop {
                     let answer = ask_on_terminal(questions).await;
+                    for item in &answer.answers {
+                        for said in item.selected.iter().chain(&item.custom) {
+                            memory.heard(said);
+                        }
+                    }
                     match agent.answer_questions(id, answer) {
                         Ok(()) => break,
                         Err(why) => eprintln!("{why}; try again"),

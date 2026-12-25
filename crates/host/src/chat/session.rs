@@ -356,8 +356,6 @@ impl Session {
                 };
                 self.task = Some(self.runtime.spawn(async move {
                     let started = Instant::now();
-                    // Memory tidies itself while nothing is working; this says something is.
-                    let _working = vivianne_memory::sleep::Working::begin();
                     // Before the model is asked: a baseline to compare the run against, so it can be undone; what memory
                     // already has on this, whether or not the model thinks to look; and the connection. None needs
                     // another's answer, so they are got together.
@@ -442,7 +440,6 @@ impl Session {
                 let (folder, thread) = (self.folder.display().to_string(), self.thread.clone());
                 self.task = Some(self.runtime.spawn(async move {
                     let started = Instant::now();
-                    let _working = vivianne_memory::sleep::Working::begin();
                     checkpoints::before_turn(&folder, &thread).await;
                     let mut turn = turn;
                     turn.known = remembering::for_agent(&folder, &thread, &request, &told).await;

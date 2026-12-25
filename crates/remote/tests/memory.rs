@@ -121,9 +121,7 @@ async fn talk() {
         json!({"sessionId": session, "prompt": [{"type": "text", "text": "release the new version"}]})
     );
 
-    let notes = vivianne_memory::store::recent_by_kind(&root, "auto", 9)
-        .await
-        .unwrap();
+    let notes = vivianne_memory::search::search(&root, "").await;
     assert!(
         notes.iter().any(|n| n
             .text

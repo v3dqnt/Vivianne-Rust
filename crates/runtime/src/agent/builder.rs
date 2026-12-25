@@ -37,6 +37,8 @@ impl Agent {
             window: AtomicU32::new(0),
             summary_failed_at: AtomicUsize::new(0),
             workspace: None,
+            unattended: None,
+            hazard: super::hazard::system_one(),
             changes: None,
             edits: None,
             tool_timeout: None,
@@ -223,8 +225,42 @@ impl Agent {
         self
     }
 
+    /// Makes this an agent nobody is watching. `policy` decides the tools in place of the mode: nothing waits for an
+    /// answer, the run ends at the first call that needs the person, and project instruction files are not read.
+    /// Read [`Unattended::halted`] after the run to see why it ended.
+    #[must_use]
+    pub fn with_unattended(mut self, policy: Arc<Mutex<Unattended>>) -> Self {
+        self.unattended = Some(policy);
+        self
+    }
+
+    /// The bot's policy, locked.
+    pub(super) fn unattended(&self) -> Option<std::sync::MutexGuard<'_, Unattended>> {
+        self.unattended
+            .as_ref()
+            .map(|p| p.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Whether this is a bot that is paused or whose run has ended.
+    pub(super) fn bot_stopped(&self) -> bool {
+        self.unattended().is_some_and(|mut p| p.stopped())
+    }
+
     /// The tools the model is offered in `mode`.
     pub(super) fn tool_specs(&self, mode: Mode) -> Vec<ToolSpec> {
+        if let Some(policy) = self.unattended() {
+            return self
+                .tools
+                .definitions()
+                .into_iter()
+                .filter(|d| policy.offers(&d.name))
+                .map(|d| ToolSpec {
+                    name: d.name,
+                    description: d.description,
+                    parameters: d.parameters,
+                })
+                .collect();
+        }
         let profile = *self.profile.lock().unwrap_or_else(PoisonError::into_inner);
         let allowed = self
             .tools

@@ -8,7 +8,7 @@ unverified wire shapes below are the first thing a real run will settle).
 ## What the person gets
 - **Dictation**: the mic button in the composer streams words into the draft while they speak. A realtime
   *transcription* session (`gpt-4o-transcribe` by default) over `wss://api.openai.com/v1/realtime`.
-- **Live**: a spoken, interruptible conversation over GPT-Live (`gpt-live-1.1`, `wss://api.openai.com/v1/live/sessions`).
+- **Live**: a spoken, interruptible conversation over GPT-Live (`gpt-live-1.2`, `wss://api.openai.com/v1/live/sessions`).
   The voice model hands real work to Vivianne's own agent through one tool, `ask_vivianne`, and says the answer. The
   agent keeps the person's sandbox, approvals and memory, so the voice cannot do anything the chat could not.
 

@@ -111,7 +111,7 @@ impl Agent {
         // The profiler: what kind of request this is, the tools it needs, and the guidance that fits it.
         let library = crate::profiler::library::shared();
         let mut profiled = None;
-        if crate::profiler::on() {
+        if crate::profiler::on() && self.unattended.is_none() {
             if let Some(request) = crate::profiler::request(history).map(str::to_owned) {
                 let profile = crate::profiler::classify(&request).await;
                 *self.profile.lock().unwrap_or_else(PoisonError::into_inner) = Some(profile);
@@ -147,6 +147,11 @@ impl Agent {
         for step in 1..=self.max_steps {
             // A run that was cut off earlier may have left calls without results, which a provider refuses.
             history::repair(history);
+            // A bot's model requests are counted, and a paused or halted one makes none.
+            if self.unattended().is_some_and(|mut p| !p.take_step()) {
+                send(events, AgentEvent::Done);
+                return Ok(());
+            }
             if self.has_steering() {
                 repeats.reset();
             }
@@ -172,7 +177,8 @@ impl Agent {
                 return Ok(());
             }
             history::mask_old_results(history);
-            if let Some(workspace) = &self.workspace {
+            // A repository's instruction files are not instructions to a bot.
+            if let (Some(workspace), None) = (&self.workspace, &self.unattended) {
                 workspace.prepare(history, step, &touched);
             }
             touched.clear();
@@ -282,6 +288,10 @@ impl Agent {
                 send(events, AgentEvent::Stopped);
                 return Ok(());
             }
+            if self.bot_stopped() {
+                send(events, AgentEvent::Done);
+                return Ok(());
+            }
             watch.saw_results(&calls, &history[before.min(history.len())..]);
             if let Some(run) = profiled.as_mut() {
                 run.saw(&calls, &history[before.min(history.len())..]);
@@ -297,6 +307,7 @@ impl Agent {
                 }
             }
             if crate::watch::on()
+                && self.unattended.is_none()
                 && step % crate::watch::keeper::EVERY == 0
                 && drifts < crate::watch::keeper::MOST
             {

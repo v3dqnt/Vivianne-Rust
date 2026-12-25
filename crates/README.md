@@ -14,6 +14,7 @@ Dependency direction: `host` -> `runtime` -> `providers`, `tools`, `plugins` -> 
 | `projects` | Shared projects: roles, membership and permission rules |
 | `hub` | `viv-hub`, the service that stores and serves them |
 | `hub-client` | A person's side of that service |
+| `bots` | How an always-on bot behaves and what keeps it safe (no I/O beyond its own files) |
 | `metering` | What a model call costs and whether a plan can pay for it (no I/O) |
 | `voice` | Speaking to Vivianne: audio frames, dictation, live voice (no I/O yet) |
 | `voice-io` | Voice sockets and audio devices |

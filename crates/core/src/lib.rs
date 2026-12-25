@@ -8,6 +8,7 @@ pub mod council;
 pub mod debuglog;
 pub mod unattended;
 pub mod guarded;
+pub mod unattended;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -71,7 +72,7 @@ pub const APPROVE_PLAN_MESSAGE: &str = "Go ahead with the plan.";
 
 /// Tools that only look. Anything not named here (a new tool, an editing one such as `lsp_edit`) counts as one that
 /// changes things: a list of what is safe fails closed, a list of what is dangerous fails open.
-const LOOK_ONLY_TOOLS: [&str; 40] = [
+const LOOK_ONLY_TOOLS: [&str; 39] = [
     // Shows the model more of the tools it has; each of those is still judged by its own name.
     "more_tools",
     // Asking the person changes nothing; it is the one way Plan mode may reach them.
@@ -90,7 +91,6 @@ const LOOK_ONLY_TOOLS: [&str; 40] = [
     "lsp",
     "repo_overview",
     "recall",
-    "reflect",
     "list_threads",
     "read_thread",
     // A subagent is read-only unless the caller is in Auto mode, so starting and collecting them only looks.
@@ -210,7 +210,7 @@ pub fn is_computer_tool(name: &str) -> bool {
 /// Tools that only read and keep no state between calls, so a run of them in one step may overlap. Everything else (a
 /// tool that changes something, one that holds a session such as `debug`, or one this list does not know) runs alone,
 /// in the order the model gave it.
-const PARALLEL_SAFE_TOOLS: [&str; 12] = [
+const PARALLEL_SAFE_TOOLS: [&str; 11] = [
     "read",
     "ls",
     "grep",
@@ -219,7 +219,6 @@ const PARALLEL_SAFE_TOOLS: [&str; 12] = [
     "diagnostics",
     "repo_overview",
     "recall",
-    "reflect",
     "list_threads",
     "read_thread",
     "read_tool_result",

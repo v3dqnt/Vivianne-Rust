@@ -8,7 +8,6 @@ pub mod api;
 pub mod model_discovery;
 pub mod imagegen;
 pub mod provider_registry;
-pub mod embedding;
 pub mod local_onnx;
 pub mod completion;
 pub mod keychain_store;

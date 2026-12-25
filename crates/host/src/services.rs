@@ -131,13 +131,6 @@ pub fn get() -> Option<&'static Services> {
     SERVICES.get()
 }
 
-/// Starts memory's background tidying for these project folders: it runs while nothing is working.
-pub fn start_memory(projects: Vec<String>) {
-    let Some(services) = get() else { return };
-    let _entered = services.handle.enter();
-    vivianne_memory::sleep::start(services.events.clone(), projects);
-}
-
 /// Opens the command bar (a shortcut that works from any program) once, if computer use is on. Another copy already
 /// holding the shortcut, such as `viv computer bar`, leaves this one without a bar rather than failing anything.
 pub fn start_bar() {

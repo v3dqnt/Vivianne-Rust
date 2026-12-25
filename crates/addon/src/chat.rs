@@ -198,7 +198,7 @@ impl ChatHandle {
     #[napi(catch_unwind)]
     pub fn send(&self, message: String) -> Result<String> {
         let sent: Sent = serde_json::from_str(&message).map_err(failed)?;
-        let taken = self.chat.send(Message {
+        let taken = self.chat.send_typed(Message {
             text: sent.text,
             quotes: sent.quotes,
             attachments: sent.attachments,

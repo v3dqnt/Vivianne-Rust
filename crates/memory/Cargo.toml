@@ -19,11 +19,7 @@ regex = "1.12.4"
 uuid = { version = "1", features = ["v4"] }
 log = "0.4"
 rusqlite = { version = "0.32", features = ["bundled"] }
-sqlite-vec = "0.1.9"
 chrono = "0.4"
-futures.workspace = true
-reqwest.workspace = true
-keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service"] }
 
 [lints]
 workspace = true

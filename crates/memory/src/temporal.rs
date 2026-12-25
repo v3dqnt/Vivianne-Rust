@@ -1,8 +1,7 @@
 //! Time in a query: "what did we decide last spring", "in March 2025", "three weeks ago".
 //!
-//! The idea is Hindsight's (vectorize-io/hindsight, MIT): read a time expression in the question as a window, retrieve what happened in it as
-//! its own list, and let a fact that fits the window outrank one that does not. Here the reading is rules only (no LLM call), in UTC, and
-//! anything the rules cannot read is simply not a time question: recall behaves exactly as before.
+//! The idea is Hindsight's (vectorize-io/hindsight, MIT). The reading is rules only (no model call), in UTC, and what the rules cannot read
+//! is not a time question.
 //!
 //! "When" for a fact is when it happened (`occurred_at`, from extraction) if known, otherwise when it was learned (`created_at`).
 
@@ -14,10 +13,6 @@ pub struct Window {
     pub start: u64,
     pub end: u64,
 }
-
-/// How much a fact inside the window gains: the score is multiplied by `1 + BOOST`. Bounded, so time can reorder close calls but never
-/// lift something unrelated over a clearly better match.
-pub const BOOST: f32 = 0.25;
 
 const MONTHS: [&str; 12] = [
     "january",
@@ -87,6 +82,7 @@ fn number(word: &str) -> Option<i64> {
 
 #[allow(clippy::many_single_char_names)]
 /// The window a query talks about, read relative to `today`, or `None` when it names no time.
+#[must_use]
 pub fn window_of(query: &str, today: NaiveDate) -> Option<Window> {
     let q: String = query
         .to_lowercase()
@@ -120,12 +116,11 @@ pub fn window_of(query: &str, today: NaiveDate) -> Option<Window> {
     }
     // "last 10 days", "past two weeks"
     for (i, word) in w.iter().enumerate() {
-        if matches!(*word, "last" | "past") {
-            if let (Some(n), Some(unit)) = (w.get(i + 1).and_then(|x| number(x)), w.get(i + 2)) {
-                if matches!(*unit, "days" | "weeks" | "months") {
-                    return rolling(unit, n, today);
-                }
-            }
+        if matches!(*word, "last" | "past")
+            && let (Some(n), Some(unit)) = (w.get(i + 1).and_then(|x| number(x)), w.get(i + 2))
+            && matches!(*unit, "days" | "weeks" | "months")
+        {
+            return rolling(unit, n, today);
         }
     }
     if has("today") {
@@ -145,7 +140,8 @@ pub fn window_of(query: &str, today: NaiveDate) -> Option<Window> {
         let back = which == "last";
         match *word {
             "week" => {
-                let monday = today - Duration::days(today.weekday().num_days_from_monday() as i64);
+                let monday =
+                    today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
                 let start = if back {
                     monday - Duration::days(7)
                 } else {
@@ -220,7 +216,7 @@ fn ago(unit: &str, n: i64, today: NaiveDate) -> Option<Window> {
             today - Duration::days(7 * n - 4),
         ),
         "month" | "months" => {
-            let total = today.year() as i64 * 12 + today.month0() as i64 - n;
+            let total = i64::from(today.year()) * 12 + i64::from(today.month0()) - n;
             month_window(
                 (total.div_euclid(12)) as i32,
                 total.rem_euclid(12) as u32 + 1,
@@ -276,25 +272,6 @@ fn season(name: &str, back: bool, today: NaiveDate) -> Option<Window> {
     } else {
         Some(current)
     }
-}
-
-/// How well a fact's time fits a window: 1 inside, falling to 0 within one window's length outside.
-pub fn fit(at_ms: u64, w: Window) -> f32 {
-    if at_ms >= w.start && at_ms < w.end {
-        return 1.0;
-    }
-    let len = (w.end - w.start).max(1) as f64;
-    let gap = if at_ms < w.start {
-        w.start - at_ms
-    } else {
-        at_ms - w.end
-    } as f64;
-    (1.0 - gap / len).max(0.0) as f32
-}
-
-/// The factor a fact's score is multiplied by: `1 + BOOST·(fit − ½)`, so between `1 − BOOST/2` (far from the window) and `1 + BOOST/2` (inside it).
-pub fn multiplier(at_ms: u64, w: Window) -> f32 {
-    1.0 + BOOST * (fit(at_ms, w) - 0.5)
 }
 
 #[cfg(test)]
@@ -466,34 +443,5 @@ mod tests {
         ] {
             assert_eq!(window_of(q, today()), None, "{q}");
         }
-    }
-
-    #[test]
-    fn fit_is_one_inside_and_fades_outside() {
-        let w = Window {
-            start: 1_000,
-            end: 2_000,
-        };
-        assert_eq!(fit(1_000, w), 1.0);
-        assert_eq!(fit(1_999, w), 1.0);
-        assert_eq!(
-            fit(2_000, w),
-            1.0,
-            "the end is the first moment outside, at no distance"
-        );
-        assert!(fit(2_500, w) > 0.4 && fit(2_500, w) < 0.6);
-        assert_eq!(fit(9_000, w), 0.0);
-        assert!(fit(0, w) < 1.0);
-    }
-
-    #[test]
-    fn the_boost_is_bounded_and_centred() {
-        let w = Window {
-            start: 1_000,
-            end: 2_000,
-        };
-        assert!((multiplier(1_500, w) - 1.125).abs() < 1e-6);
-        assert!((multiplier(9_000, w) - 0.875).abs() < 1e-6);
-        assert!((0.875..=1.125).contains(&multiplier(2_300, w)));
     }
 }

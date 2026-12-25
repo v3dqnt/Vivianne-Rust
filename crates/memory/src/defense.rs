@@ -133,7 +133,7 @@ fn on_boundary(text: &str, start: usize, end: usize) -> bool {
 fn is_luhn_card(value: &str) -> bool {
     let digits: Vec<u32> = value
         .chars()
-        .filter(|c| c.is_ascii_digit())
+        .filter(char::is_ascii_digit)
         .filter_map(|c| c.to_digit(10))
         .collect();
     if !(13..=19).contains(&digits.len()) {
@@ -155,13 +155,13 @@ fn is_luhn_card(value: &str) -> bool {
             }
         })
         .sum();
-    sum % 10 == 0
+    sum.is_multiple_of(10)
 }
 
 fn digit_before(text: &str, start: usize) -> bool {
     let head = &text[..start];
     head.chars().next_back().is_some_and(|c| c.is_ascii_digit())
-        || head.ends_with(|c: char| c == '.')
+        || head.ends_with('.')
             && head[..head.len() - 1]
                 .chars()
                 .next_back()
@@ -219,6 +219,7 @@ fn card_spans(text: &str) -> Vec<(usize, usize)> {
 }
 
 /// Replace every secret and card number in `text` with `[REDACTED:type]`.
+#[must_use]
 pub fn apply_redaction(text: &str) -> Screened {
     let mut out = text.to_string();
     let mut types: Vec<&'static str> = Vec::new();
@@ -257,7 +258,9 @@ fn replace_spans(text: &str, spans: &[(usize, usize)], name: &str) -> String {
     let mut at = 0;
     for (s, e) in spans {
         out.push_str(&text[at..*s]);
-        out.push_str(&format!("[REDACTED:{name}]"));
+        out.push_str("[REDACTED:");
+        out.push_str(name);
+        out.push(']');
         at = *e;
     }
     out.push_str(&text[at..]);
@@ -265,6 +268,7 @@ fn replace_spans(text: &str, spans: &[(usize, usize)], name: &str) -> String {
 }
 
 /// What to remember for `text` under `policy`: the text to store, or `None` when the policy refuses it.
+#[must_use]
 pub fn screen(text: &str, policy: Policy) -> Option<Screened> {
     let s = apply_redaction(text);
     if policy == Policy::Block && s.count > 0 {

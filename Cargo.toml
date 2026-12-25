@@ -32,6 +32,7 @@ members = [
     "crates/sandbox",
     "crates/interaction",
     "crates/lab",
+    "crates/bots",
 ]
 
 [workspace.package]
@@ -52,6 +53,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "fs
 reqwest = { version = "0.13", features = ["json", "stream"] }
 
 vivianne-core = { path = "crates/core" }
+vivianne-bots = { path = "crates/bots" }
 vivianne-runtime = { path = "crates/runtime" }
 vivianne-lab = { path = "crates/lab" }
 vivianne-providers = { path = "crates/providers" }

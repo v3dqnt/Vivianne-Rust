@@ -158,14 +158,7 @@ pub(crate) fn build_agent(
         provider: provider.id().to_owned(),
         ..ModelRef::default()
     };
-    if let Some(backend) = crate::services::get() {
-        vivianne_memory::agent::add_tools(
-            &mut tools,
-            &root,
-            &backend.events,
-            thinking_with.clone(),
-        );
-    }
+    vivianne_memory::agent::add_tools(&mut tools, &root);
     let condensed = super::remembering::when_condensed(root.clone(), thinking_with);
     let mut system = coding_system_prompt(workspace);
     // Only this chat draws cards, so only its agents are told of them.
@@ -190,7 +183,7 @@ pub(crate) fn build_agent(
 
 ",
         );
-        system.push_str(vivianne_tools::browser::GUIDE);
+        system.push_str(vivianne_tools::browser::guide());
         system.push_str(&vivianne_tools::reflect::learned::guide(
             vivianne_tools::reflect::Kind::Browser,
         ));

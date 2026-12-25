@@ -14,6 +14,12 @@ export interface BrowserPage {
   program: string | null
   browser: string | null
   release: FoundRelease | null
+  /** It works in the person's own browser, through the extension. */
+  yours: boolean
+  chosen: string
+  browsers: string[]
+  connected: string[]
+  extension: string
 }
 
 export interface ComputerPage {

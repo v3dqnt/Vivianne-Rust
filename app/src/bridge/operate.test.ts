@@ -5,7 +5,9 @@ import { agentBrowser, computerUse } from './index'
 test('browser choices are saved while it is off', async () => {
   agentBrowser.setAuto(true)
   await agentBrowser.setAllowedDomains(' example.com ')
+  agentBrowser.choose('Edge')
   const page = agentBrowser.read()
+  expect([page.yours, page.chosen, page.connected]).toEqual([false, 'Edge', []])
   expect([page.enabled, page.auto, page.allowedDomains]).toEqual([false, true, 'example.com'])
   expect(agentBrowser.install('0.0.0')).rejects.toThrow('Find the latest release first')
 })

@@ -430,7 +430,6 @@ fn start_run(
             })
         };
         let turn = crate::run::Turn {
-            learn: true,
             thread_id: &thread_id,
             workspace: &request.workspace,
             provider: &request.provider,

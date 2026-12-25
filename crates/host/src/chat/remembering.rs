@@ -2,9 +2,6 @@
 //! when it ends, as is what a long conversation said before it was condensed. All of it does nothing while memory is
 //! off for the project.
 
-use std::sync::Arc;
-
-use vivianne_ai::ai::auth::AuthState;
 use vivianne_ai::events::Events;
 use vivianne_ai::host::ModelRef;
 use vivianne_core::Message;
@@ -14,15 +11,6 @@ use vivianne_runtime::AgentEvent;
 use vivianne_runtime::Condensed;
 use vivianne_runtime::history::without_desktop_content;
 use vivianne_runtime::mentions;
-
-/// What embeds a memory and finds one by meaning. Without the services (or before sign-in is ready) memory is
-/// searched by its words.
-fn auth() -> Option<Arc<AuthState>> {
-    let state = crate::services::get()?
-        .events
-        .try_state::<Arc<AuthState>>()?;
-    Some((*state).clone())
-}
 
 fn events() -> Events {
     crate::services::get().map_or_else(Events::new, |services| services.events.clone())
@@ -38,9 +26,7 @@ pub(super) async fn recall_into(
     events: &tokio::sync::mpsc::UnboundedSender<AgentEvent>,
 ) {
     let mut blocks = Vec::new();
-    if let Some(found) =
-        capture::recall_context(folder, Some(thread), history, request, auth().as_ref()).await
-    {
+    if let Some(found) = capture::recall_context(folder, Some(thread), history, request).await {
         blocks.push(found);
     }
     blocks.extend(named_topics(folder, request).await);
@@ -65,10 +51,9 @@ pub(super) async fn recall_into(
 
 /// What memory holds on each topic the message names with `/mem:`, fetched before the model is asked anything.
 async fn named_topics(folder: &str, request: &str) -> Vec<String> {
-    let auth = auth();
     let mut blocks = Vec::new();
     for topic in mentions::memory_topics(request) {
-        blocks.extend(capture::recall_topic(folder, &topic, auth.as_ref()).await);
+        blocks.extend(capture::recall_topic(folder, &topic).await);
     }
     blocks
 }
@@ -101,14 +86,7 @@ pub(super) async fn for_agent(
         .then(|| standing.clone())
         .flatten();
     told.standing = standing;
-    let found = capture::recall_context(
-        folder,
-        Some(thread),
-        &told.recalled,
-        request,
-        auth().as_ref(),
-    )
-    .await;
+    let found = capture::recall_context(folder, Some(thread), &told.recalled, request).await;
     if let Some(found) = &found {
         told.recalled
             .push(Message::context(found.clone(), ContextSource::Memory));
@@ -120,11 +98,7 @@ pub(super) async fn for_agent(
     }
     let found = [found.into_iter().collect::<Vec<_>>(), named]
         .concat()
-        .join(
-            "
-
-",
-        );
+        .join("\n\n");
     let found = (!found.is_empty()).then_some(found);
     let say: Vec<String> = [changed, found].into_iter().flatten().collect();
     (!say.is_empty()).then(|| say.join("\n\n"))
@@ -140,16 +114,7 @@ pub(super) async fn after_turn(
 ) {
     // What the desktop showed is not noted in memory.
     let new = without_desktop_content(new);
-    capture::after_turn(
-        folder,
-        &events(),
-        auth(),
-        model,
-        Some(thread),
-        request,
-        &new,
-    )
-    .await;
+    capture::after_turn(folder, &events(), model, Some(thread), request, &new).await;
 }
 
 /// For the agent loop: keeps what is about to be condensed away.
@@ -161,7 +126,7 @@ pub(super) fn when_condensed(folder: String, model: ModelRef) -> Condensed {
         }
         let (folder, model, summary) = (folder.clone(), model.clone(), summary.to_owned());
         tokio::spawn(async move {
-            capture::after_condensing(&folder, &events(), auth(), &model, &summary).await;
+            capture::after_condensing(&folder, &events(), &model, &summary).await;
             // The notes are written, and the mistakes of the conversation are in the ledger: the next quiet moment may look.
             crate::tuning::nudge();
         });

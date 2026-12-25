@@ -156,8 +156,8 @@ const GROUPS: &[Group] = &[
     },
     Group {
         id: "memory",
-        about: "forget a memory, or put several together to answer a question",
-        tools: &["forget", "reflect"],
+        about: "delete one memory",
+        tools: &["forget"],
         opened_by: &[],
     },
     Group {

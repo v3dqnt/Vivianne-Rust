@@ -122,16 +122,9 @@ export const native = require(nativeFile('vivianne.node')) as {
   resetShortcut(id: string): void
   memoryFacts(root: string): Promise<string>
   setMemorySwitch(root: string, which: string, on: boolean): Promise<string>
-  saveMemoryPages(root: string, pages: string): Promise<string>
   searchMemory(root: string, query: string): Promise<string>
-  tidyMemory(root: string): Promise<string>
-  eraseMemory(root: string): Promise<string>
-  hindsightPage(): Promise<string>
-  saveHindsight(settings: string, key: string): Promise<string>
-  testHindsight(settings: string): Promise<string>
-  enginePage(): string
-  saveEngine(prefer: string, provider: string, model: string): Promise<string>
-  testEngine(): Promise<string>
+  forgetOneMemory(root: string, id: string): Promise<string>
+  eraseMemory(root: string, whose: string): Promise<string>
   automationsPage(): string
   setAutomation(id: string, on: boolean): void
   deleteAutomation(id: string): void
@@ -150,6 +143,8 @@ export const native = require(nativeFile('vivianne.node')) as {
   setBrowserAuto(on: boolean): void
   setBrowserHeaded(on: boolean): Promise<string>
   setBrowserDomains(domains: string): Promise<string>
+  setBrowserYours(on: boolean): Promise<string>
+  chooseBrowser(name: string): void
   findBrowserRelease(): Promise<string>
   installBrowser(version: string): Promise<string>
   checkBrowser(): Promise<string>

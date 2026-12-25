@@ -437,19 +437,17 @@ pub async fn local_embedder_status() -> Result<Vec<LocalModelStatus>, String> {
         .collect())
 }
 
-/// Install a local embedding model, then re-embed memory with it in the
-/// background (until that's done, keyword search keeps old facts reachable).
+/// Install a local embedding model.
 pub async fn local_embedder_install(app: Events, model: String) -> Result<(), String> {
     let which = LocalModel::parse(&model).ok_or_else(|| format!("unknown embedding model {model}"))?;
     install(Some(&app), which).await?;
-    // Prove it loads before anything is re-embedded with it.
+    // Prove it loads.
     embed_local("ready", Purpose::Document).await?.ok_or("the model installed but didn't load")?;
-    crate::host::reembed_everywhere(&app);
     Ok(())
 }
 
 /// Remove a local model's files.
-pub async fn local_embedder_remove(app: Events, model: String) -> Result<(), String> {
+pub async fn local_embedder_remove(model: String) -> Result<(), String> {
     let which = LocalModel::parse(&model).ok_or_else(|| format!("unknown embedding model {model}"))?;
     {
         let mut guard = engine().lock().await;
@@ -461,7 +459,6 @@ pub async fn local_embedder_remove(app: Events, model: String) -> Result<(), Str
     if dir.exists() {
         tokio::fs::remove_dir_all(&dir).await.map_err(|e| format!("failed to remove {}: {e}", dir.display()))?;
     }
-    crate::host::reembed_everywhere(&app);
     Ok(())
 }
 

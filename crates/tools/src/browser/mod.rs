@@ -5,6 +5,7 @@
 //! A web page is text from strangers, so this is stricter than computer use: the browser is Vivianne's own (its own
 //! profile, never the user's Chrome), everything a page returns is marked as data, and opening a page asks.
 
+pub mod extension;
 mod guard;
 mod install;
 
@@ -53,6 +54,7 @@ pub const OFFERED: [&str; 25] = [
 /// The user's choices, kept in `~/.viv/agent/browser.json`. Off until they turn it on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_excessive_bools)] // each is a switch the person has
 pub struct Setting {
     #[serde(default)]
     pub enabled: bool,
@@ -65,6 +67,12 @@ pub struct Setting {
     /// Comma-separated sites the browser may reach (`example.com, *.example.org`). Empty means any site.
     #[serde(default)]
     pub allowed_domains: String,
+    /// Work in the person's own browser, through the extension, instead of Vivianne's.
+    #[serde(default)]
+    pub yours: bool,
+    /// Which of their browsers to start (`Chrome`, `Edge`, `Brave`). Empty means the first one found.
+    #[serde(default)]
+    pub browser: String,
 }
 
 fn setting_file() -> PathBuf {
@@ -121,7 +129,8 @@ pub fn auto_approves(public_name: &str) -> bool {
 fn approves_with(s: &Setting, public_name: &str) -> bool {
     is_browser_tool(public_name)
         && s.auto
-        && (!is_navigation(public_name) || !s.allowed_domains.trim().is_empty())
+        // They are signed in to their own browser, so there everything asks unless the sites are limited.
+        && ((!s.yours && !is_navigation(public_name)) || !s.allowed_domains.trim().is_empty())
 }
 
 fn is_browser_tool(public_name: &str) -> bool {
@@ -218,8 +227,24 @@ pub async fn apply() -> Result<(), String> {
     if !enabled() {
         return Ok(());
     }
+    if setting().yours {
+        extension::listen().await?;
+        return crate::mcp::add_server(extension::config())
+            .await
+            .map(|_| ());
+    }
     let binary = installed_binary().ok_or("agent-browser is not installed yet.")?;
     crate::mcp::add_server(config(&binary)).await.map(|_| ())
+}
+
+/// What the agent is told about the browser it has.
+#[must_use]
+pub fn guide() -> &'static str {
+    if setting().yours {
+        extension::GUIDE
+    } else {
+        GUIDE
+    }
 }
 
 /// What the agent is told about using the browser. Added to its instructions while browser control is on.
@@ -283,6 +308,11 @@ mod tests {
         assert!(approves(&s, click) && !approves(&s, open));
         s.allowed_domains = "example.com".into();
         assert!(approves(&s, open));
+        // In the person's own browser a click asks too, unless the sites are limited.
+        s.yours = true;
+        assert!(approves(&s, click));
+        s.allowed_domains.clear();
+        assert!(!approves(&s, click));
         // The switch never reaches any other tool.
         for other in [
             "shell",

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 /// `<project>/.viv/<rel...>`, moving an older `<project>/.vivianne/<rel...>` here the first time, so a project keeps
 /// one app folder, not two.
+#[must_use]
 pub fn project_viv_path(root: &Path, rel: &[&str]) -> PathBuf {
     let new = rel.iter().fold(root.join(".viv"), |p, part| p.join(part));
     let old = rel
@@ -26,6 +27,7 @@ pub fn project_viv_path(root: &Path, rel: &[&str]) -> PathBuf {
 /// A memory folder already inside the project (`.viv/memory`, from older builds) is copied here once, and only when
 /// the person has trusted the project. The original is never touched (it may be tracked by the repository); an
 /// untrusted one is never read.
+#[must_use]
 pub fn project_memory_dir(root: &Path) -> PathBuf {
     project_memory_dir_in(
         &vivianne_ai::paths::viv_home_path(&["projects"]),
@@ -49,7 +51,10 @@ pub fn project_memory_dir_in(
         spelled
     };
     let hash = Sha256::digest(spelled.as_bytes());
-    let key: String = hash.iter().take(12).map(|b| format!("{b:02x}")).collect();
+    let mut key = String::new();
+    for byte in hash.iter().take(12) {
+        let _ = std::fmt::Write::write_fmt(&mut key, format_args!("{byte:02x}"));
+    }
     let name = full
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())

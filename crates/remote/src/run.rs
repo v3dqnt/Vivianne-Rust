@@ -17,7 +17,7 @@ use crate::memory::ProjectMemory;
 #[allow(missing_debug_implementations)] // The agent and memory have no Debug.
 pub struct Built {
     pub agent: Arc<Agent>,
-    pub memory: ProjectMemory,
+    pub memory: Option<ProjectMemory>,
 }
 
 /// The agent for `workdir`, with the project's settings, memory and change recording.
@@ -27,26 +27,27 @@ pub fn build(
     provider_name: &str,
     model: &str,
 ) -> Built {
-    build_with(workdir, provider, provider_name, model, None)
+    let memory = ProjectMemory::new(workdir, provider_name, model);
+    assemble(workdir, provider, model, Some(memory), None, true)
 }
 
-/// [`build`], with `filter` over every tool result (a micro-app's session confines what it may look at).
-pub fn build_with(
+/// [`build`] for a micro-app's session: `filter` over every tool result confines what it may look at, `network: false`
+/// takes away every tool that reaches the network, and it has no memory, which is the person's.
+pub fn build_for_app(
     workdir: &Path,
     provider: Arc<dyn Provider>,
-    provider_name: &str,
     model: &str,
-    filter: Option<vivianne_runtime::ResultFilter>,
+    filter: vivianne_runtime::ResultFilter,
+    network: bool,
 ) -> Built {
-    build_with_network(workdir, provider, provider_name, model, filter, true)
+    assemble(workdir, provider, model, None, Some(filter), network)
 }
 
-/// [`build_with`], and `network: false` takes away every tool that reaches the network.
-pub fn build_with_network(
+fn assemble(
     workdir: &Path,
     provider: Arc<dyn Provider>,
-    provider_name: &str,
     model: &str,
+    memory: Option<ProjectMemory>,
     filter: Option<vivianne_runtime::ResultFilter>,
     network: bool,
 ) -> Built {
@@ -58,8 +59,9 @@ pub fn build_with_network(
     if let Some(warning) = vivianne_runtime::surface::prepare(&mut toolbox, workdir, &settings) {
         eprintln!("viv: {warning}");
     }
-    let memory = ProjectMemory::new(workdir, provider_name, model);
-    memory.equip(&mut toolbox);
+    if let Some(memory) = &memory {
+        memory.equip(&mut toolbox);
+    }
     let mut built = Agent::new(
         provider,
         model,
@@ -78,8 +80,14 @@ pub fn build_with_network(
         built = built.with_changes(Arc::new(recorder));
     }
     let built = vivianne_runtime::attachments::equip(built);
-    let agent = Arc::new(memory.attach(vivianne_runtime::edits::attach(built, workdir)));
-    Built { agent, memory }
+    let mut agent = vivianne_runtime::edits::attach(built, workdir);
+    if let Some(memory) = &memory {
+        agent = memory.attach(agent);
+    }
+    Built {
+        agent: Arc::new(agent),
+        memory,
+    }
 }
 
 /// What one turn is.
@@ -91,9 +99,6 @@ pub struct Turn<'a> {
     pub model: &'a str,
     pub mode: Mode,
     pub prompt: &'a str,
-    /// Whether the turn is learned into memory afterwards. Off for a micro-app's turn: its prompt is the app's text,
-    /// and must not become the person's standing instructions or profile.
-    pub learn: bool,
 }
 
 /// Runs one turn. Events go to `tx`, which is dropped when the turn ends. A turn refused by the thread lease changes
@@ -127,14 +132,17 @@ pub async fn turn(
         .unwrap_or_default();
     let first = history.is_empty();
     history.push(Message::new(Role::User, t.prompt.to_owned()));
-    let asked = built.memory.bring(&mut history, t.thread_id).await;
+    let mut asked = String::new();
+    if let Some(memory) = &built.memory {
+        asked = memory.bring(&mut history, t.thread_id).await;
+    }
     let result = agent
         .run_until(&mut history, &tx, Thinking::default(), cancel)
         .await
         .map_err(|e| e.to_string());
     drop(tx);
-    if t.learn && !cancel.is_cancelled() {
-        built.memory.note(&history, t.thread_id, &asked).await;
+    if let Some(memory) = built.memory.as_ref().filter(|_| !cancel.is_cancelled()) {
+        memory.note(&history, t.thread_id, &asked).await;
     }
     let title = if first {
         vivianne_runtime::title::fallback_title(t.prompt)

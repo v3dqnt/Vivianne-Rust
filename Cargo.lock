@@ -5629,15 +5629,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sqlite-vec"
-version = "0.1.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0ba424237a9a5db2f6071f193319e2b6a32f7f3961debb2fbbfe67067abce3f"
-dependencies = [
- "cc",
-]
-
-[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6762,6 +6753,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "vivianne-bots"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "vivianne-core",
+]
+
+[[package]]
 name = "vivianne-cli"
 version = "0.0.1"
 dependencies = [
@@ -6928,16 +6928,12 @@ version = "0.0.1"
 dependencies = [
  "async-trait",
  "chrono",
- "futures",
- "keyring",
  "log",
  "regex",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "sqlite-vec",
  "tokio",
  "uuid",
  "vivianne-ai",
@@ -7149,6 +7145,7 @@ dependencies = [
  "dirs",
  "docx-rs",
  "futures",
+ "hmac 0.12.1",
  "image",
  "keyring",
  "lazy_static",
@@ -7167,6 +7164,7 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-tungstenite",
  "tokio-util",
  "toml",
  "url",

@@ -68,19 +68,15 @@ fn block_on<T>(work: impl std::future::Future<Output = T>) -> T {
 }
 
 fn notes() -> Vec<String> {
-    block_on(vivianne_memory::store::recent_by_kind(
-        &project(),
-        "auto",
-        50,
-    ))
-    .unwrap()
-    .into_iter()
-    .map(|e| e.text)
-    .collect()
+    block_on(vivianne_memory::search::search(&project(), ""))
+        .into_iter()
+        .filter(|line| line.from == "conversation")
+        .map(|line| line.text)
+        .collect()
 }
 
 fn say(w: &mut World, words: &str) {
-    w.chat.send(text(words));
+    w.chat.send_typed(text(words));
     finished(&mut w.updates);
 }
 
@@ -124,7 +120,10 @@ fn every_turn_is_noted_and_comes_back_with_a_later_request() {
         "{}",
         brought.text
     );
-    // The model is told memory is there, and has the tools only when the services run (not in this test).
+    // The model is told memory is there, and has its tools.
+    for tool in ["remember", "recall"] {
+        assert!(last.tools.iter().any(|t| t.name == tool), "{tool}");
+    }
     assert!(
         last.messages
             .iter()
@@ -144,13 +143,7 @@ fn nothing_is_noted_or_brought_in_while_memory_is_off() {
     let provider = Arc::new(Recording::default());
     let mut w = world(provider.clone());
     say(&mut w, "how do we release?");
-    assert!(
-        !std::path::Path::new(&project())
-            .join(".viv")
-            .join("memory")
-            .join("memory.db")
-            .exists()
-    );
+    assert!(notes().is_empty());
     assert!(provider.sent.lock().unwrap().iter().all(|r| {
         r.messages
             .iter()
