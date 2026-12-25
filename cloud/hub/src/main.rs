@@ -15,6 +15,7 @@ use vivianne_hub::apps::Apps;
 use vivianne_hub::cloud::Cloud;
 use vivianne_hub::keys::Vault;
 use vivianne_hub::server;
+use vivianne_hub::session_jwt::SessionVerifier;
 use vivianne_hub::sessions::valid_user;
 use vivianne_hub::signin::{IdentityProvider, Oidc, SignIns};
 use vivianne_hub::sqlite::Database;
@@ -56,6 +57,14 @@ fn open(path: &Path) -> Result<Database, Failed> {
 /// What the service was given for its shared parts, from the environment: an argument is in the process list.
 fn with_keys(mut sign_ins: SignIns) -> Result<SignIns, Failed> {
     let given = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    if let Some(origins) = given("HUB_SESSION_ORIGINS") {
+        let origins: Vec<String> = origins.split(',').map(|o| o.trim().to_owned()).collect();
+        let issuer = given("HUB_SIGN_IN_ISSUER").ok_or_else(|| {
+            Failed::Usage("HUB_SESSION_ORIGINS needs HUB_SIGN_IN_ISSUER".to_owned())
+        })?;
+        let sessions = SessionVerifier::new(&issuer, &origins).map_err(Failed::Usage)?;
+        sign_ins = sign_ins.with_sessions(sessions);
+    }
     if let Some(secret) = given("HUB_KEYS_SECRET") {
         sign_ins = sign_ins.with_vault(Vault::new(&secret).map_err(Failed::Usage)?);
     }
