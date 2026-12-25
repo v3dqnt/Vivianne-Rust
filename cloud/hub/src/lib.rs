@@ -9,6 +9,11 @@ mod friends_api;
 #[cfg(feature = "sqlite")]
 mod friends_tests;
 pub mod github;
+pub mod jobs;
+mod jobs_api;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod jobs_tests;
 pub mod limits;
 mod page_answer;
 pub mod page_api;
@@ -39,3 +44,13 @@ pub mod signin;
 pub mod sqlite;
 #[cfg(feature = "sqlite")]
 mod sqlite_showcase;
+pub mod threads;
+mod threads_api;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod threads_tests;
+pub mod usage;
+mod usage_api;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod usage_tests;

@@ -589,6 +589,8 @@ impl Store for Postgres {
 
 #[path = "postgres_friends.rs"]
 mod friends_on_postgres;
+#[path = "postgres_jobs.rs"]
+mod jobs_on_postgres;
 #[path = "postgres_pages.rs"]
 mod pages_on_postgres;
 #[path = "postgres_people.rs"]
@@ -600,3 +602,7 @@ mod showcase;
 #[cfg(test)]
 #[path = "postgres_tests.rs"]
 mod tests;
+#[path = "postgres_threads.rs"]
+mod threads_on_postgres;
+#[path = "postgres_usage.rs"]
+mod usage_on_postgres;

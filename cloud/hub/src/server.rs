@@ -87,7 +87,25 @@ async fn serve_one(
     request: hyper::Request<Incoming>,
 ) -> hyper::Response<Full<Bytes>> {
     let (head, body) = request.into_parts();
-    let read = tokio::time::timeout(BODY_TIMEOUT, Limited::new(body, MAX_BODY).collect());
+    let mut limit = answer::body_limit(head.method.as_str(), head.uri.path());
+    // Only someone signed in gets the larger one: it is checked before anything is read.
+    if limit > MAX_BODY {
+        let token = head
+            .headers
+            .get(AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .map(str::to_owned);
+        let (known, at) = (db.clone(), now_ms());
+        let signed_in = tokio::task::spawn_blocking(move || {
+            token.is_some_and(|t| matches!(known.user_of(&t, at), Ok(Some(_))))
+        })
+        .await;
+        if !signed_in.unwrap_or(false) {
+            limit = MAX_BODY;
+        }
+    }
+    let read = tokio::time::timeout(BODY_TIMEOUT, Limited::new(body, limit).collect());
     let body = match read.await {
         Err(_) => return error(408, "the request took too long to arrive"),
         Ok(Err(_)) => return error(413, "the request body is too large or was cut off"),
