@@ -11,8 +11,11 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use vivianne_hub::apps::Apps;
+use vivianne_hub::cloud::Cloud;
 use vivianne_hub::keys::Vault;
 use vivianne_hub::server;
+use vivianne_hub::session_jwt::SessionVerifier;
 use vivianne_hub::sessions::valid_user;
 use vivianne_hub::signin::{IdentityProvider, Oidc, SignIns};
 use vivianne_hub::sqlite::Database;
@@ -54,8 +57,35 @@ fn open(path: &Path) -> Result<Database, Failed> {
 /// What the service was given for its shared parts, from the environment: an argument is in the process list.
 fn with_keys(mut sign_ins: SignIns) -> Result<SignIns, Failed> {
     let given = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    if let Some(origins) = given("HUB_SESSION_ORIGINS") {
+        let origins: Vec<String> = origins.split(',').map(|o| o.trim().to_owned()).collect();
+        let issuer = given("HUB_SIGN_IN_ISSUER").ok_or_else(|| {
+            Failed::Usage("HUB_SESSION_ORIGINS needs HUB_SIGN_IN_ISSUER".to_owned())
+        })?;
+        let sessions = SessionVerifier::new(&issuer, &origins).map_err(Failed::Usage)?;
+        sign_ins = sign_ins.with_sessions(sessions);
+    }
     if let Some(secret) = given("HUB_KEYS_SECRET") {
         sign_ins = sign_ins.with_vault(Vault::new(&secret).map_err(Failed::Usage)?);
+    }
+    if let Some(key) = given("HUB_COMPOSIO_KEY") {
+        sign_ins = sign_ins.with_apps(
+            Apps::new(given("HUB_COMPOSIO_ADDRESS").as_deref(), &key).map_err(Failed::Usage)?,
+        );
+    }
+    if let (Some(key), Some(template)) = (given("HUB_BOAT_KEY"), given("HUB_BOAT_TEMPLATE")) {
+        let minutes = given("HUB_CLOUD_MINUTES");
+        let mut cloud = Cloud::new(
+            given("HUB_BOAT_ADDRESS").as_deref(),
+            &key,
+            &template,
+            minutes.as_deref(),
+        )
+        .map_err(Failed::Usage)?;
+        if let Some(here) = given("HUB_ADDRESS") {
+            cloud = cloud.reached_at(&here);
+        }
+        sign_ins = sign_ins.with_cloud(cloud);
     }
     Ok(sign_ins)
 }

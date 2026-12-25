@@ -62,7 +62,7 @@ const FAILURES_PER_ADDRESS: u32 = 20;
 const FAILURE_WINDOW: u64 = 5 * MINUTE;
 
 /// A request as it came in.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Incoming {
     pub method: String,
     pub path: String,
@@ -267,6 +267,10 @@ async fn dispatch<B: Backend + 'static>(
             body: json!({ "ok": true }),
         };
     }
+    // A cloud machine's token opens its own few calls, and none of the ones below.
+    if let Some(done) = crate::machine_calls::machine(&db, sign_ins, now, &request).await {
+        return done;
+    }
     // Signing in waits on the provider, so it is answered here rather than on a blocking thread.
     if request.path == "/v1/sign-in" {
         return sign_ins
@@ -324,6 +328,12 @@ async fn dispatch<B: Backend + 'static>(
     }
     // A project page reads GitHub, and its upload address asks the file storage: both wait on the network.
     if let Some(done) = crate::page_answer::answer(&db, sign_ins, now, &request).await {
+        return done;
+    }
+    if let Some(done) = crate::apps::answer(&db, sign_ins, now, &request).await {
+        return done;
+    }
+    if let Some(done) = crate::cloud::answer(&db, sign_ins, now, &request).await {
         return done;
     }
     if let Some(done) = crate::keys::answer(&db, sign_ins, now, &request).await {

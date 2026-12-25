@@ -125,6 +125,9 @@ fn write(
         cells![me, name, now, deleted, sealed.unwrap_or_default()],
     )
     .map_err(wrong)?;
+    // What was wrong with the last cloud machine may have been the key.
+    let sql = "UPDATE hub_machines SET why = '' WHERE member = $1 AND state = 'off'";
+    db.change(sql, cells![me]).map_err(wrong)?;
     let sql = "SELECT rev FROM hub_account_keys WHERE member = $1 AND name = $2";
     Ok(one(db, sql, cells![me, name], Row::int)
         .map_err(wrong)?

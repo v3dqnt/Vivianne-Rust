@@ -49,7 +49,11 @@ fn connect(schema: &str) -> Postgres {
 }
 
 fn batch(db: &Postgres, sql: &str) -> Stored<()> {
-    db.with(async |c| c.batch_execute(sql).await.map_err(unavailable))
+    db.with(async |c| {
+        c.batch_execute(sql)
+            .await
+            .map_err(|e| unavailable(format!("{e:?}")))
+    })
 }
 
 /// The schemas this run made, dropped when it ends, also when it fails.
@@ -115,6 +119,19 @@ fn the_migration_has_the_tables_between_its_markers() {
 }
 
 #[test]
+fn no_two_migrations_make_the_same_table() {
+    let mut seen = std::collections::HashSet::new();
+    for sql in [
+        MIGRATION, PAGES, REVIEWS, SHOWCASE, FRIENDS, USAGE, THREADS, JOBS, MEMORY, DEVICES,
+    ] {
+        for name in sql.split("\ncreate table ").skip(1) {
+            let name = name.split([' ', '(']).next().expect("a name");
+            assert!(seen.insert(name), "{name} is there twice");
+        }
+    }
+}
+
+#[test]
 fn a_password_is_not_repeated_when_the_string_is_wrong() {
     let refused =
         Postgres::new("host=db password=hunter2 nonsense", "private", None).expect_err("refused");
@@ -141,6 +158,13 @@ fn a_memory_behaves_as_on_sqlite() {
 fn jobs_behave_as_on_sqlite() {
     let schemas = Schemas::default();
     crate::jobs_tests::all(|| schemas.fresh());
+}
+
+#[test]
+#[ignore = "needs a Postgres database"]
+fn cloud_machines_behave_as_on_sqlite() {
+    let schemas = Schemas::default();
+    crate::cloud_tests::all(|| schemas.fresh());
 }
 
 #[test]

@@ -171,7 +171,7 @@ A routing target (a tier, the quick model or a condition) and the advisor (`advi
 
 Commands (a usage error exits 2, a failure 1):
 
-- `viv-hub serve [--db FILE] [--addr HOST:PORT] [--tls-in-front]`: serves until Ctrl+C. Defaults: `viv-hub.db` here, `127.0.0.1:8787`. It speaks plain HTTP and refuses a non-loopback address without `--tls-in-front`. `--sign-in-issuer https://HOST` with `--sign-in-client-id ID` (both or neither) turns on browser sign-in through an OpenID Connect provider such as Clerk (register `http://127.0.0.1:47831/callback` as the redirect URI there): a public client with PKCE, so no secret is configured, and a value starting `sk_` is refused.
+- `viv-hub serve [--db FILE] [--addr HOST:PORT] [--tls-in-front]`: serves until Ctrl+C. Defaults: `viv-hub.db` here, `127.0.0.1:8787`. It speaks plain HTTP and refuses a non-loopback address without `--tls-in-front`. `--sign-in-issuer https://HOST` with `--sign-in-client-id ID` (both or neither) turns on browser sign-in through an OpenID Connect provider such as Clerk (register `http://127.0.0.1:47831/callback` as the redirect URI there): a public client with PKCE, so no secret is configured, and a value starting `sk_` is refused. `HUB_SESSION_ORIGINS` with `HUB_SIGN_IN_ISSUER` in the environment turns on `POST /v1/sign-in/session`, which the app and the website sign in with.
 - `viv-hub token issue <user> [--db FILE] [--days N]`: prints a new token once (30 days by default, at most 365). `<user>` is letters, digits, `-`, `_`, `.`, at most 64. This is the operator's bootstrap and still works with sign-in on.
 - `viv-hub token revoke <user> [--db FILE]`: removes all of a person's tokens.
 
@@ -206,6 +206,12 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `GET /v1/devices` | returns `devices`: the phones that may give your computers work (each `id`, `name`, `key`, `since`) |
 | `PUT /v1/devices/{id}`, `DELETE` | `name`, `key` (its Ed25519 public key, 64 hex digits; an id keeps its first key, `409`). A removed id does not come back (`410`). At most 20 |
 | `GET /v1/keys/sarvam?have=N`, `PUT`, `DELETE` | your Sarvam key for your other devices. `PUT` takes `key`; each returns `rev`, and `GET` the `key` too (`null` once it was removed) unless `have` is that `rev`. `503` when the service has no `HUB_KEYS_SECRET` to seal it with |
+| `GET /v1/apps?search=TEXT` | returns `apps` (each `slug`, `name`, `connected`, and `own` when there is a connection to let go of). All of `/v1/apps` is `503` when the service has no `HUB_COMPOSIO_KEY`, and `429` once a day's 500 calls are used |
+| `POST /v1/apps/find`, `/run`, `/link` | `find` takes `want` and returns `text` (JSON for a model: tools, their inputs, which apps are connected). `run` takes `right` (`look`, `act`, `all`), `tool`, `args` and returns `ok`, `refused` (that right leaves the tool out), `text`. `link` takes `app` and returns the `url` where the person connects it |
+| `DELETE /v1/apps/{slug}` | lets go of your connections to that app |
+| `GET /v1/cloud` | returns `ready`: whether the service has cloud machines and your Sarvam key for them |
+| `POST /v1/cloud/wake` | starts a cloud machine for a waiting job that no computer of yours could do, one step a call: ask again until `state` is `on` or `off` (`starting` before; `why` says why it is `off`). `429` once the day's minutes are used, `503` when the service has none |
+| `POST /v1/cloud/sleep` | ends it now and gives back the minutes it did not use. The machine calls it itself when it has had nothing to do for a while |
 | `GET /v1/workers` | returns `workers` (each `id`, `name`, `cloud`, `live`, `seen_at`, `seats`, `key`, `has_keys`) |
 | `DELETE /v1/workers/{id}` | takes a computer off the list |
 | `POST /v1/workers/{id}/next` | a worker says it is there and asks for a job. With a job, or answers, come your `devices` to check them against |
