@@ -15,6 +15,11 @@ mod jobs_api;
 #[cfg(feature = "sqlite")]
 mod jobs_tests;
 pub mod limits;
+pub mod memory;
+mod memory_api;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod memory_tests;
 mod page_answer;
 pub mod page_api;
 pub mod pages;

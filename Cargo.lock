@@ -6805,6 +6805,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "vivianne-facts"
+version = "0.0.1"
+dependencies = [
+ "chrono",
+ "flate2",
+ "log",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "uuid",
+]
+
+[[package]]
 name = "vivianne-host"
 version = "0.0.1"
 dependencies = [
@@ -6865,6 +6880,7 @@ dependencies = [
  "tokio",
  "tokio-postgres",
  "tokio-postgres-rustls",
+ "vivianne-facts",
  "vivianne-projects",
  "webpki-roots",
 ]

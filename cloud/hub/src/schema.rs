@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use vivianne_projects::about::searchable;
 use vivianne_projects::model::Project;
 
-pub(crate) const SCHEMA_VERSION: i64 = 11;
+pub(crate) const SCHEMA_VERSION: i64 = 12;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE projects (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, listed INTEGER NOT NULL,
@@ -149,6 +149,14 @@ fn to_eleven(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     )
 }
 
+/// 11 to 12: a person's memory, by the same name as on Postgres.
+fn to_twelve(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE hub_memories (member TEXT NOT NULL, part TEXT NOT NULL, rev INTEGER NOT NULL,
+             updated_at INTEGER NOT NULL, body BLOB NOT NULL, PRIMARY KEY (member, part));",
+    )
+}
+
 /// Makes the tables of a new file (`version` 0), or brings an older one up, in one transaction.
 pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Result<()> {
     if version >= SCHEMA_VERSION {
@@ -188,6 +196,9 @@ pub(crate) fn upgrade(connection: &mut Connection, version: i64) -> rusqlite::Re
     }
     if version < 11 {
         to_eleven(&tx)?;
+    }
+    if version < 12 {
+        to_twelve(&tx)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()
