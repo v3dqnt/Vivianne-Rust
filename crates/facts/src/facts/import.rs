@@ -147,6 +147,34 @@ impl Memory {
             .transpose()
     }
 
+    fn knowing(&self, id: i64) -> Sql<Known> {
+        let shown = people::name(&self.conn, id)?;
+        let norm = people::norm(&shown);
+        let mut names = vec![shown];
+        names.extend(
+            self.conn
+                .prepare_cached("SELECT norm FROM names WHERE entity = ?1 AND norm <> ?2")?
+                .query_map(rusqlite::params![id, norm], |r| r.get(0))?
+                .collect::<Sql<Vec<String>>>()?,
+        );
+        Ok(Known {
+            id: people::uid(&self.conn, id)?,
+            kind: people::kind(&self.conn, id)?,
+            names,
+            is: is(&self.conn, id)?,
+        })
+    }
+
+    /// Who or what has this id.
+    ///
+    /// # Errors
+    /// The file could not be read.
+    pub fn known(&self, id: &str) -> Sql<Option<Known>> {
+        people::from_uid(&self.conn, id)?
+            .map(|id| self.knowing(id))
+            .transpose()
+    }
+
     fn bringable(&self, f: Fact) -> Sql<Brought> {
         let about = |id: i64| {
             Ok::<_, rusqlite::Error>(if id == ME {
@@ -193,23 +221,7 @@ impl Memory {
         ids.dedup();
         let known = ids
             .into_iter()
-            .map(|id| {
-                let shown = people::name(&self.conn, id)?;
-                let norm = people::norm(&shown);
-                let mut names = vec![shown];
-                names.extend(
-                    self.conn
-                        .prepare_cached("SELECT norm FROM names WHERE entity = ?1 AND norm <> ?2")?
-                        .query_map(rusqlite::params![id, norm], |r| r.get(0))?
-                        .collect::<Sql<Vec<String>>>()?,
-                );
-                Ok(Known {
-                    id: people::uid(&self.conn, id)?,
-                    kind: people::kind(&self.conn, id)?,
-                    names,
-                    is: is(&self.conn, id)?,
-                })
-            })
+            .map(|id| self.knowing(id))
             .collect::<Sql<_>>()?;
         let facts = facts
             .into_iter()
@@ -250,8 +262,8 @@ fn met(conn: &rusqlite::Connection, one: &Known, taken: &[Option<i64>]) -> Sql<O
         _ => "thing",
     };
     let mut same = Vec::new();
-    // A project is known by its id alone: many are called "app".
-    let called = if kind == "project" {
+    // A project or a part of one is known by its id alone: many are called "app" or "api".
+    let called = if ["project", "part", "problem"].contains(&kind) {
         Vec::new()
     } else {
         people::called(conn, &people::norm(shown))?

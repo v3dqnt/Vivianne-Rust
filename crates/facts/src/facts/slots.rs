@@ -111,6 +111,13 @@ static SLOTS: &[Slot] = &[
     slot("status", OnePerThing, "status", &["state", "progress"], &["status"]),
     slot("uses", Many, "tools", &["tool", "stack", "built_with"], &["use", "uses", "stack"]),
     slot("decided", Many, "decisions", &["decision"], &["decide", "decided", "decision"]),
+    slot("built", Many, "features", &["feature", "made", "shipped", "added"], &["built", "build", "made", "feature", "features", "shipped"]),
+    slot("depends_on", Many, "dependencies", &["dependency", "needs", "relies_on"], &["depend", "depends", "dependency", "dependencies", "relies"]),
+    slot("because", Many, "reasons", &["reason", "why", "decided_because"], &["why", "reason", "reasons", "because"]),
+    slot("problem", Many, "problems", &["bug", "issue", "broke"], &["problem", "problems", "bug", "bugs", "broke", "broken", "issue", "issues"]),
+    slot("fixed_by", Many, "fixes", &["fix", "solution", "solved_by"], &["fix", "fixed", "fixes", "solved", "solution"]),
+    slot("came_from", Many, "origins", &["based_on", "ported_from", "forked_from"], &["ported", "forked", "based"]),
+    slot("part_of", Many, "whole", &["belongs_to", "component_of"], &["belongs", "component"]),
     slot("rule", Many, "rules", &["convention", "instruction"], &["rule", "convention"]),
     sensitive("health", &["condition", "illness", "medication", "diagnosis", "allergy"]),
     sensitive("religion", &["faith"]),
@@ -144,8 +151,27 @@ impl Slot {
             "studied_at" => Some("school"),
             "lives_in" | "grew_up_in" | "located_in" | "visited" | "wants_to_visit"
             | "favourite_place" => Some("place"),
+            "part_of" | "came_from" => Some("project"),
+            "depends_on" => Some("thing"),
             _ => None,
         }
+    }
+
+    /// Whether it tells of work on a program, not of someone's life.
+    #[must_use]
+    pub fn of_code(&self) -> bool {
+        matches!(
+            self.name,
+            "built"
+                | "depends_on"
+                | "because"
+                | "problem"
+                | "fixed_by"
+                | "came_from"
+                | "part_of"
+                | "decided"
+                | "rule"
+        )
     }
 
     pub(super) fn cue(&self, word: &str) -> bool {

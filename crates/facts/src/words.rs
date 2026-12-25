@@ -13,7 +13,8 @@ const EMPTY: &[&str] = &[
     "called", "name", "always", "now", "but", "not", "use",
 ];
 
-pub(crate) fn telling(text: &str) -> HashSet<String> {
+#[must_use]
+pub fn telling(text: &str) -> HashSet<String> {
     text.to_lowercase()
         .replace(['\'', '\u{2019}'], " ")
         .split(|c: char| !c.is_alphanumeric())

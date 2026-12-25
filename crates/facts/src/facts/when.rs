@@ -24,7 +24,8 @@ pub fn during<T>(at: i64, offset: i32, work: impl FnOnce() -> T) -> T {
 }
 
 /// UTC milliseconds.
-pub(crate) fn now() -> i64 {
+#[must_use]
+pub fn now() -> i64 {
     MOMENT
         .get()
         .map_or_else(|| chrono::Utc::now().timestamp_millis(), |(at, _)| at)
@@ -32,7 +33,8 @@ pub(crate) fn now() -> i64 {
 
 /// A time as the clock on the person's wall showed it, in milliseconds. What is known by its day is kept so, and a
 /// date alone (`2026-12-24`) is that day's midnight, so the two compare wherever the memory is read.
-pub(crate) fn wall(at: i64) -> i64 {
+#[must_use]
+pub fn wall(at: i64) -> i64 {
     let ahead = MOMENT.get().map_or_else(
         || {
             let here = chrono::Local::now().offset().fix().local_minus_utc();

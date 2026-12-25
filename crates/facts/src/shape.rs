@@ -139,6 +139,8 @@ fn kind(given: &str, is: Option<&str>) -> &'static str {
         "place" => "place",
         "school" => "school",
         "project" => "project",
+        "part" => "part",
+        "problem" => "problem",
         _ => "thing",
     }
 }
