@@ -186,7 +186,7 @@ Output: `{"ready":true}` once, `{"opened":id}`, `{"thread":id,"update":{"kind":.
 - `share-keys <code>`: seals this computer's saved provider keys (never subscription sign-ins) for the cloud machine that printed `<code>`.
 - `export-sign-in <file>`: writes the sign-in to a new file, for a cloud machine's `agent/auth.json`.
 
-Each job works in `~/.viv/superbot/jobs/<conversation>/` (`in/`, `out/`), with the model the person chose and no other, in Ask mode, held to that folder where the computer can do that. State: `~/.viv/superbot/worker.json`, `state.json`, `keys.json` (which key the account last put here, as a hash), and with `VIV_HOME` set or no keychain `box-key`. One worker per `~/.viv`.
+Each job works in `~/.viv/superbot/jobs/<conversation>/` (`in/`, `out/`), with the model the person chose and no other, in Ask mode, held to that folder where the computer can do that. State: `~/.viv/superbot/worker.json`, `state.json`, `keys.json` (which Sarvam key the account and this computer had, as hashes: one typed on either goes to the other, the last typed counts, and removing it here removes it only here), and with `VIV_HOME` set or no keychain `box-key`. One worker per `~/.viv`.
 
 ## Change-recording settings
 `max_changed_files` (500), `max_changed_file_bytes` (2097152), `change_diff_timeout_ms` (100), `change_git_timeout_ms` (30000), `change_git_output_max_bytes` (8388608). Environment: `VIV_MAX_CHANGED_FILES`, `VIV_MAX_CHANGED_FILE_BYTES`, `VIV_CHANGE_DIFF_TIMEOUT_MS`, `VIV_CHANGE_GIT_TIMEOUT_MS`, `VIV_CHANGE_GIT_OUTPUT_MAX_BYTES`. Layers: environment, `settings.json` (workspace then top level), default; `.viv.json` cannot set them (R4.4). A value of 0 is raised to 1. Listed by `viv config list --show-origin`.

@@ -95,6 +95,15 @@ impl<T: Transport> Client<T> {
         self.call(Request::get(path), true).await
     }
 
+    /// Keeps `key` as the account's for `provider`, for all the person's devices. Gives its revision.
+    pub async fn put_provider_key(&self, provider: &str, key: &str) -> Result<u64, Error> {
+        let path = format!("/v1/keys/{}", segment(provider));
+        let kept: Key = self
+            .call(Request::put(path, json!({ "key": key })), true)
+            .await?;
+        Ok(kept.rev)
+    }
+
     /// A worker's regular call: it is here, it keeps its job, or it is given one.
     pub async fn work_next(&self, worker: &str, next: &Next) -> Result<NextReply, Error> {
         let path = format!("/v1/workers/{}/next", segment(worker));

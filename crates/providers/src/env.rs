@@ -10,6 +10,7 @@
 //!   Without `VIV_PROVIDER` the first of `anthropic`, `vercel`, `openai`, `google` that has a key is used.
 //! - Otherwise the old app's `~/.viv/agent/settings.json`: the last model used, then the default model,
 //!   whichever has a key. `VIV_PROVIDER` alone narrows that to one provider.
+//! - With nothing picked and a Sarvam key saved, `sarvam-105b`.
 //! - `OPENAI_BASE_URL` with provider `openai` talks to a local OpenAI-compatible server
 //!   (Ollama, llama.cpp) over chat completions; its key is optional.
 //! - `VIV_SARVAM_URL` points provider `sarvam` at another address, for tests against a stand-in.
@@ -76,6 +77,7 @@ pub fn selection() -> Result<Selection, String> {
         return Ok(Selection { provider, model });
     }
     from_settings(&settings_blocking(), wanted.as_deref())
+        .or_else(|| unpicked(wanted.as_deref(), is_usable))
         .ok_or_else(|| "set VIV_MODEL, or pick a model with a saved key in Vivianne".to_owned())
 }
 
@@ -321,6 +323,15 @@ pub fn fallbacks_from(settings: &Value) -> Vec<Selection> {
     chain
 }
 
+/// A Sarvam key comes from the person's phone through their account, so nobody may ever have picked a model here.
+fn unpicked(wanted: Option<&str>, usable: impl Fn(&str) -> bool) -> Option<Selection> {
+    let ours = wanted.is_none_or(|w| w == "sarvam") && usable("sarvam");
+    ours.then(|| Selection {
+        provider: "sarvam".to_owned(),
+        model: "sarvam-105b".to_owned(),
+    })
+}
+
 fn missing_provider() -> String {
     "set VIV_PROVIDER and a key (for example ANTHROPIC_API_KEY)".to_owned()
 }
@@ -533,5 +544,13 @@ mod tests {
     fn settings_choose_nothing_when_no_provider_has_a_key() {
         let s = json!({"lastModel": {"id": "m", "provider": "no-such-provider"}});
         assert_eq!(from_settings(&s, None), None);
+    }
+
+    #[test]
+    fn a_key_from_the_phone_is_enough_to_start() {
+        let found = unpicked(None, |p| p == "sarvam").unwrap();
+        assert_eq!(found.model, "sarvam-105b");
+        assert!(unpicked(Some("openai"), |_| true).is_none());
+        assert!(unpicked(None, |_| false).is_none());
     }
 }

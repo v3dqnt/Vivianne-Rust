@@ -35,6 +35,8 @@ const LIVELY: Duration = Duration::from_secs(4);
 const LIVELY_FOR: Duration = Duration::from_mins(10);
 /// How often the models are looked up again, and how long that may take.
 const MODELS_EVERY: Duration = Duration::from_mins(5);
+/// How often the account's key and this computer's are compared.
+const KEYS_EVERY: Duration = Duration::from_secs(30);
 
 /// `~/.viv/superbot`.
 fn home() -> Result<PathBuf, String> {
@@ -205,22 +207,33 @@ pub async fn run<T: Transport + Clone + 'static>(
     // Looked up beside the loop: a provider that is slow to answer must not make this computer look off.
     let (found, mut finding) = tokio::sync::mpsc::unbounded_channel();
     let mut away = false;
+    let mut comparing: Option<(Instant, tokio::task::JoinHandle<()>)> = None;
     while (setup.go_on)()
         && setup
             .leave_after
             .is_none_or(|most| busy_at.unwrap_or(began).elapsed() < most)
     {
         if setup.seats.is_none() && looked.is_none_or(|at| at.elapsed() >= MODELS_EVERY) {
-            let (found, client) = (found.clone(), client.clone());
-            let rented = setup.leave_after.is_some();
-            tokio::spawn(async move {
-                // A service that keeps no keys, or is away, changes nothing here.
-                if !rented && keys::take(&client).await == Ok(true) {
-                    vivianne_ai::host::discover_models(true).await;
-                }
-                found.send(seats().await)
-            });
+            let found = found.clone();
+            tokio::spawn(async move { found.send(seats().await) });
             looked = Some(Instant::now());
+        }
+        // One at a time. A rented machine was given its key and has none to share.
+        if setup.seats.is_none()
+            && setup.leave_after.is_none()
+            && comparing
+                .as_ref()
+                .is_none_or(|(at, task)| at.elapsed() >= KEYS_EVERY && task.is_finished())
+        {
+            let (found, client) = (found.clone(), client.clone());
+            let task = tokio::spawn(async move {
+                // A service that keeps no keys, or is away, changes nothing here.
+                if keys::take(&client).await == Ok(true) {
+                    vivianne_ai::host::discover_models(true).await;
+                    let _ = found.send(seats().await);
+                }
+            });
+            comparing = Some((Instant::now(), task));
         }
         while let Ok(list) = finding.try_recv() {
             fresh = Some(list);
