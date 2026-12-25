@@ -14,6 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use vivianne_hub::apps::Apps;
 use vivianne_hub::cloud::Cloud;
 use vivianne_hub::keys::Vault;
+use vivianne_hub::search::Search;
 use vivianne_hub::server;
 use vivianne_hub::session_jwt::SessionVerifier;
 use vivianne_hub::sessions::valid_user;
@@ -71,6 +72,11 @@ fn with_keys(mut sign_ins: SignIns) -> Result<SignIns, Failed> {
     if let Some(key) = given("HUB_COMPOSIO_KEY") {
         sign_ins = sign_ins.with_apps(
             Apps::new(given("HUB_COMPOSIO_ADDRESS").as_deref(), &key).map_err(Failed::Usage)?,
+        );
+    }
+    if let Some(key) = given("HUB_TAVILY_KEY") {
+        sign_ins = sign_ins.with_search(
+            Search::new(given("HUB_TAVILY_ADDRESS").as_deref(), &key).map_err(Failed::Usage)?,
         );
     }
     if let (Some(key), Some(template)) = (given("HUB_BOAT_KEY"), given("HUB_BOAT_TEMPLATE")) {

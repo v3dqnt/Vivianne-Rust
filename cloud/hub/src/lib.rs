@@ -48,6 +48,10 @@ pub mod review_api;
 pub mod reviews;
 #[cfg(feature = "sqlite")]
 mod schema;
+pub mod search;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod search_tests;
 #[cfg(feature = "server")]
 pub mod server;
 pub mod session_jwt;

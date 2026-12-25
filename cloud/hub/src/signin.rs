@@ -22,6 +22,7 @@ use crate::limits::Limits;
 use crate::people::Picture;
 use crate::pictures::{Uploads, path_for};
 use crate::realtime::Minter;
+use crate::search::Search;
 use crate::session_jwt::SessionVerifier;
 use crate::sessions::valid_user;
 
@@ -317,6 +318,7 @@ pub struct SignIns {
     pictures: Option<Uploads>,
     vault: Option<Arc<Vault>>,
     apps: Option<Arc<Apps>>,
+    search: Option<Arc<Search>>,
     cloud: Option<Arc<Cloud>>,
     github: Option<crate::github::Github>,
     sessions: Option<SessionVerifier>,
@@ -345,6 +347,7 @@ impl SignIns {
             pictures: None,
             vault: None,
             apps: None,
+            search: None,
             cloud: None,
             // Public reads only; a host with a token gives it through `with_github`.
             github: crate::github::Github::new(None).ok(),
@@ -392,6 +395,18 @@ impl SignIns {
     #[must_use]
     pub(crate) fn apps(&self) -> Option<Arc<Apps>> {
         self.apps.clone()
+    }
+
+    /// Lets people search the web with the operator's Tavily key.
+    #[must_use]
+    pub fn with_search(mut self, search: Search) -> Self {
+        self.search = Some(Arc::new(search));
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn search(&self) -> Option<Arc<Search>> {
+        self.search.clone()
     }
 
     /// Rents a machine for a person's jobs while none of their computers is on. It needs a vault: the key for the work

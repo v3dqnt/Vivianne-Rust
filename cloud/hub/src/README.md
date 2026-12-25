@@ -3,7 +3,7 @@
 - `jobs.rs`, `jobs_api.rs`, `postgres_jobs.rs`: jobs from the phone to a worker (`docs/plans/phone-jobs.md`).
 - `threads.rs`, `threads_api.rs`, `postgres_threads.rs`: synced conversations, each reachable only by its owner.
 - `devices.rs`: the phones that may give a person's computers work, with their public keys. `keys.rs`: a provider key for the person's other devices, sealed with `HUB_KEYS_SECRET`.
-- `apps.rs`: other apps through Composio. `outside.rs`: calls to a paid service with the operator's key. `uses.rs`: what a day allows of one.
+- `apps.rs`: other apps through Composio. `search.rs`: searching the web through Tavily. `outside.rs`: calls to a paid service with the operator's key. `uses.rs`: what a day allows of one.
 - `cloud.rs`: the rented machine that does a person's jobs while their computers are off. `machine_calls.rs`: what its token opens. `machines.rs`: how it is kept.
 - `memory.rs`, `memory_api.rs`, `postgres_memory.rs`: a person's memory (`crates/facts`), worked on here so every device has the same one.
 - `usage.rs`, `usage_api.rs`, `postgres_usage.rs`: usage as a person's devices report it; never billing.
