@@ -6,22 +6,22 @@ import { radius, SECONDARY, useLook } from '../../ui/theme'
 
 const STARTS = ['Summarise this project', 'Find and fix a bug', 'Write tests for a module']
 
-export function Greeting({ project }: { project: string }) {
+export function Greeting({ project, title = 'What are we working on?', hint = `Ask about ${project}, or have the agent change something in it.` }: { project: string; title?: string; hint?: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 6, paddingLeft: 4, paddingRight: 4 }}>
-      <Text size="title">What are we working on?</Text>
-      <Text size="base" tone="muted" second>{`Ask about ${project}, or have the agent change something in it.`}</Text>
+      <Text size="title">{title}</Text>
+      <Text size="base" tone="muted" second>{hint}</Text>
     </div>
   )
 }
 
 /** `fill` puts a starting point in the message box. */
-export function Starts({ fill }: { fill: (text: string) => void }): ReactNode {
+export function Starts({ fill, starts = STARTS }: { fill: (text: string) => void; starts?: readonly string[] }): ReactNode {
   const look = useLook()
   const { colors, scale, dark } = look
   return (
     <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingLeft: 2, paddingRight: 2 }}>
-      {STARTS.map((text, at) => (
+      {starts.map((text, at) => (
         <Button
           key={text}
           testId={`start-${at}`}

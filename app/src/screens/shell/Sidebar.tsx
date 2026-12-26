@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { IconButton, Row } from '../../ui/button'
 import { DragArea, framed } from '../../ui/frame'
 import { Icon } from '../../ui/icon'
+import { SuperbotMark } from '../../ui/superbotMark'
 import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import { LISTED, listedAs } from './page'
@@ -52,6 +53,7 @@ export function Sidebar({ remote, shell, onLeft, onCollapse, onSettings, members
           <Threads sidebar={sidebar} shell={shell} pickFolder={pickFolder} />
           <RemoteThreads read={remote} shell={shell} />
           <Foot onCollapse={onCollapse}>
+            <IconButton testId="page-superbot" icon={<SuperbotMark size={18} />} label="Superbot" selected={shell.page.name === 'superbot'} onPress={() => shell.go({ name: 'superbot' })} />
             <IconButton testId="page-home" icon="explore" label="Explore" selected={shell.page.name === 'home' || shell.page.name === 'explore'} onPress={() => shell.go({ name: 'home' })} />
             <IconButton testId="page-usage" icon="chart" label="Usage" selected={shell.page.name === 'usage'} onPress={() => shell.go({ name: 'usage' })} />
             <IconButton testId="page-settings" icon="settings" label="Settings" onPress={onSettings} />

@@ -4,14 +4,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from '@gpuix/react'
 import { radius, useLook } from '../../ui/theme'
 
-/** A sidebar row's height and the gap under it: every row in a sliding list is this tall. */
+/** A sidebar row's height, and a thread's, which has a second line. Every row in one sliding list is as tall. */
 export const ROW = 28
-const STEP = ROW + 1
+export const THREAD = 46
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1]
 
 /** A column of rows with one fill behind the picked one. `at` is its place, or -1 when none is picked: the fill
  * then fades where it was, and fades back from there. */
-export function Sliding({ at, children }: { at: number; children: ReactNode }) {
+export function Sliding({ at, row = ROW, children }: { at: number; row?: number; children: ReactNode }) {
   const { colors, reducedMotion } = useLook()
   const last = useRef(at)
   if (at >= 0) last.current = at
@@ -20,9 +20,9 @@ export function Sliding({ at, children }: { at: number; children: ReactNode }) {
       {last.current >= 0 && (
         <motion.div
           initial={false}
-          animate={{ top: last.current * STEP, opacity: at >= 0 ? 1 : 0 }}
+          animate={{ top: last.current * (row + 1), opacity: at >= 0 ? 1 : 0 }}
           transition={{ duration: reducedMotion ? 0 : 0.22, ease: EASE_OUT }}
-          style={{ position: 'absolute', left: 0, right: 0, height: ROW, borderRadius: radius.row, backgroundColor: colors.surface3, pointerEvents: 'none' }}
+          style={{ position: 'absolute', left: 0, right: 0, height: row, borderRadius: radius.row, backgroundColor: colors.surface3, pointerEvents: 'none' }}
         />
       )}
       {children}
@@ -41,13 +41,13 @@ export function useDrawn() {
 
 /** A row that eases in when it is new to the list and closes its space when it leaves. A later place takes a
  * little longer, so a whole list arrives from the top down. */
-export function Arrive({ fresh, leaving, at, children }: { fresh: boolean; leaving?: boolean; at: number; children: ReactNode }) {
+export function Arrive({ fresh, leaving, at, row, children }: { fresh: boolean; leaving?: boolean; at: number; /** How tall it is. */ row: number; children: ReactNode }) {
   const { reducedMotion } = useLook()
   const opens = fresh && !reducedMotion
   return (
     <motion.div
       initial={opens ? { opacity: 0, top: 8 } : false}
-      animate={leaving ? { opacity: 0, top: 0, height: 0 } : { opacity: 1, top: 0, ...(leaving === false ? { height: ROW } : {}) }}
+      animate={leaving ? { opacity: 0, top: 0, height: 0 } : { opacity: 1, top: 0, ...(leaving === false ? { height: row } : {}) }}
       transition={{ duration: reducedMotion ? 0 : leaving ? LEAVES / 1000 : 0.18 + Math.min(at, 8) * 0.035, ease: EASE_OUT }}
       style={{ display: 'flex', flexDirection: 'column', position: 'relative', flexShrink: 0, overflow: 'hidden' }}
     >

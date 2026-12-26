@@ -9,6 +9,12 @@ export interface ThreadRow {
   running: boolean
   /** Open now; otherwise it is only on disk. */
   open: boolean
+  /** Who started it. Missing from what was saved before this was kept: the person. */
+  by?: 'you' | 'superbot' | 'automation'
+  /** `needsYou`: it waits for an answer, or failed and nobody has looked. `settled`: its pull request is merged. */
+  standing?: 'working' | 'needsYou' | 'settled' | 'idle'
+  /** The pull request it made or worked on. */
+  pull?: { number: number; state: 'open' | 'merged' | 'closed' } | null
 }
 
 export interface Folder {

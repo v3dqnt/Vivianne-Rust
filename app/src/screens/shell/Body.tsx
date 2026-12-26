@@ -17,6 +17,7 @@ import { Issues } from '../issues/Issues'
 import { Pair } from '../pair/Pair'
 import { TracePanel } from '../panels/TracePanel'
 import { Reviews } from '../reviews/Reviews'
+import { Superbot } from '../superbot/Superbot'
 import { Usage } from '../usage/Usage'
 import { gitPage, gitTab, type GitTab } from './page'
 import type { Shell } from './useShell'
@@ -110,6 +111,7 @@ export function Body({ shell, shared, onSettings }: { shell: Shell; shared?: Exp
   }
   if (page.name === 'inbox') return <Inbox />
   if (page.name === 'apps') return <Apps />
+  if (page.name === 'superbot') return <Superbot thread={id => shell.session.thread(id)} onOpenThread={id => shell.openThread(id, true)} onSettings={onSettings} />
   if (page.name === 'usage') return <Usage calls={usage} />
   if (!sidebar || !folder) return <Text tone="subtle">Reading…</Text>
   if (page.name === 'home' || page.name === 'explore') {

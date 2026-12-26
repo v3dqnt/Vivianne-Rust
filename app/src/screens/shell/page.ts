@@ -2,7 +2,7 @@
 
 export type Page =
   /** `link` is an invitation the Multiplayer page opens with. `pull` is the pull request Reviews opens at, `project` the shared project Explore opens at, `tab` Home's tab. */
-  | { name: 'home' | 'inbox' | 'issues' | 'reviews' | 'changes' | 'git' | 'pair' | 'explore' | 'usage' | 'apps'; pull?: number; /** The issue Issues opens at. */ issue?: number; project?: string; link?: string; tab?: 'discover' | 'library' | 'machines'; /** Git's own tab; the others of its tabs are pages by name. */ git?: 'history' | 'overview' | 'actions' | 'releases' }
+  | { name: 'home' | 'inbox' | 'issues' | 'reviews' | 'changes' | 'git' | 'pair' | 'explore' | 'usage' | 'apps' | 'superbot'; pull?: number; /** The issue Issues opens at. */ issue?: number; project?: string; link?: string; tab?: 'discover' | 'library' | 'machines'; /** Git's own tab; the others of its tabs are pages by name. */ git?: 'history' | 'overview' | 'actions' | 'releases' }
   /** A thread, or its trace. */
   | { name: 'thread' | 'trace'; id: string }
 
@@ -49,7 +49,7 @@ export function namedAbove(page: Page): string | undefined {
   return ['inbox', 'apps', 'trace'].includes(page.name) ? titleOf(page) : undefined
 }
 
-const TITLES: Record<string, string> = { home: 'Home', issues: 'Issues', reviews: 'Reviews', changes: 'Changes', explore: 'Home', usage: 'Usage', trace: 'Trace' }
+const TITLES: Record<string, string> = { home: 'Home', issues: 'Issues', reviews: 'Reviews', changes: 'Changes', explore: 'Home', superbot: 'Superbot', usage: 'Usage', trace: 'Trace' }
 
 export function titleOf(page: Page): string {
   return LISTED.find(listed => listed.name === page.name)?.title ?? TITLES[page.name] ?? 'Thread'
