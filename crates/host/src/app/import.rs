@@ -56,6 +56,7 @@ async fn keep(
     };
     let seen = history.len();
     store::save(&SavedThread {
+        origin: Default::default(),
         id: id.clone(),
         workspace: workspace.to_owned(),
         title,

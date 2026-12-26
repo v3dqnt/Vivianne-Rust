@@ -48,7 +48,8 @@ mod threads;
 mod turn;
 
 pub use threads::{
-    archive, export, export_bundle, formats, lease, log, projection, session, session_stats, store,
+    archive, export, export_bundle, formats, lease, log, origin, projection, session,
+    session_stats, store,
 };
 use turn::{attempts, compact, condensed, event, prompt, repeats, write_cap};
 pub use turn::{context, history, sections, workspace_context};

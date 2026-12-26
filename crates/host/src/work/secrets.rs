@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use vivianne_ai::ai::auth::{ApiKeyCredential, Credential, CredentialStore as _};
 use vivianne_ai::ai::keychain_store::KeychainCredentialStore;
 use vivianne_projects::jobs::{Device, Signed};
+use vivianne_projects::jobs::{MOST_FILE_BYTES, MOST_FILES, NewJob, Order, order_words};
 
 /// Letters and digits nobody mixes up (Crockford's base32).
 const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -138,6 +139,39 @@ pub(super) fn write_private(path: &std::path::Path, text: &str) -> Result<(), St
         .and_then(|mut f| f.write_all(text.as_bytes()))
         .and_then(|()| std::fs::rename(&beside, path))
         .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The order, if one of the person's `devices` sent it and it may be done by `worker`.
+pub(super) fn check<'a>(
+    devices: &'a [Device],
+    worker: &str,
+    new: &NewJob,
+) -> Result<(Order, &'a Device), String> {
+    let from = signer(devices, &order_words(&new.order), &new.mac).ok_or(
+        "It did not come from a phone that is signed in to your account, so nothing was done. Sign out and in again on the phone.",
+    )?;
+    let order: Order =
+        serde_json::from_str(&new.order).map_err(|_| "The job could not be read.".to_owned())?;
+    let size = order
+        .files
+        .iter()
+        .fold(0_u64, |n, f| n.saturating_add(f.size));
+    let plain = |id: &str| {
+        !id.is_empty()
+            && id.len() <= 64
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    if !plain(&order.id) || !plain(&order.chat) {
+        return Err("The job could not be read.".to_owned());
+    }
+    if order.files.len() > MOST_FILES || size > MOST_FILE_BYTES {
+        return Err("Too many files came with it.".to_owned());
+    }
+    // The service cannot hand it to another one either.
+    if order.worker.as_ref().is_some_and(|only| only != worker) {
+        return Err("It was meant for another computer.".to_owned());
+    }
+    Ok((order, from))
 }
 
 #[cfg(test)]

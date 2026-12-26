@@ -227,6 +227,7 @@ mod tests {
 
     fn thread() -> SavedThread {
         SavedThread {
+            origin: Default::default(),
             id: "t".into(),
             workspace: "/w".into(),
             title: "Fix it".into(),

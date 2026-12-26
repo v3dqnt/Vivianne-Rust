@@ -6,6 +6,7 @@ pub mod export_bundle;
 pub mod formats;
 pub mod lease;
 pub mod log;
+pub mod origin;
 pub mod projection;
 pub mod session;
 pub mod session_stats;

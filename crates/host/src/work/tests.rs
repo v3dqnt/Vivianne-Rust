@@ -53,6 +53,11 @@ struct Kept {
     events: Vec<(String, Value)>,
     parts: HashMap<String, Vec<u8>>,
     ends: Vec<Value>,
+    /// Whether the service is one that reads the newer parts of a call, and what each call said it knows.
+    newer: bool,
+    said: Vec<Value>,
+    /// Put back: it refuses them now.
+    back: bool,
 }
 
 #[derive(Clone, Default)]
@@ -69,6 +74,14 @@ impl Transport for Service {
         let body = request.body.clone().unwrap_or_default();
         let path = request.path.as_str();
         let reply = if path.ends_with("/next") {
+            kept.said.push(body["supports"].clone());
+            if kept.back && !body["supports"].is_null() {
+                kept.newer = false;
+                return Ok((
+                    400,
+                    json!({ "error": "the request body is not what this call takes" }),
+                ));
+            }
             let working = body["working"].is_string();
             let read = body["read"].as_u64().unwrap();
             let new: Vec<_> = kept
@@ -78,7 +91,12 @@ impl Transport for Service {
                 .cloned()
                 .collect();
             let job = if working { None } else { kept.jobs.pop_front() };
-            json!({ "job": job, "held": working, "answers": new, "devices": [phone("p", 7)] })
+            let takes = if kept.newer {
+                vec!["project"]
+            } else {
+                Vec::new()
+            };
+            json!({ "job": job, "held": working, "answers": new, "devices": [phone("p", 7)], "takes": takes })
         } else if path.ends_with("/events") {
             let mark = body["mark"].as_str().unwrap().to_owned();
             if body["kind"] == "ask" {
@@ -370,6 +388,7 @@ fn a_conversation_of_this_computer_goes_on_where_it_is() {
     let project = home().unwrap().join("project");
     std::fs::create_dir_all(&project).unwrap();
     let saved = SavedThread {
+        origin: Default::default(),
         id: "t1".to_owned(),
         workspace: project.display().to_string(),
         title: "The parser".to_owned(),
@@ -464,4 +483,81 @@ fn a_rented_machine_leaves_when_there_is_nothing_to_do() {
         tokio::time::timeout(Duration::from_secs(20), run(client, setup)).await
     };
     runtime.block_on(done).expect("it left").unwrap();
+}
+
+#[test]
+fn a_job_in_a_project_is_a_conversation_of_that_project_and_never_done_anywhere_else() {
+    use vivianne_runtime::origin::By;
+    use vivianne_runtime::store;
+    if !in_own_home() {
+        return;
+    }
+    let project = home().unwrap().join("shop");
+    std::fs::create_dir_all(&project).unwrap();
+    vivianne_runtime::projects::add_folder(&project).unwrap();
+    let me = id().unwrap();
+    let id_of = super::offer::projects(&me)[0].0.id.clone();
+    let going = |id: &str, project: &str| {
+        let text = json!({
+            "id": id, "chat": id, "worker": me, "project": project, "title": "Reset link", "thinking": "high",
+            "text": "Go on", "seat": "openai", "model": "gpt-asked", "earlier": "", "at": now(), "files": [],
+        })
+        .to_string();
+        json!({ "mac": sign("p", 7, &vivianne_projects::jobs::order_words(&text)), "order": text })
+    };
+    let service = Service::default();
+    service
+        .0
+        .lock()
+        .unwrap()
+        .jobs
+        .extend([going("j1", &id_of), going("j2", "0000")]);
+    work_with(&service, 2, Arc::new(Echoes), None);
+    let kept = service.0.lock().unwrap();
+    assert_eq!(kept.ends[0]["status"], "done", "{:?}", kept.ends);
+    assert_eq!(
+        kept.ends[1]["error"],
+        "That project is not on this computer any more."
+    );
+    let all = store::list_everywhere();
+    assert_eq!(all.len(), 1);
+    let saved = store::load(&all[0].1.id).unwrap();
+    assert_eq!(std::path::Path::new(&saved.workspace), project);
+    assert_eq!(
+        (saved.title.as_str(), saved.origin.by),
+        ("Reset link", By::SuperbotPhone)
+    );
+    assert_eq!(saved.origin.job.as_deref(), Some("j1"));
+    assert_eq!(saved.history.last().unwrap().text, "gpt-asked heard: Go on");
+}
+
+#[test]
+fn newer_parts_are_said_only_to_a_service_that_reads_them_and_dropped_when_it_is_put_back() {
+    if !in_own_home() {
+        return;
+    }
+    let service = Service::default();
+    service.0.lock().unwrap().newer = true;
+    let runtime = Arc::new(Runtime::new().unwrap());
+    let mut setup = Setup::new(runtime.clone(), false);
+    setup.seats = Some(Vec::new());
+    let watched = service.clone();
+    // Once it has said what it knows, the service is put back; a few calls later the worker is ended.
+    setup.go_on = Box::new(move || {
+        let mut kept = watched.0.lock().unwrap();
+        kept.back = kept.back || kept.said.iter().any(|s| !s.is_null());
+        kept.said.len() < 4
+    });
+    let client = Client::new(service.clone(), Some("t".to_owned()));
+    runtime
+        .block_on(async { tokio::time::timeout(Duration::from_secs(60), run(client, setup)).await })
+        .expect("it ended")
+        .unwrap();
+    let said = &service.0.lock().unwrap().said;
+    // Without them first, then with them, and without them once they were refused.
+    let with: Vec<bool> = said.iter().map(|s| !s.is_null()).collect();
+    assert!(
+        !with[0] && with.contains(&true) && with.last() == Some(&false),
+        "{said:?}"
+    );
 }

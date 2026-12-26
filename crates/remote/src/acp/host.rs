@@ -100,6 +100,7 @@ pub(super) fn record(
         |thread| (thread.title.clone(), thread.title_source.clone()),
     );
     SavedThread {
+        origin: Default::default(),
         id: id.to_owned(),
         workspace: before.map_or_else(|| folder.to_owned(), |t| t.workspace.clone()),
         title,

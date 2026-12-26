@@ -15,6 +15,7 @@ fn dir(name: &str) -> PathBuf {
 
 fn thread(texts: &[&str]) -> SavedThread {
     SavedThread {
+        origin: Default::default(),
         id: ID.into(),
         workspace: "/w".into(),
         title: "t".into(),

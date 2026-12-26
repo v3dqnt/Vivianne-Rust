@@ -2,17 +2,16 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use vivianne_core::{Mode, Thinking};
+use vivianne_core::Mode;
 use vivianne_hub_client::{Client, Error, Transport};
-use vivianne_interaction::{Answer as Reply, AnswerItem, Intent, Question};
 use vivianne_projects::jobs::{
-    Answer, Device, Finish, MOST_FILE_BYTES, MOST_FILES, NewEvent, NewJob, Next, Order, PART_BYTES,
-    Status, order_words, parts_of,
+    Answer, Device, Finish, NewEvent, NewJob, Next, Order, PART_BYTES, Status, parts_of,
 };
 use vivianne_providers::acp;
 use vivianne_runtime::{Agent, AgentEvent};
@@ -20,7 +19,9 @@ use vivianne_tools::confinement::{Confinement, SandboxMode, enforceable};
 
 use super::folder::{before, free_path, made, sha256};
 use super::going::{BUSY_THERE, conversation, message, put_back, remember, resume};
-use super::secrets::signer;
+use super::judgement::use_judgement;
+use super::offer;
+use super::secrets::check;
 use super::state::State;
 use super::telling::{Said, Telling};
 use crate::app::App;
@@ -59,6 +60,8 @@ struct Turn<'a> {
     fresh: bool,
     files: &'a [PathBuf],
     shown: Option<&'a Arc<Chat>>,
+    /// Whether the order's model is the one to use, and not the conversation's own.
+    own_model: bool,
 }
 
 /// What a job needs of the worker that does it.
@@ -68,6 +71,8 @@ pub(super) struct Bench<T> {
     pub name: String,
     pub cloud: bool,
     pub lease: String,
+    /// Set once the service has shown it knows the newer parts of a call.
+    pub newer: Arc<AtomicBool>,
     pub app: Option<Arc<App>>,
     pub runtime: Arc<Runtime>,
     pub make: MakeAgent,
@@ -93,39 +98,6 @@ fn now_ms() -> u64 {
     std::time::SystemTime::UNIX_EPOCH
         .elapsed()
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
-}
-
-/// The order, if one of the person's `devices` sent it and it may be done by `worker`.
-fn check<'a>(
-    devices: &'a [Device],
-    worker: &str,
-    new: &NewJob,
-) -> Result<(Order, &'a Device), String> {
-    let from = signer(devices, &order_words(&new.order), &new.mac).ok_or(
-        "It did not come from a phone that is signed in to your account, so nothing was done. Sign out and in again on the phone.",
-    )?;
-    let order: Order =
-        serde_json::from_str(&new.order).map_err(|_| "The job could not be read.".to_owned())?;
-    let size = order
-        .files
-        .iter()
-        .fold(0_u64, |n, f| n.saturating_add(f.size));
-    let plain = |id: &str| {
-        !id.is_empty()
-            && id.len() <= 64
-            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-    };
-    if !plain(&order.id) || !plain(&order.chat) {
-        return Err("The job could not be read.".to_owned());
-    }
-    if order.files.len() > MOST_FILES || size > MOST_FILE_BYTES {
-        return Err("Too many files came with it.".to_owned());
-    }
-    // The service cannot hand it to another one either.
-    if order.worker.as_ref().is_some_and(|only| only != worker) {
-        return Err("It was meant for another computer.".to_owned());
-    }
-    Ok((order, from))
 }
 
 enum End {
@@ -224,6 +196,8 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                 lease: self.lease.clone(),
                 working: Some(job.clone()),
                 read,
+                // On every call: a call without it is taken for an older Vivianne's.
+                supports: offer::supports(self.newer.load(Ordering::Relaxed)),
                 ..Next::default()
             };
             match self.client.work_next(&self.worker, &next).await {
@@ -239,6 +213,8 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                         let _ = to.send(Word::Stop);
                     }
                 }
+                // The service was put back to one that refuses what it does not know.
+                Err(Error::Refused(_)) if self.newer.swap(false, Ordering::Relaxed) => continue,
                 Err(_) if heard.elapsed() < LOST_AFTER => {}
                 Ok(_) | Err(_) => {
                     let _ = to.send(Word::Lost);
@@ -336,18 +312,32 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         words: &mut UnboundedReceiver<Word>,
         parts: &mut u64,
     ) -> End {
-        let found = conversation(order, self.cloud, self.app.as_ref())
-            .and_then(|saved| Ok((saved, super::home()?.join("jobs").join(&order.chat))));
+        let mut order = order.clone();
+        let own_model = order.thread.is_none() || order.switch_model;
+        let found = offer::placed(&order, self.cloud)
+            .and_then(|()| offer::begin(&order, &self.worker))
+            .and_then(|begun| {
+                order.thread = begun.or(order.thread.take());
+                let saved = conversation(&order, self.cloud, self.app.as_ref())?;
+                if let (Some(saved), Some(folder)) =
+                    (&saved, offer::folder_of(&order, &self.worker)?)
+                    && Path::new(&saved.workspace) != folder
+                {
+                    return Err("That conversation is not in that project.".to_owned());
+                }
+                Ok((saved, super::home()?.join("jobs").join(&order.chat)))
+            });
         let (saved, own_folder) = match found {
             Ok(found) => found,
             Err(why) => return End::Failed(why),
         };
         let (inside, out) = (own_folder.join("in"), own_folder.join("out"));
-        // The person's own conversation goes on in its folder, with its model.
-        let mut order = order.clone();
+        // The person's own conversation goes on in its folder, with its model unless they chose another.
         let folder = match &saved {
             Some(saved) => {
-                (order.seat, order.model) = (saved.provider.clone(), saved.model.clone());
+                if !own_model {
+                    (order.seat, order.model) = (saved.provider.clone(), saved.model.clone());
+                }
                 PathBuf::from(&saved.workspace)
             }
             None => own_folder,
@@ -391,7 +381,17 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             Some(saved) => {
                 lease = vivianne_runtime::store::lease(&saved.id).ok();
                 match conversation(order, self.cloud, self.app.as_ref()) {
-                    Ok(Some(saved)) if lease.is_some() => Some(saved),
+                    Ok(Some(mut saved)) if lease.is_some() => {
+                        if order.switch_model {
+                            saved.provider.clone_from(&order.seat);
+                            saved.model.clone_from(&order.model);
+                            // Before the window reads it, which takes the model from there.
+                            if let Err(why) = vivianne_runtime::store::save(&saved) {
+                                return End::Failed(why);
+                            }
+                        }
+                        Some(saved)
+                    }
                     Err(why) => return End::Failed(why),
                     Ok(_) => return End::Failed(BUSY_THERE.to_owned()),
                 }
@@ -420,13 +420,16 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             fresh,
             files: &files,
             shown: shown.as_ref(),
+            own_model,
         };
         let end = self
             .converse(order, &mut session, turn, &mut telling, words, &mut here)
             .await;
         if let Some(saved) = saved {
             // Its files are the person's project: they stay where they are.
+            let id = saved.id.clone();
             put_back(saved, &session, self.app.as_ref(), shown.as_ref());
+            offer::ended(&id, &order.id, matches!(end, End::Failed(_)));
             return end;
         }
         remember(order, &session);
@@ -481,12 +484,13 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             fresh,
             files,
             shown,
+            own_model,
         } = turn;
-        // A conversation of the person's keeps the model its agent is on.
-        if let (Some(services), true, None) = (
+        // A conversation of the person's keeps the model its agent is on, unless they chose another.
+        if let (Some(services), true, true) = (
             crate::services::get(),
             order.seat == acp::PROVIDER,
-            &order.thread,
+            own_model,
         ) {
             services
                 .acp
@@ -501,7 +505,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             None => (Vec::new(), attached),
         };
         let text = message(order, fresh, &rest);
-        let Some(mut run) = session.send_with(text, pictures, Thinking::default()) else {
+        let Some(mut run) = session.send_with(text, pictures, offer::thinking(order)) else {
             let why = session.take_refusal();
             return End::Failed(why.unwrap_or_else(|| "It could not be started.".to_owned()));
         };
@@ -578,20 +582,4 @@ async fn stopped(words: &mut UnboundedReceiver<Word>) -> End {
             Some(Word::Lost) | None => return End::Lost,
         }
     }
-}
-
-/// The run cannot wait for a written answer from a phone, so it is told to go on, and to say what it took for granted.
-fn use_judgement(questions: &[Question]) -> Reply {
-    let answers = questions
-        .iter()
-        .map(|q| AnswerItem {
-            id: q.id.clone(),
-            selected: Vec::new(),
-            custom: (!matches!(q.intent, Some(Intent::Approval { .. }))).then(|| {
-                "I can't answer now. Use your best judgement and tell me what you assumed."
-                    .to_owned()
-            }),
-        })
-        .collect();
-    Reply { answers }
 }

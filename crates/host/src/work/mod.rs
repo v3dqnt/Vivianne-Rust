@@ -5,7 +5,9 @@
 mod folder;
 mod going;
 mod job;
+mod judgement;
 mod keys;
+mod offer;
 mod parcel;
 mod rented;
 mod secrets;
@@ -16,11 +18,12 @@ mod tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::runtime::Runtime;
 use vivianne_hub_client::{Client, Error, Transport};
-use vivianne_projects::jobs::{Device, Model, Next, Seat};
+use vivianne_projects::jobs::{Device, Folder, Model, Next, Seat};
 use vivianne_providers::acp;
 
 pub use job::MakeAgent;
@@ -111,7 +114,7 @@ fn seats_of(choices: &[ModelChoice], ready: &[String]) -> Vec<Seat> {
                     thinking: Vec::new(),
                 })
                 .collect(),
-            thinking: Vec::new(),
+            thinking: offer::levels(!choice.is_agent()),
         };
         match seats.iter_mut().find(|s| s.id == choice.provider) {
             Some(seat) => seat.models.push(model),
@@ -203,6 +206,8 @@ pub async fn run<T: Transport + Clone + 'static>(
         ));
     }
     let (mut sent, mut looked): (Option<Vec<Seat>>, Option<Instant>) = (None, None);
+    let newer = Arc::new(AtomicBool::new(false));
+    let mut told: Option<Vec<Folder>> = None;
     let mut fresh: Option<Vec<Seat>> = setup.seats.clone();
     let mut busy_at: Option<Instant> = None;
     let began = Instant::now();
@@ -240,7 +245,21 @@ pub async fn run<T: Transport + Clone + 'static>(
         while let Ok(list) = finding.try_recv() {
             fresh = Some(list);
         }
+        let supports = offer::supports(newer.load(Ordering::Relaxed));
+        // A rented machine has none of the person's projects.
+        let projects: Option<Vec<Folder>> = (!supports.is_empty()).then(|| {
+            if setup.cloud {
+                Vec::new()
+            } else {
+                offer::projects(&worker)
+                    .into_iter()
+                    .map(|(f, _)| f)
+                    .collect()
+            }
+        });
         let next = Next {
+            projects: projects.clone().filter(|list| told.as_ref() != Some(list)),
+            supports,
             name: name.clone(),
             cloud: setup.cloud,
             lease: lease.clone(),
@@ -254,6 +273,12 @@ pub async fn run<T: Transport + Clone + 'static>(
                     (setup.say)("Back in touch with the service.");
                 }
                 away = false;
+                newer.store(!reply.takes.is_empty(), Ordering::Relaxed);
+                if reply.want_seats {
+                    told = None;
+                } else if projects.is_some() {
+                    told = projects;
+                }
                 sent = fresh
                     .clone()
                     .filter(|list| !reply.want_seats || list.is_empty());
@@ -276,6 +301,7 @@ pub async fn run<T: Transport + Clone + 'static>(
                         name: name.clone(),
                         cloud: setup.cloud,
                         lease: lease.clone(),
+                        newer: newer.clone(),
                         app: setup.app.clone(),
                         runtime: setup.runtime.clone(),
                         make: setup.make.clone(),
@@ -286,6 +312,11 @@ pub async fn run<T: Transport + Clone + 'static>(
                     looked = None;
                     continue;
                 }
+            }
+            // Put back to a service that refuses what it does not know: said again without.
+            Err(Error::Refused(_)) if newer.swap(false, Ordering::Relaxed) => {
+                (sent, told) = (None, None);
+                continue;
             }
             Err(Error::SignedOut) => return Err(Error::SignedOut.to_string()),
             Err(Error::NotFound) => {

@@ -7,5 +7,6 @@ Jobs from the person's phone, done on this computer. The design is `docs/plans/p
 - `telling.rs`: a run's events as the phone hears them, and the questions with their signed answers.
 - `going.rs`: what a job goes on with: an earlier job's conversation, or one of the person's own on this computer.
 - `folder.rs`: the job's `in/` and `out/`.
+- `offer.rs`: the projects and thinking levels this computer offers, and a job that chose one. `judgement.rs`: what a run is told when it asks for a written answer.
 - `secrets.rs`: whose word an order is, and where a key is kept. `keys.rs`: the Sarvam key, kept the same here and in the account. `parcel.rs`: keys sealed for a cloud machine. `state.rs`: what is remembered.
 - `tests.rs`: whole jobs against a service in memory.

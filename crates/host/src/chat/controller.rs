@@ -777,6 +777,7 @@ impl Chat {
             title::first_ask(history),
         );
         let thread = SavedThread {
+            origin: Default::default(),
             id: state.session.thread_id().to_owned(),
             workspace: self.workspace.display().to_string(),
             title: name,

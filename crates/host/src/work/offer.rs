@@ -1,0 +1,160 @@
+//! What this computer offers the person's other devices (its projects, how hard each model can think), and what an order
+//! that chose among them gets.
+
+use std::path::PathBuf;
+
+use vivianne_core::{Mode, Thinking};
+use vivianne_projects::jobs::{Folder, LEVELS, MOST_PROJECTS, Order, Place, WORKER_TAKES};
+use vivianne_runtime::origin::{By, Origin};
+use vivianne_runtime::store::{self, SavedThread};
+
+use super::folder::sha256;
+
+/// The levels that can be asked for. A provider's model takes any (no listing says which reason, and the app sends the
+/// level to every one); a coding agent sets its own.
+pub(super) fn levels(ours: bool) -> Vec<String> {
+    if ours {
+        LEVELS.map(str::to_owned).to_vec()
+    } else {
+        Vec::new()
+    }
+}
+
+/// What a call says this worker knows. Nothing until the service has shown it reads that: an older one refuses the call.
+pub(super) fn supports(newer: bool) -> Vec<String> {
+    if newer {
+        WORKER_TAKES.map(str::to_owned).to_vec()
+    } else {
+        Vec::new()
+    }
+}
+
+pub(super) fn thinking(order: &Order) -> Thinking {
+    order
+        .thinking
+        .as_deref()
+        .and_then(|level| serde_json::from_value(level.into()).ok())
+        .unwrap_or_default()
+}
+
+/// Stays the same for a folder of this computer and says nothing about where it is.
+fn folder_id(worker: &str, path: &str) -> String {
+    sha256(format!("{worker}\n{path}").as_bytes())[..16].to_owned()
+}
+
+/// The person's projects whose folders are there, with the folder, which is never sent.
+pub(super) fn projects(worker: &str) -> Vec<(Folder, PathBuf)> {
+    vivianne_runtime::projects::list()
+        .into_iter()
+        .filter_map(|p| {
+            let path = p.path.filter(|path| std::path::Path::new(path).is_dir())?;
+            let id = folder_id(worker, &path);
+            Some((Folder { id, name: p.name }, PathBuf::from(path)))
+        })
+        .take(MOST_PROJECTS)
+        .collect()
+}
+
+/// Refuses an order that was meant for the other kind of machine, whatever the service did with it.
+pub(super) fn placed(order: &Order, cloud: bool) -> Result<(), String> {
+    match order.place {
+        Some(Place::Cloud) if !cloud => Err("It was to be done in the cloud.".to_owned()),
+        Some(Place::Pc) if cloud => Err("It was to be done on your computer.".to_owned()),
+        _ if cloud && order.project.is_some() => {
+            Err("A cloud machine does not have that project.".to_owned())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The folder of the project the order names, on this computer. Never another in its place.
+pub(super) fn folder_of(order: &Order, worker: &str) -> Result<Option<PathBuf>, String> {
+    let Some(id) = &order.project else {
+        return Ok(None);
+    };
+    projects(worker)
+        .into_iter()
+        .find(|(folder, _)| folder.id == *id)
+        .map(|(_, path)| Some(path))
+        .ok_or_else(|| "That project is not on this computer any more.".to_owned())
+}
+
+/// Saves the empty conversation a job in a project starts, so that it goes on like any other of the person's. Its id;
+/// `None` when the order starts none.
+pub(super) fn begin(order: &Order, worker: &str) -> Result<Option<String>, String> {
+    if order.thread.is_some() {
+        return Ok(None);
+    }
+    let Some(folder) = folder_of(order, worker)? else {
+        return Ok(None);
+    };
+    let title = order.title.as_deref().unwrap_or(&order.text);
+    let title: String = title
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .take(80)
+        .collect();
+    let id = uuid::Uuid::new_v4().to_string();
+    store::save(&SavedThread {
+        id: id.clone(),
+        workspace: folder.display().to_string(),
+        title,
+        title_source: "auto".to_owned(),
+        provider: order.seat.clone(),
+        model: order.model.clone(),
+        mode: Mode::Ask,
+        updated_at: store::now(),
+        history: Vec::new(),
+        parent: None,
+        origin: Origin {
+            by: By::SuperbotPhone,
+            job: Some(order.id.clone()),
+            ..Origin::default()
+        },
+    })?;
+    Ok(Some(id))
+}
+
+/// Notes on the conversation how its last job ended.
+pub(super) fn ended(thread: &str, job: &str, failed: bool) {
+    let Some(mut saved) = store::load(thread) else {
+        return;
+    };
+    saved.origin.job = Some(job.to_owned());
+    saved.origin.failed = failed;
+    if let Err(why) = store::save(&saved) {
+        vivianne_core::debuglog::log("work", format!("{thread}: {why}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn order(more: serde_json::Value) -> Order {
+        let mut all = serde_json::json!({ "id": "j", "chat": "c", "text": "t", "seat": "s", "model": "m", "at": 1 });
+        for (k, v) in more.as_object().unwrap() {
+            all[k] = v.clone();
+        }
+        serde_json::from_value(all).unwrap()
+    }
+
+    #[test]
+    fn a_job_is_done_only_where_it_was_meant_and_thinks_as_asked() {
+        let cloud = order(serde_json::json!({ "place": "cloud" }));
+        assert!(placed(&cloud, true).is_ok() && placed(&cloud, false).is_err());
+        let pc = order(serde_json::json!({ "place": "pc" }));
+        assert!(placed(&pc, false).is_ok() && placed(&pc, true).is_err());
+        assert!(placed(&order(serde_json::json!({ "project": "p" })), true).is_err());
+        assert_eq!(
+            thinking(&order(serde_json::json!({ "thinking": "high" }))),
+            Thinking::High
+        );
+        assert_eq!(thinking(&order(serde_json::json!({}))), Thinking::default());
+        assert!(levels(false).is_empty() && levels(true).len() == 4);
+        assert_ne!(folder_id("a", "/w/shop"), folder_id("b", "/w/shop"));
+        assert!(!folder_id("a", "/w/shop").contains("shop"));
+    }
+}

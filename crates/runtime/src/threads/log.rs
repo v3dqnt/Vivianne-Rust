@@ -27,6 +27,7 @@ use vivianne_core::{Message, Mode};
 
 use crate::formats;
 use crate::store::{Parent, SavedThread};
+use crate::threads::origin::Origin;
 
 /// The thread's settings as the header and `meta` lines carry them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -41,6 +42,8 @@ struct Meta {
     updated_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     parent: Option<Parent>,
+    #[serde(default, skip_serializing_if = "Origin::is_plain")]
+    origin: Origin,
 }
 
 impl Meta {
@@ -54,6 +57,7 @@ impl Meta {
             mode: thread.mode,
             updated_at: thread.updated_at,
             parent: thread.parent.clone(),
+            origin: thread.origin.clone(),
         }
     }
 
@@ -235,6 +239,7 @@ fn parse(text: &str) -> Result<Parsed, String> {
     };
     Ok(Parsed {
         thread: SavedThread {
+            origin: meta.origin,
             id,
             workspace: meta.workspace,
             title: meta.title,
