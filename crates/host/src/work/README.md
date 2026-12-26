@@ -12,3 +12,4 @@ Jobs from the person's phone, done on this computer. The design is `docs/plans/p
 - `find.rs`: which project and conversation an order belongs to when none was named. `find_cases.rs`: twenty requests to put to a real model, run by hand. `carry.rs`: a job's files, both ways.
 - `secrets.rs`: whose word an order is, and where a key is kept. `keys.rs`: the Sarvam key, kept the same here and in the account. `parcel.rs`: keys sealed for a cloud machine. `state.rs`: what is remembered.
 - `tests.rs`: whole jobs against a service in memory.
+- `new_project.rs`: something new that fits no project: offered as a choice, and made beside the others when picked.

@@ -219,3 +219,25 @@ async fn only_their_own_words_name_a_project_and_everyday_words_name_none() {
     let at = find(places.clone(), "fix the login in the app", "", None, &none).await;
     assert!(unsure(at.clone()), "{at:?}");
 }
+
+#[tokio::test]
+async fn something_new_is_offered_as_a_project_of_its_own_and_nothing_is_made_yet() {
+    if !in_own_home() {
+        return;
+    }
+    let places = projects(&["garden", "kitchen"]);
+    let under = places[0].path.parent().unwrap().to_owned();
+    for answer in [
+        r#"{"project":"new","name":"Snake Game"}"#,
+        r#"{"project":"unsure","maybe":[]}"#,
+    ] {
+        let (at, _) = found(&places, "build me a snake game", answer, &[]).await;
+        let Found::Unsure(spots) = at else {
+            panic!("{answer} {at:?}")
+        };
+        assert_eq!(spots.len(), 3, "{spots:?}");
+        let new = spots[0]["project"].as_str().unwrap();
+        assert!(new.starts_with("new-"), "{spots:?}");
+        assert!(!under.join(new.trim_start_matches("new-")).exists());
+    }
+}

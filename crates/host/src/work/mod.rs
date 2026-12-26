@@ -9,6 +9,7 @@ mod going;
 mod job;
 mod judgement;
 mod keys;
+mod new_project;
 mod offer;
 mod parcel;
 mod rented;

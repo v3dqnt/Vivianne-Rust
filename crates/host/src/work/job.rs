@@ -278,6 +278,19 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         }
         let own_model = order.thread.is_none() || order.switch_model;
         let found = offer::placed(&order, self.cloud)
+            // Picked to be made: beside the person's other projects, now that the order may be done.
+            .and_then(|()| super::new_project::make(&mut order, &self.worker))
+            .map(|made| {
+                if let Some(name) = made {
+                    let body =
+                        serde_json::json!({ "text": format!("Made the project {name}"), "failed": false });
+                    let _ = said.send(Said {
+                        mark: "step:new".to_owned(),
+                        kind: "step",
+                        body,
+                    });
+                }
+            })
             .and_then(|()| offer::begin(&order, &self.worker))
             .and_then(|begun| {
                 order.thread = begun.or(order.thread.take());

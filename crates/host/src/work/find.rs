@@ -34,7 +34,8 @@ const SYSTEM: &str = "You decide where a piece of work on a person's computer be
     {\"project\": \"p1\", \"thread\": \"t2\", \"maybe\": [\"p1\", \"p3\"]}. `project` is an id from the list, or \
     \"unsure\" when the work does not clearly belong to one of them. `thread` is the id of a conversation of that \
     project only when the work is clearly the same piece of work as that conversation, and \"new\" otherwise. `maybe` \
-    is the two or three likeliest project ids when you are unsure.";
+    is the two or three likeliest project ids when you are unsure. When the work is to make something new that belongs \
+    to none of them, `project` is \"new\" and `name` is a short folder name for it.";
 
 /// A project that can be chosen.
 #[derive(Debug, Clone)]
@@ -365,6 +366,16 @@ pub(super) async fn find(
         .filter_map(|v| numbered(v, 'p'))
         .filter(|n| *n < places.len())
         .collect();
+    // Nothing of theirs fits: making it anew is offered first.
+    let fresh = answer["project"] == "new"
+        || (answer["project"] == "unsure" && answer["maybe"].as_array().is_none_or(Vec::is_empty));
+    let fresh = fresh
+        .then(|| {
+            let paths = places.iter().map(|p| p.path.as_path());
+            let name = answer["name"].as_str().filter(|n| !n.trim().is_empty());
+            super::new_project::offered(paths, name.unwrap_or(&line(text, 30)))
+        })
+        .flatten();
     likely.extend(all.iter().filter(|c| c.score > 0).map(|c| c.place));
     likely.extend(0..places.len());
     let mut seen = Vec::new();
@@ -373,16 +384,12 @@ pub(super) async fn find(
         seen.push(*n);
         new
     });
-    Found::Unsure(
-        likely
-            .into_iter()
-            .take(3)
-            .map(|n| {
-                let chat = all.iter().find(|c| c.place == n && c.score > 0);
-                spot(&places[n], chat)
-            })
-            .collect(),
-    )
+    let room = 3 - usize::from(fresh.is_some());
+    let theirs = likely.into_iter().take(room).map(|n| {
+        let chat = all.iter().find(|c| c.place == n && c.score > 0);
+        spot(&places[n], chat)
+    });
+    Found::Unsure(fresh.into_iter().chain(theirs).collect())
 }
 
 /// Fills in where the order belongs and tells the phone, or tells it what it might be. `false`: start nothing.
