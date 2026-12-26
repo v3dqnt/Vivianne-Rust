@@ -379,7 +379,6 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         let own = order.seat != acp::PROVIDER;
         let mut telling =
             Telling::new(said, &order.id, folder.clone(), own.then(|| access.clone()));
-        telling.refuses = !own && order.mode == Some(Mode::Plan);
         if own && !held {
             telling.note(
                 "open",

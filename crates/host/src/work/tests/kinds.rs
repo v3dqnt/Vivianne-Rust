@@ -124,6 +124,8 @@ fn a_coding_agent_is_not_given_what_it_cannot_be_held_to() {
     for more in [
         json!({ "seat": "harness", "model": "claude-acp", "kind": "superbot" }),
         json!({ "seat": "harness", "model": "claude-acp", "mode": "auto" }),
+        json!({ "seat": "harness", "model": "claude-acp", "mode": "plan" }),
+        json!({ "seat": "harness", "model": "codex-acp", "mode": "plan" }),
         json!({ "seat": "harness", "model": "gemini", "mode": "ask" }),
     ] {
         let _ = std::fs::remove_file(home().unwrap().join("state.json"));

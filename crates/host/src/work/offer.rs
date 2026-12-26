@@ -78,11 +78,12 @@ pub(super) fn placed(order: &Order, cloud: bool) -> Result<(), String> {
     }
 }
 
-/// The modes a coding agent can be held to. These two are put in a mode of their own that asks, or only looks, and
-/// what they ask is answered here; any other may change things without a word.
+/// The modes a coding agent can be held to. These two are put in a mode of their own that asks, and what they ask is
+/// answered here; any other may change things without a word. Neither is offered `plan`: what the person allowed in the
+/// agent's own settings still runs in it, and may write (Claude's allow rules, Codex's `allow` rules).
 pub(super) fn agent_modes(agent: &str) -> Vec<String> {
     if ["claude-acp", "codex-acp"].contains(&agent) {
-        vec!["ask".to_owned(), "plan".to_owned()]
+        vec!["ask".to_owned()]
     } else {
         Vec::new()
     }
@@ -90,9 +91,12 @@ pub(super) fn agent_modes(agent: &str) -> Vec<String> {
 
 /// The modes of a whole seat. `auto` needs commands and edits held to the folder.
 pub(super) fn seat_modes(agents: bool, confined: bool) -> Vec<String> {
-    let mut modes = vec!["ask", "plan"];
-    if confined && !agents {
-        modes.insert(0, "auto");
+    let mut modes = vec!["ask"];
+    if !agents {
+        modes.push("plan");
+        if confined {
+            modes.insert(0, "auto");
+        }
     }
     modes.into_iter().map(str::to_owned).collect()
 }
