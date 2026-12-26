@@ -25,7 +25,7 @@ export interface DevicesPage {
     name: string
     since: number
     allowed: boolean
-    /** What it tried to start before it was allowed, by its title. It starts once the phone is allowed. */
+    /** What it tried to start before it was allowed, by its title. It starts once the phone is allowed, if Vivianne is still open. */
     wants: string | null
   }[]
   /** The person's others, not this one; the ones that are on come first. `seen` is in milliseconds. */
