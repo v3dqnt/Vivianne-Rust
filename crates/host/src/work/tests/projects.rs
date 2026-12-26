@@ -116,3 +116,49 @@ fn work_from_a_new_phone_waits_and_starts_once_it_is_allowed_on_the_computer() {
     allowing.join().unwrap();
     assert_eq!(service.0.lock().unwrap().ends[0]["status"], "done");
 }
+
+#[test]
+fn an_order_that_names_no_place_starts_nothing_until_it_is_sure_and_then_says_where() {
+    use vivianne_runtime::store;
+    if !in_own_home() {
+        return;
+    }
+    for name in ["garden", "kitchen"] {
+        let project = home().unwrap().join(name);
+        std::fs::create_dir_all(&project).unwrap();
+        vivianne_runtime::projects::add_folder(&project).unwrap();
+    }
+    let me = id().unwrap();
+    let asking = |id: &str, text: &str| {
+        let text = json!({
+            "id": id, "chat": id, "worker": me, "find": true, "kind": "code", "text": text,
+            "seat": "openai", "model": "gpt-asked", "earlier": "", "at": now(), "files": [],
+        })
+        .to_string();
+        json!({ "mac": sign("p", 7, &vivianne_projects::jobs::order_words(&text)), "order": text })
+    };
+    let service = Service::default();
+    service.0.lock().unwrap().jobs.extend([
+        asking("j1", "Go on, make it faster"),
+        asking("j2", "Go on, make the kitchen timer faster"),
+    ]);
+    work_with(&service, 2, Arc::new(Echoes), None);
+    let kept = service.0.lock().unwrap();
+    assert!(
+        kept.ends.iter().all(|e| e["status"] == "done"),
+        "{:?}",
+        kept.ends
+    );
+    let told: Vec<&Value> = kept.events.iter().map(|(_, body)| body).collect();
+    let spots = told.iter().find_map(|b| b.get("spots")).unwrap();
+    assert_eq!(spots.as_array().unwrap().len(), 2, "{spots}");
+    assert!(
+        told.iter().any(|b| b["text"] == "In kitchen, a new thread"),
+        "{told:?}"
+    );
+    // Only the sure one made a conversation, and in its project.
+    let all = store::list_everywhere();
+    assert_eq!(all.len(), 1);
+    assert!(all[0].0.ends_with("kitchen"), "{}", all[0].0);
+    assert!(!home().unwrap().join("jobs/j1").exists());
+}

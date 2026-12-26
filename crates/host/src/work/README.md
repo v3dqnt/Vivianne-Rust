@@ -9,5 +9,6 @@ Jobs from the person's phone, done on this computer. The design is `docs/plans/p
 - `folder.rs`: the job's `in/` and `out/`.
 - `park.rs`: a job from a phone that has had no yes here: held until it is allowed, a day at most.
 - `offer.rs`: the projects and thinking levels this computer offers, and a job that chose one. `judgement.rs`: what a run is told when it asks for a written answer.
+- `find.rs`: which project and conversation an order belongs to when none was named. `carry.rs`: a job's files, both ways.
 - `secrets.rs`: whose word an order is, and where a key is kept. `keys.rs`: the Sarvam key, kept the same here and in the account. `parcel.rs`: keys sealed for a cloud machine. `state.rs`: what is remembered.
 - `tests.rs`: whole jobs against a service in memory.

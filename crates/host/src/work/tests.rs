@@ -209,6 +209,8 @@ fn work_as(
     let mut setup = Setup::new(runtime.clone(), false);
     setup.app = app;
     setup.seats = Some(Vec::new());
+    // Nothing here ever asks a real model where something belongs.
+    setup.judge = Some(model.clone());
     setup.held = HELD
         .load(std::sync::atomic::Ordering::Relaxed)
         .then_some(true);

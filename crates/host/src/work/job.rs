@@ -8,8 +8,10 @@ use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use vivianne_hub_client::{Client, Error, Transport};
-use vivianne_projects::jobs::{Answer, Device, Finish, NewEvent, NewJob, Next, Order, Status};
-use vivianne_providers::{acp, env};
+use vivianne_projects::jobs::{
+    Answer, Device, Finish, Kind, NewEvent, NewJob, Next, Order, Status,
+};
+use vivianne_providers::{Provider, acp, env};
 use vivianne_runtime::{Agent, AgentEvent};
 use vivianne_tools::confinement::{Confinement, SandboxMode, enforceable};
 
@@ -77,6 +79,8 @@ pub(super) struct Bench<T> {
     pub make: MakeAgent,
     /// Whether commands can be held to a folder, when it is not to be looked up.
     pub held: Option<bool>,
+    /// Who is asked where an order belongs, when it is not the order's own model.
+    pub judge: Option<Arc<dyn Provider>>,
 }
 
 enum Word {
@@ -254,6 +258,24 @@ impl<T: Transport + Clone + 'static> Bench<T> {
     ) -> End {
         let mut order = order.clone();
         offer::apart(&mut order);
+        // Where it belongs, when the person did not say: found before anything is made.
+        if order.find
+            && order.kind != Some(Kind::Superbot)
+            && order.project.is_none()
+            && order.thread.is_none()
+        {
+            let (app, judge) = (self.app.as_ref(), self.judge.clone());
+            let found = offer::placed(&order, self.cloud);
+            if let Err(why) = found {
+                return End::Failed(why);
+            }
+            match super::find::settle(&mut order, &self.worker, &self.name, app, judge, &said).await
+            {
+                Ok(true) => {}
+                Ok(false) => return End::Done,
+                Err(why) => return End::Failed(why),
+            }
+        }
         let own_model = order.thread.is_none() || order.switch_model;
         let found = offer::placed(&order, self.cloud)
             .and_then(|()| offer::begin(&order, &self.worker))

@@ -3,6 +3,7 @@
 //! signed in to the same account did not sign.
 
 mod carry;
+mod find;
 mod folder;
 mod going;
 mod job;
@@ -25,7 +26,7 @@ use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
 use vivianne_hub_client::{Client, Error, Transport};
 use vivianne_projects::jobs::{Device, Folder, Model, Next, Seat};
-use vivianne_providers::acp;
+use vivianne_providers::{Provider, acp};
 
 pub use job::MakeAgent;
 pub use rented::settle;
@@ -160,6 +161,8 @@ pub struct Setup {
     pub seats: Option<Vec<Seat>>,
     /// As [`job::Bench::held`].
     pub held: Option<bool>,
+    /// As [`job::Bench::judge`].
+    pub judge: Option<Arc<dyn Provider>>,
     /// Asked before each call; `false` ends it.
     pub go_on: Box<dyn Fn() -> bool + Send + Sync>,
     /// What the person should see on its console.
@@ -185,6 +188,7 @@ impl Setup {
             app: None,
             seats: None,
             held: None,
+            judge: None,
             go_on: Box::new(|| true),
             say: Box::new(|text| vivianne_core::debuglog::log("work", text)),
         }
@@ -322,6 +326,7 @@ pub async fn run<T: Transport + Clone + 'static>(
                         runtime: setup.runtime.clone(),
                         make: setup.make.clone(),
                         held: setup.held,
+                        judge: setup.judge.clone(),
                     });
                     while parked.try_join_next().is_some() {}
                     if parked.len() < MOST_PARKED && bench.waits(&new, &reply.devices) {
