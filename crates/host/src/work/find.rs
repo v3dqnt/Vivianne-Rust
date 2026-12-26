@@ -76,6 +76,30 @@ fn says(text: &str, name: &str) -> bool {
         })
 }
 
+/// Names that are also everyday words for the thing being worked on. Said in passing, they do not pick a project.
+const PLAIN_WORDS: [&str; 14] = [
+    "app", "web", "site", "website", "api", "code", "project", "test", "tests", "docs", "server",
+    "client", "backend", "frontend",
+];
+
+/// The last message of the person's own in `earlier`, which is lines of `Me:` and `You:`.
+fn last_said_by_them(earlier: &str) -> String {
+    let mut last = String::new();
+    let mut mine = false;
+    for line in earlier.lines() {
+        if let Some(said) = line.strip_prefix("Me: ") {
+            said.clone_into(&mut last);
+            mine = true;
+        } else if line.starts_with("You: ") {
+            mine = false;
+        } else if mine {
+            last.push('\n');
+            last.push_str(line);
+        }
+    }
+    last
+}
+
 /// The one item whose name is said; `None` when none is, or more than one.
 fn named<'a, T>(text: &str, items: &'a [T], name: impl Fn(&T) -> &str) -> Option<&'a T> {
     let mut found = items
@@ -251,8 +275,15 @@ pub(super) async fn find(
     busy: &(dyn Fn(&str) -> bool + Sync),
 ) -> Found {
     let (now, before) = (text.to_lowercase(), earlier.to_lowercase());
-    let project = named(&now, &places, |p| &p.name)
-        .or_else(|| named(&before, &places, |p| &p.name))
+    // Only the person's own words name a project here: what a reply said is left to the model.
+    let theirs = last_said_by_them(earlier).to_lowercase();
+    let nameable: Vec<Place> = places
+        .iter()
+        .filter(|p| !PLAIN_WORDS.contains(&p.name.to_lowercase().as_str()))
+        .cloned()
+        .collect();
+    let project = named(&now, &nameable, |p| &p.name)
+        .or_else(|| named(&theirs, &nameable, |p| &p.name))
         .cloned();
     let (listed, said) = (places.clone(), format!("{now}\n{before}"));
     // Reads every conversation and brings the index up to date.

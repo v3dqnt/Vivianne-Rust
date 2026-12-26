@@ -174,3 +174,29 @@ async fn an_id_that_was_not_listed_and_an_unsure_answer_start_nothing() {
         }
     }
 }
+
+#[tokio::test]
+async fn only_their_own_words_name_a_project_and_everyday_words_name_none() {
+    let places = projects(&["garden", "kitchen", "app"]);
+    let unsure = |found: Found| matches!(found, Found::Unsure(_));
+    let none = |_: &str| false;
+    // A reply named it, so it is not taken as said.
+    let earlier = "Me: what changed?\nYou: The garden tests pass.";
+    let at = find(places.clone(), "make it faster", earlier, None, &none).await;
+    assert!(unsure(at.clone()), "{at:?}");
+    // Their last message named it, and so did the line the phone adds.
+    let earlier = "Me: in kitchen, the timer\nYou: Which part of the garden?";
+    for (text, earlier, id) in [
+        ("the beep", earlier, "id-kitchen"),
+        (
+            "Fix the beep\n(They named: the garden project)",
+            "",
+            "id-garden",
+        ),
+    ] {
+        let at = find(places.clone(), text, earlier, None, &none).await;
+        assert_eq!(in_project(&at), (id, None));
+    }
+    let at = find(places.clone(), "fix the login in the app", "", None, &none).await;
+    assert!(unsure(at.clone()), "{at:?}");
+}
