@@ -9,6 +9,10 @@ use vivianne_providers::{EventStream, ProviderError};
 use vivianne_runtime::store::SavedThread;
 
 use super::*;
+use crate::work::tests::in_own_home;
+
+#[path = "find_cases.rs"]
+mod cases;
 
 /// Answers with what it was made with, and keeps what it was asked.
 #[derive(Debug, Default)]
@@ -111,6 +115,9 @@ fn a_name_is_said_only_as_a_word_of_its_own() {
 
 #[tokio::test]
 async fn a_project_they_named_wins_over_what_the_model_says() {
+    if !in_own_home() {
+        return;
+    }
     let places = projects(&["shop", "shop-web"]);
     let (at, asked) = found(
         &places,
@@ -126,6 +133,9 @@ async fn a_project_they_named_wins_over_what_the_model_says() {
 
 #[tokio::test]
 async fn a_conversation_is_gone_on_with_only_when_it_is_listed_and_free() {
+    if !in_own_home() {
+        return;
+    }
     let places = projects(&["garden", "kitchen"]);
     let thread = keep(&places[1], "Timer beeps twice");
     let answer = r#"{"project":"p2","thread":"t1"}"#;
@@ -147,6 +157,9 @@ async fn a_conversation_is_gone_on_with_only_when_it_is_listed_and_free() {
 
 #[tokio::test]
 async fn a_title_said_in_full_needs_no_question() {
+    if !in_own_home() {
+        return;
+    }
     let places = projects(&["garden", "kitchen"]);
     let thread = keep(&places[0], "Watering schedule");
     let (at, asked) = found(&places, "go on with the watering schedule", "", &[]).await;
@@ -156,6 +169,9 @@ async fn a_title_said_in_full_needs_no_question() {
 
 #[tokio::test]
 async fn an_id_that_was_not_listed_and_an_unsure_answer_start_nothing() {
+    if !in_own_home() {
+        return;
+    }
     let places = projects(&["garden", "kitchen", "attic", "cellar"]);
     for answer in [
         r#"{"project":"p9"}"#,
@@ -177,6 +193,9 @@ async fn an_id_that_was_not_listed_and_an_unsure_answer_start_nothing() {
 
 #[tokio::test]
 async fn only_their_own_words_name_a_project_and_everyday_words_name_none() {
+    if !in_own_home() {
+        return;
+    }
     let places = projects(&["garden", "kitchen", "app"]);
     let unsure = |found: Found| matches!(found, Found::Unsure(_));
     let none = |_: &str| false;

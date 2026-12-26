@@ -19,7 +19,7 @@ const CHILD: &str = "VIV_WORK_TEST_CHILD";
 /// Set by a test, which runs in a process of its own, to stand in for a computer that holds commands to a folder.
 static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn in_own_home() -> bool {
+pub(super) fn in_own_home() -> bool {
     let current = std::thread::current();
     let test = current.name().unwrap();
     if std::env::var_os(CHILD).is_some() {
