@@ -7,16 +7,19 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vivianne_projects::jobs::{
-    Answer, Finish, MOST_EVENT, MOST_FILE_BYTES, MOST_FILES, MOST_ORDER, NewEvent, NewJob, Next,
-    NextReply, Order, PART_BYTES, Part, Seat, Signed, Status, offers, parts_of,
+    Answer, FIND, Finish, Folder, KIND, Kind, LEVELS, MODE, MOST_EVENT, MOST_FILE_BYTES,
+    MOST_FILES, MOST_ORDER, MOST_PROJECTS, NewEvent, NewJob, Next, NextReply, Order, PART_BYTES,
+    PROJECT, Part, Place, SERVICE_TAKES, Signed, Status, THINKING, keeps, offers, parts_of,
 };
 use vivianne_projects::model::UserId;
 use vivianne_projects::store::Stored;
 
 use crate::api::{Request, Response, body, failure, refused};
 use crate::backend::Backend;
+use crate::cloud::SEAT;
 use crate::jobs::{
-    Job, Jobs, MOST_EVENT_BYTES, MOST_EVENTS, MOST_JOBS, MOST_KEPT_BYTES, MOST_WORKERS,
+    Job, Jobs, MOST_EVENT_BYTES, MOST_EVENTS, MOST_JOBS, MOST_KEPT_BYTES, MOST_WORKERS, Offer,
+    Worker,
 };
 use crate::threads::plain_id;
 
@@ -54,6 +57,45 @@ fn hex(text: &str, len: usize) -> bool {
 fn number(text: &str) -> Result<u64, Response> {
     text.parse()
         .map_err(|_| failure(400, "that is not a part of a file"))
+}
+
+/// What a worker offers after this call. What it knows is what this call says: one put back to an older version says
+/// nothing, and is trusted with nothing new at once.
+fn offered(had: Offer, next: &Next) -> Offer {
+    let supports: Vec<String> = next
+        .supports
+        .iter()
+        .take(16)
+        .map(|s| plain(s, 30))
+        .collect();
+    let projects = match &next.projects {
+        Some(list) => Some(
+            list.iter()
+                .filter(|f| plain_id(&f.id))
+                .take(MOST_PROJECTS)
+                .map(|f| Folder {
+                    id: f.id.clone(),
+                    name: plain(&f.name, 60),
+                })
+                .collect(),
+        ),
+        None => had.projects.filter(|_| !supports.is_empty()),
+    };
+    Offer {
+        seats: next.seats.clone().unwrap_or(had.seats),
+        supports,
+        projects,
+    }
+}
+
+/// Whether a computer of theirs that is on could do it.
+pub(crate) fn at_home(order: &Order, job: &Job, all: &[Worker], now: u64) -> bool {
+    all.iter().any(|w| {
+        !w.cloud
+            && w.live(now)
+            && offers(&w.offer.seats, &job.seat, &job.model)
+            && order.beyond(&w.offer.supports).is_none()
+    })
 }
 
 pub(crate) fn route<B: Backend>(
@@ -128,10 +170,11 @@ impl<B: Backend> Calls<'_, B> {
             .into_iter()
             .map(|w| {
                 json!({ "id": w.id, "name": w.name, "cloud": w.cloud, "live": w.live(self.0.now),
-                    "seen_at": w.seen_at, "seats": w.seats, "key": w.key, "has_keys": w.parcel_at > 0 })
+                    "seen_at": w.seen_at, "seats": w.offer.seats, "key": w.key, "has_keys": w.parcel_at > 0,
+                    "supports": w.offer.supports, "projects": w.offer.projects.unwrap_or_default() })
             })
             .collect();
-        Ok(ok(json!({ "workers": all })))
+        Ok(ok(json!({ "workers": all, "takes": SERVICE_TAKES })))
     }
 
     fn next(&self, id: &str, next: &Next) -> Done {
@@ -143,9 +186,14 @@ impl<B: Backend> Calls<'_, B> {
             return Err(failure(413, "too many computers; remove one first"));
         }
         stored(self.0.see(id, &plain(&next.name, 60), next.cloud))?;
-        if let Some(seats) = &next.seats {
-            let text = serde_json::to_string(seats).unwrap_or_default();
-            stored(self.0.set_seats(id, &text))?;
+        let had = before
+            .iter()
+            .find(|w| w.id == id)
+            .map(|w| w.offer.clone())
+            .unwrap_or_default();
+        let offer = offered(had.clone(), next);
+        if offer != had {
+            stored(self.0.set_offer(id, &offer))?;
         }
         if let Some(key) = &next.key {
             stored(self.0.set_key(id, &plain(key, 100)))?;
@@ -154,7 +202,9 @@ impl<B: Backend> Calls<'_, B> {
         let all = stored(self.0.workers())?;
         let me = all.iter().find(|w| w.id == id).ok_or_else(missing)?;
         let mut reply = NextReply {
-            want_seats: me.seats.is_empty(),
+            want_seats: me.offer.seats.is_empty()
+                || (!me.offer.supports.is_empty() && me.offer.projects.is_none()),
+            takes: SERVICE_TAKES.map(str::to_owned).to_vec(),
             parcel_at: me.parcel_at,
             ..NextReply::default()
         };
@@ -168,7 +218,7 @@ impl<B: Backend> Calls<'_, B> {
                     .collect();
             }
         } else if !next.only_here {
-            reply.job = self.take(id, &next.lease, next.cloud, &me.seats, &all)?;
+            reply.job = self.take(&next.lease, next.cloud, me, &all)?;
         }
         if reply.job.is_some() || !reply.answers.is_empty() {
             reply.devices = stored(crate::devices::all(self.0.db, self.0.member))?;
@@ -178,12 +228,12 @@ impl<B: Backend> Calls<'_, B> {
 
     fn take(
         &self,
-        id: &str,
         lease: &str,
         cloud: bool,
-        seats: &[Seat],
-        all: &[crate::jobs::Worker],
+        me: &Worker,
+        all: &[Worker],
     ) -> Result<Option<NewJob>, Response> {
+        let id = me.id.as_str();
         // Given before, and the answer that said so was lost.
         let given = stored(self.0.all())?
             .into_iter()
@@ -202,17 +252,20 @@ impl<B: Backend> Calls<'_, B> {
             };
             if order.worker.as_ref().is_some_and(|only| only != id)
                 || (cloud && order.thread.is_some())
+                // Where the person said, and only by one that will not get it wrong.
+                || order.place == Some(if cloud { Place::Pc } else { Place::Cloud })
+                || order.beyond(&me.offer.supports).is_some()
             {
                 continue;
             }
-            // The cloud does only what no computer of theirs that is on could do.
-            let at_home = cloud
-                && all
-                    .iter()
-                    .any(|w| !w.cloud && w.live(self.0.now) && offers(&w.seats, &j.seat, &j.model));
-            // A conversation of its own goes on with the model it is on there, listed or not.
+            // Unless asked for, the cloud does only what no computer of theirs that is on could do.
+            let at_home = cloud && order.place.is_none() && at_home(&order, &j, all, self.0.now);
+            // A conversation of its own goes on with the model it is on there, listed or not, unless it is to switch.
+            let kept = order.thread.is_some() && !order.switch_model;
+            let held = |mode| kept || keeps(&me.offer.seats, &j.seat, &j.model, mode);
             if !at_home
-                && (order.thread.is_some() || offers(seats, &j.seat, &j.model))
+                && order.mode.is_none_or(held)
+                && (kept || offers(&me.offer.seats, &j.seat, &j.model))
                 && stored(self.0.claim(&j.id, id, lease))?
             {
                 return Ok(Some(NewJob {
@@ -273,6 +326,7 @@ impl<B: Backend> Calls<'_, B> {
         {
             return Err(failure(400, "that is not a job"));
         }
+        self.asked_well(&order)?;
         let size: u64 = order.files.iter().fold(0, |n, f| n.saturating_add(f.size));
         if order.files.len() > MOST_FILES || size > MOST_FILE_BYTES {
             return Err(failure(413, "at most 10 files, 20 MB together"));
@@ -308,6 +362,95 @@ impl<B: Backend> Calls<'_, B> {
         };
         stored(self.0.add(&job))?;
         Ok(ok(shown(&self.find(&job.id)?)))
+    }
+
+    /// Refuses, in words the person reads, what would only wait for ever or run somewhere they did not mean.
+    fn asked_well(&self, order: &Order) -> Result<(), Response> {
+        if order.project.as_ref().is_some_and(|p| !plain_id(p))
+            || order
+                .thinking
+                .as_deref()
+                .is_some_and(|l| !LEVELS.contains(&l))
+            || order
+                .title
+                .as_deref()
+                .is_some_and(|t| t.chars().count() > 200)
+        {
+            return Err(failure(400, "that is not a job"));
+        }
+        if order.kind == Some(Kind::Superbot) && (order.project.is_some() || order.thread.is_some())
+        {
+            return Err(failure(
+                400,
+                "work for the Superbot section belongs to no project",
+            ));
+        }
+        if order.find
+            && (order.project.is_some()
+                || order.thread.is_some()
+                || order.kind == Some(Kind::Superbot))
+        {
+            return Err(failure(400, "that place is already said"));
+        }
+        if order.find && order.worker.is_none() {
+            return Err(failure(400, "say which computer is to find it"));
+        }
+        if order.place == Some(Place::Cloud) {
+            if order.find {
+                return Err(failure(
+                    409,
+                    "A cloud machine has none of your projects. Ask for this to be done on your computer.",
+                ));
+            }
+            if order.project.is_some() {
+                return Err(failure(
+                    409,
+                    "A cloud machine does not have that project's repository, so it cannot work on it. Ask for this to be done on your computer.",
+                ));
+            }
+            if order.thread.is_some() || order.worker.is_some() {
+                return Err(failure(
+                    409,
+                    "That is on your computer, so the cloud cannot go on with it.",
+                ));
+            }
+            if order.seat != SEAT {
+                return Err(failure(409, "A cloud machine runs only Sarvam's models."));
+            }
+        }
+        // A project is one computer's: which, has to be said.
+        if order.project.is_some() && order.worker.is_none() {
+            return Err(failure(400, "say which computer that project is on"));
+        }
+        let named = stored(self.0.workers())?
+            .into_iter()
+            .find(|w| order.worker.as_deref() == Some(w.id.as_str()));
+        if let Some(w) = &named
+            && let Some(what) = order.beyond(&w.offer.supports)
+        {
+            let what = match what {
+                PROJECT => "choose a project",
+                MODE => "set the mode",
+                KIND => "take that sort of work",
+                FIND => "find where work belongs",
+                THINKING => "set how much it thinks",
+                _ => "change a conversation's model",
+            };
+            let words = format!(
+                "Update Vivianne on {} first: it cannot {what} from here yet.",
+                w.name
+            );
+            return Err(failure(409, &words));
+        }
+        // A conversation that keeps its model is judged by the computer, which knows which that is.
+        if let (Some(w), Some(mode)) = (&named, order.mode)
+            && (order.thread.is_none() || order.switch_model)
+            && !keeps(&w.offer.seats, &order.seat, &order.model, mode)
+        {
+            let words = format!("{} cannot be held to that mode on {}.", order.model, w.name);
+            return Err(failure(409, &words));
+        }
+        Ok(())
     }
 
     fn read(&self, id: &str, query: &str) -> Done {
@@ -363,8 +506,10 @@ impl<B: Backend> Calls<'_, B> {
 
     fn say(&self, id: &str, new: &NewEvent) -> Done {
         let body = new.body.to_string();
-        if !matches!(new.kind.as_str(), "text" | "step" | "ask" | "file" | "note")
-            || new.mark.is_empty()
+        if !matches!(
+            new.kind.as_str(),
+            "text" | "step" | "ask" | "file" | "note" | "place" | "coding"
+        ) || new.mark.is_empty()
             || new.mark.len() > 100
             || plain(&new.mark, 100) != new.mark
         {

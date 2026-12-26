@@ -23,6 +23,45 @@ The worker calls out; nothing listens on the PC.
   when the job ends; everything goes after 7 days.
 - The service runs nothing in the background, so a lost worker and old jobs are dealt with when somebody next calls.
 
+## Choosing where, what and how hard
+
+An order may also say `project`, `thinking`, `title`, `place`, `switch_model`, `mode` and `kind`
+(`crates/projects/src/jobs.rs`). All
+are left out unless the person, or their Superbot for them, chose.
+
+- `project`: the opaque id of a project of the computer named by `worker`, from the list that computer sends (ids and
+  names, never paths). The job is a conversation of that project. A computer that no longer has it fails the job; it is
+  never done in another folder. The cloud has none of them, so a cloud job that names one is refused.
+- `thinking`: `off`, `low`, `medium` or `high`, used where the model lists it (`Model.thinking`).
+- `place`: `cloud` is done by the cloud although a computer that is on could; `pc` never by the cloud. Without it, as
+  before. A cloud job runs only Sarvam's models and goes on with no conversation of a computer's. When no cloud machine
+  can be made, `POST /v1/cloud/wake` says why.
+- `switch_model`: the person chose `seat` and `model` for `thread`. Without it a conversation keeps its own.
+- `title`: what to call it. A worker may ignore it.
+- `mode`: `auto`, `ask` or `plan`. It only narrows: `auto` is the closed list a delegated job runs unasked, never the
+  app's Auto; `ask` also asks before edits; `plan` only looks, held by the tools, and replies with the plan. Each seat
+  lists the `modes` it can be held to, and a model its own where they differ; an order is refused, or given to nobody, where it lists another.
+- `kind`: `code` (also an order without one) or `superbot`: other work the Superbot hands over. It is done in a folder
+  of its own, shown in the computer's Superbot section and never in a project, without the connected apps; reading or
+  writing outside that folder asks. It may name no `project` or `thread`.
+- `find`: the computer is to find the project and the conversation. Its first step says "In <project>, <thread>". When
+  it is not sure it starts nothing and ends the job with a `place` event naming two or three; the phone asks, and sends
+  the same order as a new job with `project` and `thread` and the same picks. The `place` event is
+  `{ "spots": [{ "project": id, "name": …, "thread": id or null, "title": … or null }] }` and the job ends `done`, with
+  nothing changed. The person's own words are in `earlier` when `text` rewords them. A `coding` event,
+  `{ "why": … }`, says that work for the Superbot's
+  section turned out to belong to a project.
+- Coding work is started only after the person picked the model, mode and thinking on the phone and pressed Start;
+  the Superbot picks only the project and the conversation.
+
+**Old and new together.** An older worker or service ignores a part it does not know, which would put the work in the
+wrong folder or place. So a service says what it passes on (`takes`, on `GET /v1/workers` and every `next` reply), and a
+worker says what it knows (`supports`). The phone sends `place` only to a service that takes it, and `project`,
+`thinking`, `switch_model`, `mode` and `kind` only for a computer that supports them; otherwise it says to update Vivianne there. The
+service refuses an order naming a computer that does not, and gives such a job to no worker that does not. An older
+service refuses a `next` with a field it does not know, so a worker sends `supports` and `projects` only after a reply
+carried `takes`, and drops them again when a call that has them is refused.
+
 ## Trust
 
 The service carries jobs but may not start one. `viv work pair` makes a 128-bit code, kept in the keychain and typed
@@ -34,6 +73,10 @@ into the phone once.
 - An answer is signed too, together with what the person was shown:
   `HMAC-SHA256(code, "viv-answer\n<job>\n<question>\n<allow|always|refuse>\n<title>\n<detail>\n<always>")`. So the service
   cannot show one question and get a yes to another.
+- `project`, `thinking`, `title`, `place`, `switch_model`, `mode` and `kind` are inside the signed order, so the service cannot change
+  them. What a worker supports and which projects it has are unsigned: a service that lied could make a phone send a part
+  to a computer that ignores it, as it could already misreport a job. A project id names no path, and a computer looks it
+  up in its own list; nothing from the service is used as a folder. Project names now pass through the service.
 - A question shows everything it is about, or is not asked: a command over 4,000 characters, or a request that does not
   say what it is for, is refused and the person is told. Only a file's own words may be cut, after everything else, and
   never for a file that decides what runs next. A coding agent's question carries the call it asked about; when the
@@ -45,7 +88,7 @@ into the phone once.
 ## Who does a job
 
 - The PC while it was seen in the last 45 seconds; else a cloud worker that offers the chosen model. A cloud worker is
-  refused a job that a live PC could do.
+  refused a job that a live PC could do, unless the order says `cloud`.
 - A coding agent is offered only by a worker that has it, so only while the PC is on.
 - Claimed in one database update with a 60 second lease, renewed by a task of its own. Losing the lease stops the run.
   A job whose worker went away is marked failed and never run again by itself: half of it may already have happened.

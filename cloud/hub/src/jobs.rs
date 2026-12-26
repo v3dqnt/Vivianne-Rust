@@ -5,7 +5,8 @@
 //! (`cloud/supabase/migrations/0015_jobs.sql`) alike: numbered values first appear in order (SQLite numbers them by
 //! appearance), and every column is text, a whole number or bytes.
 
-use vivianne_projects::jobs::{AWAY_AFTER_MS, Event, LEASE_MS, Seat, Status};
+use serde::{Deserialize, Serialize};
+use vivianne_projects::jobs::{AWAY_AFTER_MS, Event, Folder, LEASE_MS, Seat, Status};
 use vivianne_projects::model::UserId;
 use vivianne_projects::store::{StoreError, Stored};
 
@@ -106,7 +107,7 @@ pub struct Worker {
     pub name: String,
     pub cloud: bool,
     pub seen_at: u64,
-    pub seats: Vec<Seat>,
+    pub offer: Offer,
     pub key: String,
     pub parcel_at: u64,
 }
@@ -115,6 +116,25 @@ impl Worker {
     #[must_use]
     pub fn live(&self, now: u64) -> bool {
         self.seen_at.saturating_add(AWAY_AFTER_MS) >= now
+    }
+}
+
+/// What a worker can do, as the `seats` column keeps it: only its seats, as rows from before this are, or all three.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offer {
+    pub seats: Vec<Seat>,
+    /// `vivianne_projects::jobs::WORKER_TAKES`, as its last call said. Empty: an older one.
+    pub supports: Vec<String>,
+    /// `None`: it has not sent them.
+    pub projects: Option<Vec<Folder>>,
+}
+
+impl Offer {
+    fn read(text: &str) -> Self {
+        serde_json::from_str::<Self>(text).unwrap_or_else(|_| Self {
+            seats: serde_json::from_str(text).unwrap_or_default(),
+            ..Self::default()
+        })
     }
 }
 
@@ -222,7 +242,7 @@ impl<D: Cells> Jobs<'_, D> {
                     name: r.text()?,
                     cloud: r.int()? != 0,
                     seen_at: r.int()?,
-                    seats: serde_json::from_str(&r.text()?).unwrap_or_default(),
+                    offer: Offer::read(&r.text()?),
                     key: r.text()?,
                     parcel_at: r.int()?,
                 })
@@ -240,10 +260,11 @@ impl<D: Cells> Jobs<'_, D> {
         Ok(())
     }
 
-    pub fn set_seats(&self, id: &str, seats: &str) -> Stored<()> {
+    pub fn set_offer(&self, id: &str, offer: &Offer) -> Stored<()> {
+        let seats = serde_json::to_string(offer).unwrap_or_default();
         self.db.change(
             "UPDATE hub_workers SET seats = $1 WHERE member = $2 AND id = $3",
-            cells![seats, self.me(), id],
+            cells![seats.as_str(), self.me(), id],
         )?;
         Ok(())
     }

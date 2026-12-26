@@ -9,13 +9,14 @@ use std::sync::Arc;
 
 use reqwest::Method;
 use serde_json::{Value, json};
-use vivianne_projects::jobs::{Order, offers};
+use vivianne_projects::jobs::{Order, Place};
 use vivianne_projects::model::UserId;
 
 use crate::answer::Incoming;
 use crate::api::{Response, failure, refused};
 use crate::backend::Backend;
 use crate::jobs::{Cell, Job, Jobs, cells};
+use crate::jobs_api::at_home;
 use crate::keys::{Vault, kept};
 use crate::machines::{MINUTE, Machine, Mine};
 use crate::outside::{Outside, part};
@@ -106,14 +107,19 @@ pub(crate) fn wrong(e: vivianne_projects::store::StoreError) -> Response {
     refused(&e.into())
 }
 
-/// Whether the cloud may do it: it is waiting, it is not a conversation on a computer, and none that is on could.
+/// Whether the cloud may do it: it is waiting, it is not a conversation on a computer, and it was asked for, or no
+/// computer that is on could.
 pub(crate) fn for_cloud(job: &Job, all: &[crate::jobs::Worker], now: u64) -> bool {
     job.seat == SEAT
-        && serde_json::from_str::<Order>(&job.order)
-            .is_ok_and(|o| o.thread.is_none() && o.worker.is_none())
-        && !all
-            .iter()
-            .any(|w| !w.cloud && w.live(now) && offers(&w.seats, &job.seat, &job.model))
+        && serde_json::from_str::<Order>(&job.order).is_ok_and(|o| {
+            o.thread.is_none()
+                && o.worker.is_none()
+                && match o.place {
+                    Some(Place::Cloud) => true,
+                    Some(Place::Pc) => false,
+                    None => !at_home(&o, job, all, now),
+                }
+        })
 }
 
 fn said(state: &str, why: &str) -> Value {
