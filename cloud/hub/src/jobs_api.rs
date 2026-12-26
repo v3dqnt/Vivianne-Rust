@@ -7,9 +7,9 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vivianne_projects::jobs::{
-    Answer, Finish, Folder, LEVELS, MOST_EVENT, MOST_FILE_BYTES, MOST_FILES, MOST_ORDER,
-    MOST_PROJECTS, NewEvent, NewJob, Next, NextReply, Order, PART_BYTES, PROJECT, Part, Place,
-    SERVICE_TAKES, Signed, Status, THINKING, offers, parts_of,
+    Answer, Finish, Folder, KIND, Kind, LEVELS, MODE, MOST_EVENT, MOST_FILE_BYTES, MOST_FILES,
+    MOST_ORDER, MOST_PROJECTS, NewEvent, NewJob, Next, NextReply, Order, PART_BYTES, PROJECT, Part,
+    Place, SERVICE_TAKES, Signed, Status, THINKING, keeps, offers, parts_of,
 };
 use vivianne_projects::model::UserId;
 use vivianne_projects::store::Stored;
@@ -262,7 +262,9 @@ impl<B: Backend> Calls<'_, B> {
             let at_home = cloud && order.place.is_none() && at_home(&order, &j, all, self.0.now);
             // A conversation of its own goes on with the model it is on there, listed or not, unless it is to switch.
             let kept = order.thread.is_some() && !order.switch_model;
+            let held = |mode| kept || keeps(&me.offer.seats, &j.seat, &j.model, mode);
             if !at_home
+                && order.mode.is_none_or(held)
                 && (kept || offers(&me.offer.seats, &j.seat, &j.model))
                 && stored(self.0.claim(&j.id, id, lease))?
             {
@@ -376,6 +378,13 @@ impl<B: Backend> Calls<'_, B> {
         {
             return Err(failure(400, "that is not a job"));
         }
+        if order.kind == Some(Kind::Superbot) && (order.project.is_some() || order.thread.is_some())
+        {
+            return Err(failure(
+                400,
+                "work for the Superbot section belongs to no project",
+            ));
+        }
         if order.place == Some(Place::Cloud) {
             if order.project.is_some() {
                 return Err(failure(
@@ -400,11 +409,13 @@ impl<B: Backend> Calls<'_, B> {
         let named = stored(self.0.workers())?
             .into_iter()
             .find(|w| order.worker.as_deref() == Some(w.id.as_str()));
-        if let Some(w) = named
+        if let Some(w) = &named
             && let Some(what) = order.beyond(&w.offer.supports)
         {
             let what = match what {
                 PROJECT => "choose a project",
+                MODE => "set the mode",
+                KIND => "take that sort of work",
                 THINKING => "set how much it thinks",
                 _ => "change a conversation's model",
             };
@@ -412,6 +423,14 @@ impl<B: Backend> Calls<'_, B> {
                 "Update Vivianne on {} first: it cannot {what} from here yet.",
                 w.name
             );
+            return Err(failure(409, &words));
+        }
+        // A conversation that keeps its model is judged by the computer, which knows which that is.
+        if let (Some(w), Some(mode)) = (&named, order.mode)
+            && (order.thread.is_none() || order.switch_model)
+            && !keeps(&w.offer.seats, &order.seat, &order.model, mode)
+        {
+            let words = format!("{} cannot be held to that mode on {}.", order.model, w.name);
             return Err(failure(409, &words));
         }
         Ok(())

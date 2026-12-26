@@ -39,9 +39,16 @@ impl Hub {
     /// A worker's call. `new`: one that says what it knows.
     fn seen(&self, id: &str, cloud: bool, new: bool, more: &Value) -> Value {
         let mut body = json!({ "name": id, "cloud": cloud, "lease": if cloud { CLOUD } else { PC },
-            "seats": [{ "id": "sarvam", "name": "Sarvam", "kind": "api", "models": [{ "id": "m", "name": "M" }] }] });
+            "seats": [{ "id": "sarvam", "name": "Sarvam", "kind": "api", "models": [{ "id": "m", "name": "M", "modes": ["ask", "plan"] }] }] });
         if new {
-            body["supports"] = json!(["project", "thinking", "switch_model", "title"]);
+            body["supports"] = json!([
+                "project",
+                "thinking",
+                "switch_model",
+                "title",
+                "mode",
+                "kind"
+            ]);
         }
         for (k, v) in more.as_object().into_iter().flatten() {
             body[k] = v.clone();
@@ -89,6 +96,10 @@ fn a_part_of_an_order_goes_only_to_a_worker_that_knows_it() {
             true,
         ),
         (json!({ "project": "p1", "worker": "pc" }), false, true),
+        (json!({ "mode": "plan" }), false, true),
+        (json!({ "kind": "superbot" }), false, true),
+        // A mode the model cannot be held to goes to nobody.
+        (json!({ "mode": "auto" }), false, false),
     ] {
         for (is_new, takes) in [(false, old), (true, new)] {
             let hub = Hub::new();
@@ -138,7 +149,15 @@ fn projects_are_listed_and_asked_for_again_when_they_are_missing() {
     let first = hub.seen("pc", false, false, &json!({}));
     assert_eq!(
         first["takes"],
-        json!(["project", "thinking", "switch_model", "title", "place"])
+        json!([
+            "project",
+            "thinking",
+            "switch_model",
+            "title",
+            "place",
+            "mode",
+            "kind"
+        ])
     );
     // It says what it knows but its projects were never sent: they are wanted.
     assert_eq!(hub.seen("pc", false, true, &json!({}))["want_seats"], true);
@@ -192,4 +211,32 @@ fn the_cloud_is_never_given_what_it_could_only_get_wrong() {
     assert_eq!(hub.send("j1", &json!({ "project": "p1" })).status, 400);
     assert_eq!(hub.send("j1", &json!({ "thinking": "most" })).status, 400);
     assert_eq!(hub.send("j1", &json!({ "place": "moon" })).status, 400);
+}
+
+#[test]
+fn a_mode_and_a_sort_of_work_are_refused_in_words_where_they_cannot_be_kept() {
+    let hub = Hub::new();
+    hub.seen("pc", false, false, &json!({}));
+    for more in [json!({ "mode": "plan" }), json!({ "kind": "code" })] {
+        let mut more = more;
+        more["worker"] = json!("pc");
+        let refused = hub.send("j1", &more);
+        assert_eq!(refused.status, 409, "{more}");
+        assert!(refused.body.to_string().contains("Update Vivianne on pc"));
+    }
+    hub.seen("pc", false, true, &json!({ "projects": [] }));
+    let refused = hub.send("j1", &json!({ "mode": "auto", "worker": "pc" }));
+    assert!(
+        refused.body.to_string().contains("cannot be held"),
+        "{}",
+        refused.body
+    );
+    for more in [
+        json!({ "kind": "superbot", "project": "p1", "worker": "pc" }),
+        json!({ "kind": "superbot", "thread": "t1", "worker": "pc" }),
+        json!({ "mode": "yolo" }),
+        json!({ "kind": "other" }),
+    ] {
+        assert_eq!(hub.send("j1", &more).status, 400, "{more}");
+    }
 }

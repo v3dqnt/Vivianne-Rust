@@ -2,6 +2,7 @@
 //! each other. The design and who trusts whom: `docs/plans/phone-jobs.md`.
 
 use serde::{Deserialize, Serialize};
+use vivianne_core::Mode;
 
 /// The most bytes in one part of a file, before base64.
 pub const PART_BYTES: usize = 1024 * 1024;
@@ -23,9 +24,11 @@ pub const THINKING: &str = "thinking";
 pub const SWITCH_MODEL: &str = "switch_model";
 pub const TITLE: &str = "title";
 pub const PLACE: &str = "place";
+pub const MODE: &str = "mode";
+pub const KIND: &str = "kind";
 /// What a worker of this version knows, and what this service passes on rightly.
-pub const WORKER_TAKES: [&str; 4] = [PROJECT, THINKING, SWITCH_MODEL, TITLE];
-pub const SERVICE_TAKES: [&str; 5] = [PROJECT, THINKING, SWITCH_MODEL, TITLE, PLACE];
+pub const WORKER_TAKES: [&str; 6] = [PROJECT, THINKING, SWITCH_MODEL, TITLE, MODE, KIND];
+pub const SERVICE_TAKES: [&str; 7] = [PROJECT, THINKING, SWITCH_MODEL, TITLE, PLACE, MODE, KIND];
 /// The levels an order may ask for, as `vivianne_core::Thinking` names them.
 pub const LEVELS: [&str; 4] = ["off", "low", "medium", "high"];
 /// The most projects a computer lists.
@@ -37,6 +40,16 @@ pub const MOST_PROJECTS: usize = 100;
 pub enum Place {
     Pc,
     Cloud,
+}
+
+/// What sort of work it is. An order that does not say is `Code`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// In a project or in a folder of its own, shown with the computer's other work.
+    Code,
+    /// Anything else the Superbot hands over: in a folder of its own, shown in its section, in no project.
+    Superbot,
 }
 
 /// A project of a computer's: an id that stays and says nothing, and its name. Never its path.
@@ -56,6 +69,9 @@ pub struct Model {
     /// The [`LEVELS`] it can be asked to think at. Empty: it has no such choice.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub thinking: Vec<String>,
+    /// The modes it can be held to, as [`Order::mode`] names them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<String>,
 }
 
 /// One entry of the picker's rail: a provider with a key, or the coding agents.
@@ -74,6 +90,21 @@ pub fn offers(seats: &[Seat], seat: &str, model: &str) -> bool {
     seats
         .iter()
         .any(|s| s.id == seat && s.models.iter().any(|m| m.id == model))
+}
+
+/// Whether the model can be held to `mode` where these seats are.
+#[must_use]
+pub fn keeps(seats: &[Seat], seat: &str, model: &str, mode: Mode) -> bool {
+    let name = match mode {
+        Mode::Ask => "ask",
+        Mode::Auto => "auto",
+        Mode::Plan => "plan",
+    };
+    seats
+        .iter()
+        .filter(|s| s.id == seat)
+        .flat_map(|s| &s.models)
+        .any(|m| m.id == model && m.modes.iter().any(|x| x == name))
 }
 
 /// What the person asked for. It travels as text, signed as that exact text by the device they wrote it on.
@@ -118,6 +149,12 @@ pub struct Order {
     /// The person chose `seat` and `model` for `thread`: it moves to them. Without this it keeps its own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub switch_model: bool,
+    /// How much it may do unasked. It only narrows: `auto` is the closed list a delegated job runs, `ask` also asks
+    /// before edits, `plan` only looks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Mode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Kind>,
 }
 
 impl Order {
@@ -128,6 +165,8 @@ impl Order {
             (self.project.is_some(), PROJECT),
             (self.thinking.is_some(), THINKING),
             (self.switch_model, SWITCH_MODEL),
+            (self.mode.is_some(), MODE),
+            (self.kind.is_some(), KIND),
         ]
         .into_iter()
         .find(|(asked, name)| *asked && !takes.iter().any(|t| t == name))

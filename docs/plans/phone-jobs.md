@@ -25,7 +25,8 @@ The worker calls out; nothing listens on the PC.
 
 ## Choosing where, what and how hard
 
-An order may also say `project`, `thinking`, `title`, `place` and `switch_model` (`crates/projects/src/jobs.rs`). All
+An order may also say `project`, `thinking`, `title`, `place`, `switch_model`, `mode` and `kind`
+(`crates/projects/src/jobs.rs`). All
 are left out unless the person, or their Superbot for them, chose.
 
 - `project`: the opaque id of a project of the computer named by `worker`, from the list that computer sends (ids and
@@ -37,11 +38,19 @@ are left out unless the person, or their Superbot for them, chose.
   can be made, `POST /v1/cloud/wake` says why.
 - `switch_model`: the person chose `seat` and `model` for `thread`. Without it a conversation keeps its own.
 - `title`: what to call it. A worker may ignore it.
+- `mode`: `auto`, `ask` or `plan`. It only narrows: `auto` is the closed list a delegated job runs unasked, never the
+  app's Auto; `ask` also asks before edits; `plan` only looks, held by the tools, and replies with the plan. Each model
+  in `seats` lists the `modes` it can be held to; an order is refused, or given to nobody, where it lists another.
+- `kind`: `code` (also an order without one) or `superbot`: other work the Superbot hands over. It is done in a folder
+  of its own, shown in the computer's Superbot section and never in a project, without the connected apps; reading or
+  writing outside that folder asks. It may name no `project` or `thread`.
+- Coding work is started only after the person picked the model, mode and thinking on the phone and pressed Start;
+  the Superbot picks only the project and the conversation.
 
 **Old and new together.** An older worker or service ignores a part it does not know, which would put the work in the
 wrong folder or place. So a service says what it passes on (`takes`, on `GET /v1/workers` and every `next` reply), and a
 worker says what it knows (`supports`). The phone sends `place` only to a service that takes it, and `project`,
-`thinking` and `switch_model` only for a computer that supports them; otherwise it says to update Vivianne there. The
+`thinking`, `switch_model`, `mode` and `kind` only for a computer that supports them; otherwise it says to update Vivianne there. The
 service refuses an order naming a computer that does not, and gives such a job to no worker that does not. An older
 service refuses a `next` with a field it does not know, so a worker sends `supports` and `projects` only after a reply
 carried `takes`, and drops them again when a call that has them is refused.
@@ -57,7 +66,7 @@ into the phone once.
 - An answer is signed too, together with what the person was shown:
   `HMAC-SHA256(code, "viv-answer\n<job>\n<question>\n<allow|always|refuse>\n<title>\n<detail>\n<always>")`. So the service
   cannot show one question and get a yes to another.
-- `project`, `thinking`, `title`, `place` and `switch_model` are inside the signed order, so the service cannot change
+- `project`, `thinking`, `title`, `place`, `switch_model`, `mode` and `kind` are inside the signed order, so the service cannot change
   them. What a worker supports and which projects it has are unsigned: a service that lied could make a phone send a part
   to a computer that ignores it, as it could already misreport a job. A project id names no path, and a computer looks it
   up in its own list; nothing from the service is used as a folder. Project names now pass through the service.
