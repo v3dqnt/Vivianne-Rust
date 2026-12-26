@@ -10,7 +10,9 @@ const profile = release ? 'release' : 'debug'
 const built = Bun.spawnSync(['cargo', 'build', ...(release ? ['--release'] : []), '-p', 'vivianne-addon', '-p', 'vivianne-sandbox'], { cwd: root, stdout: 'inherit', stderr: 'inherit' })
 if (built.exitCode !== 0) process.exit(built.exitCode ?? 1)
 const library = { win32: 'vivianne_addon.dll', darwin: 'libvivianne_addon.dylib' }[process.platform as string] ?? 'libvivianne_addon.so'
-mkdirSync(join(root, 'app', 'native'), { recursive: true })
+// `VIV_APP_ROOT` puts them somewhere else: a running Vivianne holds the ones in `app/native` open.
+const out = join(process.env.VIV_APP_ROOT ?? join(root, 'app'), 'native')
+mkdirSync(out, { recursive: true })
 /** Puts `from` at `to`, unless it is already there. A file the running app holds open cannot be replaced: that is said in words. */
 function put(from: string, to: string) {
   try {
@@ -28,5 +30,5 @@ function put(from: string, to: string) {
     throw error
   }
 }
-put(join(target, profile, library), join(root, 'app', 'native', 'vivianne.node'))
-if (process.platform === 'win32') put(join(target, profile, 'viv-sandbox-run.exe'), join(root, 'app', 'native', 'viv-sandbox-run.exe'))
+put(join(target, profile, library), join(out, 'vivianne.node'))
+if (process.platform === 'win32') put(join(target, profile, 'viv-sandbox-run.exe'), join(out, 'viv-sandbox-run.exe'))

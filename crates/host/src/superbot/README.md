@@ -10,3 +10,5 @@ The app opens its conversations only there, the phone's among them, and no proje
 | `policy.rs` | what runs unasked and what waits for a yes |
 | `needs.rs` | how a handed-over task says it belongs in a project |
 | `apps.rs` | the tools for the person's apps and the web, through their account |
+| `page.rs` | the page: conversations, handed-over work, places, projects and models |
+| `known.rs`, `account_apps.rs` | its Memory and Apps tabs |

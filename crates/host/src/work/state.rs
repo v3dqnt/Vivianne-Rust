@@ -124,6 +124,14 @@ impl State {
         false
     }
 
+    /// Whether this phone's work would be done now, without asking.
+    pub fn allows(&self, phone: &Device) -> bool {
+        match self.pinned.get(&phone.id) {
+            Some(key) => *key == phone.key,
+            None => self.known.contains(&phone.id),
+        }
+    }
+
     /// The phone was removed from the account: its yes goes, and its asking.
     pub fn drop_phone(&mut self, id: &str) {
         self.asking.remove(id);

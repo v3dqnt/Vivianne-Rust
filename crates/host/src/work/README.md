@@ -13,3 +13,4 @@ Jobs from the person's phone, done on this computer. The design is `docs/plans/p
 - `secrets.rs`: whose word an order is, and where a key is kept. `keys.rs`: the Sarvam key, kept the same here and in the account. `parcel.rs`: keys sealed for a cloud machine. `state.rs`: what is remembered.
 - `tests.rs`: whole jobs against a service in memory.
 - `new_project.rs`: something new that fits no project: offered as a choice, and made beside the others when picked.
+- `status.rs`: when the service last answered, and the job being done, for the pages that say.

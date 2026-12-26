@@ -47,7 +47,12 @@ pub(super) fn conversation(
 }
 
 /// What the model is sent. `fresh`: this worker has not heard the conversation before.
-pub(super) fn message(order: &Order, fresh: bool, files: &[AttachedFile]) -> String {
+pub(super) fn message(
+    order: &Order,
+    fresh: bool,
+    files: &[AttachedFile],
+    folder: &std::path::Path,
+) -> String {
     if order.thread.is_some() {
         return compose_message(&order.text, files);
     }
@@ -60,8 +65,11 @@ pub(super) fn message(order: &Order, fresh: bool, files: &[AttachedFile]) -> Str
     }
     text += &compose_message(&order.text, files);
     if order.kind == Some(Kind::Superbot) {
-        text += "\n\n(I am writing from my phone. What I attach is in `in/`. Every file you make or change in this \
-                 folder reaches me, so keep scratch work in a folder whose name starts with a dot.)";
+        text += &format!(
+            "\n\n(I am writing from my phone. What I attach is in `in/`. Save everything to send me back in `{}`: \
+             nothing outside it can be written. Scratch work goes in a folder there whose name starts with a dot.)",
+            folder.display()
+        );
         return text;
     }
     text += "\n\n(I am writing from my phone. What I attach is in `in/`. Put every file you finish for me directly in \

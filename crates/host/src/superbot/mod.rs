@@ -4,8 +4,11 @@
 //! Its conversations live in a folder of their own, which is what makes an agent its agent: whatever builds one for
 //! that folder (a new thread, another model, a saved one opened) gets this and never the coding agent.
 
+pub mod account_apps;
 mod apps;
+pub mod known;
 mod needs;
+pub mod page;
 pub(crate) mod policy;
 
 use std::path::{Path, PathBuf};

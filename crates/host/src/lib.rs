@@ -41,6 +41,7 @@
     clippy::unreadable_literal
 )]
 
+mod account;
 pub mod app;
 pub mod characters;
 pub mod chat;

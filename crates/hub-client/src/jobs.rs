@@ -16,6 +16,9 @@ pub struct Listed {
     pub name: String,
     pub cloud: bool,
     pub live: bool,
+    /// When it was last heard from, in milliseconds. 0 from a service that does not say.
+    #[serde(default)]
+    pub seen_at: u64,
     /// Its public key, for a cloud worker.
     #[serde(default)]
     pub key: String,

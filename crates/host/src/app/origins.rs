@@ -20,7 +20,7 @@ pub(crate) fn start_mode() -> Mode {
     mode_of(&vivianne_ai::host::settings_blocking())
 }
 
-fn mode_of(settings: &serde_json::Value) -> Mode {
+pub(crate) fn mode_of(settings: &serde_json::Value) -> Mode {
     match settings["startMode"].as_str() {
         None => Mode::Auto,
         // A word that is none of them was meant to restrict.

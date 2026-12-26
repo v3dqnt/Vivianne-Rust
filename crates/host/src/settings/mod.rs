@@ -4,6 +4,7 @@
 pub mod advisors;
 pub mod automations;
 pub mod connections;
+pub mod devices;
 pub mod diagnostics;
 pub mod failure_rules;
 pub mod file_access;

@@ -79,7 +79,7 @@ impl App {
         must_be_folder(&workspace)?;
         arrive(&workspace);
         let watching = watch(&workspace);
-        Ok(Arc::new(Self {
+        let app = Arc::new(Self {
             state: Mutex::new(State {
                 workspace,
                 threads: Vec::new(),
@@ -87,7 +87,9 @@ impl App {
             }),
             runtime,
             updates,
-        }))
+        });
+        *OPEN.lock().unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(&app);
+        Ok(app)
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -323,6 +325,14 @@ impl App {
         }
         offered
     }
+}
+
+static OPEN: std::sync::Mutex<std::sync::Weak<App>> = std::sync::Mutex::new(std::sync::Weak::new());
+
+/// The app of the window that is open, for the pages that are asked for without one.
+pub(crate) fn current() -> Option<Arc<App>> {
+    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    open.upgrade()
 }
 
 fn must_be_folder(folder: &Path) -> Result<(), String> {

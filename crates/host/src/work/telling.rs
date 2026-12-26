@@ -74,6 +74,28 @@ pub(super) struct Telling {
     once_only: HashSet<String>,
 }
 
+/// A step as the person reads it on their phone: what was done, to what, with no tool's own name and no path of this
+/// computer. A path under the job's folder is said from there; any other by its name alone.
+fn plain_step(tool: &ToolItem, folder: &std::path::Path) -> String {
+    let header = header_of(tool);
+    let verb = match (header.verb, tool.name.as_str()) {
+        ("Used", "run_code") => return "Ran a script".to_owned(),
+        ("Used", _) => return format!("Used {}", tool.name.replace('_', " ")),
+        ("Ran", _) => return "Ran a command".to_owned(),
+        (verb, _) => verb,
+    };
+    let target = header.target.replace('\\', "/");
+    let under = format!("{}/", folder.display().to_string().replace('\\', "/"));
+    let shown = match target.strip_prefix(&under) {
+        Some(rest) => rest,
+        None if std::path::Path::new(&header.target).is_absolute() => {
+            target.rsplit('/').next().unwrap_or_default()
+        }
+        None => &target,
+    };
+    format!("{verb} {}", cut(shown, 200)).trim().to_owned()
+}
+
 fn cut(text: &str, most: usize) -> String {
     let out: String = text.chars().take(most).collect();
     match text.chars().count().saturating_sub(most) {
@@ -164,9 +186,8 @@ impl Telling {
                     && self.steps < MOST_STEPS
                 {
                     self.steps += 1;
-                    let header = header_of(tool);
-                    let title = format!("{} {}", header.verb, cut(&header.target, 200));
-                    let body = json!({ "text": title.trim(), "failed": is_error });
+                    let title = plain_step(tool, &self.folder);
+                    let body = json!({ "text": title, "failed": is_error });
                     self.say(format!("step:{at}"), "step", body);
                 }
                 None
@@ -414,3 +435,41 @@ impl Telling {
 #[cfg(test)]
 #[path = "telling_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod plain_tests {
+    use super::*;
+
+    #[test]
+    fn a_step_names_no_tool_and_no_path_of_this_computer() {
+        let folder = std::env::temp_dir().join("job");
+        let step = |name: &str, args: Value| {
+            let mut items = Vec::new();
+            let start = AgentEvent::ToolStart {
+                id: "1".to_owned(),
+                name: name.to_owned(),
+                args,
+            };
+            items::apply(&mut items, &start);
+            let Some(Item::Tool(tool)) = items.pop() else {
+                panic!("a tool row");
+            };
+            plain_step(&tool, &folder)
+        };
+        let inside = folder.join(".scratch").join("list.md");
+        assert_eq!(
+            step("write", json!({ "path": inside.display().to_string() })),
+            "Wrote .scratch/list.md"
+        );
+        let outside = std::env::temp_dir().join("elsewhere.txt");
+        assert_eq!(
+            step("read", json!({ "path": outside.display().to_string() })),
+            "Read elsewhere.txt"
+        );
+        assert_eq!(step("run_code", json!({ "code": "x" })), "Ran a script");
+        assert_eq!(
+            step("shell", json!({ "command": "dir C:/x" })),
+            "Ran a command"
+        );
+    }
+}

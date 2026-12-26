@@ -15,6 +15,7 @@ mod parcel;
 mod rented;
 mod secrets;
 mod state;
+pub mod status;
 mod telling;
 #[cfg(test)]
 mod tests;
@@ -135,7 +136,7 @@ fn seats_of(choices: &[ModelChoice], ready: &[String], confined: bool) -> Vec<Se
     seats
 }
 
-async fn seats() -> Vec<Seat> {
+pub(crate) async fn seats() -> Vec<Seat> {
     let (choices, agents) = tokio::join!(models::discover(), acp::harnesses());
     let ready: Vec<String> = agents
         .into_iter()
@@ -290,6 +291,7 @@ pub async fn run<T: Transport + Clone + 'static>(
         };
         match client.work_next(&worker, &next).await {
             Ok(reply) => {
+                status::answered(true);
                 if away {
                     (setup.say)("Back in touch with the service.");
                 }
@@ -337,6 +339,7 @@ pub async fn run<T: Transport + Clone + 'static>(
                         continue;
                     }
                     let one = turn.lock().await;
+                    let _doing = status::Doing::of(&new.order);
                     bench.work(&new, &reply.devices).await;
                     drop(one);
                     busy_at = Some(Instant::now());
@@ -355,6 +358,7 @@ pub async fn run<T: Transport + Clone + 'static>(
                 return Err("The service does not take jobs from the phone yet.".to_owned());
             }
             Err(why) => {
+                status::answered(false);
                 if !away {
                     (setup.say)(&why.to_string());
                 }
@@ -443,8 +447,35 @@ pub fn allow_phone(id: &str) -> Result<(), String> {
     state.save()
 }
 
+/// The account's phones as this computer treats each: whether it may start work here, and what it waits to start.
+pub(crate) fn phones_here(devices: &[Device]) -> Vec<(&Device, bool, Option<String>)> {
+    let state = State::load();
+    devices
+        .iter()
+        .map(|device| {
+            let wants = state.asking.get(&device.id).map(|a| a.wants.clone());
+            (device, state.allows(device), wants)
+        })
+        .collect()
+}
+
+/// This computer's yes to a phone, and its asking, go.
+pub(crate) fn drop_phone(id: &str) -> Result<(), String> {
+    let mut state = State::load();
+    state.drop_phone(id);
+    state.save()
+}
+
+/// The person's projects whose folders are there, under the ids the phone knows them by.
+pub(crate) fn projects_of(
+    worker: &str,
+) -> Vec<(vivianne_projects::jobs::Folder, std::path::PathBuf)> {
+    offer::projects(worker)
+}
+
 /// Somebody signed out here: what their account put on this computer goes.
 pub(crate) async fn signed_out() {
+    crate::account::forget();
     if let Err(why) = keys::leave().await {
         vivianne_core::debuglog::log("work", why);
     }

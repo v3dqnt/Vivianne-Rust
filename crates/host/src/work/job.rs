@@ -496,7 +496,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             Some(store) => crate::chat::pictures::split(&store, &attached),
             None => (Vec::new(), attached),
         };
-        let text = message(order, fresh, &rest);
+        let text = message(order, fresh, &rest, session.folder());
         let Some(mut run) = session.send_with(text, pictures, offer::thinking(order)) else {
             let why = session.take_refusal();
             return End::Failed(why.unwrap_or_else(|| "It could not be started.".to_owned()));
