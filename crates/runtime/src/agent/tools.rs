@@ -221,8 +221,10 @@ impl Agent {
             || (self.unattended.is_none()
                 && changes_what_runs(call, &self.tools.working_directory().get()));
         // A delegated job runs a closed list without a question. The sandbox, guarded files and the hazard judge ask as
-        // ever, and a yes for the whole job never covers those.
-        let granted = self.delegated.load(Ordering::Relaxed)
+        // ever, and a yes for the whole job never covers those. So its calls are judged before anything else is asked.
+        let delegated = self.delegated.load(Ordering::Relaxed);
+        let flagged = delegated && self.hazardous(call).await;
+        let granted = delegated
             && vivianne_core::delegated::runs_unasked(
                 &call.name,
                 &call.args,
@@ -275,7 +277,8 @@ impl Agent {
             // that decides what runs next.
             || matches!(asked, Ok(Some(_)))
                 || changes_what_runs(call, &self.tools.working_directory().get())
-                || self.hazardous(call).await)
+                || flagged
+                || !delegated && self.hazardous(call).await)
             && !self.approved(call, events).await
         {
             ToolResult {

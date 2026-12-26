@@ -46,9 +46,24 @@ pub(super) struct State {
     /// The key each phone allowed here has: the service cannot bring another under its id.
     #[serde(default)]
     pinned: BTreeMap<String, String>,
-    /// The phones that sent work and wait for a yes on this computer: their names and keys.
+    /// The phones that sent work and wait for a yes on this computer.
     #[serde(default)]
-    pub asking: BTreeMap<String, (String, String)>,
+    pub asking: BTreeMap<String, Asking>,
+}
+
+/// A phone waiting for its yes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct Asking {
+    pub name: String,
+    pub key: String,
+    /// What it tried to start.
+    pub wants: String,
+}
+
+/// A line from a phone as it may be shown: nothing unseen in it, and not long.
+fn shown(text: &str, most: usize) -> String {
+    let line = vivianne_core::guarded::seen(text.lines().next().unwrap_or_default());
+    line.chars().take(most).collect()
 }
 
 pub(super) fn load<T: Default + serde::de::DeserializeOwned>(name: &str) -> T {
@@ -83,34 +98,46 @@ impl State {
 
     /// Whether this phone may give this computer work. A new one waits for a yes given here; one that gave work before
     /// there was such a step goes on as it was. A cloud machine has nobody at it and nothing of the person's.
-    pub fn admit(&mut self, phone: &Device, cloud: bool) -> Result<(), String> {
+    /// `false`: it waits, and is kept in `asking` with what it `wants`.
+    pub fn admit(&mut self, phone: &Device, cloud: bool, wants: &str) -> bool {
         if cloud {
-            return Ok(());
+            return true;
         }
         match self.pinned.get(&phone.id) {
-            Some(key) if *key == phone.key => return Ok(()),
+            Some(key) if *key == phone.key => return true,
             None if self.known.contains(&phone.id) => {
                 self.pinned.insert(phone.id.clone(), phone.key.clone());
-                return Ok(());
+                return true;
             }
             // Another key under an id that is known: asked about like a new one.
             _ => {}
         }
-        let what = (phone.name.clone(), phone.key.clone());
+        let what = Asking {
+            name: shown(&phone.name, 60),
+            key: phone.key.clone(),
+            wants: shown(wants, 80),
+        };
         self.asking.insert(phone.id.clone(), what);
         while self.asking.len() > 10 {
             self.asking.pop_first();
         }
-        Err("This phone has not given your computer work before. Allow it there first (Settings, Phone & devices), then send this again.".to_owned())
+        false
+    }
+
+    /// The phone was removed from the account: its yes goes, and its asking.
+    pub fn drop_phone(&mut self, id: &str) {
+        self.asking.remove(id);
+        self.pinned.remove(id);
+        self.known.remove(id);
     }
 
     /// The yes given on this computer. `false`: no such phone is waiting.
     pub fn allow(&mut self, id: &str) -> bool {
-        let Some((_, key)) = self.asking.remove(id) else {
+        let Some(asked) = self.asking.remove(id) else {
             return false;
         };
         self.known.insert(id.to_owned());
-        self.pinned.insert(id.to_owned(), key);
+        self.pinned.insert(id.to_owned(), asked.key);
         true
     }
 
@@ -140,16 +167,25 @@ mod tests {
             since: 0,
         };
         let mut new = State::default();
-        assert!(new.admit(&phone("k1"), false).is_err());
-        assert!(new.admit(&phone("k1"), true).is_ok(), "a cloud machine");
+        assert!(!new.admit(&phone("k1"), false, "Fix it\nand more"));
+        assert_eq!(new.asking["p"].wants, "Fix it");
+        assert!(new.admit(&phone("k1"), true, ""), "a cloud machine");
         assert!(new.allow("p") && !new.allow("p"));
-        assert!(new.admit(&phone("k1"), false).is_ok());
-        assert!(new.admit(&phone("k2"), false).is_err(), "another key");
+        assert!(new.admit(&phone("k1"), false, ""));
+        assert!(!new.admit(&phone("k2"), false, ""), "another key");
+        new.drop_phone("p");
+        assert!(new.asking.is_empty() && !new.admit(&phone("k1"), false, ""));
         let mut before: State = serde_json::from_str(r#"{"known":["p"]}"#).unwrap();
-        assert!(before.admit(&phone("k1"), false).is_ok());
+        assert!(before.admit(&phone("k1"), false, ""));
         assert!(
-            before.admit(&phone("k2"), false).is_err(),
+            !before.admit(&phone("k2"), false, ""),
             "pinned on first use"
+        );
+        let mut odd = phone("k3");
+        odd.name = format!("Pi\u{202e}xel\u{7}{}", "x".repeat(100));
+        assert!(!before.admit(&odd, false, ""));
+        assert!(
+            before.asking["p"].name.starts_with("Pixel") && before.asking["p"].name.len() == 60
         );
     }
 

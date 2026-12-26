@@ -1,12 +1,14 @@
 //! Who started each thread and how it stands, for the rows that list them: the starting mode of new ones, and the pull
 //! requests they opened, looked at again while the window is in front.
 
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
 use vivianne_core::Mode;
 use vivianne_runtime::origin::{By, Origin, Pull, PullState};
+use vivianne_runtime::source_control::settings::github_allowed;
 use vivianne_runtime::store;
 
 /// How often open pull requests are looked at again.
@@ -49,7 +51,7 @@ pub(crate) fn standing(origin: &Origin, running: bool) -> &'static str {
 }
 
 /// Marks a thread an automation is about to start, before anything is said in it.
-pub(crate) fn automated(id: &str, workspace: &std::path::Path, provider: &str, model: &str) {
+pub(crate) fn automated(id: &str, workspace: &Path, provider: &str, model: &str) {
     let saved = store::SavedThread {
         id: id.to_owned(),
         workspace: workspace.display().to_string(),
@@ -72,12 +74,15 @@ pub(crate) fn automated(id: &str, workspace: &std::path::Path, provider: &str, m
 }
 
 /// Somebody opened it, so its failure has been seen.
-pub(crate) fn seen(saved: &mut store::SavedThread) {
-    if saved.origin.failed {
-        saved.origin.failed = false;
-        if let Err(why) = store::save(saved) {
-            vivianne_core::debuglog::log("app", why);
-        }
+pub(crate) fn seen(id: &str) {
+    if store::whereabouts(id).is_some_and(|(_, origin)| origin.failed) {
+        change(id, |origin| origin.failed = false);
+    }
+}
+
+fn change(id: &str, with: impl FnOnce(&mut Origin)) {
+    if let Err(why) = store::change_origin(id, with) {
+        vivianne_core::debuglog::log("app", why);
     }
 }
 
@@ -101,13 +106,14 @@ async fn refresh() {
         linked
             .into_iter()
             .filter_map(|(id, pull)| {
-                let saved = store::load(&id)?;
+                let (workspace, origin) = store::whereabouts(&id)?;
                 // A merged one stays merged.
-                let over =
-                    saved.origin.pull.as_ref().is_some_and(|had| {
-                        had.number == pull.number && had.state == PullState::Merged
-                    });
-                (!over).then_some((id, saved.workspace, pull))
+                let over = origin
+                    .pull
+                    .as_ref()
+                    .is_some_and(|had| had.number == pull.number && had.state == PullState::Merged);
+                let may = github_allowed(Path::new(&workspace)).is_ok();
+                (!over && may).then_some((id, workspace, pull))
             })
             .collect::<Vec<_>>()
     })
@@ -121,7 +127,8 @@ async fn refresh() {
             continue;
         };
         let state = state_of(&found);
-        let _ = tokio::task::spawn_blocking(move || note(&id, pull.number, state)).await;
+        let number = pull.number;
+        let _ = tokio::task::spawn_blocking(move || note(&id, number, state)).await;
     }
 }
 
@@ -134,15 +141,9 @@ fn state_of(found: &serde_json::Value) -> PullState {
 }
 
 fn note(id: &str, number: u64, state: PullState) {
-    let Some(mut saved) = store::load(id) else {
-        return;
-    };
     let pull = Some(Pull { number, state });
-    if saved.origin.pull != pull {
-        saved.origin.pull = pull;
-        if let Err(why) = store::save(&saved) {
-            vivianne_core::debuglog::log("app", why);
-        }
+    if store::whereabouts(id).is_some_and(|(_, origin)| origin.pull != pull) {
+        change(id, |origin| origin.pull = pull);
     }
 }
 

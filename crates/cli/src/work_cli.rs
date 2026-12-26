@@ -49,6 +49,12 @@ pub(crate) async fn run(args: &[String]) -> Result<(), String> {
         }
         ["status"] => status().await,
         ["allow", phone] => {
+            // Said by a person at a keyboard: an agent's shell has none.
+            if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+                return Err(
+                    "Type this yourself in a terminal: it is not run for anyone else.".to_owned(),
+                );
+            }
             work::allow_phone(phone)?;
             println!("That phone may give this computer work now. Send it again from there.");
             Ok(())

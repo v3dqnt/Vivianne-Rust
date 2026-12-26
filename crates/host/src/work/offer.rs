@@ -122,30 +122,30 @@ pub(super) fn begin(order: &Order, worker: &str) -> Result<Option<String>, Strin
 
 /// Notes on the conversation how its last job ended, and tells the phone of the pull request it opened.
 pub(super) fn ended(thread: &str, job: &str, failed: bool, telling: &Telling) {
-    let Some(mut saved) = store::load(thread) else {
+    let Some((_, origin)) = store::whereabouts(thread) else {
         return;
     };
-    saved.origin.job = Some(job.to_owned());
-    saved.origin.failed = failed;
-    if let Some(number) = opened_by_threads().get(thread).map(|pull| pull.number) {
-        // A new one is open; one already noted keeps what was last seen of it.
-        if saved
-            .origin
-            .pull
-            .as_ref()
-            .is_none_or(|had| had.number != number)
-        {
-            saved.origin.pull = Some(Pull {
+    // A new one is open; one already noted keeps what was last seen of it.
+    let opened = opened_by_threads()
+        .get(thread)
+        .map(|pull| pull.number)
+        .filter(|number| origin.pull.as_ref().is_none_or(|had| had.number != *number));
+    let noted = store::change_origin(thread, |origin| {
+        origin.job = Some(job.to_owned());
+        origin.failed = failed;
+        if let Some(number) = opened {
+            origin.pull = Some(Pull {
                 number,
                 state: PullState::Open,
             });
-            let text = format!("Opened pull request #{number}");
-            let body = serde_json::json!({ "text": text, "failed": false });
-            telling.say(format!("pull:{number}"), "step", body);
         }
-    }
-    if let Err(why) = store::save(&saved) {
+    });
+    if let Err(why) = noted {
         vivianne_core::debuglog::log("work", format!("{thread}: {why}"));
+    }
+    if let Some(number) = opened {
+        let body = serde_json::json!({ "text": format!("Opened pull request #{number}"), "failed": false });
+        telling.say(format!("pull:{number}"), "step", body);
     }
 }
 

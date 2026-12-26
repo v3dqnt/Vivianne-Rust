@@ -94,16 +94,13 @@ fn on_disk(chat: &Summary) -> ThreadRow {
 }
 
 impl App {
-    fn open_rows(&self, saved: &[(String, Summary)]) -> Vec<(PathBuf, ThreadRow)> {
+    fn open_rows(&self) -> Vec<(PathBuf, ThreadRow)> {
         self.open_chats()
             .into_iter()
             .map(|chat| {
                 let id = chat.thread_id();
-                let origin = saved
-                    .iter()
-                    .find(|(_, s)| s.id == id)
-                    .map(|(_, s)| s.origin.clone())
-                    .unwrap_or_default();
+                // By id: one nothing has been said in yet is in no list of the saved.
+                let origin = store::whereabouts(&id).map(|(_, o)| o).unwrap_or_default();
                 let row = ThreadRow {
                     by: who(&origin),
                     standing: standing(&origin, chat.is_running()),
@@ -127,7 +124,7 @@ impl App {
             store::list_everywhere()
         };
         look_at_pulls(&self.runtime());
-        let all_open = self.open_rows(&saved);
+        let all_open = self.open_rows();
         let open_ids: Vec<String> = all_open.iter().map(|(_, row)| row.id.clone()).collect();
         let here: Vec<ThreadRow> = all_open
             .into_iter()
@@ -151,14 +148,8 @@ impl App {
     /// Home's list: every open thread, then this project's saved ones that are not open.
     #[must_use]
     pub fn thread_rows(&self) -> Vec<ThreadRow> {
-        let folder = self.workspace().display().to_string();
-        let saved = store::list(&folder);
-        let everywhere = store::list_everywhere();
-        let mut rows: Vec<ThreadRow> = self
-            .open_rows(&everywhere)
-            .into_iter()
-            .map(|(_, row)| row)
-            .collect();
+        let mut rows: Vec<ThreadRow> = self.open_rows().into_iter().map(|(_, row)| row).collect();
+        let saved = store::list(&self.workspace().display().to_string());
         let unopened: Vec<ThreadRow> = saved
             .iter()
             .filter(|chat| rows.iter().all(|row| row.id != chat.id))

@@ -55,6 +55,9 @@ pub(super) fn chosen_agent(
     ))
 }
 
+#[path = "park.rs"]
+pub(super) mod park;
+
 /// One turn of a job: what the model is given, and the open conversation that shows it.
 struct Turn<'a> {
     fresh: bool,
@@ -157,10 +160,10 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             return Err("The job could not be read.".to_owned());
         }
         let mut state = State::load();
-        if let Err(why) = state.admit(from, self.cloud) {
+        if !state.admit(from, self.cloud, &park::wants(&order)) {
             // Kept, so this computer can show who is waiting.
             state.save()?;
-            return Err(why);
+            return Err(park::refusal(&self.name) + ", then send it again.");
         }
         state.take(&order.id, order.at, now_ms())?;
         if state.known.insert(from.id.clone()) {

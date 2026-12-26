@@ -117,6 +117,8 @@ impl Transport for Service {
         } else if path.ends_with("/finish") {
             kept.ends.push(body);
             json!({})
+        } else if path == "/v1/devices" {
+            json!({ "devices": [phone("p", 7)] })
         } else if request.method == "PUT" {
             let bytes = STANDARD.decode(body["body"].as_str().unwrap()).unwrap();
             kept.parts.insert(path.to_owned(), bytes);
@@ -185,10 +187,22 @@ fn work_with(
     model: Arc<dyn Provider>,
     app: Option<Arc<crate::app::App>>,
 ) {
-    // The test's phone gave work here before.
-    let mut state = super::state::State::load();
-    state.known.insert("p".to_owned());
-    state.save().unwrap();
+    work_as(service, ends, model, app, true);
+}
+
+/// `known`: the test's phone gave work here before.
+fn work_as(
+    service: &Service,
+    ends: usize,
+    model: Arc<dyn Provider>,
+    app: Option<Arc<crate::app::App>>,
+    known: bool,
+) {
+    if known {
+        let mut state = super::state::State::load();
+        state.known.insert("p".to_owned());
+        state.save().unwrap();
+    }
     let runtime = Arc::new(Runtime::new().unwrap());
     let mut setup = Setup::new(runtime.clone(), false);
     setup.app = app;
@@ -564,4 +578,42 @@ fn newer_parts_are_said_only_to_a_service_that_reads_them_and_dropped_when_it_is
         !with[0] && with.contains(&true) && with.last() == Some(&false),
         "{said:?}"
     );
+}
+
+#[test]
+fn work_from_a_new_phone_waits_and_starts_once_it_is_allowed_on_the_computer() {
+    if !in_own_home() {
+        return;
+    }
+    let service = Service::default();
+    {
+        let mut kept = service.0.lock().unwrap();
+        kept.jobs.push_back(order("job-1", None, b"x"));
+        kept.parts
+            .insert("/v1/jobs/job-1/parts/in/0/0".to_owned(), b"x".to_vec());
+        kept.say.insert("q1".to_owned(), "allow");
+    }
+    let from_the_computer = service.clone();
+    let allowing = std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let noted = from_the_computer
+                .0
+                .lock()
+                .unwrap()
+                .events
+                .iter()
+                .any(|(mark, _)| mark == "note:allow");
+            if noted {
+                assert!(from_the_computer.0.lock().unwrap().ends.is_empty());
+                let waiting = waiting_phones();
+                assert_eq!(waiting.len(), 1);
+                allow_phone(&waiting[0].0).unwrap();
+                return;
+            }
+        }
+    });
+    work_as(&service, 1, Arc::new(Copies), None, false);
+    allowing.join().unwrap();
+    assert_eq!(service.0.lock().unwrap().ends[0]["status"], "done");
 }

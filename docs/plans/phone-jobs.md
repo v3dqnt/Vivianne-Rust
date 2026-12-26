@@ -107,8 +107,12 @@ service gives a worker those public halves (`devices`) with each job and with ea
 - A job that names a project is a conversation of that project, in its sidebar, and marked as Superbot's. Without one
   it stays in its own folder and is no project. A job never changes the desktop's chosen model or an agent's preferred
   one.
-- A phone that has not given this computer work before waits for one yes given on the computer, and its key is kept
-  from then on. A cloud machine asks nothing: nobody is at it.
+- A phone that has not given this computer work before waits for one yes given on the computer, for that phone's key
+  on that computer; another key asks again. What it sent is held and starts when the yes is given, after being checked
+  again (still signed in, its own signature, not older than a day); older work lapses. Removing the phone drops it. The
+  worker must stay open meanwhile: a held job is not kept across a restart. The yes is given at the computer only, in
+  the app or with `viv work allow` typed at a terminal; an agent's command that names it asks first. A cloud machine
+  asks nothing: nobody is at it.
 
 ## Keys in the cloud
 

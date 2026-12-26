@@ -186,9 +186,9 @@ impl App {
         if let Some(chat) = self.thread(id) {
             return Ok(chat);
         }
-        let mut saved =
+        let saved =
             vivianne_runtime::store::load(id).ok_or_else(|| format!("no saved thread: {id}"))?;
-        origins::seen(&mut saved);
+        origins::seen(id);
         let own = PathBuf::from(&saved.workspace);
         let chat = self.add(&if own.is_dir() { own } else { self.workspace() })?;
         chat.start_in(origins::start_mode());

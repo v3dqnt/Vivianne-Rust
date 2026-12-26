@@ -108,14 +108,16 @@ fn always_covers_one_tool_and_never_what_leaves_the_folder() {
     asks(&mut t, "1", "shell", json!({ "command": "ls" }));
     let yes = answer(&t, "q1", "always", &t.open["q1"].ask.shown());
     assert_eq!(t.answered(&yes, &mine), [("1".to_owned(), true)]);
-    let again = asks(&mut t, "2", "shell", json!({ "command": "pwd" }));
+    let again = asks(&mut t, "2", "shell", json!({ "command": "ls" }));
     assert_eq!(again, Some(("2".to_owned(), true)));
+    // One command's yes is no other command's.
+    assert!(asks(&mut t, "5", "shell", json!({ "command": "git -C . push" })).is_none());
     assert!(asks(&mut t, "3", "write", json!({ "path": "a", "content": "" })).is_none());
     let out = json!({ "command": "ls", "sandbox_permissions": "danger-full-access", "justification": "x" });
     assert!(asks(&mut t, "4", "shell", out).is_none());
     // It was not offered, so it is not a yes either.
-    let sly = answer(&t, "q3", "always", &t.open["q3"].ask.shown());
-    assert!(t.open["q3"].ask.always.is_empty());
+    let sly = answer(&t, "q4", "always", &t.open["q4"].ask.shown());
+    assert!(t.open["q4"].ask.always.is_empty());
     assert!(t.answered(&sly, &mine).is_empty());
 }
 

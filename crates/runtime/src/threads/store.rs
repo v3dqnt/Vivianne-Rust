@@ -63,6 +63,20 @@ fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
+/// Where a saved thread works and who started it.
+#[must_use]
+pub fn whereabouts(id: &str) -> Option<(String, Origin)> {
+    log::whereabouts(&default_dir().ok()?, id)
+}
+
+/// Changes who started a thread and how it stands, and nothing else of it.
+///
+/// # Errors
+/// There is no such thread, or it cannot be written.
+pub fn change_origin(id: &str, change: impl FnOnce(&mut Origin)) -> Result<(), String> {
+    log::change_origin(&default_dir()?, id, change)
+}
+
 /// Whether a conversation is still saved.
 #[must_use]
 pub fn exists(id: &str) -> bool {
@@ -241,21 +255,9 @@ fn save_in(dir: &Path, thread: &SavedThread) -> Result<(), String> {
         .parent
         .clone()
         .or_else(|| log::parent_of(dir, &thread.id));
-    // Nor must it make a thread somebody else started the person's own.
-    let origin = if thread.origin.is_plain() {
-        let (mut kept, messages) = log::origin_of(dir, &thread.id).unwrap_or_default();
-        // Somebody went on with it, so its failure has been seen.
-        if thread.history.len() > messages {
-            kept.failed = false;
-        }
-        kept
-    } else {
-        thread.origin.clone()
-    };
     let kept = SavedThread {
         history: crate::history::without_desktop_content(&thread.history),
         parent,
-        origin,
         ..thread.clone()
     };
     log::write(dir, &kept)?;

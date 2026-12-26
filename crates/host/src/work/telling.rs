@@ -24,6 +24,8 @@ const MOST_STEPS: usize = 600;
 const MOST_DETAIL: usize = 4000;
 /// What a coding agent's requests are all filed under: it says what it wants, not which tool of ours it is.
 const ANY: &str = "everything it asks";
+/// The longest command "for this job" can stand for.
+const MOST_COVERED: usize = 200;
 
 /// What a file holds or will hold: the only words of a request that may be cut when shown.
 const FILE_WORDS: [&str; 9] = [
@@ -183,8 +185,17 @@ impl Telling {
         if self.once_only.contains(id) {
             return String::new();
         }
+        // A command is covered only as it stands: what is on the list of outward ones is never all of them.
+        let command = self
+            .tool(id)
+            .and_then(|tool| tool.args["command"].as_str().map(str::to_owned));
+        if let Some(command) = command.as_deref() {
+            if command.chars().count() > MOST_COVERED {
+                return String::new();
+            }
+        }
         let Some(access) = &self.access else {
-            return ANY.to_owned();
+            return command.map_or_else(|| ANY.to_owned(), |c| format!("this command: {c}"));
         };
         let Some(tool) = self.tool(id) else {
             return String::new();
@@ -195,7 +206,7 @@ impl Telling {
         );
         let changes = vivianne_providers::acp::changes_what_runs(&tool.name, &tool.args);
         if inside && !changes && access.is_confined() {
-            tool.name.clone()
+            command.map_or_else(|| tool.name.clone(), |c| format!("this command: {c}"))
         } else {
             String::new()
         }

@@ -181,6 +181,9 @@ impl Setup {
     }
 }
 
+/// The most jobs held for phones waiting for their yes.
+const MOST_PARKED: usize = 5;
+
 /// Does jobs until it is told not to go on.
 ///
 /// # Errors
@@ -191,7 +194,10 @@ pub async fn run<T: Transport + Clone + 'static>(
 ) -> Result<(), String> {
     let _one = vivianne_runtime::store::lease("superbot-worker")
         .map_err(|_| "Another Vivianne on this computer does the jobs already.".to_owned())?;
-    let (worker, name, lease) = (
+    // One job is done at a time; those waiting for a phone to be allowed are held beside them.
+    let turn = Arc::new(tokio::sync::Mutex::new(()));
+    let mut parked = tokio::task::JoinSet::new();
+    let (worker, name, mut lease) = (
         id()?,
         computer_name(),
         uuid::Uuid::new_v4().simple().to_string(),
@@ -306,7 +312,16 @@ pub async fn run<T: Transport + Clone + 'static>(
                         runtime: setup.runtime.clone(),
                         make: setup.make.clone(),
                     });
+                    while parked.try_join_next().is_some() {}
+                    if parked.len() < MOST_PARKED && bench.waits(&new, &reply.devices) {
+                        parked.spawn(bench.park(new, reply.devices.clone(), turn.clone()));
+                        // The held job keeps its lease; with the same one it would be handed out again.
+                        lease = uuid::Uuid::new_v4().simple().to_string();
+                        continue;
+                    }
+                    let one = turn.lock().await;
                     bench.work(&new, &reply.devices).await;
+                    drop(one);
                     busy_at = Some(Instant::now());
                     // An agent that ran for the first time has said which models it has.
                     looked = None;
@@ -396,10 +411,7 @@ pub async fn share_keys<T: Transport>(
 #[must_use]
 pub fn waiting_phones() -> Vec<(String, String)> {
     let asking = State::load().asking;
-    asking
-        .into_iter()
-        .map(|(id, (name, _))| (id, name))
-        .collect()
+    asking.into_iter().map(|(id, a)| (id, a.name)).collect()
 }
 
 /// The person's yes, given on this computer, to a phone that is waiting.

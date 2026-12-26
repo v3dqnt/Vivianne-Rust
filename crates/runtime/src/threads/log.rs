@@ -103,6 +103,8 @@ struct Disk {
     clean: bool,
 }
 
+static WRITING: Mutex<()> = Mutex::new(());
+
 fn cache() -> &'static Mutex<HashMap<PathBuf, Disk>> {
     static CACHE: OnceLock<Mutex<HashMap<PathBuf, Disk>>> = OnceLock::new();
     CACHE.get_or_init(Mutex::default)
@@ -402,6 +404,23 @@ fn archive(dir: &Path, id: &str, generation: u32) -> Result<(), String> {
 /// Makes `thread` the saved state: appends when it only grew, starts a new generation when its earlier history was
 /// condensed or rewound, rewrites in place when earlier messages changed without shortening it.
 pub fn write(dir: &Path, thread: &SavedThread) -> Result<(), String> {
+    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let kept_origin;
+    // Nor must a save that does not know who started it make it the person's own.
+    let thread = if thread.origin.is_plain() {
+        let (mut origin, messages) = origin_of(dir, &thread.id).unwrap_or_default();
+        // Somebody went on with it, so its failure has been seen.
+        if thread.history.len() > messages {
+            origin.failed = false;
+        }
+        kept_origin = SavedThread {
+            origin,
+            ..thread.clone()
+        };
+        &kept_origin
+    } else {
+        thread
+    };
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = path_of(dir, &thread.id);
     let lines: Vec<String> = thread
@@ -442,6 +461,47 @@ pub fn parent_of(dir: &Path, id: &str) -> Option<Parent> {
         .ok()
         .flatten()
         .and_then(|disk| disk.meta.parent)
+}
+
+/// Where a thread works and who started it, without reading its messages again.
+#[must_use]
+pub fn whereabouts(dir: &Path, id: &str) -> Option<(String, Origin)> {
+    disk_state(&path_of(dir, id))
+        .ok()
+        .flatten()
+        .map(|disk| (disk.meta.workspace, disk.meta.origin))
+}
+
+/// Changes only who started a thread and how it stands. Its messages are not written, so a save made meanwhile keeps
+/// what it said.
+///
+/// # Errors
+/// There is no such log, or it cannot be written.
+pub fn change_origin(dir: &Path, id: &str, change: impl FnOnce(&mut Origin)) -> Result<(), String> {
+    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let path = path_of(dir, id);
+    let Ok(Some(mut disk)) = disk_state(&path) else {
+        return Err(format!("no saved thread: {id}"));
+    };
+    if !disk.clean {
+        return Err("The thread's file has a half line; its next save repairs it.".to_owned());
+    }
+    change(&mut disk.meta.origin);
+    let text = meta_line(&disk.meta) + "\n";
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .map_err(|e| e.to_string())?;
+    file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+    file.sync_data().map_err(|e| e.to_string())?;
+    match stamp_of(&path) {
+        Some(stamp) => {
+            disk.stamp = stamp;
+            remember(&path, disk);
+        }
+        None => forget(&path),
+    }
+    Ok(())
 }
 
 /// Who started the thread, as the file has it, and how many messages it holds.
