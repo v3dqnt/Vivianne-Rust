@@ -92,13 +92,23 @@ service gives a worker those public halves (`devices`) with each job and with ea
 ## What a job may touch
 
 - Its own folder, `~/.viv/superbot/jobs/<chat>/`, with `in/` and `out/`. Only plain files directly in `out/` go back.
-- Our own agent runs in Ask mode, commands held to that folder where the computer can do so. Questions go to the phone,
-  wait 10 minutes, then are refused. "Allow for this job" is held by the worker.
+- Our own agent runs in Ask mode, commands held to that folder where the computer can do so. A closed list
+  (`core::delegated`) runs unasked: edits in the folder while it is held there, and a few commands that only look, each
+  alone, with no pipe, redirection, substitution or path outside. Everything else asks. Questions go to the phone, wait
+  10 minutes, then are refused. "Allow for this job" is held by the worker, and is never offered for leaving the folder,
+  a file that decides what runs next, what the second opinion flags, what speaks to people, or a command recognised as
+  outward or impossible to undo.
+- **What this does not promise:** that nothing outward runs unasked after the person allowed a command for the job. A
+  test or build runner runs the project's own code, and Windows does not cut the network, so those ask.
 - A coding agent runs its own tools, so the folder does not hold it. Its questions reach the phone the same way.
 - A person started each job and can stop it, so this is not a bot running alone; `core::unattended` still governs those.
 - "Allow for this job" covers one tool, and never a command that leaves the folder or a file that decides what runs next:
   those are asked for each time.
-- It never becomes a project on the desktop, and never changes the desktop's chosen model or an agent's preferred one.
+- A job that names a project is a conversation of that project, in its sidebar, and marked as Superbot's. Without one
+  it stays in its own folder and is no project. A job never changes the desktop's chosen model or an agent's preferred
+  one.
+- A phone that has not given this computer work before waits for one yes given on the computer, and its key is kept
+  from then on. A cloud machine asks nothing: nobody is at it.
 
 ## Keys in the cloud
 

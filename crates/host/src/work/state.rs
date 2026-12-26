@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use vivianne_projects::jobs::Device;
 
 const DAY: u64 = 24 * 60 * 60 * 1000;
 /// An order older than this is not done. What was done is remembered for a day longer, so none is done twice.
@@ -42,6 +43,12 @@ pub(super) struct State {
     /// The phones that gave work here before.
     #[serde(default)]
     pub known: BTreeSet<String>,
+    /// The key each phone allowed here has: the service cannot bring another under its id.
+    #[serde(default)]
+    pinned: BTreeMap<String, String>,
+    /// The phones that sent work and wait for a yes on this computer: their names and keys.
+    #[serde(default)]
+    pub asking: BTreeMap<String, (String, String)>,
 }
 
 pub(super) fn load<T: Default + serde::de::DeserializeOwned>(name: &str) -> T {
@@ -74,6 +81,39 @@ impl State {
         save("state.json", self)
     }
 
+    /// Whether this phone may give this computer work. A new one waits for a yes given here; one that gave work before
+    /// there was such a step goes on as it was. A cloud machine has nobody at it and nothing of the person's.
+    pub fn admit(&mut self, phone: &Device, cloud: bool) -> Result<(), String> {
+        if cloud {
+            return Ok(());
+        }
+        match self.pinned.get(&phone.id) {
+            Some(key) if *key == phone.key => return Ok(()),
+            None if self.known.contains(&phone.id) => {
+                self.pinned.insert(phone.id.clone(), phone.key.clone());
+                return Ok(());
+            }
+            // Another key under an id that is known: asked about like a new one.
+            _ => {}
+        }
+        let what = (phone.name.clone(), phone.key.clone());
+        self.asking.insert(phone.id.clone(), what);
+        while self.asking.len() > 10 {
+            self.asking.pop_first();
+        }
+        Err("This phone has not given your computer work before. Allow it there first (Settings, Phone & devices), then send this again.".to_owned())
+    }
+
+    /// The yes given on this computer. `false`: no such phone is waiting.
+    pub fn allow(&mut self, id: &str) -> bool {
+        let Some((_, key)) = self.asking.remove(id) else {
+            return false;
+        };
+        self.known.insert(id.to_owned());
+        self.pinned.insert(id.to_owned(), key);
+        true
+    }
+
     /// Takes an order, once. `Err` says why not.
     pub fn take(&mut self, id: &str, written: u64, now: u64) -> Result<(), String> {
         if written.saturating_add(OLDEST) < now || written > now + DAY {
@@ -90,6 +130,28 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_phone_waits_for_a_yes_here_and_one_that_gave_work_before_does_not() {
+        let phone = |key: &str| Device {
+            id: "p".to_owned(),
+            name: "Pixel".to_owned(),
+            key: key.to_owned(),
+            since: 0,
+        };
+        let mut new = State::default();
+        assert!(new.admit(&phone("k1"), false).is_err());
+        assert!(new.admit(&phone("k1"), true).is_ok(), "a cloud machine");
+        assert!(new.allow("p") && !new.allow("p"));
+        assert!(new.admit(&phone("k1"), false).is_ok());
+        assert!(new.admit(&phone("k2"), false).is_err(), "another key");
+        let mut before: State = serde_json::from_str(r#"{"known":["p"]}"#).unwrap();
+        assert!(before.admit(&phone("k1"), false).is_ok());
+        assert!(
+            before.admit(&phone("k2"), false).is_err(),
+            "pinned on first use"
+        );
+    }
 
     #[test]
     fn an_order_is_taken_once_and_not_when_it_is_old() {

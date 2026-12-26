@@ -530,6 +530,11 @@ impl Session {
             .map(|request| request.tool.clone())
     }
 
+    /// Whether a yes to our own agent's question may not stand for later ones.
+    pub(crate) fn must_ask_each_time(&self, id: &str) -> bool {
+        matches!(&self.engine, Engine::Own(agent) if agent.must_ask_each_time(id))
+    }
+
     /// Answer a coding agent's request. `false` if it is no longer waiting.
     pub fn answer(&self, id: &str, allow: bool) -> bool {
         if let Engine::Own(agent) = &self.engine {

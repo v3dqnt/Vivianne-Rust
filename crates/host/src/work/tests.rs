@@ -185,6 +185,10 @@ fn work_with(
     model: Arc<dyn Provider>,
     app: Option<Arc<crate::app::App>>,
 ) {
+    // The test's phone gave work here before.
+    let mut state = super::state::State::load();
+    state.known.insert("p".to_owned());
+    state.save().unwrap();
     let runtime = Arc::new(Runtime::new().unwrap());
     let mut setup = Setup::new(runtime.clone(), false);
     setup.app = app;

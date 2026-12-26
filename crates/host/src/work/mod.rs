@@ -392,6 +392,28 @@ pub async fn share_keys<T: Transport>(
     Ok((machine.name, names))
 }
 
+/// The phones that sent work and wait for a yes here: id and name.
+#[must_use]
+pub fn waiting_phones() -> Vec<(String, String)> {
+    let asking = State::load().asking;
+    asking
+        .into_iter()
+        .map(|(id, (name, _))| (id, name))
+        .collect()
+}
+
+/// The person's yes, given on this computer, to a phone that is waiting.
+///
+/// # Errors
+/// No such phone is waiting, or it cannot be written.
+pub fn allow_phone(id: &str) -> Result<(), String> {
+    let mut state = State::load();
+    if !state.allow(id) {
+        return Err("No phone with that id is waiting.".to_owned());
+    }
+    state.save()
+}
+
 /// Somebody signed out here: what their account put on this computer goes.
 pub(crate) async fn signed_out() {
     if let Err(why) = keys::leave().await {

@@ -31,6 +31,8 @@ impl Agent {
             // A library caller has nobody to ask; an app that has sets `Mode::Ask`.
             mode: Mutex::new(Mode::Auto),
             asking: Mutex::default(),
+            delegated: std::sync::atomic::AtomicBool::new(false),
+            each_time: Mutex::default(),
             questions: None,
             advisory: None,
             council: None,

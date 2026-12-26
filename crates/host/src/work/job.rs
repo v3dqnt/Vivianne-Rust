@@ -157,6 +157,11 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             return Err("The job could not be read.".to_owned());
         }
         let mut state = State::load();
+        if let Err(why) = state.admit(from, self.cloud) {
+            // Kept, so this computer can show who is waiting.
+            state.save()?;
+            return Err(why);
+        }
         state.take(&order.id, order.at, now_ms())?;
         if state.known.insert(from.id.clone()) {
             let words = format!(
@@ -468,6 +473,9 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             Session::new(agent, runtime, at)
         };
         session.set_mode(Mode::Ask);
+        if let Some(agent) = session.agent() {
+            agent.set_delegated();
+        }
         Ok(session)
     }
 
@@ -528,7 +536,10 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                             chat.phone_hears(&event);
                         }
                         let wanted = match &event {
-                            AgentEvent::Approval { id, .. } => session.wanted(id),
+                            AgentEvent::Approval { id, .. } => {
+                                telling.each_time(id, session.must_ask_each_time(id));
+                                session.wanted(id)
+                            }
                             _ => None,
                         };
                         telling.hear(&event, wanted).into_iter().collect()

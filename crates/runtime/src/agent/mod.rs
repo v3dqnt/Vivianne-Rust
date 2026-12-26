@@ -130,6 +130,8 @@ pub struct Agent {
     mode: Mutex<Mode>,
     /// Tool calls waiting for the user's yes or no, by call id.
     asking: Mutex<HashMap<String, oneshot::Sender<bool>>>,
+    delegated: std::sync::atomic::AtomicBool,
+    each_time: Mutex<std::collections::HashSet<String>>,
     /// Where the `ask` tool's questions wait for the person; `None` when nobody can be asked.
     questions: Option<vivianne_interaction::Broker>,
     /// The advisor, when one is on for this thread.

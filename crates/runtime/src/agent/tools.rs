@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use super::*;
 
 impl Agent {
@@ -34,6 +36,36 @@ impl Agent {
             },
         );
         rx.await.unwrap_or(false)
+    }
+
+    async fn hazardous(&self, call: &ToolCall) -> bool {
+        let flagged = super::hazard::flags(&self.hazard, call).await;
+        if flagged {
+            self.each_time(&call.id);
+        }
+        flagged
+    }
+
+    fn each_time(&self, id: &str) {
+        self.each_time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id.to_owned());
+    }
+
+    /// Whether a yes to this call may not stand for later ones.
+    #[must_use]
+    pub fn must_ask_each_time(&self, id: &str) -> bool {
+        self.each_time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(id)
+    }
+
+    /// This agent does a job given from elsewhere (`vivianne_core::delegated`). It asks as ever, save for the closed
+    /// list of what such a job does unasked.
+    pub fn set_delegated(&self) {
+        self.delegated.store(true, Ordering::Relaxed);
     }
 
     /// `invalid arguments: …` when the model's arguments do not fit the tool's parameter schema. A tool of a connected
@@ -185,6 +217,20 @@ impl Agent {
         );
         // Not offering a tool is not enough: a model can still ask for one it remembers from earlier in the
         // conversation (or from before the mode changed), so the mode is enforced here too.
+        let guarded = matches!(asked, Ok(Some(_)))
+            || (self.unattended.is_none()
+                && changes_what_runs(call, &self.tools.working_directory().get()));
+        // A delegated job runs a closed list without a question. The sandbox, guarded files and the hazard judge ask as
+        // ever, and a yes for the whole job never covers those.
+        let granted = self.delegated.load(Ordering::Relaxed)
+            && vivianne_core::delegated::runs_unasked(
+                &call.name,
+                &call.args,
+                self.tools.confinement().is_confined(),
+            );
+        if guarded || vivianne_core::delegated::asks_every_time(&call.name, &call.args) {
+            self.each_time(&call.id);
+        }
         let result = if let Some(invalid) = self.invalid_arguments(call) {
             // Before asking the user to approve a call that could not run anyway.
             self.tools.note_call(&call.name, &call.args, true);
@@ -224,12 +270,12 @@ impl Agent {
                 details: None,
             }
         } else if self.unattended.is_none()
-            && (mode.needs_approval(&call.name) && !runs_without_asking(&call.name)
+            && (mode.needs_approval(&call.name) && !runs_without_asking(&call.name) && !granted
             // Leaving the standing sandbox mode is asked for whatever the approval mode is, and so is changing a file
             // that decides what runs next.
             || matches!(asked, Ok(Some(_)))
                 || changes_what_runs(call, &self.tools.working_directory().get())
-                || super::hazard::flags(&self.hazard, call).await)
+                || self.hazardous(call).await)
             && !self.approved(call, events).await
         {
             ToolResult {

@@ -6,6 +6,7 @@ pub mod attachment;
 pub mod context;
 pub mod council;
 pub mod debuglog;
+pub mod delegated;
 pub mod guarded;
 pub mod unattended;
 
