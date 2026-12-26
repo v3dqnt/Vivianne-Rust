@@ -213,7 +213,7 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `GET /v1/cloud` | returns `ready`: whether the service has cloud machines and your Sarvam key for them |
 | `POST /v1/cloud/wake` | starts a cloud machine for a waiting job that no computer of yours could do, one step a call: ask again until `state` is `on` or `off` (`starting` before; `why` says why it is `off`). `429` once the day's minutes are used, `503` when the service has none |
 | `POST /v1/cloud/sleep` | ends it now and gives back the minutes it did not use. The machine calls it itself when it has had nothing to do for a while |
-| `GET /v1/workers` | returns `workers` (each `id`, `name`, `cloud`, `live`, `seen_at`, `seats`, `key`, `has_keys`, `supports`, `projects`) and `takes`, the optional parts of an order the service passes on. A model in `seats` may list `thinking` levels and the `modes` it can be held to |
+| `GET /v1/workers` | returns `workers` (each `id`, `name`, `cloud`, `live`, `seen_at`, `seats`, `key`, `has_keys`, `supports`, `projects`) and `takes`, the optional parts of an order the service passes on. A model in `seats` may list `thinking` levels; a seat lists the `modes` its models can be held to, and a model its own where they differ |
 | `DELETE /v1/workers/{id}` | takes a computer off the list |
 | `POST /v1/workers/{id}/next` | a worker says it is there and asks for a job; it may say what it `supports` and its `projects` (`id`, `name`). The reply has `takes`. With a job, or answers, come your `devices` to check them against |
 | `PUT /v1/workers/{id}/parcel`, `GET` | provider keys sealed to a cloud worker; the service cannot open them |

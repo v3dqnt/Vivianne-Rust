@@ -69,9 +69,9 @@ pub struct Model {
     /// The [`LEVELS`] it can be asked to think at. Empty: it has no such choice.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub thinking: Vec<String>,
-    /// The modes it can be held to, as [`Order::mode`] names them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub modes: Vec<String>,
+    /// Its own modes, where they are not its seat's: each coding agent keeps different ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modes: Option<Vec<String>>,
 }
 
 /// One entry of the picker's rail: a provider with a key, or the coding agents.
@@ -82,6 +82,9 @@ pub struct Seat {
     /// `api` or `agent`.
     pub kind: String,
     pub models: Vec<Model>,
+    /// The modes its models can be held to, as [`Order::mode`] names them. An empty list: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modes: Option<Vec<String>>,
 }
 
 /// Whether these seats have this model.
@@ -103,8 +106,10 @@ pub fn keeps(seats: &[Seat], seat: &str, model: &str, mode: Mode) -> bool {
     seats
         .iter()
         .filter(|s| s.id == seat)
-        .flat_map(|s| &s.models)
-        .any(|m| m.id == model && m.modes.iter().any(|x| x == name))
+        .flat_map(|s| s.models.iter().map(move |m| (s, m)))
+        .filter(|(_, m)| m.id == model)
+        .filter_map(|(s, m)| m.modes.as_ref().or(s.modes.as_ref()))
+        .any(|modes| modes.iter().any(|x| x == name))
 }
 
 /// What the person asked for. It travels as text, signed as that exact text by the device they wrote it on.

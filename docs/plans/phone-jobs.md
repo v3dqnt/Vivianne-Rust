@@ -39,8 +39,8 @@ are left out unless the person, or their Superbot for them, chose.
 - `switch_model`: the person chose `seat` and `model` for `thread`. Without it a conversation keeps its own.
 - `title`: what to call it. A worker may ignore it.
 - `mode`: `auto`, `ask` or `plan`. It only narrows: `auto` is the closed list a delegated job runs unasked, never the
-  app's Auto; `ask` also asks before edits; `plan` only looks, held by the tools, and replies with the plan. Each model
-  in `seats` lists the `modes` it can be held to; an order is refused, or given to nobody, where it lists another.
+  app's Auto; `ask` also asks before edits; `plan` only looks, held by the tools, and replies with the plan. Each seat
+  lists the `modes` it can be held to, and a model its own where they differ; an order is refused, or given to nobody, where it lists another.
 - `kind`: `code` (also an order without one) or `superbot`: other work the Superbot hands over. It is done in a folder
   of its own, shown in the computer's Superbot section and never in a project, without the connected apps; reading or
   writing outside that folder asks. It may name no `project` or `thread`.
