@@ -4,8 +4,10 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use vivianne_runtime::origin::Pull;
 use vivianne_runtime::store::{self, Summary};
 
+use super::origins::{look_at_pulls, standing, who};
 use super::{App, banner};
 use crate::chat::text::saved_title;
 use crate::worst;
@@ -44,6 +46,12 @@ pub struct ThreadRow {
     pub running: bool,
     /// Open now; otherwise it is only on disk.
     pub open: bool,
+    /// Who started it: `you`, `superbot` or `automation`.
+    pub by: &'static str,
+    /// `working`, `needsYou`, `settled` or `idle`.
+    pub standing: &'static str,
+    /// The pull request it opened.
+    pub pull: Option<Pull>,
 }
 
 /// A folder the person works in.
@@ -75,6 +83,9 @@ pub struct Sidebar {
 
 fn on_disk(chat: &Summary) -> ThreadRow {
     ThreadRow {
+        by: who(&chat.origin),
+        standing: standing(&chat.origin, false),
+        pull: chat.origin.pull.clone(),
         id: chat.id.clone(),
         title: saved_title(&chat.title),
         running: false,
@@ -83,12 +94,21 @@ fn on_disk(chat: &Summary) -> ThreadRow {
 }
 
 impl App {
-    fn open_rows(&self) -> Vec<(PathBuf, ThreadRow)> {
+    fn open_rows(&self, saved: &[(String, Summary)]) -> Vec<(PathBuf, ThreadRow)> {
         self.open_chats()
             .into_iter()
             .map(|chat| {
+                let id = chat.thread_id();
+                let origin = saved
+                    .iter()
+                    .find(|(_, s)| s.id == id)
+                    .map(|(_, s)| s.origin.clone())
+                    .unwrap_or_default();
                 let row = ThreadRow {
-                    id: chat.thread_id(),
+                    by: who(&origin),
+                    standing: standing(&origin, chat.is_running()),
+                    pull: origin.pull,
+                    id,
                     title: chat.title(),
                     running: chat.is_running(),
                     open: true,
@@ -101,13 +121,14 @@ impl App {
     #[must_use]
     pub fn sidebar(&self) -> Sidebar {
         let workspace = self.workspace();
-        let all_open = self.open_rows();
-        let open_ids: Vec<String> = all_open.iter().map(|(_, row)| row.id.clone()).collect();
         let saved = if worst::enabled() {
             worst::saved_threads(&workspace.display().to_string())
         } else {
             store::list_everywhere()
         };
+        look_at_pulls(&self.runtime());
+        let all_open = self.open_rows(&saved);
+        let open_ids: Vec<String> = all_open.iter().map(|(_, row)| row.id.clone()).collect();
         let here: Vec<ThreadRow> = all_open
             .into_iter()
             .filter(|(folder, _)| *folder == workspace)
@@ -130,8 +151,14 @@ impl App {
     /// Home's list: every open thread, then this project's saved ones that are not open.
     #[must_use]
     pub fn thread_rows(&self) -> Vec<ThreadRow> {
-        let mut rows: Vec<ThreadRow> = self.open_rows().into_iter().map(|(_, row)| row).collect();
-        let saved = store::list(&self.workspace().display().to_string());
+        let folder = self.workspace().display().to_string();
+        let saved = store::list(&folder);
+        let everywhere = store::list_everywhere();
+        let mut rows: Vec<ThreadRow> = self
+            .open_rows(&everywhere)
+            .into_iter()
+            .map(|(_, row)| row)
+            .collect();
         let unopened: Vec<ThreadRow> = saved
             .iter()
             .filter(|chat| rows.iter().all(|row| row.id != chat.id))
@@ -183,6 +210,7 @@ mod tests {
                 id: id.to_owned(),
                 title: id.to_owned(),
                 updated_at: 0,
+                origin: Default::default(),
             },
         )
     }

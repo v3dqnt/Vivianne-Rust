@@ -141,6 +141,29 @@ pub fn link(pull: &PullRef) -> Option<String> {
     get(&folder()?, "links.json", pull)
 }
 
+/// The newest pull request each thread opened.
+#[must_use]
+pub fn opened_by_threads() -> BTreeMap<String, PullRef> {
+    let Some(dir) = folder() else {
+        return BTreeMap::new();
+    };
+    let mut found: BTreeMap<String, PullRef> = BTreeMap::new();
+    for (key, thread) in read::<BTreeMap<String, String>>(&dir, "links.json") {
+        let Some((repo, Ok(number))) = key.rsplit_once('#').map(|(r, n)| (r, n.parse())) else {
+            continue;
+        };
+        let newer = found.get(&thread).is_none_or(|had| had.number < number);
+        if newer {
+            let pull = PullRef {
+                repo: repo.to_owned(),
+                number,
+            };
+            found.insert(thread, pull);
+        }
+    }
+    found
+}
+
 /// # Errors
 /// It cannot be written.
 pub fn set_link(pull: &PullRef, thread: &str) -> Result<(), String> {

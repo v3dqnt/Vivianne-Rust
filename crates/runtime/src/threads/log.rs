@@ -444,6 +444,14 @@ pub fn parent_of(dir: &Path, id: &str) -> Option<Parent> {
         .and_then(|disk| disk.meta.parent)
 }
 
+/// Who started the thread, as the file has it, and how many messages it holds.
+pub fn origin_of(dir: &Path, id: &str) -> Option<(Origin, usize)> {
+    disk_state(&path_of(dir, id))
+        .ok()
+        .flatten()
+        .map(|disk| (disk.meta.origin, disk.hashes.len()))
+}
+
 /// The generations kept for a thread, oldest first.
 #[must_use]
 pub fn generations(dir: &Path, id: &str) -> Vec<u32> {

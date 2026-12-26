@@ -16,6 +16,7 @@ pub mod banner;
 mod export;
 pub mod import;
 pub mod lists;
+pub(crate) mod origins;
 mod schedule;
 
 pub use agents::Threads;
@@ -154,7 +155,9 @@ impl App {
     /// # Errors
     /// When no model is set up; the words say what is missing.
     pub fn new_thread(&self) -> Result<Arc<Chat>, String> {
-        self.add(&self.workspace())
+        let chat = self.add(&self.workspace())?;
+        chat.start_in(origins::start_mode());
+        Ok(chat)
     }
 
     /// The thread the app starts with: the unsent one the last close left a draft in, if there is one and it works in
@@ -168,7 +171,7 @@ impl App {
             vivianne_runtime::store::load(id).is_some()
         })
         .filter(|id| self.thread(id).is_none());
-        let chat = self.add(&self.workspace())?;
+        let chat = self.new_thread()?;
         if let Some(id) = unsent {
             chat.adopt_thread(id);
         }
@@ -183,10 +186,12 @@ impl App {
         if let Some(chat) = self.thread(id) {
             return Ok(chat);
         }
-        let saved =
+        let mut saved =
             vivianne_runtime::store::load(id).ok_or_else(|| format!("no saved thread: {id}"))?;
+        origins::seen(&mut saved);
         let own = PathBuf::from(&saved.workspace);
         let chat = self.add(&if own.is_dir() { own } else { self.workspace() })?;
+        chat.start_in(origins::start_mode());
         chat.restore(saved);
         self.tell(AppUpdate::Lists);
         Ok(chat)

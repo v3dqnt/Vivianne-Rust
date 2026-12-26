@@ -123,7 +123,7 @@ impl ThreadHub for Threads {
         }
         let app = self.app()?;
         let chat = app
-            .new_thread()
+            .add(&app.workspace())
             .map_err(|why| format!("the new conversation could not start: {why}"))?;
         // A thread a thread starts is held to the one that started it, before it is given anything to do.
         chat.hold_to(held.mode == Mode::Plan, held.sandbox);

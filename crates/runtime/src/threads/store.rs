@@ -48,6 +48,7 @@ pub struct Summary {
     pub id: String,
     pub title: String,
     pub updated_at: u64,
+    pub origin: Origin,
 }
 
 #[must_use]
@@ -240,9 +241,21 @@ fn save_in(dir: &Path, thread: &SavedThread) -> Result<(), String> {
         .parent
         .clone()
         .or_else(|| log::parent_of(dir, &thread.id));
+    // Nor must it make a thread somebody else started the person's own.
+    let origin = if thread.origin.is_plain() {
+        let (mut kept, messages) = log::origin_of(dir, &thread.id).unwrap_or_default();
+        // Somebody went on with it, so its failure has been seen.
+        if thread.history.len() > messages {
+            kept.failed = false;
+        }
+        kept
+    } else {
+        thread.origin.clone()
+    };
     let kept = SavedThread {
         history: crate::history::without_desktop_content(&thread.history),
         parent,
+        origin,
         ..thread.clone()
     };
     log::write(dir, &kept)?;
@@ -495,6 +508,7 @@ pub fn list_everywhere() -> Vec<(String, Summary)> {
                     id: t.id,
                     title: t.title,
                     updated_at: t.updated_at,
+                    origin: t.origin,
                 },
             )
         })
@@ -513,6 +527,7 @@ fn list_in(dir: &Path, workspace: &str) -> Vec<Summary> {
         .filter_map(|id| load_in(dir, &id))
         .filter(|t| t.workspace == workspace && !t.history.is_empty())
         .map(|t| Summary {
+            origin: t.origin,
             id: t.id,
             title: t.title,
             updated_at: t.updated_at,

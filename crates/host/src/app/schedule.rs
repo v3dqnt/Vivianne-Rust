@@ -83,7 +83,7 @@ impl App {
             ),
             None => automation.prompt.clone(),
         };
-        let chat = match self.new_thread() {
+        let chat = match self.add(&self.workspace()) {
             Ok(chat) => chat,
             Err(why) => {
                 vivianne_core::debuglog::log("app", format!("an automation did not run: {why}"));
@@ -91,6 +91,7 @@ impl App {
             }
         };
         vivianne_telemetry::track("automation.fired", serde_json::json!({}));
+        chat.automated();
         chat.run_automation(
             &automation.name,
             &prompt,
@@ -121,7 +122,7 @@ impl App {
             Some(chat) => Ok(chat),
             None => named
                 .filter(|id| vivianne_runtime::store::exists(id))
-                .map_or_else(|| self.new_thread(), |id| self.open_saved(&id)),
+                .map_or_else(|| self.add(&self.workspace()), |id| self.open_saved(&id)),
         };
         let chat = match chat {
             Ok(chat) => chat,
@@ -134,6 +135,9 @@ impl App {
             return false;
         }
         let message = domain::reminder(&task.id, &task.prompt, &domain::iso(due.occurrence_at));
+        if chat.is_empty() {
+            chat.automated();
+        }
         chat.run_scheduled(&task.title, &message, chat.is_empty(), Thinking::default());
         // A task changed meanwhile keeps its new form; this delivery is simply not recorded.
         let _ = Store::standard().delivered(&due, &chat.thread_id(), now());

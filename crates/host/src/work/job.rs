@@ -434,7 +434,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             // Its files are the person's project: they stay where they are.
             let id = saved.id.clone();
             put_back(saved, &session, self.app.as_ref(), shown.as_ref());
-            offer::ended(&id, &order.id, matches!(end, End::Failed(_)));
+            offer::ended(&id, &order.id, matches!(end, End::Failed(_)), &telling);
             return end;
         }
         remember(order, &session);

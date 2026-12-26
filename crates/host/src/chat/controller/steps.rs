@@ -23,6 +23,18 @@ const INTERRUPTED: &str = "This task was interrupted when the app closed. Send t
 impl Chat {
     /// Starts an automation here: names the thread, sends its first prompt, and keeps its later steps to send as
     /// each reply ends.
+    /// Marks the thread, before anything is said in it, as one an automation started.
+    pub(crate) fn automated(&self) {
+        let (folder, state) = (self.workspace(), self.lock());
+        let model = &state.selection;
+        crate::app::origins::automated(
+            state.session.thread_id(),
+            &folder,
+            &model.provider,
+            &model.model,
+        );
+    }
+
     pub fn run_automation(
         self: &Arc<Self>,
         name: &str,
