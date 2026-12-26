@@ -232,11 +232,11 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `PUT /v1/me/projects/<id>/shown` | `shown` |
 | `PUT /v1/me/projects/<id>/description` | `description` (plain text, at most 300 characters) |
 | `DELETE /v1/me/projects/<id>` | removes one |
-| `GET /v1/workers` | returns `workers` (each `id`, `name`, `cloud`, `live`, `seen_at`, `seats`, `key`, `has_keys`) |
+| `GET /v1/workers` | returns `workers` (each `id`, `name`, `cloud`, `live`, `seen_at`, `seats`, `key`, `has_keys`, `supports`, `projects`) and `takes`, the optional parts of an order the service passes on. A model in `seats` may list `thinking` levels |
 | `DELETE /v1/workers/{id}` | takes a computer off the list |
-| `POST /v1/workers/{id}/next` | a worker says it is there and asks for a job |
+| `POST /v1/workers/{id}/next` | a worker says it is there and asks for a job; it may say what it `supports` and its `projects` (`id`, `name`). The reply has `takes` |
 | `PUT /v1/workers/{id}/parcel`, `GET` | provider keys sealed to a cloud worker; the service cannot open them |
-| `POST /v1/jobs` | `order` (the exact signed text), `mac` |
+| `POST /v1/jobs` | `order` (the exact signed text), `mac`. It may say `project` (with `worker`), `thinking`, `title`, `place` (`pc` or `cloud`) and `switch_model`; `409` with the reason when that computer or the cloud cannot do it as asked |
 | `GET /v1/jobs`, `GET /v1/jobs/{id}?after=N` | your jobs; one job with its `order` and the `events` after N |
 | `POST /v1/jobs/{id}/submit`, `cancel`, `answer` | from the phone; `answer` takes `ask`, `say`, `mac` |
 | `POST /v1/jobs/{id}/events`, `finish` | from the worker that holds the job |

@@ -16,6 +16,36 @@ pub const AWAY_AFTER_MS: u64 = 45_000;
 /// How long a claimed job is its worker's without another word from it.
 pub const LEASE_MS: u64 = 60_000;
 
+/// The optional parts of an order. A worker or service from before one ignores it, and would run the job in the wrong
+/// folder, on the wrong model or in the wrong place, so each says which it knows and nobody sends it another.
+pub const PROJECT: &str = "project";
+pub const THINKING: &str = "thinking";
+pub const SWITCH_MODEL: &str = "switch_model";
+pub const TITLE: &str = "title";
+pub const PLACE: &str = "place";
+/// What a worker of this version knows, and what this service passes on rightly.
+pub const WORKER_TAKES: [&str; 4] = [PROJECT, THINKING, SWITCH_MODEL, TITLE];
+pub const SERVICE_TAKES: [&str; 5] = [PROJECT, THINKING, SWITCH_MODEL, TITLE, PLACE];
+/// The levels an order may ask for, as `vivianne_core::Thinking` names them.
+pub const LEVELS: [&str; 4] = ["off", "low", "medium", "high"];
+/// The most projects a computer lists.
+pub const MOST_PROJECTS: usize = 100;
+
+/// Where the person said it must be done. Left out: their computer when it is on, else the cloud.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Place {
+    Pc,
+    Cloud,
+}
+
+/// A project of a computer's: an id that stays and says nothing, and its name. Never its path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Folder {
+    pub id: String,
+    pub name: String,
+}
+
 /// One model, as the phone's picker lists it. A coding agent's own models are its `children`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Model {
@@ -23,6 +53,9 @@ pub struct Model {
     pub name: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Model>,
+    /// The [`LEVELS`] it can be asked to think at. Empty: it has no such choice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub thinking: Vec<String>,
 }
 
 /// One entry of the picker's rail: a provider with a key, or the coding agents.
@@ -71,6 +104,35 @@ pub struct Order {
     pub files: Vec<OrderFile>,
     /// When it was written, in milliseconds.
     pub at: u64,
+    /// The [`Folder`] of `worker` it is done in, as a conversation of that project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// One of [`LEVELS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<String>,
+    /// What to call the work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
+    /// The person chose `seat` and `model` for `thread`: it moves to them. Without this it keeps its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub switch_model: bool,
+}
+
+impl Order {
+    /// The first thing it asks for that a worker knowing only `takes` would get wrong. A title it may miss.
+    #[must_use]
+    pub fn beyond(&self, takes: &[String]) -> Option<&'static str> {
+        [
+            (self.project.is_some(), PROJECT),
+            (self.thinking.is_some(), THINKING),
+            (self.switch_model, SWITCH_MODEL),
+        ]
+        .into_iter()
+        .find(|(asked, name)| *asked && !takes.iter().any(|t| t == name))
+        .map(|(_, name)| name)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -197,6 +259,12 @@ pub struct Next {
     /// The number of the last event it has read of the job it works on.
     #[serde(default)]
     pub read: u64,
+    /// [`WORKER_TAKES`], on every call, once a reply has shown the service reads it: an older one refuses the call.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supports: Vec<String>,
+    /// Its projects, sent when they changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projects: Option<Vec<Folder>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -220,6 +288,9 @@ pub struct NextReply {
     /// The devices whose orders and answers count. Sent with a job and with answers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<Device>,
+    /// [`SERVICE_TAKES`]. Empty from an older service.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takes: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

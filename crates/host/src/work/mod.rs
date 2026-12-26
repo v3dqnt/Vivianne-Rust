@@ -108,8 +108,10 @@ fn seats_of(choices: &[ModelChoice], ready: &[String]) -> Vec<Seat> {
                     id: m.id.clone(),
                     name: m.name.clone(),
                     children: Vec::new(),
+                    thinking: Vec::new(),
                 })
                 .collect(),
+            thinking: Vec::new(),
         };
         match seats.iter_mut().find(|s| s.id == choice.provider) {
             Some(seat) => seat.models.push(model),
