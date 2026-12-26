@@ -227,7 +227,7 @@ mod tests {
 
     fn thread() -> SavedThread {
         SavedThread {
-            origin: Default::default(),
+            origin: crate::threads::origin::Origin::default(),
             id: "t".into(),
             workspace: "/w".into(),
             title: "Fix it".into(),

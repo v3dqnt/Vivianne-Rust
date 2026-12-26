@@ -473,7 +473,7 @@ fn checkpoint_in(
             ..existing
         },
         None => SavedThread {
-            origin: Default::default(),
+            origin: crate::threads::origin::Origin::default(),
             id: id.to_owned(),
             workspace: workspace.to_owned(),
             title: crate::title::first_ask(history).map_or_else(
@@ -834,7 +834,7 @@ mod tests {
 
     fn thread(id: &str, workspace: &str, updated_at: u64) -> SavedThread {
         SavedThread {
-            origin: Default::default(),
+            origin: crate::threads::origin::Origin::default(),
             id: id.into(),
             workspace: workspace.into(),
             title: format!("title {id}"),
@@ -885,7 +885,7 @@ mod parent_tests {
         let dir =
             std::env::temp_dir().join(format!("viv-parent-{}", uuid::Uuid::new_v4().simple()));
         let original = SavedThread {
-            origin: Default::default(),
+            origin: crate::threads::origin::Origin::default(),
             id: "11111111-1111-1111-1111-111111111111".into(),
             workspace: "/w".into(),
             title: "t".into(),

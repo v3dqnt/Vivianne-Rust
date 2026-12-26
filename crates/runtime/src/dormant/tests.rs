@@ -35,7 +35,7 @@ fn thread(id: &str, age_days: u64) -> SavedThread {
     ));
     history.push(Message::new(Role::Assistant, "Done: the page is in."));
     SavedThread {
-        origin: Default::default(),
+        origin: crate::threads::origin::Origin::default(),
         id: id.to_owned(),
         workspace: "C:/Users/jane/work/app".to_owned(),
         title: "Login page".to_owned(),

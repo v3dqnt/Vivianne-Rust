@@ -92,7 +92,7 @@ pub fn saved_threads(workspace: &str) -> Vec<(String, Summary)> {
         .enumerate()
         .map(|(n, title)| {
             let summary = Summary {
-                origin: Default::default(),
+                origin: vivianne_runtime::origin::Origin::default(),
                 id: format!("worst-{n}"),
                 title,
                 updated_at: 0,

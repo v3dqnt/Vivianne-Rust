@@ -406,7 +406,7 @@ fn a_conversation_of_this_computer_goes_on_where_it_is() {
     let project = home().unwrap().join("project");
     std::fs::create_dir_all(&project).unwrap();
     let saved = SavedThread {
-        origin: Default::default(),
+        origin: vivianne_runtime::origin::Origin::default(),
         id: "t1".to_owned(),
         workspace: project.display().to_string(),
         title: "The parser".to_owned(),

@@ -29,7 +29,7 @@ impl Chat {
         let model = &state.selection;
         crate::app::origins::automated(
             state.session.thread_id(),
-            &folder,
+            folder,
             &model.provider,
             &model.model,
         );

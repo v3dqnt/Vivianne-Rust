@@ -17,7 +17,7 @@ pub(crate) fn dir(name: &str) -> PathBuf {
 
 pub(crate) fn thread(id: &str, workspace: &str, at: u64, texts: &[&str]) -> SavedThread {
     SavedThread {
-        origin: Default::default(),
+        origin: crate::threads::origin::Origin::default(),
         id: id.into(),
         workspace: workspace.into(),
         title: format!("title {id}"),

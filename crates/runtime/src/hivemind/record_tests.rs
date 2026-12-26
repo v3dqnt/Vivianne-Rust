@@ -29,7 +29,7 @@ fn thread(id: &str) -> SavedThread {
     );
     file.tool_call_id = Some("1".into());
     SavedThread {
-        origin: Default::default(),
+        origin: crate::threads::origin::Origin::default(),
         id: id.to_owned(),
         workspace: "C:/Users/jane/work/app".to_owned(),
         title: "t".to_owned(),

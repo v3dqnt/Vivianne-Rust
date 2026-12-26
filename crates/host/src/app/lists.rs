@@ -201,7 +201,7 @@ mod tests {
                 id: id.to_owned(),
                 title: id.to_owned(),
                 updated_at: 0,
-                origin: Default::default(),
+                origin: vivianne_runtime::origin::Origin::default(),
             },
         )
     }
