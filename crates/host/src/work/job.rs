@@ -5,19 +5,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use serde_json::json;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use vivianne_core::Mode;
 use vivianne_hub_client::{Client, Error, Transport};
-use vivianne_projects::jobs::{
-    Answer, Device, Finish, NewEvent, NewJob, Next, Order, PART_BYTES, Status, parts_of,
-};
-use vivianne_providers::acp;
+use vivianne_projects::jobs::{Answer, Device, Finish, NewEvent, NewJob, Next, Order, Status};
+use vivianne_providers::{acp, env};
 use vivianne_runtime::{Agent, AgentEvent};
 use vivianne_tools::confinement::{Confinement, SandboxMode, enforceable};
 
-use super::folder::{before, free_path, made, sha256};
+use super::folder::before;
 use super::going::{BUSY_THERE, conversation, message, put_back, remember, resume};
 use super::judgement::use_judgement;
 use super::offer;
@@ -79,6 +75,8 @@ pub(super) struct Bench<T> {
     pub app: Option<Arc<App>>,
     pub runtime: Arc<Runtime>,
     pub make: MakeAgent,
+    /// Whether commands can be held to a folder, when it is not to be looked up.
+    pub held: Option<bool>,
 }
 
 enum Word {
@@ -179,7 +177,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
     }
 
     /// Tries again while the service does not answer. `Err` is its refusal, or that it stayed away too long.
-    async fn insist<R, F: Future<Output = Result<R, Error>>>(
+    pub(super) async fn insist<R, F: Future<Output = Result<R, Error>>>(
         &self,
         call: impl Fn() -> F,
     ) -> Result<R, Error> {
@@ -247,72 +245,6 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         }
     }
 
-    async fn fetch(&self, order: &Order, folder: &Path) -> Result<Vec<PathBuf>, String> {
-        let mut paths = Vec::new();
-        for (n, file) in order.files.iter().enumerate() {
-            let mut bytes = Vec::new();
-            for part in 0..parts_of(file.size) {
-                let more = self
-                    .insist(|| self.client.job_part(&order.id, n, part))
-                    .await
-                    .map_err(|e| format!("{} could not be fetched: {e}", file.name))?;
-                bytes.extend_from_slice(&more);
-                if bytes.len() as u64 > file.size {
-                    break;
-                }
-            }
-            if bytes.len() as u64 != file.size || sha256(&bytes) != file.sha256.to_lowercase() {
-                return Err(format!("{} did not arrive as it was sent.", file.name));
-            }
-            let path = free_path(folder, &file.name);
-            std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", file.name))?;
-            paths.push(path);
-        }
-        Ok(paths)
-    }
-
-    /// Sends the finished files back. How many parts they took.
-    async fn deliver(
-        &self,
-        order: &Order,
-        out: &Path,
-        then: &std::collections::BTreeMap<String, String>,
-        telling: &Telling,
-    ) -> Result<u64, String> {
-        let (files, left) = made(out, then);
-        let mut parts = 0;
-        for (n, file) in files.iter().enumerate() {
-            let pieces: Vec<&[u8]> = if file.bytes.is_empty() {
-                vec![&[]]
-            } else {
-                file.bytes.chunks(PART_BYTES).collect()
-            };
-            for (at, piece) in pieces.iter().enumerate() {
-                self.insist(|| {
-                    self.client
-                        .put_job_part(&order.id, &self.lease, n, at, piece)
-                })
-                .await
-                .map_err(|e| format!("{} could not be sent back: {e}", file.name))?;
-                parts += 1;
-            }
-            let body = json!({ "index": n, "name": file.name, "size": file.bytes.len(), "sha256": file.sha256 });
-            telling.say(format!("file:{n}"), "file", body);
-        }
-        if !left.is_empty() {
-            telling.note(
-                "left",
-                &format!(
-                    "Too large or too many to send, so still on {}: {}. They are in {}.",
-                    self.name,
-                    left.join(", "),
-                    out.display()
-                ),
-            );
-        }
-        Ok(parts)
-    }
-
     async fn run(
         &self,
         order: &Order,
@@ -321,6 +253,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         parts: &mut u64,
     ) -> End {
         let mut order = order.clone();
+        offer::apart(&mut order);
         let own_model = order.thread.is_none() || order.switch_model;
         let found = offer::placed(&order, self.cloud)
             .and_then(|()| offer::begin(&order, &self.worker))
@@ -333,13 +266,20 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                 {
                     return Err("That conversation is not in that project.".to_owned());
                 }
-                Ok((saved, offer::own_folder(&order)?))
+                let own = offer::own_folder(&order, saved.as_ref())?;
+                Ok((saved, own))
             });
         let (saved, own_folder) = match found {
             Ok(found) => found,
             Err(why) => return End::Failed(why),
         };
-        let (inside, out) = (own_folder.join("in"), own_folder.join("out"));
+        // Work apart sends back whatever it made anywhere in its folder.
+        let out = if crate::superbot::is_job(&own_folder) {
+            own_folder.clone()
+        } else {
+            own_folder.join("out")
+        };
+        let inside = own_folder.join("in");
         // The person's own conversation goes on in its folder, with its model unless they chose another.
         let folder = match &saved {
             Some(saved) => {
@@ -350,7 +290,16 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             }
             None => own_folder,
         };
-        if let Err(why) = offer::can_keep(&order, &folder) {
+        let held = match self.held {
+            Some(held) => held,
+            None => tokio::task::spawn_blocking(enforceable)
+                .await
+                .unwrap_or(false),
+        };
+        let keyed = order.seat != "sarvam" || env::key_for("sarvam").is_some();
+        if let Err(why) = offer::can_keep(&order, &folder, held, &self.name)
+            .and_then(|()| offer::no_key(&order, &folder, &self.name, keyed))
+        {
             return End::Failed(why);
         }
         let order = &order;
@@ -370,9 +319,6 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         let then = before(&out);
 
         let access = Confinement::default();
-        let held = tokio::task::spawn_blocking(enforceable)
-            .await
-            .unwrap_or(false);
         if held {
             access.set(SandboxMode::WorkspaceWrite);
         }
@@ -478,7 +424,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                 .map_err(|e| e.to_string())??;
             Session::new(agent, runtime, at)
         };
-        offer::hold(&mut session, order.mode);
+        offer::hold(&mut session, order.mode, folder, &order.seat);
         Ok(session)
     }
 
@@ -545,7 +491,14 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                             }
                             _ => None,
                         };
-                        telling.hear(&event, wanted).into_iter().collect()
+                        let answers = telling.hear(&event, wanted).into_iter().collect();
+                        // It belongs in a project: nothing more is done here, whatever the model says next.
+                        if telling.moved {
+                            session.cancel();
+                            telling.end();
+                            return End::Done;
+                        }
+                        answers
                     }
                 },
                 word = words.recv() => match word {

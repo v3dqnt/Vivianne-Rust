@@ -6881,6 +6881,7 @@ dependencies = [
  "vivianne-voice",
  "vivianne-voice-io",
  "windows 0.61.3",
+ "zip 4.6.1",
 ]
 
 [[package]]

@@ -71,6 +71,9 @@ pub(super) fn placed(order: &Order, cloud: bool) -> Result<(), String> {
         {
             Err("Work for the Superbot section belongs to no project.".to_owned())
         }
+        _ if order.kind == Some(Kind::Superbot) && order.mode.is_some() => {
+            Err("Work for the Superbot section has no mode to pick.".to_owned())
+        }
         _ if cloud && order.project.is_some() => {
             Err("A cloud machine does not have that project.".to_owned())
         }
@@ -101,37 +104,81 @@ pub(super) fn seat_modes(agents: bool, confined: bool) -> Vec<String> {
     modes.into_iter().map(str::to_owned).collect()
 }
 
-/// The job's own folder. The Superbot's work has its own place, which is what marks it.
-pub(super) fn own_folder(order: &Order) -> Result<PathBuf, String> {
-    Ok(match order.kind {
-        Some(Kind::Superbot) => crate::superbot::jobs(),
-        _ => super::home()?.join("jobs"),
+/// The job's own folder. The Superbot's work has its own place, which is what marks it: a new one for every task,
+/// kept for as long as the person writes on in that task's thread.
+pub(super) fn own_folder(order: &Order, saved: Option<&SavedThread>) -> Result<PathBuf, String> {
+    if let Some(saved) = saved
+        && crate::superbot::is_job(Path::new(&saved.workspace))
+    {
+        return Ok(PathBuf::from(&saved.workspace));
     }
-    .join(&order.chat))
+    Ok(match order.kind {
+        Some(Kind::Superbot) => crate::superbot::jobs().join(&order.id),
+        _ => super::home()?.join("jobs").join(&order.chat),
+    })
+}
+
+/// A task for the Superbot's section takes nothing from any other conversation along.
+pub(super) fn apart(order: &mut Order) {
+    if order.kind == Some(Kind::Superbot) {
+        order.earlier.clear();
+        order.after = None;
+    }
+}
+
+/// Said when the Superbot's task asks for Sarvam and there is no key here: never another model in its place.
+pub(super) fn no_key(order: &Order, folder: &Path, name: &str, keyed: bool) -> Result<(), String> {
+    if order.seat == "sarvam" && crate::superbot::is_job(folder) && !keyed {
+        return Err(format!(
+            "Add your Sarvam key in Vivianne on {name}. Or pick one of the models that are there."
+        ));
+    }
+    Ok(())
 }
 
 /// Refuses what could not be held to: judged by the conversation's folder and model, which may not be the order's.
-pub(super) fn can_keep(order: &Order, folder: &Path) -> Result<(), String> {
-    if order.seat != acp::PROVIDER {
-        return Ok(());
-    }
-    // A coding agent reads where it likes without asking.
-    if crate::superbot::is_job(folder) {
+/// `held`: commands can be kept to a folder here.
+pub(super) fn can_keep(order: &Order, folder: &Path, held: bool, name: &str) -> Result<(), String> {
+    let apart = crate::superbot::is_job(folder);
+    let asked = order.mode.map(|mode| mode.label().to_lowercase());
+    // An order for code, or one that picks a mode, never runs where everything runs by itself.
+    if apart && (order.kind == Some(Kind::Code) || asked.is_some()) {
         return Err(
-            "The Superbot's work is done with Vivianne's own agent: pick a model.".to_owned(),
+            "That conversation is the Superbot's own work: it has no mode and is not coding work."
+                .to_owned(),
         );
     }
-    let name = order.mode.map(|mode| mode.label().to_lowercase());
-    match name {
-        Some(name) if !agent_modes(&order.model).contains(&name) => {
-            Err(format!("That coding agent cannot be held to {name} mode."))
+    if order.seat != acp::PROVIDER {
+        // It runs by itself, which is only safe where its writes are held.
+        return if apart && !held {
+            Err(format!("Update Vivianne on {name}."))
+        } else {
+            Ok(())
+        };
+    }
+    let modes = agent_modes(&order.model);
+    // A coding agent does the Superbot's work only if it asks before it changes anything.
+    if apart && modes.is_empty() {
+        return Err(
+            "That coding agent cannot be started from the phone: it does not ask before it changes files."
+                .to_owned(),
+        );
+    }
+    match asked {
+        Some(mode) if !modes.contains(&mode) => {
+            Err(format!("That coding agent cannot be held to {mode} mode."))
         }
         _ => Ok(()),
     }
 }
 
-/// Puts the job's agent in its mode. A mode only narrows: `auto` is the closed list, never the app's Auto.
-pub(super) fn hold(session: &mut Session, mode: Option<Mode>) {
+/// Puts the job's agent in its mode. A mode only narrows: `auto` is the closed list, never the app's Auto. Work apart
+/// is the exception the person asked for: it always runs by itself, held to its folder. A coding agent asks either way.
+pub(super) fn hold(session: &mut Session, mode: Option<Mode>, folder: &Path, seat: &str) {
+    if crate::superbot::is_job(folder) && seat != acp::PROVIDER {
+        session.set_mode(Mode::Auto);
+        return;
+    }
     let plan = mode == Some(Mode::Plan);
     session.set_mode(if plan { Mode::Plan } else { Mode::Ask });
     if let Some(agent) = session.agent() {

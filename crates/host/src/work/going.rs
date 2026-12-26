@@ -4,7 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use vivianne_core::Mode;
-use vivianne_projects::jobs::Order;
+use vivianne_projects::jobs::{Kind, Order};
+use vivianne_runtime::origin::By;
 use vivianne_runtime::store::{self, SavedThread};
 
 use super::state::{Going, State};
@@ -58,6 +59,11 @@ pub(super) fn message(order: &Order, fresh: bool, files: &[AttachedFile]) -> Str
         );
     }
     text += &compose_message(&order.text, files);
+    if order.kind == Some(Kind::Superbot) {
+        text += "\n\n(I am writing from my phone. What I attach is in `in/`. Every file you make or change in this \
+                 folder reaches me, so keep scratch work in a folder whose name starts with a dot.)";
+        return text;
+    }
     text += "\n\n(I am writing from my phone. What I attach is in `in/`. Put every file you finish for me directly in \
              `out/`: only those reach me.)";
     text
@@ -91,6 +97,17 @@ pub(super) fn remember(order: &Order, session: &Session) {
             history,
         );
         if saved.is_err() {
+            return;
+        }
+        // Each task for the Superbot's section stands alone: it is marked as that, and nothing goes on from it.
+        if order.kind == Some(Kind::Superbot) {
+            let marked = store::change_origin(&thread, |origin| {
+                origin.by = By::SuperbotPhone;
+                origin.job = Some(order.id.clone());
+            });
+            if let Err(why) = marked {
+                vivianne_core::debuglog::log("work", format!("{thread}: {why}"));
+            }
             return;
         }
         let mut state = State::load();

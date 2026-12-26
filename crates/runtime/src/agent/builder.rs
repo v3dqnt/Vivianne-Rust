@@ -34,7 +34,6 @@ impl Agent {
             gate: None,
             delegated: std::sync::atomic::AtomicBool::new(false),
             asks_all: std::sync::atomic::AtomicBool::new(false),
-            held_to: None,
             each_time: Mutex::default(),
             questions: None,
             advisory: None,
@@ -227,25 +226,6 @@ impl Agent {
     #[must_use]
     pub fn with_result_filter(mut self, filter: ResultFilter) -> Self {
         self.result_filter = Some(filter);
-        self
-    }
-
-    /// Holds the agent to `folder`: it asks before anything that reaches outside, and has neither the computer's
-    /// connected servers nor helpers that would (`vivianne_core::held`).
-    #[must_use]
-    pub fn held_to(mut self, folder: std::path::PathBuf) -> Self {
-        self.tools.keep_apart(&[
-            "task",
-            "task_output",
-            "wait_tasks",
-            "consult_advisor",
-            "council_review",
-            "message_thread",
-            "ask_thread",
-            "spawn_thread",
-            "run_code",
-        ]);
-        self.held_to = Some(folder);
         self
     }
 

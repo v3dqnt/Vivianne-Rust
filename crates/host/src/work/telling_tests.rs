@@ -1,5 +1,7 @@
 //! What the phone hears of a run, and whose yes counts.
 
+use std::path::Path;
+
 use tokio::sync::mpsc::unbounded_channel;
 use vivianne_tools::confinement::SandboxMode;
 
@@ -256,4 +258,45 @@ fn a_yes_for_the_job_never_covers_what_reaches_out() {
     ours.each_time("9", true);
     asks(&mut ours, "9", "shell", json!({ "command": "ls" }));
     assert_eq!(heard.try_recv().unwrap().body["always"], "");
+}
+
+/// What a coding agent asks, read from the protocol's own request: kind and the files it names.
+fn asked_by_agent(kind: &str, paths: &[&Path]) -> ToolInfo {
+    let locations: Vec<Value> = paths.iter().map(|p| json!({ "path": p })).collect();
+    let call = json!({ "toolCallId": "t", "kind": kind, "locations": locations, "rawInput": {} });
+    let (name, args) = vivianne_providers::acp::asked(&json!({ "toolCall": call }));
+    ToolInfo {
+        id: "t".to_owned(),
+        name,
+        args,
+    }
+}
+
+#[test]
+fn a_coding_agent_doing_work_apart_edits_its_own_folder_and_asks_for_the_rest() {
+    let folder = crate::superbot::jobs().join("j1");
+    std::fs::create_dir_all(&folder).unwrap();
+    let (own, other) = (folder.join("a.txt"), std::env::temp_dir().join("b.txt"));
+    for (kind, paths, yes) in [
+        ("edit", vec![own.as_path()], true),
+        ("edit", vec![other.as_path()], false),
+        ("edit", vec![own.as_path(), other.as_path()], false),
+        ("move", vec![own.as_path(), other.as_path()], false),
+        ("execute", vec![own.as_path()], false),
+        ("edit", vec![], false),
+    ] {
+        let (to, _heard) = unbounded_channel();
+        let mut telling = Telling::new(to, "j1", folder.clone(), None);
+        let tool = asked_by_agent(kind, &paths);
+        let event = AgentEvent::Approval {
+            id: "a".to_owned(),
+            title: "t".to_owned(),
+        };
+        let answer = telling.hear(&event, Some(tool));
+        assert_eq!(
+            answer == Some(("a".to_owned(), true)),
+            yes,
+            "{kind} {paths:?} {answer:?}"
+        );
+    }
 }

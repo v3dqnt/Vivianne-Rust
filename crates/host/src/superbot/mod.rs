@@ -5,6 +5,7 @@
 //! that folder (a new thread, another model, a saved one opened) gets this and never the coding agent.
 
 mod apps;
+mod needs;
 pub(crate) mod policy;
 
 use std::path::{Path, PathBuf};
@@ -18,6 +19,8 @@ const NAME: &str = "Superbot";
 const PERSONA: &str = "You are the personal assistant of one person, on their computer in Vivianne. You know their \
                        life through your memory, keep an eye on their apps, and give work to their computers.";
 const MOST_STEPS: usize = 30;
+
+pub use needs::{NEEDS_PROJECT, NeedsProject};
 
 /// Where the Superbot's conversations are. It holds no files.
 #[must_use]

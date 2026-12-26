@@ -2,6 +2,7 @@
 //! nothing here listens. Being signed in turns it on, the person can turn it off, and nothing is done that a phone
 //! signed in to the same account did not sign.
 
+mod carry;
 mod folder;
 mod going;
 mod job;
@@ -157,6 +158,8 @@ pub struct Setup {
     pub app: Option<Arc<crate::app::App>>,
     /// The models, when they are not to be looked up.
     pub seats: Option<Vec<Seat>>,
+    /// As [`job::Bench::held`].
+    pub held: Option<bool>,
     /// Asked before each call; `false` ends it.
     pub go_on: Box<dyn Fn() -> bool + Send + Sync>,
     /// What the person should see on its console.
@@ -181,6 +184,7 @@ impl Setup {
             make: Arc::new(job::chosen_agent),
             app: None,
             seats: None,
+            held: None,
             go_on: Box::new(|| true),
             say: Box::new(|text| vivianne_core::debuglog::log("work", text)),
         }
@@ -317,6 +321,7 @@ pub async fn run<T: Transport + Clone + 'static>(
                         app: setup.app.clone(),
                         runtime: setup.runtime.clone(),
                         make: setup.make.clone(),
+                        held: setup.held,
                     });
                     while parked.try_join_next().is_some() {}
                     if parked.len() < MOST_PARKED && bench.waits(&new, &reply.devices) {

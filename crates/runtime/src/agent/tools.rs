@@ -2,6 +2,9 @@ use std::sync::atomic::Ordering;
 
 use super::*;
 
+/// The tools that only read a file they name.
+const READS: [&str; 4] = ["read", "ls", "grep", "glob"];
+
 impl Agent {
     /// The user's answer to an [`AgentEvent::Approval`]. `false` if nothing is waiting on `id` any more.
     pub fn answer(&self, id: &str, allow: bool) -> bool {
@@ -236,10 +239,16 @@ impl Agent {
                 &call.args,
                 self.tools.confinement().is_confined(),
             );
-        let strays = self.held_to.as_ref().is_some_and(|folder| {
-            let cwd = self.tools.working_directory().get();
-            vivianne_core::held::strays(&call.name, &call.args, folder, &cwd)
-        });
+        // Work apart runs by itself, save for what reaches past its folder. Reading elsewhere is not that.
+        let apart = self.tools.confinement().is_apart();
+        let strays = apart
+            && vivianne_core::held::reaches_out(
+                &call.name,
+                &call.args,
+                self.tools.working_directory().root(),
+            );
+        let leaves =
+            matches!(asked, Ok(Some(_))) && !(apart && READS.contains(&call.name.as_str()));
         if guarded || strays || vivianne_core::delegated::asks_every_time(&call.name, &call.args) {
             self.each_time(&call.id);
         }
@@ -306,7 +315,7 @@ impl Agent {
             && (mode.needs_approval(&call.name) && !runs_without_asking(&call.name) && !granted
             // Leaving the standing sandbox mode is asked for whatever the approval mode is, and so is changing a file
             // that decides what runs next.
-            || matches!(asked, Ok(Some(_)))
+            || leaves
                 || changes_what_runs(call, &self.tools.working_directory().get())
                 || flagged
                 || strays

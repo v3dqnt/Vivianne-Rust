@@ -56,6 +56,8 @@ struct Open {
 }
 
 pub(super) struct Telling {
+    /// The task said it belongs in a project, so it ends here.
+    pub moved: bool,
     pub to: UnboundedSender<Said>,
     pub job: String,
     pub folder: PathBuf,
@@ -99,6 +101,7 @@ impl Telling {
         access: Option<Confinement>,
     ) -> Self {
         Self {
+            moved: false,
             to,
             job: job.to_owned(),
             folder,
@@ -138,6 +141,13 @@ impl Telling {
         }
         match event {
             AgentEvent::Approval { id, title } => self.ask(id, title, wanted),
+            // Told as its own kind, so the phone can put its coding card up.
+            AgentEvent::ToolStart { id, name, args } if name == crate::superbot::NEEDS_PROJECT => {
+                let why = cut(args["why"].as_str().unwrap_or_default(), 500);
+                self.moved = true;
+                self.say(format!("coding:{id}"), "coding", json!({ "why": why }));
+                None
+            }
             // A plan sent as a card is what a plan job is for: the reply only mentions it.
             AgentEvent::ToolStart { id, name, args } if name == "present_plan" => {
                 if let Some(plan) = args["plan"].as_str() {
@@ -269,6 +279,17 @@ impl Telling {
     }
 
     fn ask(&mut self, id: &str, title: &str, wanted: Option<ToolInfo>) -> Option<(String, bool)> {
+        // A coding agent doing work apart edits its own folder without a word from the person.
+        let own_edit = self.access.is_none()
+            && crate::superbot::is_job(&self.folder)
+            && wanted.as_ref().is_some_and(|tool| {
+                ["write", "edit"].contains(&tool.name.as_str())
+                    && vivianne_core::held::inside(&tool.args, &self.folder)
+                    && !vivianne_providers::acp::changes_what_runs(&tool.name, &tool.args)
+            });
+        if own_edit {
+            return Some((id.to_owned(), true));
+        }
         // A coding agent says what it wants; ours was judged by its own loop.
         let outward = self.access.is_none()
             && wanted.as_ref().is_some_and(|tool| {

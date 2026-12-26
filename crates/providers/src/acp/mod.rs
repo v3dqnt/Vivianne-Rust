@@ -71,7 +71,7 @@ pub use limits::{
 };
 pub use models::{known_commands, known_models, preferred_model};
 pub use own_tools::{CallFn, McpServerSpec, OfferedTool, OwnTools, SERVER_NAME, ToolOutput};
-pub use permission::changes_what_runs;
+pub use permission::{asked, changes_what_runs};
 pub use pipes::{DELEGATED, run_over};
 pub use registry::{Harness, find, harnesses, is_usable, known_name, ready_agents};
 pub use reply::Reply;

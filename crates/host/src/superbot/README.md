@@ -7,4 +7,5 @@ The Superbot on this computer: the phone's bot, in the app's own chat. Its conve
 |---|---|
 | `mod.rs` | the folder, and the agent with its closed set of tools |
 | `policy.rs` | what runs unasked and what waits for a yes |
+| `needs.rs` | how a handed-over task says it belongs in a project |
 | `apps.rs` | the tools for the person's apps and the web, through their account |

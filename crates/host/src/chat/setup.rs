@@ -139,6 +139,12 @@ pub(crate) fn build_agent(
         return crate::superbot::agent(provider, model, workspace);
     }
     let mut tools = Toolbox::coding_under(workspace, access.clone().unwrap_or_default());
+    // Work the Superbot handed over has every tool, asks before it reaches past its folder, and can say it needs a
+    // project instead.
+    if crate::superbot::is_job(workspace) {
+        tools.confinement().set_apart();
+        tools.add(crate::superbot::NeedsProject);
+    }
     let stored = vivianne_ai::host::settings_blocking();
     vivianne_runtime::watch::set_enabled(env::watch_in(&stored));
     vivianne_runtime::profiler::set_enabled(env::profiler_in(&stored));
@@ -226,14 +232,11 @@ pub(crate) fn build_agent(
     // A council, if the person set one up: several reviewers, API models and coding agents alike, shown finished
     // work at once. Otherwise a lone advisor, if they picked one: a bigger model this one consults while it works.
     // The two are different modules (`vivianne_runtime::council` and `::advisor`); a thread uses at most one.
-    // Work handed to the Superbot's section is kept apart from whatever else can reach out.
-    let apart = crate::superbot::is_job(workspace);
-    let agent = match council_members(workspace).filter(|_| !apart) {
+    let agent = match council_members(workspace) {
         Some(members) => agent.with_council(members),
         None => {
             // A coding agent may advise too, run read-only in this project's folder like a council seat.
-            let picked =
-                env::advisor_in(&vivianne_ai::host::settings_blocking()).filter(|_| !apart);
+            let picked = env::advisor_in(&vivianne_ai::host::settings_blocking());
             match picked {
                 Some(a) if a.provider == vivianne_providers::acp::PROVIDER => agent
                     .with_advisor_counsel(Arc::new(AcpCounsel {
@@ -242,7 +245,6 @@ pub(crate) fn build_agent(
                         agents: Arc::new(Installed),
                     })),
                 _ => match env::advisor()
-                    .filter(|_| !apart)
                     .and_then(|a| Some(Target::new(env::provider_for(&a.provider).ok()?, &a.model)))
                 {
                     Some(advisor) => agent.with_advisor(advisor),
@@ -255,11 +257,6 @@ pub(crate) fn build_agent(
     let agent = match vivianne_runtime::attachments::default_store() {
         Some(store) => agent.with_attachments(store),
         None => agent,
-    };
-    let agent = if apart {
-        agent.held_to(workspace.to_path_buf())
-    } else {
-        agent
     };
     // Every change a run makes is kept in the project's edit history.
     let agent = vivianne_runtime::edits::attach(agent, workspace);
