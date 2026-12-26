@@ -2,6 +2,7 @@
 //! No I/O and no async here; this crate stays dependency-light on purpose.
 
 pub mod advisors;
+pub mod apps;
 pub mod attachment;
 pub mod context;
 pub mod council;

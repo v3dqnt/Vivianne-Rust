@@ -6862,6 +6862,7 @@ dependencies = [
  "unicode-segmentation",
  "uuid",
  "vivianne-ai",
+ "vivianne-bots",
  "vivianne-core",
  "vivianne-git",
  "vivianne-hub",

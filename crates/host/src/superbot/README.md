@@ -1,0 +1,10 @@
+# superbot
+
+The Superbot on this computer: the phone's bot, in the app's own chat. Its conversations live in a folder of their own
+(`~/.viv/superbot/chat`), and any agent built for that folder is this one, never the coding agent.
+
+| File | What |
+|---|---|
+| `mod.rs` | the folder, and the agent with its closed set of tools |
+| `policy.rs` | what runs unasked and what waits for a yes |
+| `apps.rs` | the tools for the person's apps and the web, through their account |

@@ -54,7 +54,7 @@ pub use threads::{
 use turn::{attempts, compact, condensed, event, prompt, repeats, write_cap};
 pub use turn::{context, history, sections, workspace_context};
 
-pub use agent::{Agent, AgentError, Checkpoint, ContextSource, ResultFilter, Target};
+pub use agent::{Agent, AgentError, Checkpoint, ContextSource, Gate, Judged, ResultFilter, Target};
 pub use condensed::Condensed;
 pub use event::AgentEvent;
 pub use prompt::coding_system_prompt;

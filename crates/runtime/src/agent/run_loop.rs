@@ -41,6 +41,9 @@ impl Agent {
                 }
             })));
         }
+        if let Some(gate) = &self.gate {
+            gate.begin(history);
+        }
         // A run the person started gives the jobs their wakes back.
         let asked = history.iter().rev().find(|m| m.role == Role::User);
         let woke = self

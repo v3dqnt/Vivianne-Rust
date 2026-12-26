@@ -57,6 +57,7 @@ pub mod services;
 pub mod settings;
 pub mod source;
 pub mod suggest;
+pub mod superbot;
 pub mod sync;
 pub mod text;
 pub mod theme;

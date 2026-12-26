@@ -233,7 +233,21 @@ impl Agent {
         if guarded || vivianne_core::delegated::asks_every_time(&call.name, &call.args) {
             self.each_time(&call.id);
         }
-        let result = if let Some(invalid) = self.invalid_arguments(call) {
+        // Under a policy of the caller's own: `Some` says it decided, and holds why the call is not run.
+        let invalid = self.invalid_arguments(call);
+        let gated = match self.gate.as_ref().filter(|_| invalid.is_none()) {
+            None => None,
+            Some(gate) => Some(match gate.judge(call, mode) {
+                super::Judged::Run => None,
+                super::Judged::Refuse(why) => Some(why),
+                super::Judged::Ask => {
+                    self.each_time(&call.id);
+                    (!self.approved(call, events).await)
+                        .then(|| "the user did not allow this".to_owned())
+                }
+            }),
+        };
+        let result = if let Some(invalid) = invalid {
             // Before asking the user to approve a call that could not run anyway.
             self.tools.note_call(&call.name, &call.args, true);
             let hint = self
@@ -246,7 +260,13 @@ impl Agent {
                 is_error: true,
                 details: None,
             }
-        } else if self.unattended.is_none() && !mode.allows(&call.name) {
+        } else if let Some(Some(why)) = &gated {
+            ToolResult {
+                content: why.clone(),
+                is_error: true,
+                details: None,
+            }
+        } else if gated.is_none() && self.unattended.is_none() && !mode.allows(&call.name) {
             ToolResult {
                 content: format!("`{}` is not available in {} mode", call.name, mode.label()),
                 is_error: true,
@@ -271,7 +291,8 @@ impl Agent {
                 is_error: true,
                 details: None,
             }
-        } else if self.unattended.is_none()
+        } else if gated.is_none()
+            && self.unattended.is_none()
             && (mode.needs_approval(&call.name) && !runs_without_asking(&call.name) && !granted
             // Leaving the standing sandbox mode is asked for whatever the approval mode is, and so is changing a file
             // that decides what runs next.

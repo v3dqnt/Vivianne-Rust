@@ -259,6 +259,10 @@ impl Session {
 
     /// Answer from now on with the coding agent `id`, working in `workspace`.
     pub fn use_harness(&mut self, id: &str, acp: Arc<Acp>, workspace: PathBuf) {
+        // A coding agent runs its own tools: it is never the Superbot.
+        if crate::superbot::is_folder(&workspace) {
+            return;
+        }
         self.engine = Engine::Harness {
             id: id.to_owned(),
             acp,

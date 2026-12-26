@@ -77,7 +77,7 @@ graph TD
   realtime --> swarm
   hub-client --> projects & ai
   addon --> host & core
-  host --> core & ai & providers & tools & runtime & memory & multiplayer & remote & telemetry & attachments & projects & hub-client & interaction & realtime & swarm & git
+  host --> core & ai & providers & tools & runtime & memory & multiplayer & remote & telemetry & attachments & projects & hub-client & interaction & realtime & swarm & git & bots
   tools --> sandbox
   context --> core
   providers --> core & ai

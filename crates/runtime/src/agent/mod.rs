@@ -130,6 +130,7 @@ pub struct Agent {
     mode: Mutex<Mode>,
     /// Tool calls waiting for the user's yes or no, by call id.
     asking: Mutex<HashMap<String, oneshot::Sender<bool>>>,
+    gate: Option<std::sync::Arc<dyn Gate>>,
     delegated: std::sync::atomic::AtomicBool,
     each_time: Mutex<std::collections::HashSet<String>>,
     /// Where the `ask` tool's questions wait for the person; `None` when nobody can be asked.
@@ -251,6 +252,8 @@ mod approvals;
 mod background;
 mod builder;
 mod failover;
+mod gate;
+pub use gate::{Gate, Judged};
 mod hazard;
 mod prompt;
 mod run_loop;

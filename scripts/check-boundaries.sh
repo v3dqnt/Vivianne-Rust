@@ -38,7 +38,7 @@ declare -A ALLOWED=(
   [remote]="ai app-api core memory providers runtime tools"
   [cli]="hub-client host core providers runtime tools remote ai attachments interaction app-api lab"
   [addon]="host core"
-  [host]="core ai providers tools runtime memory multiplayer remote telemetry attachments projects hub-client interaction realtime swarm voice voice-io git"
+  [host]="core ai providers tools runtime memory multiplayer remote telemetry attachments projects hub-client interaction realtime swarm voice voice-io git bots"
 )
 
 fail=0

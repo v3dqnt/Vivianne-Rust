@@ -31,6 +31,7 @@ impl Agent {
             // A library caller has nobody to ask; an app that has sets `Mode::Ask`.
             mode: Mutex::new(Mode::Auto),
             asking: Mutex::default(),
+            gate: None,
             delegated: std::sync::atomic::AtomicBool::new(false),
             each_time: Mutex::default(),
             questions: None,
@@ -227,6 +228,23 @@ impl Agent {
         self
     }
 
+    /// The names of every tool this agent has, offered or not.
+    #[must_use]
+    pub fn tool_names(&self) -> Vec<String> {
+        self.tools
+            .definitions()
+            .into_iter()
+            .map(|d| d.name)
+            .collect()
+    }
+
+    /// Puts `gate` in the place of the mode's rules. Only for an agent whose every tool it knows.
+    #[must_use]
+    pub fn with_gate(mut self, gate: std::sync::Arc<dyn super::Gate>) -> Self {
+        self.gate = Some(gate);
+        self
+    }
+
     /// Makes this an agent nobody is watching. `policy` decides the tools in place of the mode: nothing waits for an
     /// answer, the run ends at the first call that needs the person, and project instruction files are not read.
     /// Read [`Unattended::halted`] after the run to see why it ended.
@@ -256,6 +274,18 @@ impl Agent {
                 .definitions()
                 .into_iter()
                 .filter(|d| policy.offers(&d.name))
+                .map(|d| ToolSpec {
+                    name: d.name,
+                    description: d.description,
+                    parameters: d.parameters,
+                })
+                .collect();
+        }
+        if self.gate.is_some() {
+            return self
+                .tools
+                .definitions()
+                .into_iter()
                 .map(|d| ToolSpec {
                     name: d.name,
                     description: d.description,

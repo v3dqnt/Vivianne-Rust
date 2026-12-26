@@ -134,6 +134,10 @@ pub(crate) fn build_agent(
     team: Option<bool>,
     access: Option<Confinement>,
 ) -> Agent {
+    // Its folder has its own agent, with no tool of a coding one, whoever asks.
+    if crate::superbot::is_folder(workspace) {
+        return crate::superbot::agent(provider, model, workspace);
+    }
     let mut tools = Toolbox::coding_under(workspace, access.clone().unwrap_or_default());
     let stored = vivianne_ai::host::settings_blocking();
     vivianne_runtime::watch::set_enabled(env::watch_in(&stored));
