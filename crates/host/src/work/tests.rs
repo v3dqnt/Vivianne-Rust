@@ -32,7 +32,7 @@ fn in_own_home() -> bool {
     ));
     std::fs::create_dir_all(&home).unwrap();
     let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", test, "--nocapture"])
+        .args(["--exact", test, "--nocapture", "--include-ignored"])
         .env(CHILD, "1")
         .env("VIV_HOME", &home)
         // For the window of one test. Nothing is asked of it.

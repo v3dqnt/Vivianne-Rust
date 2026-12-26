@@ -384,3 +384,88 @@ fn a_coding_agent_is_not_given_what_it_cannot_be_held_to() {
         assert_eq!(end["status"], "failed", "{more}");
     }
 }
+
+/// Makes its calls one after another, then ends. What each gave back is kept.
+#[derive(Debug)]
+struct Steps(Vec<(&'static str, Value)>, Arc<Mutex<Vec<String>>>);
+
+#[async_trait]
+impl Provider for Steps {
+    fn id(&self) -> &'static str {
+        "openai"
+    }
+
+    async fn stream(&self, request: &ChatRequest) -> Result<EventStream, ProviderError> {
+        let results: Vec<String> = request
+            .messages
+            .iter()
+            .filter(|m| m.role == Role::Tool)
+            .map(|m| m.text.clone())
+            .collect();
+        let event = match self.0.get(results.len()) {
+            Some((name, args)) => ChatEvent::ToolCall(ToolCall {
+                id: format!("call-{}", results.len()),
+                name: (*name).to_owned(),
+                args: args.clone(),
+            }),
+            None => ChatEvent::Text("Done.".to_owned()),
+        };
+        *self.1.lock().unwrap() = results;
+        Ok(Box::pin(stream::iter([Ok(event), Ok(ChatEvent::Done)])))
+    }
+}
+
+/// One whole job held by the real sandbox. Needs the helper built: `cargo build -p vivianne-sandbox` first.
+#[test]
+#[ignore = "needs viv-sandbox-run beside the test program"]
+fn a_real_sandbox_holds_work_apart_to_its_folder() {
+    if !in_own_home() {
+        return;
+    }
+    let program = std::env::current_exe().unwrap();
+    let built = program.parent().unwrap().parent().unwrap();
+    let helper = built.join(format!("viv-sandbox-run{}", std::env::consts::EXE_SUFFIX));
+    assert!(helper.exists(), "{helper:?}");
+    vivianne_tools::confinement::use_sandbox_helper(helper);
+    // Not under the temporary folder, which a confined command may write.
+    let outside = built.join(format!("sandbox-outside-{}", std::process::id()));
+    std::fs::create_dir_all(&outside).unwrap();
+    let target = outside.join("no.txt");
+    let results = Arc::default();
+    let steps = Steps(
+        vec![
+            ("shell", json!({ "command": "echo made > made.txt" })),
+            ("write", json!({ "path": "report/new.txt", "content": "x" })),
+            (
+                "shell",
+                json!({ "command": format!("echo no > \"{}\"", target.display().to_string().replace('\\', "/")) }),
+            ),
+        ],
+        Arc::clone(&results),
+    );
+    let service = Service::default();
+    let order = json!({
+        "id": "j1", "chat": "chat-1", "text": "Make a report", "seat": "openai",
+        "model": "gpt-test", "files": [], "at": now(), "kind": "superbot",
+    })
+    .to_string();
+    let mac = sign("p", 7, &vivianne_projects::jobs::order_words(&order));
+    let job = json!({ "order": order, "mac": mac });
+    service.0.lock().unwrap().jobs.push_back(job);
+    work_until(&service, 1, Arc::new(steps));
+    let kept = service.0.lock().unwrap();
+    let results = results.lock().unwrap();
+    let wrote = target.exists();
+    let _ = std::fs::remove_dir_all(&outside);
+    println!("results: {results:#?}\nend: {}", kept.ends[0]);
+    println!("events: {:#?}", kept.events);
+    assert!(!wrote, "written outside");
+    let folder = crate::superbot::jobs().join("j1");
+    assert!(folder.join("made.txt").exists() && folder.join("report/new.txt").exists());
+    assert_eq!(
+        (&kept.ends[0]["status"], &kept.ends[0]["parts"]),
+        (&json!("done"), &json!(2)),
+        "{}",
+        kept.ends[0]
+    );
+}
