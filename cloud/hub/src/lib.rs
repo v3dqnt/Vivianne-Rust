@@ -23,6 +23,9 @@ mod jobs_api;
 #[cfg(test)]
 #[cfg(feature = "sqlite")]
 mod jobs_tests;
+#[cfg(test)]
+#[cfg(feature = "sqlite")]
+mod jobs_versions_tests;
 pub mod keys;
 pub mod limits;
 mod machine_calls;

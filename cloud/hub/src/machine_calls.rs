@@ -36,6 +36,8 @@ fn machine_call<B: Backend>(
             // Said by the machine, but decided here.
             next.cloud = true;
             next.key = None;
+            // It has no project of the person's.
+            next.projects = next.projects.map(|_| Vec::new());
             "Cloud".clone_into(&mut next.name);
             if let Some(seats) = &mut next.seats {
                 seats.retain(|s| s.id == SEAT);
@@ -79,7 +81,9 @@ fn came_to_nothing<D: Backend>(
         let left = left
             .iter()
             .any(|j| j.updated_at + MINUTE < now && for_cloud(j, &all, now));
-        return Ok(left.then_some("The cloud does not have the model this is for."));
+        return Ok(left.then_some(
+            "The cloud does not have the model this is for, or runs an older Vivianne that cannot take it.",
+        ));
     }
     let seats = request
         .path
