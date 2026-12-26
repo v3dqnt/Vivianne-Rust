@@ -85,7 +85,10 @@ fn plain_files(dir: &Path) -> BTreeMap<String, PathBuf> {
                 continue;
             };
             let name = name.to_string_lossy().into_owned();
-            let scratch = name.starts_with('.') || name.ends_with(".tmp");
+            let scratch = name.starts_with('.')
+                || std::path::Path::new(&name)
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("tmp"));
             if whole && scratch {
                 continue;
             }
