@@ -466,10 +466,10 @@ pub fn parent_of(dir: &Path, id: &str) -> Option<Parent> {
 /// Where a thread works and who started it, without reading its messages again.
 #[must_use]
 pub fn whereabouts(dir: &Path, id: &str) -> Option<(String, Origin)> {
-    disk_state(&path_of(dir, id))
-        .ok()
-        .flatten()
-        .map(|disk| (disk.meta.workspace, disk.meta.origin))
+    disk_state(&path_of(dir, id)).ok().flatten().map(|disk| {
+        let origin = disk.meta.origin.read(&disk.meta.provider, &disk.meta.model);
+        (disk.meta.workspace, origin)
+    })
 }
 
 /// Changes only who started a thread and how it stands. Its messages are not written, so a save made meanwhile keeps

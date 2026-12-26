@@ -162,3 +162,56 @@ fn an_order_that_names_no_place_starts_nothing_until_it_is_sure_and_then_says_wh
     assert!(all[0].0.ends_with("kitchen"), "{}", all[0].0);
     assert!(!home().unwrap().join("jobs/j1").exists());
 }
+
+#[test]
+fn a_conversation_with_the_superbot_is_never_in_a_project() {
+    use vivianne_runtime::store;
+    if !in_own_home() {
+        return;
+    }
+    let project = home().unwrap().join("game");
+    std::fs::create_dir_all(&project).unwrap();
+    // One the phone wrote, synced here before such threads were told apart: it carries a project's folder.
+    let from_phone = store::SavedThread {
+        id: "phone".to_owned(),
+        workspace: project.display().to_string(),
+        title: "Trip".to_owned(),
+        title_source: "auto".to_owned(),
+        provider: "sarvam".to_owned(),
+        model: String::new(),
+        mode: vivianne_core::Mode::Ask,
+        updated_at: store::now(),
+        history: vec![vivianne_core::Message::new(Role::User, "Hello".to_owned())],
+        parent: None,
+        origin: vivianne_runtime::origin::Origin::default(),
+    };
+    store::save(&from_phone).unwrap();
+    // The mark is kept through a save that does not know it, such as one that came from the phone.
+    store::change_origin("phone", |origin| origin.bot = true).unwrap();
+    store::save(&from_phone).unwrap();
+    assert!(store::whereabouts("phone").unwrap().1.bot);
+    let (updates, _heard) = tokio::sync::mpsc::unbounded_channel();
+    let app =
+        crate::app::App::new(Arc::new(Runtime::new().unwrap()), project.clone(), updates).unwrap();
+    assert!(app.thread_rows().is_empty() && app.sidebar().saved.is_empty());
+
+    let chat = app.open_saved("phone").unwrap();
+    assert_eq!(chat.workspace(), crate::superbot::folder());
+    assert!(app.thread_rows().is_empty() && app.sidebar().open.is_empty());
+    app.go_to("phone").unwrap();
+    assert_eq!(app.workspace(), project);
+    let folders = app.folders();
+    assert!(
+        folders
+            .iter()
+            .all(|f| !crate::superbot::owns(std::path::Path::new(&f.path)))
+    );
+
+    let first = app.open_superbot(None).unwrap();
+    assert_eq!(first.workspace(), crate::superbot::folder());
+    assert_eq!(
+        app.open_superbot(None).unwrap().thread_id(),
+        first.thread_id()
+    );
+    assert!(app.open_superbot(Some(&first.thread_id())).is_ok());
+}

@@ -510,7 +510,7 @@ pub fn list_everywhere() -> Vec<(String, Summary)> {
                     id: t.id,
                     title: t.title,
                     updated_at: t.updated_at,
-                    origin: t.origin,
+                    origin: t.origin.read(&t.provider, &t.model),
                 },
             )
         })
@@ -529,7 +529,7 @@ fn list_in(dir: &Path, workspace: &str) -> Vec<Summary> {
         .filter_map(|id| load_in(dir, &id))
         .filter(|t| t.workspace == workspace && !t.history.is_empty())
         .map(|t| Summary {
-            origin: t.origin,
+            origin: t.origin.read(&t.provider, &t.model),
             id: t.id,
             title: t.title,
             updated_at: t.updated_at,

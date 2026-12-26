@@ -97,6 +97,8 @@ impl App {
     fn open_rows(&self) -> Vec<(PathBuf, ThreadRow)> {
         self.open_chats()
             .into_iter()
+            // The Superbot's are in its own section, and in no project.
+            .filter(|chat| !crate::superbot::owns(chat.workspace()))
             .map(|chat| {
                 let id = chat.thread_id();
                 // By id: one nothing has been said in yet is in no list of the saved.
@@ -139,6 +141,7 @@ impl App {
             more_open: crate::text::more(here.len(), OPEN_LISTED),
             open: here.into_iter().take(OPEN_LISTED).collect(),
             saved: recent(&saved, &workspace, &open_ids)
+                .filter(|(_, chat)| !chat.origin.bot)
                 .map(|(_, chat)| on_disk(chat))
                 .collect(),
             folders: self.folders(),
@@ -152,7 +155,7 @@ impl App {
         let saved = store::list(&self.workspace().display().to_string());
         let unopened: Vec<ThreadRow> = saved
             .iter()
-            .filter(|chat| rows.iter().all(|row| row.id != chat.id))
+            .filter(|chat| !chat.origin.bot && rows.iter().all(|row| row.id != chat.id))
             .map(on_disk)
             .collect();
         rows.extend(unopened);
@@ -180,6 +183,7 @@ impl App {
         };
         known
             .into_iter()
+            .filter(|(_, path)| !crate::superbot::owns(path))
             .map(|(name, path)| Folder {
                 current: path == workspace,
                 working: working.contains(&path),

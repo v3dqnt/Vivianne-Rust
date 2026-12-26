@@ -125,6 +125,16 @@ pub fn turn_off() -> Result<(), String> {
     .save()
 }
 
+/// Whether a conversation is one with the Superbot, such as every one the phone wrote.
+fn of_the_bot(thread: &Value) -> bool {
+    let text = |key: &str| thread[key].as_str().unwrap_or_default();
+    let marked = vivianne_runtime::origin::Origin {
+        bot: thread["origin"]["bot"].as_bool().unwrap_or(false),
+        ..Default::default()
+    };
+    marked.read(text("provider"), text("model")).bot
+}
+
 struct Threads {
     workspace: String,
     /// The window's app, so an open chat takes what was fetched.
@@ -167,7 +177,18 @@ impl Local for Threads {
     fn workspace(&self) -> String {
         self.workspace.clone()
     }
+    fn workspace_for(&self, thread: &Value) -> String {
+        if of_the_bot(thread) {
+            crate::superbot::folder().display().to_string()
+        } else {
+            self.workspace()
+        }
+    }
     fn home(&self, thread: &Value) -> Value {
+        // A conversation with the Superbot lives in no project.
+        if of_the_bot(thread) {
+            return Value::Null;
+        }
         let folder = thread["workspace"].as_str().unwrap_or_default();
         let folder = std::path::Path::new(folder).file_name();
         match (crate::work::id(), folder) {

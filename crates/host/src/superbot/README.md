@@ -2,6 +2,7 @@
 
 The Superbot on this computer: the phone's bot, in the app's own chat. Its conversations live in a folder of their own
 (`~/.viv/superbot/chat`), and any agent built for that folder is this one, never the coding agent.
+The app opens its conversations only there, the phone's among them, and no project's lists show them or its jobs.
 
 | File | What |
 |---|---|

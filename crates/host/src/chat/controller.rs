@@ -696,6 +696,7 @@ impl Chat {
         self.tell(ChatUpdate::Reset(state.items.clone()));
         // A thread a coding agent worked in goes on with that agent, not with the model last picked.
         if provider == crate::chat::models::AGENT_PROVIDER
+            && !crate::superbot::is_folder(&self.workspace)
             && let Some(services) = crate::services::get()
         {
             state
@@ -766,6 +767,23 @@ impl Chat {
         Ok(())
     }
 
+    /// A conversation in the Superbot's folder is marked as the Superbot's. A plain origin leaves what the file says.
+    fn origin(&self, thread: &str) -> vivianne_runtime::origin::Origin {
+        use vivianne_runtime::origin::{By, Origin};
+        if !crate::superbot::is_folder(&self.workspace) {
+            return Origin::default();
+        }
+        let mut origin = vivianne_runtime::store::whereabouts(thread).map_or_else(
+            || Origin {
+                by: By::SuperbotHere,
+                ..Origin::default()
+            },
+            |(_, kept)| kept,
+        );
+        (origin.bot, origin.failed) = (true, false);
+        origin
+    }
+
     /// Writes the thread to disk. Nothing is written before anything has been said.
     fn save(&self, state: &State) {
         let Some(history) = state.session.history().filter(|h| !h.is_empty()) else {
@@ -777,7 +795,7 @@ impl Chat {
             title::first_ask(history),
         );
         let thread = SavedThread {
-            origin: vivianne_runtime::origin::Origin::default(),
+            origin: self.origin(state.session.thread_id()),
             id: state.session.thread_id().to_owned(),
             workspace: self.workspace.display().to_string(),
             title: name,

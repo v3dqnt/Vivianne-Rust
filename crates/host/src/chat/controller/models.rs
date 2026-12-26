@@ -14,7 +14,11 @@ const NO_SERVICES: &str = "Coding agents aren't available: the app's services di
 
 impl Chat {
     /// What can be picked, once it has been looked up.
-    pub fn set_models(&self, models: Vec<ModelChoice>) {
+    pub fn set_models(&self, mut models: Vec<ModelChoice>) {
+        // A coding agent brings its own tools: it is never the Superbot.
+        if crate::superbot::is_folder(&self.workspace) {
+            models.retain(|model| !model.is_agent());
+        }
         let mut state = self.lock();
         state.models = models;
         Self::fit_context(&state);

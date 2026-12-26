@@ -167,6 +167,10 @@ impl Session {
     /// The file access mode in force; none for a coding agent, which nothing here holds to one.
     #[must_use]
     pub fn sandbox(&self) -> Option<SandboxMode> {
+        // The Superbot has no file tool for a mode to hold.
+        if crate::superbot::is_folder(&self.folder) {
+            return None;
+        }
         match &self.engine {
             Engine::Own(agent) => Some(agent.sandbox()),
             Engine::Harness { .. } => None,

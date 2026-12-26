@@ -189,11 +189,52 @@ impl App {
         let saved =
             vivianne_runtime::store::load(id).ok_or_else(|| format!("no saved thread: {id}"))?;
         origins::seen(id);
-        let own = PathBuf::from(&saved.workspace);
-        let chat = self.add(&if own.is_dir() { own } else { self.workspace() })?;
+        let chat = self.add(&self.folder_of(&saved)?)?;
         chat.start_in(origins::start_mode());
         chat.restore(saved);
         self.tell(AppUpdate::Lists);
+        Ok(chat)
+    }
+
+    /// The folder a saved thread is opened in. A conversation with the Superbot, and work it handed over, is opened
+    /// in its own folder and never in a project, where the coding agent would answer it.
+    fn folder_of(&self, saved: &vivianne_runtime::store::SavedThread) -> Result<PathBuf, String> {
+        let origin = saved.origin.clone().read(&saved.provider, &saved.model);
+        let own = if origin.bot {
+            crate::superbot::folder()
+        } else {
+            PathBuf::from(&saved.workspace)
+        };
+        if crate::superbot::owns(&own) {
+            std::fs::create_dir_all(&own).map_err(|e| e.to_string())?;
+        }
+        Ok(if own.is_dir() { own } else { self.workspace() })
+    }
+
+    /// A conversation with the Superbot: the saved one with this id, or else one nothing has been said in yet.
+    ///
+    /// # Errors
+    /// When there is no such thread, or no model is set up.
+    pub fn open_superbot(&self, id: Option<&str>) -> Result<Arc<Chat>, String> {
+        let folder = crate::superbot::folder();
+        if let Some(id) = id {
+            let chat = self.open_saved(id)?;
+            return if chat.workspace() == folder {
+                Ok(chat)
+            } else {
+                Err("That is not a conversation with your Superbot.".to_owned())
+            };
+        }
+        let unused = self
+            .open_chats()
+            .into_iter()
+            .find(|chat| chat.workspace() == folder && chat.is_empty());
+        if let Some(chat) = unused {
+            return Ok(chat);
+        }
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let chat = self.add(&folder)?;
+        chat.start_in(origins::start_mode());
         Ok(chat)
     }
 
@@ -216,7 +257,8 @@ impl App {
     /// When `folder` is not a folder.
     pub fn browse(&self, folder: &Path) -> Result<(), String> {
         must_be_folder(folder)?;
-        if self.workspace() == folder {
+        // The Superbot's folders are no project: their threads are shown from where the window is.
+        if self.workspace() == folder || crate::superbot::owns(folder) {
             return Ok(());
         }
         arrive(folder);

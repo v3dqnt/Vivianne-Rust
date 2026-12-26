@@ -42,11 +42,22 @@ pub struct Origin {
     /// Its last run failed and nobody has looked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub failed: bool,
+    /// A conversation with their Superbot: in no project, and only ever answered by the Superbot.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bot: bool,
 }
 
 impl Origin {
     #[must_use]
     pub fn is_plain(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The origin of a thread answered by `model` of `provider`. The phone saves its conversations as Sarvam's with no
+    /// model, and does not keep the mark, so that is one too.
+    #[must_use]
+    pub fn read(mut self, provider: &str, model: &str) -> Self {
+        self.bot |= provider == "sarvam" && model.is_empty();
+        self
     }
 }

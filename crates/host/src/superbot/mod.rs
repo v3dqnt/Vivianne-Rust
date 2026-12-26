@@ -34,6 +34,12 @@ pub fn is_folder(folder_of_a_thread: &Path) -> bool {
     folder_of_a_thread == folder()
 }
 
+/// Whether a folder is the Superbot's own, for its conversations or its work: none of them is a project.
+#[must_use]
+pub fn owns(folder_of_a_thread: &Path) -> bool {
+    is_folder(folder_of_a_thread) || is_job(folder_of_a_thread)
+}
+
 /// Where the work the Superbot hands to this computer is done, when it belongs to no project: a folder for each.
 #[must_use]
 pub fn jobs() -> PathBuf {
