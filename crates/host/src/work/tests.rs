@@ -617,3 +617,5 @@ fn work_from_a_new_phone_waits_and_starts_once_it_is_allowed_on_the_computer() {
     allowing.join().unwrap();
     assert_eq!(service.0.lock().unwrap().ends[0]["status"], "done");
 }
+
+mod kinds;

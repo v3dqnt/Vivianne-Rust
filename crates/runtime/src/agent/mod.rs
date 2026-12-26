@@ -132,6 +132,10 @@ pub struct Agent {
     asking: Mutex<HashMap<String, oneshot::Sender<bool>>>,
     gate: Option<std::sync::Arc<dyn Gate>>,
     delegated: std::sync::atomic::AtomicBool,
+    /// A delegated job that also asks for what such a job would do unasked.
+    asks_all: std::sync::atomic::AtomicBool,
+    /// The folder a job of its own is held to (`vivianne_core::held`).
+    held_to: Option<std::path::PathBuf>,
     each_time: Mutex<std::collections::HashSet<String>>,
     /// Where the `ask` tool's questions wait for the person; `None` when nobody can be asked.
     questions: Option<vivianne_interaction::Broker>,

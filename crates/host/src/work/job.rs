@@ -333,7 +333,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                 {
                     return Err("That conversation is not in that project.".to_owned());
                 }
-                Ok((saved, super::home()?.join("jobs").join(&order.chat)))
+                Ok((saved, offer::own_folder(&order)?))
             });
         let (saved, own_folder) = match found {
             Ok(found) => found,
@@ -350,6 +350,9 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             }
             None => own_folder,
         };
+        if let Err(why) = offer::can_keep(&order, &folder) {
+            return End::Failed(why);
+        }
         let order = &order;
         for dir in [&inside, &out] {
             if let Err(why) = std::fs::create_dir_all(dir) {
@@ -376,6 +379,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         let own = order.seat != acp::PROVIDER;
         let mut telling =
             Telling::new(said, &order.id, folder.clone(), own.then(|| access.clone()));
+        telling.refuses = !own && order.mode == Some(Mode::Plan);
         if own && !held {
             telling.note(
                 "open",
@@ -475,10 +479,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                 .map_err(|e| e.to_string())??;
             Session::new(agent, runtime, at)
         };
-        session.set_mode(Mode::Ask);
-        if let Some(agent) = session.agent() {
-            agent.set_delegated();
-        }
+        offer::hold(&mut session, order.mode);
         Ok(session)
     }
 

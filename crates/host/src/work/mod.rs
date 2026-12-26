@@ -87,7 +87,7 @@ pub(crate) fn computer_name() -> String {
 }
 
 /// What the phone's picker shows: one entry for each provider with a key, then the coding agents.
-fn seats_of(choices: &[ModelChoice], ready: &[String]) -> Vec<Seat> {
+fn seats_of(choices: &[ModelChoice], ready: &[String], confined: bool) -> Vec<Seat> {
     let mut seats: Vec<Seat> = Vec::new();
     for choice in choices {
         if choice.is_agent() && !ready.contains(&choice.id) {
@@ -112,13 +112,16 @@ fn seats_of(choices: &[ModelChoice], ready: &[String]) -> Vec<Seat> {
                     name: m.name.clone(),
                     children: Vec::new(),
                     thinking: Vec::new(),
+                    modes: None,
                 })
                 .collect(),
             thinking: offer::levels(!choice.is_agent()),
+            modes: choice.is_agent().then(|| offer::agent_modes(&choice.id)),
         };
         match seats.iter_mut().find(|s| s.id == choice.provider) {
             Some(seat) => seat.models.push(model),
             None => seats.push(Seat {
+                modes: Some(offer::seat_modes(choice.is_agent(), confined)),
                 id: choice.provider.clone(),
                 name,
                 kind: kind.to_owned(),
@@ -136,7 +139,10 @@ async fn seats() -> Vec<Seat> {
         .filter(|a| a.available && !a.needs_setup())
         .map(|a| a.id)
         .collect();
-    seats_of(&choices, &ready)
+    let confined = tokio::task::spawn_blocking(vivianne_tools::confinement::enforceable)
+        .await
+        .unwrap_or(false);
+    seats_of(&choices, &ready, confined)
 }
 
 /// How a worker runs.

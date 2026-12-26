@@ -9,6 +9,7 @@ pub mod council;
 pub mod debuglog;
 pub mod delegated;
 pub mod guarded;
+pub mod held;
 pub mod unattended;
 
 use serde::{Deserialize, Serialize};

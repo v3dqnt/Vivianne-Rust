@@ -68,6 +68,11 @@ impl Agent {
         self.delegated.store(true, Ordering::Relaxed);
     }
 
+    /// With [`Self::set_delegated`]: nothing is changed or run unasked, not even what the closed list would let.
+    pub fn set_asks_all(&self) {
+        self.asks_all.store(true, Ordering::Relaxed);
+    }
+
     /// `invalid arguments: …` when the model's arguments do not fit the tool's parameter schema. A tool of a connected
     /// MCP server is left to that server, and a tool this box does not know is answered as unknown later.
     pub(super) fn invalid_arguments(&self, call: &ToolCall) -> Option<String> {
@@ -225,12 +230,17 @@ impl Agent {
         let delegated = self.delegated.load(Ordering::Relaxed);
         let flagged = delegated && self.hazardous(call).await;
         let granted = delegated
+            && !self.asks_all.load(Ordering::Relaxed)
             && vivianne_core::delegated::runs_unasked(
                 &call.name,
                 &call.args,
                 self.tools.confinement().is_confined(),
             );
-        if guarded || vivianne_core::delegated::asks_every_time(&call.name, &call.args) {
+        let strays = self.held_to.as_ref().is_some_and(|folder| {
+            let cwd = self.tools.working_directory().get();
+            vivianne_core::held::strays(&call.name, &call.args, folder, &cwd)
+        });
+        if guarded || strays || vivianne_core::delegated::asks_every_time(&call.name, &call.args) {
             self.each_time(&call.id);
         }
         // Under a policy of the caller's own: `Some` says it decided, and holds why the call is not run.
@@ -299,6 +309,7 @@ impl Agent {
             || matches!(asked, Ok(Some(_)))
                 || changes_what_runs(call, &self.tools.working_directory().get())
                 || flagged
+                || strays
                 || !delegated && self.hazardous(call).await)
             && !self.approved(call, events).await
         {

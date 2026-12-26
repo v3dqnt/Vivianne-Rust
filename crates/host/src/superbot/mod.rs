@@ -31,6 +31,20 @@ pub fn is_folder(folder_of_a_thread: &Path) -> bool {
     folder_of_a_thread == folder()
 }
 
+/// Where the work the Superbot hands to this computer is done, when it belongs to no project: a folder for each.
+#[must_use]
+pub fn jobs() -> PathBuf {
+    let home = vivianne_ai::paths::viv_home().unwrap_or_default();
+    home.join("superbot").join("jobs-superbot")
+}
+
+/// Whether a conversation in this folder is such work: shown in the Superbot's section, and in no project.
+#[must_use]
+pub fn is_job(folder_of_a_thread: &Path) -> bool {
+    let jobs = jobs();
+    folder_of_a_thread != jobs && folder_of_a_thread.starts_with(jobs)
+}
+
 pub(crate) fn agent(provider: Arc<dyn Provider>, model: &str, at: &Path) -> Agent {
     let root = at.display().to_string();
     let policy = Arc::new(policy::Policy::default());

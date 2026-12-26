@@ -2,12 +2,15 @@
 //! that chose among them gets.
 
 use super::telling::Telling;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use vivianne_runtime::origin::{Pull, PullState};
 use vivianne_runtime::review::store::opened_by_threads;
 
 use vivianne_core::{Mode, Thinking};
-use vivianne_projects::jobs::{Folder, LEVELS, MOST_PROJECTS, Order, Place, WORKER_TAKES};
+use vivianne_providers::acp;
+
+use crate::chat::session::Session;
+use vivianne_projects::jobs::{Folder, Kind, LEVELS, MOST_PROJECTS, Order, Place, WORKER_TAKES};
 use vivianne_runtime::origin::{By, Origin};
 use vivianne_runtime::store::{self, SavedThread};
 
@@ -63,10 +66,75 @@ pub(super) fn placed(order: &Order, cloud: bool) -> Result<(), String> {
     match order.place {
         Some(Place::Cloud) if !cloud => Err("It was to be done in the cloud.".to_owned()),
         Some(Place::Pc) if cloud => Err("It was to be done on your computer.".to_owned()),
+        _ if order.kind == Some(Kind::Superbot)
+            && (order.project.is_some() || order.thread.is_some()) =>
+        {
+            Err("Work for the Superbot section belongs to no project.".to_owned())
+        }
         _ if cloud && order.project.is_some() => {
             Err("A cloud machine does not have that project.".to_owned())
         }
         _ => Ok(()),
+    }
+}
+
+/// The modes a coding agent can be held to. These two are put in a mode of their own that asks, or only looks, and
+/// what they ask is answered here; any other may change things without a word.
+pub(super) fn agent_modes(agent: &str) -> Vec<String> {
+    if ["claude-acp", "codex-acp"].contains(&agent) {
+        vec!["ask".to_owned(), "plan".to_owned()]
+    } else {
+        Vec::new()
+    }
+}
+
+/// The modes of a whole seat. `auto` needs commands and edits held to the folder.
+pub(super) fn seat_modes(agents: bool, confined: bool) -> Vec<String> {
+    let mut modes = vec!["ask", "plan"];
+    if confined && !agents {
+        modes.insert(0, "auto");
+    }
+    modes.into_iter().map(str::to_owned).collect()
+}
+
+/// The job's own folder. The Superbot's work has its own place, which is what marks it.
+pub(super) fn own_folder(order: &Order) -> Result<PathBuf, String> {
+    Ok(match order.kind {
+        Some(Kind::Superbot) => crate::superbot::jobs(),
+        _ => super::home()?.join("jobs"),
+    }
+    .join(&order.chat))
+}
+
+/// Refuses what could not be held to: judged by the conversation's folder and model, which may not be the order's.
+pub(super) fn can_keep(order: &Order, folder: &Path) -> Result<(), String> {
+    if order.seat != acp::PROVIDER {
+        return Ok(());
+    }
+    // A coding agent reads where it likes without asking.
+    if crate::superbot::is_job(folder) {
+        return Err(
+            "The Superbot's work is done with Vivianne's own agent: pick a model.".to_owned(),
+        );
+    }
+    let name = order.mode.map(|mode| mode.label().to_lowercase());
+    match name {
+        Some(name) if !agent_modes(&order.model).contains(&name) => {
+            Err(format!("That coding agent cannot be held to {name} mode."))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Puts the job's agent in its mode. A mode only narrows: `auto` is the closed list, never the app's Auto.
+pub(super) fn hold(session: &mut Session, mode: Option<Mode>) {
+    let plan = mode == Some(Mode::Plan);
+    session.set_mode(if plan { Mode::Plan } else { Mode::Ask });
+    if let Some(agent) = session.agent() {
+        agent.set_delegated();
+        if mode == Some(Mode::Ask) {
+            agent.set_asks_all();
+        }
     }
 }
 

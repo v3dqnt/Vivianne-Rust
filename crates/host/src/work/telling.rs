@@ -70,6 +70,8 @@ pub(super) struct Telling {
     always: HashSet<String>,
     /// Questions a yes for the whole job must not cover, by the run's own id.
     once_only: HashSet<String>,
+    /// Every question is answered no, unasked.
+    pub refuses: bool,
 }
 
 fn cut(text: &str, most: usize) -> String {
@@ -110,6 +112,7 @@ impl Telling {
             open: BTreeMap::new(),
             always: HashSet::new(),
             once_only: HashSet::new(),
+            refuses: false,
         }
     }
 
@@ -138,6 +141,15 @@ impl Telling {
         }
         match event {
             AgentEvent::Approval { id, title } => self.ask(id, title, wanted),
+            // A plan sent as a card is what a plan job is for: the reply only mentions it.
+            AgentEvent::ToolStart { id, name, args } if name == "present_plan" => {
+                if let Some(plan) = args["plan"].as_str() {
+                    for (n, piece) in pieces(plan.trim(), PASSAGE).into_iter().enumerate() {
+                        self.say(format!("plan:{id}:{n}"), "text", json!({ "text": piece }));
+                    }
+                }
+                None
+            }
             // Told when it is over, since its line says what it did.
             AgentEvent::ToolEnd { is_error, .. } => {
                 if let Change::Updated(at) = change
@@ -260,6 +272,9 @@ impl Telling {
     }
 
     fn ask(&mut self, id: &str, title: &str, wanted: Option<ToolInfo>) -> Option<(String, bool)> {
+        if self.refuses {
+            return Some((id.to_owned(), false));
+        }
         // A coding agent says what it wants; ours was judged by its own loop.
         let outward = self.access.is_none()
             && wanted.as_ref().is_some_and(|tool| {

@@ -176,6 +176,15 @@ impl Toolbox {
         }
     }
 
+    /// Takes away the connected MCP servers' tools and the ones named: neither offered nor callable.
+    pub fn keep_apart(&mut self, names: &[&str]) {
+        self.mcp = false;
+        let never: Condition = std::sync::Arc::new(|_| false);
+        for name in names {
+            self.conditions.insert((*name).to_owned(), never.clone());
+        }
+    }
+
     #[must_use]
     pub fn on_demand(&self) -> &on_demand::OnDemand {
         &self.on_demand
