@@ -44,11 +44,18 @@ function Device({ icon, on }: { icon: IconName; on?: boolean }) {
   )
 }
 
-function standing({ works, state, doing }: Page['computer']): string {
+function standing({ works, state, doing }: Page['computer'], phones: Page['phones']): string {
   if (!works) return 'Your phone shows it as offline and cannot send it work'
   if (state === 'away') return 'The service does not answer. Trying again.'
   if (state === 'connecting') return 'Connecting'
-  return doing ? `Working on “${doing}” from your phone` : 'Online. Send it work from your phone.'
+  if (doing) return `Working on “${doing}” from your phone`
+  return phones.length > 0 && !phones.some(phone => phone.allowed) ? 'Online. Allow your phone below to send it work.' : 'Online. Send it work from your phone.'
+}
+
+/** A phone's line. The name is what the phone calls itself, so when it signed in is said too before it is allowed. */
+export function phoneSays({ allowed, wants, since }: Page['phones'][number]): string {
+  if (allowed) return `Signed in ${ago(since)}`
+  return `${wants ? `Wants to start “${wants}”` : 'Cannot start work here yet'}. Signed in ${ago(since)}. Allow it only if it is yours.`
 }
 
 export function DevicesPage({ api }: PageProps) {
@@ -67,7 +74,7 @@ function Devices({ api, who }: { api: PageProps['api']; who: string | null }) {
               <Item
                 mark={<Device icon="monitor" on={computer.works && computer.state === 'online'} />}
                 title={computer.name}
-                detail={standing(computer)}
+                detail={standing(computer, phones)}
               />
               <Item title="Take work from my phone" detail="What it needs to ask, it asks on your phone and here" end={
                 <Switch testId="phone-work" label="Take work from my phone" on={computer.works} onChange={on => void of.run('Saving', () => api.devices.setWorks(on))} />
@@ -83,15 +90,18 @@ function Devices({ api, who }: { api: PageProps['api']; who: string | null }) {
                 }
               />
             </Section>
-            <Section title="Phones" note="Anyone signed in to your account on a phone can send work here">
-              {phones.map(phone => (
+            <Section title="Phones" note="A phone can send work here once you allow it">
+              {[...phones].sort((a, b) => Number(a.allowed) - Number(b.allowed)).map(phone => (
                 <Item
                   key={phone.id}
                   mark={<Device icon="phone" />}
                   title={phone.name}
-                  detail={`Signed in ${ago(phone.since)}`}
+                  detail={phoneSays(phone)}
                   end={
-                    <PressButton testId={`remove-${phone.id}`} kind="quiet" onPress={() => confirm.ask({ title: `Remove ${phone.name}?`, detail: 'Your computers will take no more work from it. To use it again, sign out and in on that phone.', yes: 'Remove', go: () => void of.run('Removing', () => api.devices.remove(phone.id)) })}>Remove</PressButton>
+                    <>
+                      {!phone.allowed && <PressButton testId={`allow-${phone.id}`} kind="primary" label={`Allow ${phone.name}`} onPress={() => void of.run('Allowing', () => api.devices.allow(phone.id))}>Allow</PressButton>}
+                      <PressButton testId={`remove-${phone.id}`} kind="quiet" onPress={() => confirm.ask({ title: `Remove ${phone.name}?`, detail: 'Your computers will take no more work from it. To use it again, sign out and in on that phone.', yes: 'Remove', go: () => void of.run('Removing', () => api.devices.remove(phone.id)) })}>Remove</PressButton>
+                    </>
                   }
                 />
               ))}
