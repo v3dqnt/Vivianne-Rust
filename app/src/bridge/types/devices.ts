@@ -19,8 +19,15 @@ export interface DevicesPage {
     /** Why the last try failed. */
     problem: string | null
   }
-  /** Newest first. */
-  phones: { id: string; name: string; since: number }[]
+  /** Newest first. A phone starts nothing here until it is `allowed`, on this computer. */
+  phones: {
+    id: string
+    name: string
+    since: number
+    allowed: boolean
+    /** What it tried to start before it was allowed, by its title. It starts once the phone is allowed. */
+    wants: string | null
+  }[]
   /** The person's others, not this one; the ones that are on come first. `seen` is in milliseconds. */
   others: { id: string; name: string; cloud: boolean; live: boolean; seen: number }[]
 }

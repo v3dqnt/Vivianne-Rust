@@ -1,5 +1,6 @@
 // The settings pages.
 import type { Appearance, FileAccess, GithubDevice, LayoutPage, Reliability, ToolProfile, UpdateStatus } from './types/settings'
+import type { Mode } from './types/chat'
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { SkillRow } from './types/skills'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
@@ -23,6 +24,7 @@ export const settings = {
   restoreArchivedThread: async (id: string) => void (await native.restoreArchivedThread(id)),
   setEconomyTools: async (on: boolean) => void (await native.setEconomyTools(on)),
   setToolProfile: async (profile: ToolProfile) => void (await native.setToolProfile(profile)),
+  setStartMode: async (mode: Mode) => void (await native.setStartMode(mode)),
   setReflectOnUse: async (on: boolean) => void (await native.setReflectOnUse(on)),
   setHivemind: async (on: boolean) => void (await native.setHivemind(on)),
   setHivemindModel: async (text: string) => void (await native.setHivemindModel(text)),
@@ -233,6 +235,7 @@ export const devices = {
   setSync: async (on: boolean) => void (await native.setSync(on)),
   syncNow: (): Promise<string> => native.syncNow(),
   remove: async (phone: string) => void (await native.removePhone(phone)),
+  allow: async (phone: string) => void (await native.allowPhone(phone)),
 }
 
 export const superbot = {

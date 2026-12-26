@@ -100,6 +100,7 @@ export const native = require(nativeFile('vivianne.node')) as {
   setReflectOnUse(on: boolean): Promise<string>
   setEconomyTools(on: boolean): Promise<string>
   setToolProfile(profile: string): Promise<string>
+  setStartMode(mode: string): Promise<string>
   setHivemind(on: boolean): Promise<string>
   setHivemindModel(text: string): Promise<string>
   exportHivemind(): string
@@ -184,6 +185,7 @@ export const native = require(nativeFile('vivianne.node')) as {
   setSync(on: boolean): Promise<string>
   syncNow(): Promise<string>
   removePhone(id: string): Promise<string>
+  allowPhone(id: string): Promise<string>
   superbotPage(): Promise<string>
   /** Opens one of the bot's conversations, or a new one, as a thread this window can show. Answers the thread's id. */
   superbotOpen(id: string | null): Promise<string>

@@ -1,4 +1,4 @@
-// Reliability: what to do when a model fails, limits, and what new conversations may write.
+// Reliability: how new conversations start, what to do when a model fails, limits, and what they may write.
 import { useState } from 'react'
 import { PressButton } from '../../../ui/button'
 import { Choice, Keep, Switch, useConfirm } from '../../../ui/controls'
@@ -9,12 +9,18 @@ import { Text } from '../../../ui/text'
 import type { PageProps } from '../backend'
 import { FailureRules } from './FailureRules'
 import { Group } from '../Group'
-import type { ToolProfile } from '../../../bridge'
+import type { Mode, ToolProfile } from '../../../bridge'
 
 const PROFILE_HINT: Record<ToolProfile, string> = {
   lean: 'The shell, a few essentials and a short prompt; the model decides how to work. Best with the strongest models; weaker ones tend to do worse. Takes effect in new conversations.',
   standard: 'The tools most work needs. The rest open by group when the agent asks. Takes effect in new conversations.',
   full: 'Every tool in every request. Takes effect in new conversations.',
+}
+
+const START_HINT: Record<Mode, string> = {
+  auto: 'It works without asking. Work sent from your phone still asks before anything risky.',
+  ask: 'You approve each change and command.',
+  plan: 'It only looks, and shows you a plan first.',
 }
 
 export function ReliabilityPage({ api }: PageProps) {
@@ -27,6 +33,13 @@ export function ReliabilityPage({ api }: PageProps) {
       <Read of={of}>
         {page => (
           <>
+            {page.startMode && (
+              <Group title="New conversations" hint="How much the agent asks. You can change it in each conversation.">
+                <Line label="Start in" hint={START_HINT[page.startMode]}>
+                  <Choice testId="start-mode" value={page.startMode} onPick={id => void of.run('Saving', () => api.settings.setStartMode(id))} options={[{ id: 'auto', label: 'Auto' }, { id: 'ask', label: 'Ask' }, { id: 'plan', label: 'Plan' }]} />
+                </Line>
+              </Group>
+            )}
             <FailureRules page={page} api={api} run={(what, work) => of.run(what, work)} />
             <Group title="Watch" hint="Cheap models check the agent's work as it goes and nudge it.">
               <Line label="Watch the agent" hint="Asks the agent to prove what it says is done, to stop repeating a failing step, to put back tests it weakened, and to get back to your request when it drifts. Drift checks use your helper model; the rest uses Jev or Laya when you have them, else simple rules. Takes effect in new conversations.">

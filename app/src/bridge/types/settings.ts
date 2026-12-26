@@ -1,4 +1,5 @@
 // What the Settings pages show. Kept by hand beside `crates/host/src/settings`.
+import type { Mode } from './chat'
 
 /** The code GitHub's device sign-in has the person enter. */
 export interface GithubDevice {
@@ -45,6 +46,8 @@ export interface Reliability {
   reflectOnUse: boolean
   economyTools: boolean
   toolProfile: ToolProfile
+  /** How a conversation the person or Superbot starts here asks. Older ones keep theirs. */
+  startMode?: Mode
   archiveOldThreads: boolean
   archived: { id: string; title: string; daysLeft: number }[]
   tuningModel: string

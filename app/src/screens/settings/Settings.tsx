@@ -54,7 +54,7 @@ export const PAGES: SettingsPage[] = [
   { id: 'layout', title: 'Layout & shortcuts', icon: 'dashboard', page: LayoutPage, about: 'Where things sit, and the keys for them.' },
   { id: 'providers', title: 'Providers', icon: 'explore', section: 'Agents', page: ProvidersPage, about: 'Where models come from, and their keys.' },
   { id: 'local', title: 'Local models', icon: 'frame', section: 'Agents', page: LocalPage, about: 'Run models on this computer instead of a provider.' },
-  { id: 'reliability', title: 'Reliability', icon: 'heart', section: 'Agents', page: ReliabilityPage, about: 'What happens when a model fails.' },
+  { id: 'reliability', title: 'Reliability', icon: 'heart', section: 'Agents', page: ReliabilityPage, about: 'How much new conversations ask, and what happens when a model fails.' },
   { id: 'advisors', title: 'Advisor & council', icon: 'pair', section: 'Agents', page: AdvisorsPage, about: 'Second opinions from a stronger model or a panel.' },
   { id: 'memory', title: 'Memory', icon: 'bookOpen', section: 'Agents', page: MemoryPage, about: 'What is kept between conversations.' },
   { id: 'skills', title: 'Skills', icon: 'star', section: 'Agents', page: SkillsPage, about: 'Instructions the agent loads when needed.' },

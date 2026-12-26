@@ -12,7 +12,7 @@ const full: DevicesPage = {
   account: 'Asha',
   computer: { name: 'ASHA-LAPTOP', works: true, state: 'online', doing: 'Fix the invoice export' },
   sync: { on: true, last: now - 90_000, problem: null },
-  phones: [{ id: 'p1', name: 'Galaxy M34', since: now - 2 * 86_400_000 }],
+  phones: [{ id: 'p1', name: 'Galaxy M34', since: now - 2 * 86_400_000, allowed: true, wants: null }, { id: 'p2', name: 'Pixel 9', since: now - 4 * 60_000, allowed: false, wants: 'Fix the login page' }],
   others: [
     { id: 'a', name: 'STUDIO-PC', cloud: false, live: true, seen: now },
     { id: 'b', name: 'OLD-DESKTOP', cloud: false, live: false, seen: now - 3 * 3_600_000 },
@@ -27,7 +27,7 @@ for (const [name, page, width] of [['full', full, 1180], ['bare', bare, 1180], [
     const api = {
       ...backend,
       explore: () => ({ run: async () => ({ account, problem: null }) }),
-      devices: { page: async () => page, setWorks: async () => {}, setSync: async () => {}, syncNow: async () => '', remove: async () => {} },
+      devices: { page: async () => page, setWorks: async () => {}, setSync: async () => {}, syncNow: async () => '', remove: async () => {}, allow: async () => {} },
     } as unknown as typeof backend
     const screen = await mount(<Settings folder={process.cwd()} api={api} at="devices" />, width, 820)
     await screen.shows('This computer')
