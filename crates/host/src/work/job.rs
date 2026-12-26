@@ -279,7 +279,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         let own_model = order.thread.is_none() || order.switch_model;
         let found = offer::placed(&order, self.cloud)
             // Picked to be made: beside the person's other projects, now that the order may be done.
-            .and_then(|()| super::new_project::make(&mut order, &self.worker))
+            .and_then(|()| super::new_project::make(&mut order, &self.worker, &self.name))
             .map(|made| {
                 if let Some(name) = made {
                     let body =

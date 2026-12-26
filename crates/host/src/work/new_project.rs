@@ -74,7 +74,11 @@ pub(super) fn offered<'a>(projects: impl Iterator<Item = &'a Path>, name: &str) 
 }
 
 /// Makes the project an order picked, and points the order at it. Its name, or `None` when the order picked no new one.
-pub(super) fn make(order: &mut Order, worker: &str) -> Result<Option<String>, String> {
+pub(super) fn make(
+    order: &mut Order,
+    worker: &str,
+    computer: &str,
+) -> Result<Option<String>, String> {
     let picked = order.project.as_deref().and_then(|p| p.strip_prefix(NEW));
     let Some(asked) = picked.map(str::to_owned) else {
         return Ok(None);
@@ -85,6 +89,11 @@ pub(super) fn make(order: &mut Order, worker: &str) -> Result<Option<String>, St
     let all = offer::projects(worker);
     let parent = beside(all.iter().map(|(_, path)| path.as_path()))
         .ok_or_else(|| "There is no project here to put a new one beside.".to_owned())?;
+    // What would refuse the job anyway is asked first, so that a refused one leaves no empty project behind. The new
+    // folder is not the Superbot's, so how commands are held makes no difference to it.
+    let keyed = order.seat != "sarvam" || vivianne_providers::env::key_for("sarvam").is_some();
+    offer::can_keep(order, &parent, false, computer)
+        .and_then(|()| offer::no_key(order, &parent, computer, keyed))?;
     for name in free(&parent, &asked) {
         let folder = parent.join(&name);
         match std::fs::create_dir(&folder) {
@@ -142,7 +151,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(
-            make(&mut order, "w").unwrap().as_deref(),
+            make(&mut order, "w", "PC").unwrap().as_deref(),
             Some("snake-game-2")
         );
         assert!(under.join("snake-game-2").is_dir());
@@ -153,7 +162,13 @@ mod tests {
         let made = offer::folder_of(&order, "w").unwrap();
         assert_eq!(made, Some(under.join("snake-game-2")));
 
+        // A job that would be refused makes nothing.
+        order.project = Some("new-calculator".to_owned());
+        order.seat = vivianne_providers::acp::PROVIDER.to_owned();
+        order.mode = Some(vivianne_core::Mode::Plan);
+        assert!(make(&mut order, "w", "PC").is_err() && !under.join("calculator").exists());
+
         order.project = Some("new-../x".to_owned());
-        assert!(make(&mut order, "w").is_err());
+        assert!(make(&mut order, "w", "PC").is_err());
     }
 }
