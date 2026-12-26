@@ -215,3 +215,35 @@ fn a_conversation_with_the_superbot_is_never_in_a_project() {
     );
     assert!(app.open_superbot(Some(&first.thread_id())).is_ok());
 }
+
+#[test]
+fn a_test_run_with_the_settings_wrong_speaks_to_no_service() {
+    use vivianne_hub_client::{Http, config};
+    if !in_own_home() {
+        return;
+    }
+    assert!(vivianne_ai::ai::keychain_store::offline());
+    // The mistake that reached a real account: the address was written where nothing reads it.
+    let wrong = home().unwrap().parent().unwrap().join("settings.json");
+    std::fs::write(
+        &wrong,
+        json!({ config::SETTING: "http://127.0.0.1:1" }).to_string(),
+    )
+    .unwrap();
+    assert_eq!(config::address().as_deref(), Some(config::DEFAULT_ADDRESS));
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        // Refused before a sign-in is looked for, and before there is anything to send with.
+        let why = crate::sync::client().await.err().unwrap();
+        assert!(why.contains("test run"), "{why}");
+        assert!(config::token(config::DEFAULT_ADDRESS).await.is_err());
+    });
+    for outside in [
+        config::DEFAULT_ADDRESS,
+        "https://example.com",
+        "http://localhost:1",
+    ] {
+        assert!(Http::new(outside).is_err(), "{outside}");
+    }
+    assert!(Http::new("http://127.0.0.1:1").is_ok());
+}

@@ -29,6 +29,26 @@ const USAGE_EVERY: Duration = Duration::from_secs(60 * 60);
 /// A moment after a reply ends, so a queued message going out right behind it is not raced.
 const AFTER_A_REPLY: Duration = Duration::from_secs(5);
 
+/// When conversations were last compared, in milliseconds, and why the last try failed.
+static LAST: std::sync::Mutex<(Option<u64>, Option<String>)> = std::sync::Mutex::new((None, None));
+
+#[must_use]
+pub(crate) fn last() -> (Option<u64>, Option<String>) {
+    LAST.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+fn note(problem: Option<&str>) {
+    let mut last = LAST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if problem.is_none() {
+        last.0 = Some(store::now().saturating_mul(1000));
+    }
+    last.1 = problem.map(str::to_owned);
+}
+
 static REPLY_SAVED: LazyLock<Notify> = LazyLock::new(Notify::new);
 
 /// A chat saved a finished reply: it is sent shortly.
@@ -290,6 +310,8 @@ pub async fn client() -> Result<Client<Http>, String> {
     // A service on this machine, for trying things out, may be given its token directly. A hosted one may not: a
     // token in the environment would be in reach of every command the agent runs.
     let local = address.starts_with("http://");
+    // A test run stops here for any address but this machine's, before a sign-in is looked for.
+    config::may_reach(&address)?;
     let token = match std::env::var("VIV_HUB_TOKEN") {
         Ok(token) if local => Some(token),
         _ => config::token(&address).await?,
@@ -326,6 +348,7 @@ pub async fn sync_now(
     let mut done = client.sync(&threads, &mut state, all).await;
     // What did go through is remembered even when the rest failed.
     state.save(&path)?;
+    note(done.as_ref().err().map(ToString::to_string).as_deref());
     if let (Ok(report), true) = (&mut done, switch.memory) {
         for part in Part::ALL {
             match client.sync_memory(&Shared(part)).await {

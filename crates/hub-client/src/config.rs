@@ -42,6 +42,22 @@ pub fn check_address(text: &str) -> Result<String, String> {
     Ok(url.as_str().trim_end_matches('/').to_owned())
 }
 
+/// In a test run nothing but a service on this machine is ever spoken to, whatever the settings say.
+///
+/// # Errors
+/// This is a test run and the address is elsewhere.
+pub fn may_reach(address: &str) -> Result<(), String> {
+    if !vivianne_ai::ai::keychain_store::offline() {
+        return Ok(());
+    }
+    let url = reqwest::Url::parse(address).map_err(|e| e.to_string())?;
+    if url.host_str() == Some("127.0.0.1") {
+        Ok(())
+    } else {
+        Err("This is a test run: only a service at 127.0.0.1 is spoken to.".to_owned())
+    }
+}
+
 /// The saved address, or the hosted service when none is saved. `None` when what was saved may not be used: it is
 /// not quietly replaced by another service.
 #[must_use]
@@ -74,9 +90,12 @@ fn entry(address: &str) -> String {
 /// # Errors
 /// Neither has one and the keychain cannot be read.
 pub async fn token(address: &str) -> Result<Option<String>, String> {
+    may_reach(address)?;
     let kept = KeychainCredentialStore::new().read(&entry(address)).await;
     let found = match kept {
         Ok(Some(found)) => Some(found),
+        // A test run has its own store and no other.
+        other if vivianne_ai::ai::keychain_store::offline() => other?,
         other => match vivianne_ai::host::SavedCredentials::default()
             .read(&entry(address))
             .await?

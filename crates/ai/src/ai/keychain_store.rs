@@ -18,6 +18,27 @@ use super::auth::{Credential, CredentialStore, ModifyFuture};
 
 const SERVICE: &str = "vivianne";
 
+/// Set by whatever runs tests. Sign-ins and keys are then kept in this process's memory only.
+pub const OFFLINE: &str = "VIV_OFFLINE_SIGNINS";
+
+/// Whether this is a test run: the variable is set, or this is a test binary of cargo's (they live in `deps`). The
+/// system keychain is then never opened, and nothing falls back to it.
+#[must_use]
+pub fn offline() -> bool {
+    std::env::var_os(OFFLINE).is_some()
+        || std::env::current_exe()
+            .ok()
+            .is_some_and(|exe| exe.parent().is_some_and(|dir| dir.ends_with("deps")))
+}
+
+static MEMORY: std::sync::Mutex<Option<HashMap<String, String>>> = std::sync::Mutex::new(None);
+
+/// The store that stands in for the keychain in a test run.
+pub fn memory<R>(with: impl FnOnce(&mut HashMap<String, String>) -> R) -> R {
+    let mut kept = MEMORY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    with(kept.get_or_insert_default())
+}
+
 pub struct KeychainCredentialStore {
     /// Per-provider async mutex, same "serialize writes per provider id"
     /// contract the other `CredentialStore` impls already guarantee.
@@ -33,6 +54,9 @@ impl KeychainCredentialStore {
     /// (e.g. fails on a headless/CI environment with no keyring daemon) —
     /// callers use this to decide whether to fall back to the file store.
     pub fn is_available() -> bool {
+        if offline() {
+            return true;
+        }
         let probe = keyring::Entry::new(SERVICE, "__vivianne_probe__");
         match probe {
             Ok(entry) => {
@@ -56,6 +80,10 @@ impl KeychainCredentialStore {
     }
 
     fn read_sync(provider_id: &str) -> Result<Option<Credential>, String> {
+        if offline() {
+            let kept = memory(|all| all.get(provider_id).cloned());
+            return Ok(kept.and_then(|json| serde_json::from_str(&json).ok()));
+        }
         let entry = keyring::Entry::new(SERVICE, provider_id).map_err(|e| format!("keyring entry error: {e}"))?;
         match entry.get_password() {
             Ok(json) => serde_json::from_str(&json).map(Some).map_err(|e| format!("failed to parse stored credential: {e}")),
@@ -65,12 +93,21 @@ impl KeychainCredentialStore {
     }
 
     fn write_sync(provider_id: &str, cred: &Credential) -> Result<(), String> {
+        if offline() {
+            let json = serde_json::to_string(cred).map_err(|e| e.to_string())?;
+            memory(|all| all.insert(provider_id.to_owned(), json));
+            return Ok(());
+        }
         let entry = keyring::Entry::new(SERVICE, provider_id).map_err(|e| format!("keyring entry error: {e}"))?;
         let json = serde_json::to_string(cred).map_err(|e| format!("failed to serialize credential: {e}"))?;
         entry.set_password(&json).map_err(|e| format!("keyring write error: {e}"))
     }
 
     fn delete_sync(provider_id: &str) -> Result<(), String> {
+        if offline() {
+            memory(|all| all.remove(provider_id));
+            return Ok(());
+        }
         let entry = keyring::Entry::new(SERVICE, provider_id).map_err(|e| format!("keyring entry error: {e}"))?;
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),

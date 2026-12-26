@@ -23,6 +23,7 @@ impl Http {
     /// The address is not one a token may be sent to.
     pub fn new(address: &str) -> Result<Self, String> {
         let address = config::check_address(address)?;
+        config::may_reach(&address)?;
         let client = reqwest::Client::builder()
             .timeout(TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())

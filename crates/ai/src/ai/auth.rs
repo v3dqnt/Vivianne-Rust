@@ -661,6 +661,10 @@ impl KeychainPoolSecrets {
     }
 
     fn read_sync(provider_id: &str) -> Result<Vec<PooledCredential>, String> {
+        if super::keychain_store::offline() {
+            let kept = super::keychain_store::memory(|all| all.get(&Self::entry_name(provider_id)).cloned());
+            return Ok(kept.and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default());
+        }
         let entry = keyring::Entry::new("vivianne", &Self::entry_name(provider_id)).map_err(|e| format!("keyring entry error: {e}"))?;
         match entry.get_password() {
             Ok(json) => serde_json::from_str(&json).map_err(|e| format!("failed to parse stored key pool: {e}")),
@@ -670,6 +674,11 @@ impl KeychainPoolSecrets {
     }
 
     fn write_sync(provider_id: &str, entries: &[PooledCredential]) -> Result<(), String> {
+        if super::keychain_store::offline() {
+            let json = serde_json::to_string(entries).map_err(|e| e.to_string())?;
+            super::keychain_store::memory(|all| all.insert(Self::entry_name(provider_id), json));
+            return Ok(());
+        }
         let entry = keyring::Entry::new("vivianne", &Self::entry_name(provider_id)).map_err(|e| format!("keyring entry error: {e}"))?;
         if entries.is_empty() {
             return match entry.delete_credential() {

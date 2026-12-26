@@ -35,6 +35,7 @@ pub(super) fn in_own_home() -> bool {
         .args(["--exact", test, "--nocapture", "--include-ignored"])
         .env(CHILD, "1")
         .env("VIV_HOME", &home)
+        .env("VIV_OFFLINE_SIGNINS", "1")
         // For the window of one test. Nothing is asked of it.
         .env("VIV_PROVIDER", "openai")
         .env("VIV_MODEL", "none")
@@ -499,7 +500,7 @@ fn a_rented_machine_leaves_when_there_is_nothing_to_do() {
     setup.seats = Some(Vec::new());
     setup.leave_after = Some(Duration::from_millis(50));
     let given =
-        json!({ "worker": "w1", "token": "vivw_x", "address": "https://hub.test", "keys": {} });
+        json!({ "worker": "w1", "token": "vivw_x", "address": "http://127.0.0.1:1", "keys": {} });
     let client = Client::new(Service::default(), Some("t".to_owned()));
     let done = async {
         assert!(super::settle("{}").await.is_err());
