@@ -23,6 +23,7 @@ import { LayoutPage } from './pages/Layout'
 import { ModsPage, SkillsPage, VaultPage } from './pages/Library'
 import { LocalPage } from './pages/Local'
 import { MachinesPage } from './pages/Machines'
+import { DevicesPage } from './pages/Devices'
 import { MemoryPage } from './pages/Memory'
 import { ProvidersPage } from './pages/Providers'
 import { ReliabilityPage } from './pages/Reliability'
@@ -48,6 +49,7 @@ const NOT_YET = new Set(['local', 'mods', 'vault'])
 
 export const PAGES: SettingsPage[] = [
   { id: 'account', title: 'Account', icon: 'user', page: AccountPage, about: 'Your name and pictures.' },
+  { id: 'devices', title: 'Phone & devices', icon: 'phone', page: DevicesPage, about: 'Your phone, and the computers signed in to your account.' },
   { id: 'appearance', title: 'Appearance', icon: 'palette', page: AppearancePage, about: 'How Vivianne looks and reads.' },
   { id: 'layout', title: 'Layout & shortcuts', icon: 'dashboard', page: LayoutPage, about: 'Where things sit, and the keys for them.' },
   { id: 'providers', title: 'Providers', icon: 'explore', section: 'Agents', page: ProvidersPage, about: 'Where models come from, and their keys.' },

@@ -5,6 +5,7 @@ One file per settings page.
 | File | Holds |
 | --- | --- |
 | `Account.tsx`, `Providers.tsx`, `Reliability.tsx` | you, providers, limits and file access |
+| `Devices.tsx` | the phone and this computer: taking work from the phone, the same conversations on both, and every device signed in to the account |
 | `FailureRules.tsx` | the fallback models and a rule for each kind of failure, on the Reliability page |
 | `Connections.tsx`, `Web.tsx`, `Computer.tsx` | apps and MCP servers; the agent browser; computer use |
 | `Advisors.tsx` | the advisor and the council: who may review, kept in settings.json |

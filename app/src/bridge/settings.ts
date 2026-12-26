@@ -3,6 +3,7 @@ import type { Appearance, FileAccess, GithubDevice, LayoutPage, Reliability, Too
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { SkillRow } from './types/skills'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
+import type { DevicesPage } from './types/devices'
 import type { ConfigHost, MachineCheck, SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
@@ -223,6 +224,14 @@ export const savedMachines = {
   installPlan: async (target: string): Promise<InstallPlan> => JSON.parse(await native.installPlan(target)),
   install: (target: string): Promise<string> => native.installViv(target),
   reconnect: (id: string) => native.reconnectMachine(id),
+}
+
+export const devices = {
+  page: async (): Promise<DevicesPage> => JSON.parse(await native.devicesPage()),
+  setWorks: async (on: boolean) => void (await native.setPhoneWork(on)),
+  setSync: async (on: boolean) => void (await native.setSync(on)),
+  syncNow: (): Promise<string> => native.syncNow(),
+  remove: async (phone: string) => void (await native.removePhone(phone)),
 }
 
 export const diagnostics = {

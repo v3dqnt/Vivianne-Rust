@@ -179,6 +179,11 @@ export const native = require(nativeFile('vivianne.node')) as {
   savedMachines(): string
   machineAddressProblem(target: string): string | null
   addMachine(target: string, label: string): void
+  devicesPage(): Promise<string>
+  setPhoneWork(on: boolean): Promise<string>
+  setSync(on: boolean): Promise<string>
+  syncNow(): Promise<string>
+  removePhone(id: string): Promise<string>
   setMachineEnabled(id: string, on: boolean): void
   removeMachine(id: string): void
   reconnectMachine(id: string): void
