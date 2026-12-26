@@ -7,9 +7,9 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vivianne_projects::jobs::{
-    Answer, Finish, Folder, KIND, Kind, LEVELS, MODE, MOST_EVENT, MOST_FILE_BYTES, MOST_FILES,
-    MOST_ORDER, MOST_PROJECTS, NewEvent, NewJob, Next, NextReply, Order, PART_BYTES, PROJECT, Part,
-    Place, SERVICE_TAKES, Signed, Status, THINKING, keeps, offers, parts_of,
+    Answer, FIND, Finish, Folder, KIND, Kind, LEVELS, MODE, MOST_EVENT, MOST_FILE_BYTES,
+    MOST_FILES, MOST_ORDER, MOST_PROJECTS, NewEvent, NewJob, Next, NextReply, Order, PART_BYTES,
+    PROJECT, Part, Place, SERVICE_TAKES, Signed, Status, THINKING, keeps, offers, parts_of,
 };
 use vivianne_projects::model::UserId;
 use vivianne_projects::store::Stored;
@@ -385,7 +385,23 @@ impl<B: Backend> Calls<'_, B> {
                 "work for the Superbot section belongs to no project",
             ));
         }
+        if order.find
+            && (order.project.is_some()
+                || order.thread.is_some()
+                || order.kind == Some(Kind::Superbot))
+        {
+            return Err(failure(400, "that place is already said"));
+        }
+        if order.find && order.worker.is_none() {
+            return Err(failure(400, "say which computer is to find it"));
+        }
         if order.place == Some(Place::Cloud) {
+            if order.find {
+                return Err(failure(
+                    409,
+                    "A cloud machine has none of your projects. Ask for this to be done on your computer.",
+                ));
+            }
             if order.project.is_some() {
                 return Err(failure(
                     409,
@@ -416,6 +432,7 @@ impl<B: Backend> Calls<'_, B> {
                 PROJECT => "choose a project",
                 MODE => "set the mode",
                 KIND => "take that sort of work",
+                FIND => "find where work belongs",
                 THINKING => "set how much it thinks",
                 _ => "change a conversation's model",
             };
@@ -489,8 +506,10 @@ impl<B: Backend> Calls<'_, B> {
 
     fn say(&self, id: &str, new: &NewEvent) -> Done {
         let body = new.body.to_string();
-        if !matches!(new.kind.as_str(), "text" | "step" | "ask" | "file" | "note")
-            || new.mark.is_empty()
+        if !matches!(
+            new.kind.as_str(),
+            "text" | "step" | "ask" | "file" | "note" | "place" | "coding"
+        ) || new.mark.is_empty()
             || new.mark.len() > 100
             || plain(&new.mark, 100) != new.mark
         {

@@ -26,9 +26,19 @@ pub const TITLE: &str = "title";
 pub const PLACE: &str = "place";
 pub const MODE: &str = "mode";
 pub const KIND: &str = "kind";
+pub const FIND: &str = "find";
 /// What a worker of this version knows, and what this service passes on rightly.
-pub const WORKER_TAKES: [&str; 6] = [PROJECT, THINKING, SWITCH_MODEL, TITLE, MODE, KIND];
-pub const SERVICE_TAKES: [&str; 7] = [PROJECT, THINKING, SWITCH_MODEL, TITLE, PLACE, MODE, KIND];
+pub const WORKER_TAKES: [&str; 7] = [PROJECT, THINKING, SWITCH_MODEL, TITLE, MODE, KIND, FIND];
+pub const SERVICE_TAKES: [&str; 8] = [
+    PROJECT,
+    THINKING,
+    SWITCH_MODEL,
+    TITLE,
+    PLACE,
+    MODE,
+    KIND,
+    FIND,
+];
 /// The levels an order may ask for, as `vivianne_core::Thinking` names them.
 pub const LEVELS: [&str; 4] = ["off", "low", "medium", "high"];
 /// The most projects a computer lists.
@@ -160,6 +170,10 @@ pub struct Order {
     pub mode: Option<Mode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<Kind>,
+    /// The computer is to find the project and the conversation this belongs to. When it is not sure it starts nothing
+    /// and says what it might be.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub find: bool,
 }
 
 impl Order {
@@ -172,6 +186,7 @@ impl Order {
             (self.switch_model, SWITCH_MODEL),
             (self.mode.is_some(), MODE),
             (self.kind.is_some(), KIND),
+            (self.find, FIND),
         ]
         .into_iter()
         .find(|(asked, name)| *asked && !takes.iter().any(|t| t == name))

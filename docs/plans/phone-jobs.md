@@ -44,6 +44,13 @@ are left out unless the person, or their Superbot for them, chose.
 - `kind`: `code` (also an order without one) or `superbot`: other work the Superbot hands over. It is done in a folder
   of its own, shown in the computer's Superbot section and never in a project, without the connected apps; reading or
   writing outside that folder asks. It may name no `project` or `thread`.
+- `find`: the computer is to find the project and the conversation. Its first step says "In <project>, <thread>". When
+  it is not sure it starts nothing and ends the job with a `place` event naming two or three; the phone asks, and sends
+  the same order as a new job with `project` and `thread` and the same picks. The `place` event is
+  `{ "spots": [{ "project": id, "name": …, "thread": id or null, "title": … or null }] }` and the job ends `done`, with
+  nothing changed. The person's own words are in `earlier` when `text` rewords them. A `coding` event,
+  `{ "why": … }`, says that work for the Superbot's
+  section turned out to belong to a project.
 - Coding work is started only after the person picked the model, mode and thinking on the phone and pressed Start;
   the Superbot picks only the project and the conversation.
 

@@ -47,7 +47,8 @@ impl Hub {
                 "switch_model",
                 "title",
                 "mode",
-                "kind"
+                "kind",
+                "find"
             ]);
         }
         for (k, v) in more.as_object().into_iter().flatten() {
@@ -98,6 +99,11 @@ fn a_part_of_an_order_goes_only_to_a_worker_that_knows_it() {
         (json!({ "project": "p1", "worker": "pc" }), false, true),
         (json!({ "mode": "plan" }), false, true),
         (json!({ "kind": "superbot" }), false, true),
+        (
+            json!({ "find": true, "worker": "pc", "kind": "code" }),
+            false,
+            true,
+        ),
         // A mode the model cannot be held to goes to nobody.
         (json!({ "mode": "auto" }), false, false),
     ] {
@@ -156,7 +162,8 @@ fn projects_are_listed_and_asked_for_again_when_they_are_missing() {
             "title",
             "place",
             "mode",
-            "kind"
+            "kind",
+            "find"
         ])
     );
     // It says what it knows but its projects were never sent: they are wanted.
@@ -236,6 +243,9 @@ fn a_mode_and_a_sort_of_work_are_refused_in_words_where_they_cannot_be_kept() {
         json!({ "kind": "superbot", "thread": "t1", "worker": "pc" }),
         json!({ "mode": "yolo" }),
         json!({ "kind": "other" }),
+        json!({ "find": true }),
+        json!({ "find": true, "worker": "pc", "project": "p1" }),
+        json!({ "find": true, "worker": "pc", "kind": "superbot" }),
     ] {
         assert_eq!(hub.send("j1", &more).status, 400, "{more}");
     }
