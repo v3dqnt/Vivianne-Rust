@@ -23,6 +23,7 @@ use vivianne_runtime::store::{self, SavedThread};
 use crate::app::{App, AppUpdate};
 
 const BUSY: &str = "a sync is already running";
+pub(crate) const SIGN_IN: &str = "Sign in from Vivianne first: sync uses the same account.";
 /// How often the app looks for what other devices did, and sends usage.
 const LOOK_EVERY: Duration = Duration::from_secs(5 * 60);
 const USAGE_EVERY: Duration = Duration::from_secs(60 * 60);
@@ -317,7 +318,7 @@ pub async fn client() -> Result<Client<Http>, String> {
         _ => config::token(&address).await?,
     };
     if token.is_none() {
-        return Err("Sign in from Vivianne first: sync uses the same account.".to_owned());
+        return Err(SIGN_IN.to_owned());
     }
     let transport = Http::new(&address)?;
     Ok(Client::new(transport, token))

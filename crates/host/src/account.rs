@@ -48,9 +48,14 @@ pub(crate) fn forget() {
 
 async fn read() {
     let seen = match crate::sync::client().await {
-        Err(_) => Seen {
+        Err(why) if why == crate::sync::SIGN_IN => Seen {
             signed_out: true,
             ..Seen::default()
+        },
+        // Not being able to get a client is not being signed out.
+        Err(why) => Seen {
+            problem: Some(why),
+            ..with(|kept| kept.seen.clone())
         },
         Ok(client) => {
             let (me, devices, workers) =
@@ -111,8 +116,9 @@ pub(crate) fn seats() -> Vec<Seat> {
         }
         start
     });
-    if start {
-        tokio::spawn(async {
+    // Asked from outside the runtime, only what is kept can be given.
+    if start && let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        runtime.spawn(async {
             let found = crate::work::seats().await;
             with(|kept| kept.seats = found);
         });

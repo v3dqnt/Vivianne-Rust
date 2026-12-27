@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
-use vivianne_runtime::origin::{By, PullState};
+use vivianne_runtime::origin::{By, Handed, PullState, Stands};
 use vivianne_runtime::store;
 
 use crate::app::{App, current};
@@ -172,13 +172,45 @@ fn asking(chat: &Chat) -> Option<Ask> {
             title,
             answer: None,
         } => Some(Ask {
+            detail: detail_of(chat, &id),
             id,
             title,
-            detail: String::new(),
             always: String::new(),
         }),
         _ => None,
     })
+}
+
+/// All of what a yes would cover: the whole command, else the whole call.
+fn detail_of(chat: &Chat, id: &str) -> String {
+    let args = chat.items().into_iter().rev().find_map(|item| match item {
+        Item::Tool(tool) if tool.id == id => Some(tool.args),
+        _ => None,
+    });
+    args.map_or_else(String::new, |args| {
+        args["command"]
+            .as_str()
+            .map_or_else(|| args.to_string(), str::to_owned)
+    })
+}
+
+/// How handed-over work stands, and whether it ended with nobody having looked. A question or a running turn comes
+/// before what was last written down.
+fn state_of(
+    asks: bool,
+    running: bool,
+    failed: bool,
+    handed: Option<&Handed>,
+) -> (&'static str, bool) {
+    let state = match (asks, running, handed.map(|h| h.stands)) {
+        (true, ..) => "needsYou",
+        (_, true, _) | (_, _, Some(Stands::Going)) => "running",
+        (_, _, Some(Stands::Failed)) => "failed",
+        (_, _, Some(Stands::Stopped)) => "stopped",
+        (_, _, None) if failed => "failed",
+        _ => "done",
+    };
+    (state, handed.map_or(failed, |h| h.fresh))
 }
 
 struct Folders {
@@ -230,34 +262,31 @@ pub async fn page() -> SuperbotPage {
             }
             continue;
         }
-        if !matches!(origin.by, By::SuperbotHere | By::SuperbotPhone) || works.len() >= MOST_WORKS {
+        let superbots = matches!(origin.by, By::SuperbotHere | By::SuperbotPhone);
+        if (!superbots && origin.handed.is_none()) || works.len() >= MOST_WORKS {
             continue;
         }
         let ask = chat.as_ref().and_then(|c| asking(c));
-        let state = match (&ask, running, origin.failed) {
-            (Some(_), ..) => "needsYou",
-            (None, true, _) => "running",
-            (None, false, true) => "failed",
-            _ => "done",
-        };
+        let handed = origin.handed.as_ref();
+        let (state, fresh) = state_of(ask.is_some(), running, origin.failed, handed);
         works.push(Work {
             title: thread.title,
             at: thread.updated_at.saturating_mul(1000),
             state,
-            from,
+            from: if handed.is_some() { "here" } else { from },
             place: "this computer".to_owned(),
             project: folders.name_of(&folder),
             model: chat.as_ref().map(|c| c.model().1),
-            thinking: None,
+            thinking: handed.and_then(|h| h.thinking.clone()),
             thread: Some(thread.id.clone()),
             id: thread.id,
-            said: None,
+            said: handed.and_then(|h| h.said.clone()),
             pull: origin.pull.map(|p| PullSeen {
                 number: p.number,
                 state: p.state,
             }),
             ask,
-            fresh: origin.failed,
+            fresh,
         });
     }
     let mut places = vec![Place {
@@ -354,7 +383,13 @@ fn app() -> Result<Arc<App>, String> {
 /// # Errors
 /// There is no such conversation, or no model is set up.
 pub fn open(id: Option<&str>) -> Result<String, String> {
-    Ok(app()?.open_superbot(id)?.thread_id())
+    let thread = app()?.open_superbot(id)?.thread_id();
+    // The window starts its pickers afresh on opening one, so what was picked before must not go on unseen.
+    let mut hands = HANDS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(all) = hands.as_mut() {
+        all.remove(&thread);
+    }
+    Ok(thread)
 }
 
 /// The person's answer to what a piece of work asks. One answered already, on the phone say, is left as it is.
@@ -391,5 +426,10 @@ pub fn stop(work: &str) -> Result<(), String> {
 /// # Errors
 /// There is no such thread.
 pub fn settle(work: &str) -> Result<(), String> {
-    store::change_origin(work, |origin| origin.failed = false)
+    store::change_origin(work, |origin| {
+        origin.failed = false;
+        if let Some(handed) = &mut origin.handed {
+            handed.fresh = false;
+        }
+    })
 }

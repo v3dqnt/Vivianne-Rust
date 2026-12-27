@@ -6,6 +6,7 @@
 
 pub mod account_apps;
 mod apps;
+mod hand;
 pub mod known;
 mod needs;
 pub mod page;
@@ -65,6 +66,7 @@ pub(crate) fn agent(provider: Arc<dyn Provider>, model: &str, at: &Path) -> Agen
     tools.without_network();
     vivianne_memory::agent::add_tools(&mut tools, &root);
     apps::add(&mut tools, &policy);
+    hand::add(&mut tools, &policy.stash);
     let now = chrono::Local::now().format("It is %A, %Y-%m-%dT%H:%M where they are.");
     let system = vivianne_bots::prompt::attended(NAME, PERSONA, &now.to_string());
     Agent::new(provider, model, Some(system), tools)
@@ -76,5 +78,7 @@ pub(crate) fn agent(provider: Arc<dyn Provider>, model: &str, at: &Path) -> Agen
         }))
 }
 
+#[cfg(test)]
+mod hand_tests;
 #[cfg(test)]
 mod tests;

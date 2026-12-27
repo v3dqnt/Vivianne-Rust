@@ -33,15 +33,18 @@ fn names(agent: &vivianne_runtime::Agent) -> Vec<String> {
     names
 }
 
-const TOOLS: [&str; 8] = [
+const TOOLS: [&str; 11] = [
     "answer",
     "connect_app",
     "find_app_tools",
+    "find_work",
     "forget",
     "recall",
     "remember",
+    "start_work",
     "use_app",
     "web_search",
+    "work_status",
 ];
 
 #[test]
