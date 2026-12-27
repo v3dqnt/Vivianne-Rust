@@ -148,8 +148,7 @@ pub fn set_hand(thread: &str, hand: &str) -> Result<(), String> {
 }
 
 fn key() -> Key {
-    let ready = vivianne_providers::env::key_for("sarvam").is_some()
-        || vivianne_providers::env::selection().is_ok();
+    let ready = vivianne_providers::auto::any_key() || vivianne_providers::env::selection().is_ok();
     Key {
         ready,
         why: (!ready).then(|| {

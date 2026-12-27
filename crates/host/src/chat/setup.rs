@@ -32,7 +32,8 @@ pub fn new_session(runtime: &Arc<Runtime>, workspace: &std::path::Path) -> Setup
             },
         )
     } else {
-        let selection = last_used().map_or_else(|| env::selection().map_err(|p| hint(&p)), Ok)?;
+        let selection = last_used()
+            .map_or_else(|| selected(runtime).map_err(|p| hint(&p)), Ok)?;
         (
             env::provider_for(&selection.provider).map_err(|p| hint(&p))?,
             selection,
@@ -48,6 +49,20 @@ pub fn new_session(runtime: &Arc<Runtime>, workspace: &std::path::Path) -> Setup
         ChatSession::new(agent, runtime.clone(), workspace.to_path_buf()),
         selection,
     ))
+}
+
+/// The settings' model, else one a key reaches. With keys and no list of models yet (a fresh install, a key that has
+/// just synced), the list is fetched first, on a thread of its own: `block_on` may not be called from the runtime.
+fn selected(runtime: &Runtime) -> Result<Selection, String> {
+    env::selection().or_else(|problem| {
+        if !vivianne_providers::auto::any_key() {
+            return Err(problem);
+        }
+        std::thread::scope(|scope| {
+            scope.spawn(|| runtime.block_on(vivianne_ai::host::discover_models(false)));
+        });
+        env::selection()
+    })
 }
 
 /// The model a new thread would have.
@@ -323,7 +338,5 @@ fn fallback_targets(chosen: &Selection) -> Vec<Target> {
 }
 
 fn hint(problem: &str) -> String {
-    format!(
-        "Not set up: {problem}. Set VIV_MODEL and a provider key, or VIV_DEMO=1 to try it offline."
-    )
+    format!("Nothing can answer yet: {problem}.")
 }

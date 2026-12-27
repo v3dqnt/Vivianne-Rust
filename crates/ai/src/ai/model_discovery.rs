@@ -459,6 +459,11 @@ fn load_cached() -> Option<Cached> {
     Some(c)
 }
 
+/// The last list fetched, without asking anyone. Empty before the first fetch.
+pub fn known_models() -> Vec<DiscoveredModel> {
+    load_cached().map(|c| c.models).unwrap_or_default()
+}
+
 fn store_cached(c: &Cached) {
     *MEMORY.lock().unwrap_or_else(|e| e.into_inner()) = Some(c.clone());
     if let Ok(json) = serde_json::to_string(c) {
