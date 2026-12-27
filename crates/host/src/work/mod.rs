@@ -75,7 +75,7 @@ pub fn turn(on: bool) -> Result<(), String> {
 pub(crate) fn id() -> Result<String, String> {
     let mut switch = Switch::load();
     if switch.id.is_empty() {
-        switch.id = uuid::Uuid::new_v4().to_string();
+        switch.id = secrets::settle_id("", secrets::kept_id, secrets::keep_id)?;
         switch.save()?;
     }
     Ok(switch.id)
@@ -512,6 +512,14 @@ pub async fn phones<T: Transport>(client: &Client<T>) -> Result<Vec<Device>, Str
 /// Does jobs while the switch is on, for as long as the app runs.
 pub fn start(app: &Arc<crate::app::App>) {
     local::recover(app);
+    // An install from before the name was kept outside `~/.viv` keeps it now.
+    let id = Switch::load().id;
+    if !id.is_empty()
+        && secrets::kept_id().is_ok_and(|kept| kept.as_deref() != Some(&id))
+        && let Err(why) = secrets::keep_id(&id)
+    {
+        vivianne_core::debuglog::log("work", why);
+    }
     let (runtime, app) = (app.runtime(), app.clone());
     runtime.clone().spawn(async move {
         let mut told = String::new();

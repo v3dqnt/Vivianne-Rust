@@ -79,6 +79,11 @@ impl KeychainCredentialStore {
         Self::read_sync(provider_id)
     }
 
+    /// Blocking write, the pair of [`Self::read_blocking`].
+    pub fn write_blocking(provider_id: &str, cred: &Credential) -> Result<(), String> {
+        Self::write_sync(provider_id, cred)
+    }
+
     fn read_sync(provider_id: &str) -> Result<Option<Credential>, String> {
         if offline() {
             let kept = memory(|all| all.get(provider_id).cloned());
