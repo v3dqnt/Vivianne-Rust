@@ -57,14 +57,14 @@ fn choices() -> Choices {
     choices
 }
 
-fn project(name: &str) -> std::path::PathBuf {
+pub(super) fn project(name: &str) -> std::path::PathBuf {
     let path = vivianne_ai::paths::viv_home().unwrap().join(name);
     std::fs::create_dir_all(&path).unwrap();
     vivianne_runtime::projects::add_folder(&path).unwrap();
     path
 }
 
-fn thread(id: &str, workspace: &std::path::Path, provider: &str, origin: Origin) {
+pub(super) fn thread(id: &str, workspace: &std::path::Path, provider: &str, origin: Origin) {
     store::save(&SavedThread {
         id: id.to_owned(),
         workspace: workspace.display().to_string(),
@@ -213,7 +213,7 @@ fn coding_work_always_asks_and_other_work_asks_once_anything_from_outside_was_re
 
 /// Answers by what the last message is: a script of tool calls, then words.
 #[derive(Debug)]
-struct Script {
+pub(super) struct Script {
     calls: Vec<(&'static str, Value)>,
     then: Result<&'static str, &'static str>,
     hang: bool,
@@ -249,7 +249,7 @@ impl Provider for Script {
     }
 }
 
-fn means(script: Script) -> Means {
+pub(super) fn means(script: Script) -> Means {
     let model: Arc<dyn Provider> = Arc::new(script);
     let judge = model.clone();
     Means {
@@ -268,7 +268,7 @@ fn means(script: Script) -> Means {
     }
 }
 
-fn says(then: Result<&'static str, &'static str>) -> Script {
+pub(super) fn says(then: Result<&'static str, &'static str>) -> Script {
     Script {
         calls: Vec::new(),
         then,
@@ -276,13 +276,13 @@ fn says(then: Result<&'static str, &'static str>) -> Script {
     }
 }
 
-struct Window {
-    app: Arc<App>,
+pub(super) struct Window {
+    pub(super) app: Arc<App>,
     heard: UnboundedReceiver<AppUpdate>,
     _runtime: Arc<Runtime>,
 }
 
-fn window() -> Window {
+pub(super) fn window() -> Window {
     let (updates, heard) = tokio::sync::mpsc::unbounded_channel();
     let runtime = Arc::new(Runtime::new().unwrap());
     let app = App::new(runtime.clone(), project("here"), updates).unwrap();
@@ -301,7 +301,7 @@ fn window() -> Window {
     }
 }
 
-fn work(asker: &str, kind: &str, task: &str) -> Work {
+pub(super) fn work(asker: &str, kind: &str, task: &str) -> Work {
     let args = json!({ "kind": kind, "title": task, "task": task });
     let mut choices = Choices::now();
     choices.usual = Some(("openai".to_owned(), "none".to_owned()));
@@ -310,7 +310,7 @@ fn work(asker: &str, kind: &str, task: &str) -> Work {
         .work
 }
 
-fn until<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
+pub(super) fn until<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
     let began = Instant::now();
     loop {
         if let Some(found) = found() {
@@ -322,7 +322,7 @@ fn until<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
 }
 
 /// What a conversation was told came back.
-fn told(asker: &str) -> Vec<String> {
+pub(super) fn told(asker: &str) -> Vec<String> {
     store::load(asker).map_or_else(Vec::new, |saved| {
         saved
             .history
@@ -335,7 +335,7 @@ fn told(asker: &str) -> Vec<String> {
     })
 }
 
-fn handed() -> Option<(String, Handed)> {
+pub(super) fn handed() -> Option<(String, Handed)> {
     store::list_everywhere()
         .into_iter()
         .find_map(|(_, t)| Some((t.id, t.origin.handed?)))

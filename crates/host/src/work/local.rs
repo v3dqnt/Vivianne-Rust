@@ -2,9 +2,10 @@
 //! any service. It needs no switch and no sign-in. Each is done in a thread of its own or one of the person's, and what
 //! came of it goes back to the conversation that asked.
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -17,6 +18,7 @@ use vivianne_projects::jobs::Order;
 use vivianne_providers::Provider;
 use vivianne_runtime::origin::{By, Handed, Stands};
 use vivianne_runtime::store::{self, SavedThread};
+use vivianne_tools::confinement::{Confinement, SandboxMode, mode_from_setting};
 
 use super::job::{Bench, End, MakeAgent, Word, chosen_agent};
 use super::telling::Said;
@@ -94,6 +96,35 @@ impl Slot {
 impl Drop for Slot {
     fn drop(&mut self) {
         GOING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+static ASKS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+fn asks() -> MutexGuard<'static, BTreeMap<String, String>> {
+    ASKS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// All of what `thread`'s work last asked for: a coding agent's question carries no tool call to read it from.
+pub(crate) fn asked(thread: &str) -> Option<String> {
+    asks().get(thread).cloned()
+}
+
+/// What work here may write is never wider than what its folder's settings and its thread allow.
+pub(crate) fn narrow(access: &Confinement, folder: &Path, thread: Option<&str>) {
+    let rank = |m: SandboxMode| SandboxMode::ALL.iter().position(|x| *x == m);
+    let settings = vivianne_runtime::config::resolve(folder, None)
+        .sandbox
+        .value;
+    let stored = thread.and_then(|id| crate::saved::ui_state::thread(id).sandbox);
+    for name in [settings, stored].into_iter().flatten() {
+        let mode = mode_from_setting(Some(&name)).0;
+        // Full access is the mode of a box nothing has set.
+        if !access.is_confined() && mode != SandboxMode::DangerFullAccess
+            || rank(mode) < rank(access.get())
+        {
+            access.set(mode);
+        }
     }
 }
 
@@ -191,16 +222,26 @@ pub(crate) fn recover(app: &Arc<App>) {
 }
 
 /// The thread the work is done in, saved and marked before anything runs, so that it is seen at once.
-fn prepare(work: &mut Work, worker: &str) -> Result<(String, Mode), String> {
+fn prepare(work: &mut Work, worker: &str, running: bool) -> Result<(String, Mode), String> {
     let handed = Handed {
         asker: work.asker.clone(),
         thinking: work.order.thinking.clone(),
         ..Handed::default()
     };
     let order = &mut work.order;
+    // One at a time, so that two hand-overs cannot both find a thread free.
+    static TAKING: Mutex<()> = Mutex::new(());
+    let _taking = TAKING.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(id) = order.thread.clone() {
         let saved =
             store::load(&id).ok_or("That conversation is not on this computer any more.")?;
+        let earlier = store::whereabouts(&id).and_then(|(_, o)| o.handed);
+        if running
+            || store::lease(&id).is_err()
+            || earlier.is_some_and(|h| h.stands == Stands::Going || h.report.is_some())
+        {
+            return Err("That thread is busy. Give it again when it is free.".to_owned());
+        }
         store::change_origin(&id, |origin| origin.handed = Some(handed))?;
         return Ok((id, saved.mode));
     }
@@ -287,7 +328,9 @@ async fn run(app: &Arc<App>, mut work: Work, means: Means) -> Result<(), String>
         work.order.switch_model &= work.picked;
     }
     new_project::make(&mut work.order, &worker, &super::computer_name())?;
-    let (thread, mode) = prepare(&mut work, &worker)?;
+    let open = work.order.thread.as_ref().and_then(|id| app.thread(id));
+    let running = open.is_some_and(|chat| chat.is_running());
+    let (thread, mode) = prepare(&mut work, &worker, running)?;
     let bench = Bench {
         client: Client::new(Nowhere, None),
         worker,
@@ -304,11 +347,20 @@ async fn run(app: &Arc<App>, mut work: Work, means: Means) -> Result<(), String>
     };
     // It says what it asks as it goes; the first time, the conversation is told that it waits.
     let (watching, asker, title) = (app.clone(), work.asker.clone(), work.title.clone());
+    let at = thread.clone();
     let watcher = tokio::spawn(async move {
-        let (mut needs_project, mut asked) = (None, false);
+        let (mut needs_project, mut asked, mut notes) = (None, false, Vec::new());
         while let Some(event) = heard.recv().await {
             if event.kind == "coding" {
                 needs_project = event.body["why"].as_str().map(str::to_owned);
+            }
+            // What was refused or answered for them, which "finished" alone would hide.
+            if event.kind == "note" && event.mark != "note:open" {
+                notes.extend(event.body["text"].as_str().map(str::to_owned));
+            }
+            if event.kind == "ask" {
+                let whole = event.body["detail"].as_str().unwrap_or_default();
+                asks().insert(at.clone(), whole.to_owned());
             }
             if event.kind == "ask" && !asked {
                 asked = true;
@@ -321,13 +373,14 @@ async fn run(app: &Arc<App>, mut work: Work, means: Means) -> Result<(), String>
                 tokio::spawn(async move { tell(&app, &asker, &text).await });
             }
         }
-        needs_project
+        (needs_project, notes)
     });
     // Held until it is over: a dropped sender would read as the job being lost.
     let (stop, mut told) = unbounded_channel::<Word>();
     let end = bench.run(&work.order, said, &mut told, &mut 0).await;
     drop(stop);
-    let needs_project = watcher.await.ok().flatten();
+    let (needs_project, notes) = watcher.await.unwrap_or_default();
+    asks().remove(&thread);
     keep(&thread, &work.order.text);
     let last = store::load(&thread).and_then(|saved| {
         let reply = saved
@@ -342,6 +395,11 @@ async fn run(app: &Arc<App>, mut work: Work, means: Means) -> Result<(), String>
         (End::Done, None) => (Stands::Done, "is finished", last.unwrap_or_default()),
         (End::Failed(why), None) => (Stands::Failed, "did not work", why),
         (End::Stopped | End::Lost, None) => (Stands::Stopped, "was stopped", String::new()),
+    };
+    let more = match notes.is_empty() {
+        true => more,
+        // First, so that a long reply does not cut them off.
+        false => format!("{}\n{more}", notes.join("\n")),
     };
     let text = words(&work.title, how, &more);
     mark(&thread, |h| {

@@ -360,6 +360,9 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         if held {
             access.set(SandboxMode::WorkspaceWrite);
         }
+        if self.local.is_some() {
+            super::local::narrow(&access, &folder, order.thread.as_deref());
+        }
         let own = order.seat != acp::PROVIDER;
         let mut telling =
             Telling::new(said, &order.id, folder.clone(), own.then(|| access.clone()));
@@ -447,6 +450,8 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         access: Confinement,
     ) -> Result<Session, String> {
         let (runtime, at) = (self.runtime.clone(), folder.to_path_buf());
+        // A coding agent cannot be held to a file mode, so under one it asks.
+        let confined = access.is_confined();
         let mut session = if order.seat == acp::PROVIDER {
             acp::usable(&order.model).await?;
             let services = crate::services::get().ok_or("coding agents are not available here")?;
@@ -463,6 +468,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             Session::new(agent, runtime, at)
         };
         match self.local {
+            Some(_) if confined && order.seat == acp::PROVIDER => session.set_mode(Mode::Ask),
             Some(mode) if !crate::superbot::is_job(folder) => session.set_mode(mode),
             _ => offer::hold(&mut session, order.mode, folder, &order.seat),
         }

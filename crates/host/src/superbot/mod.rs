@@ -79,6 +79,8 @@ pub(crate) fn agent(provider: Arc<dyn Provider>, model: &str, at: &Path) -> Agen
 }
 
 #[cfg(test)]
+mod hand_guard_tests;
+#[cfg(test)]
 mod hand_tests;
 #[cfg(test)]
 mod tests;

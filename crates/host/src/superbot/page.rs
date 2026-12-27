@@ -172,7 +172,10 @@ fn asking(chat: &Chat) -> Option<Ask> {
             title,
             answer: None,
         } => Some(Ask {
-            detail: detail_of(chat, &id),
+            detail: Some(detail_of(chat, &id))
+                .filter(|whole| !whole.is_empty())
+                .or_else(|| crate::work::local::asked(&chat.thread_id()))
+                .unwrap_or_default(),
             id,
             title,
             always: String::new(),

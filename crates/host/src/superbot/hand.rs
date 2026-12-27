@@ -298,7 +298,14 @@ pub(super) fn resolve(
         seen(
             &thread
                 .as_ref()
-                .map_or_else(|| "a new one".to_owned(), |t| t.title.clone())
+                .map_or_else(
+                    || match (&project, code) {
+                        // With no project named, what is found may be a conversation already going.
+                        (None, true) => "a new one, or one already about this, which keeps its own model unless you picked one".to_owned(),
+                        _ => "a new one".to_owned(),
+                    },
+                    |t| t.title.clone()
+                )
         ),
         seen(&shown),
         thinking.as_deref().unwrap_or("as usual"),

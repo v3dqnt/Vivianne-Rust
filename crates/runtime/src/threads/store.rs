@@ -502,7 +502,8 @@ pub fn list_everywhere() -> Vec<(String, Summary)> {
     let mut found: Vec<(String, Summary)> = ids_in(&dir)
         .into_iter()
         .filter_map(|id| load_in(&dir, &id))
-        .filter(|t| !t.history.is_empty())
+        // Handed-over work is listed before it has said anything: it may ask before its first save.
+        .filter(|t| !t.history.is_empty() || t.origin.handed.is_some())
         .map(|t| {
             (
                 t.workspace,

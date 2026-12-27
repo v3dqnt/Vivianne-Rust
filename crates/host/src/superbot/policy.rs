@@ -162,7 +162,11 @@ impl Gate for Policy {
                     _ => m.text.contains(MARK),
                 }
         });
-        self.tainted.store(tainted, Ordering::Relaxed);
+        // A reply this computer's loop did not write (the phone adds bare words) may rest on what was read elsewhere.
+        let foreign = history
+            .iter()
+            .any(|m| m.role == Role::Assistant && m.timing.is_none());
+        self.tainted.store(tainted || foreign, Ordering::Relaxed);
     }
 
     fn judge(&self, call: &ToolCall, mode: Mode) -> Judged {
