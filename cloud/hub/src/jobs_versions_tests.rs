@@ -250,3 +250,46 @@ fn a_mode_and_a_sort_of_work_are_refused_in_words_where_they_cannot_be_kept() {
         assert_eq!(hub.send("j1", &more).status, 400, "{more}");
     }
 }
+
+#[test]
+fn what_the_phone_signs_is_taken_and_given_to_the_right_one() {
+    // The fields `botClient.give` writes, one for each way the phone hands work over (`client/bot.test.ts` there).
+    let code = json!({ "kind": "code", "worker": "pc", "mode": "ask", "title": "Login" });
+    for (more, cloud) in [
+        (json!({ "find": true }), false),
+        (json!({ "switch_model": true, "thread": "t1" }), false),
+        (json!({ "project": "p1" }), false),
+        (
+            json!({ "project": "p1", "switch_model": true, "thread": "t1" }),
+            false,
+        ),
+        (json!({ "kind": "superbot", "worker": "pc" }), false),
+        (json!({ "place": "cloud" }), true),
+    ] {
+        let mut order = if more.get("kind").is_some() || cloud {
+            json!({})
+        } else {
+            code.clone()
+        };
+        for (k, v) in more.as_object().into_iter().flatten() {
+            order[k] = v.clone();
+        }
+        let hub = Hub::new();
+        // Exactly what a computer of this version says it takes.
+        let takes = json!({ "supports": vivianne_projects::jobs::WORKER_TAKES, "projects": [] });
+        hub.seen("pc", false, false, &takes);
+        let made = hub.send("j1", &order);
+        assert_eq!(made.status, 200, "{order} {}", made.body);
+        // A cloud image from before any of this takes what is sent to the cloud.
+        assert_eq!(
+            given(&hub.seen("box", true, false, &json!({}))),
+            cloud,
+            "{order}"
+        );
+        assert_eq!(
+            given(&hub.seen("pc", false, false, &takes)),
+            !cloud,
+            "{order}"
+        );
+    }
+}

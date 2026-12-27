@@ -48,7 +48,8 @@ are left out unless the person, or their Superbot for them, chose.
   it is not sure it starts nothing and ends the job with a `place` event naming two or three; the phone asks, and sends
   the same order as a new job with `project` and `thread` and the same picks. The `place` event is
   `{ "spots": [{ "project": id, "name": …, "thread": id or null, "title": … or null }] }` and the job ends `done`, with
-  nothing changed. The person's own words are in `earlier` when `text` rewords them. A `coding` event,
+  nothing changed. When nothing fits, the first spot may be a project still to be made (`project` is `new-<name>`,
+  `thread` null): sent back, the computer makes that folder beside the others, never over one. The person's own words are in `earlier` when `text` rewords them. A `coding` event,
   `{ "why": … }`, says that work for the Superbot's
   section turned out to belong to a project.
 - Coding work is started only after the person picked the model, mode and thinking on the phone and pressed Start;

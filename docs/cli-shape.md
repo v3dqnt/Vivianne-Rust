@@ -219,6 +219,7 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `PUT /v1/workers/{id}/parcel`, `GET` | provider keys sealed to a cloud worker; the service cannot open them |
 | `POST /v1/jobs` | `order` (the exact signed text), `mac` (`<device id>.<Ed25519 signature>`, 128 hex digits). An order may name a `worker`, the only one that is given it, and a `thread` of that computer's to go on with. It may also say `project` (with `worker`), `thinking`, `title`, `place` (`pc` or `cloud`), `switch_model`, `mode` (`auto`, `ask`, `plan`) and `kind` (`code`, `superbot`), `find`; `409` with the reason when that computer or the cloud cannot do it as asked, such as a cloud job for a project |
 | `GET /v1/jobs`, `GET /v1/jobs/{id}?after=N` | your jobs; one job with its `order` and the `events` after N |
+| `?wait=S` on `GET /v1/jobs/{id}` (with `was=<status>`) and on `POST /v1/workers/{id}/next` | a call with nothing new to say is held up to S seconds (`HUB_WAIT_SECONDS` on the service, 10; 0 holds none) until there is; the reply then says `waited: true`, and without that the caller keeps its own pace |
 | `POST /v1/jobs/{id}/submit`, `cancel`, `answer` | from the phone; `answer` takes `ask`, `say`, `mac` (as above) |
 | `POST /v1/jobs/{id}/events`, `finish` | from the worker that holds the job |
 | `PUT /v1/jobs/{id}/parts/{in or out}/{file}/{part}`, `GET` | `body` (base64, at most 1 MiB of file), `lease?`. 10 files and 20 MiB each way, kept 7 days |

@@ -346,6 +346,10 @@ async fn dispatch<B: Backend + 'static>(
     if let Some(done) = crate::review_answer::answer(&db, sign_ins, now, &request).await {
         return done;
     }
+    // A call that asks to be held until there is something to say.
+    if let Some(done) = crate::waiting::answer(&db, now, &request).await {
+        return done;
+    }
     // Storage is synchronous, so it works on a thread that may block.
     let handled = tokio::task::spawn_blocking(move || {
         api::handle(
@@ -406,6 +410,7 @@ pub async fn answer<B: Backend + 'static>(
             request.client.clone(),
         );
         let reply = dispatch(db, sign_ins, now, request).await;
+        crate::waiting::wrote(&shown.method, &shown.path, reply.status);
         if reply.status == 401 {
             sign_ins.limits().note(
                 &format!("f:{}", client.as_deref().unwrap_or("unknown")),
