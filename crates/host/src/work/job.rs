@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use vivianne_core::Mode;
 use vivianne_hub_client::{Client, Error, Transport};
 use vivianne_projects::jobs::{
     Answer, Device, Finish, Kind, NewEvent, NewJob, Next, Order, Status,
@@ -81,9 +82,11 @@ pub(super) struct Bench<T> {
     pub held: Option<bool>,
     /// Who is asked where an order belongs, when it is not the order's own model.
     pub judge: Option<Arc<dyn Provider>>,
+    /// Set for work handed over on this computer: the mode of its thread, which a phone's job never takes.
+    pub local: Option<Mode>,
 }
 
-enum Word {
+pub(super) enum Word {
     /// With the devices it may have come from.
     Answer(Answer, Vec<Device>),
     Stop,
@@ -105,7 +108,7 @@ fn now_ms() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
-enum End {
+pub(super) enum End {
     Done,
     Failed(String),
     Stopped,
@@ -249,7 +252,7 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         }
     }
 
-    async fn run(
+    pub(super) async fn run(
         &self,
         order: &Order,
         said: UnboundedSender<Said>,
@@ -459,7 +462,10 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                 .map_err(|e| e.to_string())??;
             Session::new(agent, runtime, at)
         };
-        offer::hold(&mut session, order.mode, folder, &order.seat);
+        match self.local {
+            Some(mode) if !crate::superbot::is_job(folder) => session.set_mode(mode),
+            _ => offer::hold(&mut session, order.mode, folder, &order.seat),
+        }
         Ok(session)
     }
 

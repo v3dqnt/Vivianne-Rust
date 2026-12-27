@@ -4,6 +4,7 @@ Jobs from the person's phone, done on this computer. The design is `docs/plans/p
 
 - `mod.rs`: the loop: says this computer is here, with its models, and takes the next job; the switch; sharing keys.
 - `job.rs`: one job: checks the order, fetches its files, runs the chosen model, sends back what it finished.
+- `local.rs`: work the Superbot hands over on this computer: the same run with no service, in a thread marked with how it stands, and the news taken back to the conversation that asked.
 - `telling.rs`: a run's events as the phone hears them, and the questions with their signed answers.
 - `going.rs`: what a job goes on with: an earlier job's conversation, or one of the person's own on this computer.
 - `folder.rs`: the job's `in/` and `out/`.

@@ -9,6 +9,7 @@ mod going;
 mod job;
 mod judgement;
 mod keys;
+pub(crate) mod local;
 mod new_project;
 mod offer;
 mod parcel;
@@ -18,7 +19,7 @@ mod state;
 pub mod status;
 mod telling;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -330,6 +331,7 @@ pub async fn run<T: Transport + Clone + 'static>(
                         make: setup.make.clone(),
                         held: setup.held,
                         judge: setup.judge.clone(),
+                        local: None,
                     });
                     while parked.try_join_next().is_some() {}
                     if parked.len() < MOST_PARKED && bench.waits(&new, &reply.devices) {
@@ -491,6 +493,7 @@ pub async fn phones<T: Transport>(client: &Client<T>) -> Result<Vec<Device>, Str
 
 /// Does jobs while the switch is on, for as long as the app runs.
 pub fn start(app: &Arc<crate::app::App>) {
+    local::recover(app);
     let (runtime, app) = (app.runtime(), app.clone());
     runtime.clone().spawn(async move {
         let mut told = String::new();

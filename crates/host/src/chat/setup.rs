@@ -50,6 +50,11 @@ pub fn new_session(runtime: &Arc<Runtime>, workspace: &std::path::Path) -> Setup
     ))
 }
 
+/// The model a new thread would have.
+pub(crate) fn usual_model() -> Option<Selection> {
+    last_used().or_else(|| env::selection().ok())
+}
+
 /// The model the person last picked, when it still works (its provider still has a key). A model named in the
 /// environment (`VIV_MODEL`) wins over it: that is a deliberate choice for this run.
 fn last_used() -> Option<Selection> {

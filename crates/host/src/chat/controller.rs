@@ -34,6 +34,7 @@ mod commands;
 mod composer;
 mod controls;
 mod figures;
+mod handed;
 mod models;
 mod others;
 mod phone;
@@ -43,6 +44,7 @@ mod steps;
 mod typed;
 mod undo;
 mod work;
+pub(crate) use handed::{is_from_computers, note_of};
 pub use signin::SignIn;
 
 pub use agent_models::{AgentModelChoice, AgentModels, agent_menu};
