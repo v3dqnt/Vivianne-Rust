@@ -9,6 +9,9 @@ use vivianne_projects::jobs::{Device, Finish, NewEvent, Next, NextReply, Part};
 
 use crate::{Client, Error, Request, Transport, segment};
 
+/// Seconds asked to be held: under the client's own time limit.
+const HELD_FOR: u64 = 10;
+
 /// A worker as the service lists it.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Listed {
@@ -111,6 +114,15 @@ impl<T: Transport> Client<T> {
     pub async fn work_next(&self, worker: &str, next: &Next) -> Result<NextReply, Error> {
         let path = format!("/v1/workers/{}/next", segment(worker));
         self.call(Request::post(path, json!(next)), true).await
+    }
+
+    /// [`Self::work_next`], held by a service that can until there is something to say (`NextReply::waited`). One
+    /// that cannot answers at once.
+    pub async fn work_next_waiting(&self, worker: &str, next: &Next) -> Result<NextReply, Error> {
+        let path = format!("/v1/workers/{}/next", segment(worker));
+        let mut request = Request::post(path, json!(next));
+        request.query = format!("wait={HELD_FOR}");
+        self.call(request, true).await
     }
 
     pub async fn forget_worker(&self, worker: &str) -> Result<(), Error> {
