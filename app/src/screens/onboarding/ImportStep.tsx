@@ -87,10 +87,11 @@ export function ImportStep({ calls, folder, onImported }: { calls: OnboardingCal
     for (const id of chosen) {
       const name = agents?.find(agent => agent.id === id)?.name ?? id
       try {
-        const found = (await calls.sessions(id, folder)).slice(0, MOST)
-        const made = await pooled(found, async session => void (await calls.importSession(id, session, folder)))
+        // Every folder's: the installed app has no project of its own to look in.
+        const found = (await calls.sessions(id, '')).slice(0, MOST)
+        const made = await pooled(found, async session => void (await calls.importSession(id, session, session.cwd || folder)))
         total += made
-        setLines(now => [...now, found.length === 0 ? `${name}: no earlier sessions in this folder.` : `${name}: brought in ${made} ${made === 1 ? 'session' : 'sessions'}.`])
+        setLines(now => [...now, found.length === 0 ? `${name}: no earlier sessions found.` : `${name}: brought in ${made} ${made === 1 ? 'session' : 'sessions'}.`])
       } catch (error) {
         setLines(now => [...now, `${name}: ${words(error)}`])
       }
