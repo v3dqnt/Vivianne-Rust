@@ -22,6 +22,16 @@ impl Agent {
         call: &ToolCall,
         events: &UnboundedSender<AgentEvent>,
     ) -> bool {
+        self.approved_as(call, approval_title(call), events).await
+    }
+
+    /// [`Self::approved`], with a card that says `title`.
+    async fn approved_as(
+        &self,
+        call: &ToolCall,
+        title: String,
+        events: &UnboundedSender<AgentEvent>,
+    ) -> bool {
         // A bot has nobody to ask.
         if self.unattended.is_some() {
             return false;
@@ -35,7 +45,7 @@ impl Agent {
             events,
             AgentEvent::Approval {
                 id: call.id.clone(),
-                title: approval_title(call),
+                title,
             },
         );
         rx.await.unwrap_or(false)
@@ -256,13 +266,26 @@ impl Agent {
         let invalid = self.invalid_arguments(call);
         let gated = match self.gate.as_ref().filter(|_| invalid.is_none()) {
             None => None,
-            Some(gate) => Some(match gate.judge(call, mode) {
-                super::Judged::Run => None,
-                super::Judged::Refuse(why) => Some(why),
-                super::Judged::Ask => {
-                    self.each_time(&call.id);
-                    (!self.approved(call, events).await)
-                        .then(|| "the user did not allow this".to_owned())
+            Some(gate) => Some({
+                let judged = match self.caller() {
+                    Some(caller) => {
+                        crate::orchestration::scope(caller, async { gate.judge(call, mode) }).await
+                    }
+                    None => gate.judge(call, mode),
+                };
+                let card = match judged {
+                    super::Judged::Run => Ok(None),
+                    super::Judged::Refuse(why) => Ok(Some(why)),
+                    super::Judged::Ask => Err(super::approval_title(call)),
+                    super::Judged::AskAbout(words) => Err(words),
+                };
+                match card {
+                    Ok(said) => said,
+                    Err(title) => {
+                        self.each_time(&call.id);
+                        (!self.approved_as(call, title, events).await)
+                            .then(|| "the user did not allow this".to_owned())
+                    }
                 }
             }),
         };

@@ -29,6 +29,37 @@ pub struct Pull {
     pub state: PullState,
 }
 
+/// How work the Superbot handed over on this computer stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stands {
+    #[default]
+    Going,
+    Done,
+    Failed,
+    Stopped,
+}
+
+/// Work the Superbot handed over on this computer, kept in the thread it is done in.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Handed {
+    /// The Superbot conversation that asked, which hears how it ends.
+    pub asker: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<String>,
+    #[serde(default)]
+    pub stands: Stands,
+    /// The last words of the work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    /// It ended and the person has not looked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
+    /// What the conversation that asked has still to be told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Origin {
     #[serde(default)]
@@ -45,6 +76,8 @@ pub struct Origin {
     /// A conversation with their Superbot: in no project, and only ever answered by the Superbot.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bot: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handed: Option<Handed>,
 }
 
 impl Origin {

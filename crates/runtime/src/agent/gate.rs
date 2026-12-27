@@ -10,6 +10,8 @@ pub enum Judged {
     Run,
     /// The person is asked, and a yes never stands for another call.
     Ask,
+    /// Like `Ask`, and the card says these words instead of the call.
+    AskAbout(String),
     /// Not run; the words go to the model.
     Refuse(String),
 }
@@ -17,5 +19,6 @@ pub enum Judged {
 pub trait Gate: Send + Sync + std::fmt::Debug {
     /// A run begins over this conversation.
     fn begin(&self, history: &[Message]);
+    /// Called inside the caller's scope, so it may ask which conversation this is ([`crate::orchestration::caller`]).
     fn judge(&self, call: &ToolCall, mode: Mode) -> Judged;
 }
