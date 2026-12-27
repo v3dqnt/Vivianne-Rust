@@ -84,7 +84,7 @@ export async function uninstall(dir: string, settings: boolean, report: (progres
   // This program is running from `uninstall.exe`, which Windows will not let it delete: a command waits for it to end.
   const left = existsSync(dir) && readdirSync(dir).every(name => name === 'uninstall.exe')
   if (left) {
-    Bun.spawn(['powershell.exe', '-NoProfile', '-Command', `Start-Sleep 3; Remove-Item -LiteralPath '${dir.replaceAll("'", "''")}' -Recurse -Force`], { stdio: ['ignore', 'ignore', 'ignore'] }).unref()
+    Bun.spawn(['powershell.exe', '-NoProfile', '-Command', `Start-Sleep 3; Remove-Item -LiteralPath '${dir.replaceAll("'", "''")}' -Recurse -Force`], { stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true }).unref()
   }
   report({ label: 'Done', fraction: 1 })
 }

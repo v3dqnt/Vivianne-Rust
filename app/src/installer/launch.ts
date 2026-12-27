@@ -27,7 +27,7 @@ process.env.NAPI_RS_NATIVE_LIBRARY_PATH = join(scratch, 'native', 'gpuix-native.
 // The two files stay loaded while the window is open, so they go once it has closed.
 process.on('exit', () => {
   try {
-    spawn(['powershell.exe', '-NoProfile', '-Command', `Start-Sleep 4; Remove-Item -LiteralPath '${scratch}' -Recurse -Force`], { stdio: ['ignore', 'ignore', 'ignore'] }).unref()
+    spawn(['powershell.exe', '-NoProfile', '-Command', `Start-Sleep 4; Remove-Item -LiteralPath '${scratch}' -Recurse -Force`], { stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true }).unref()
   } catch {
     // the system's temp folder is cleared in time
   }

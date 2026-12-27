@@ -8,12 +8,12 @@ const APP_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\
 const LINK_KEY = 'HKCU\\Software\\Classes\\vivianne'
 
 function powershell(script: string) {
-  const done = Bun.spawnSync(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script], { stdout: 'pipe', stderr: 'pipe' })
+  const done = Bun.spawnSync(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script], { stdout: 'pipe', stderr: 'pipe', windowsHide: true })
   if (done.exitCode !== 0) throw new Error(done.stderr.toString().trim() || `powershell exited ${done.exitCode}`)
   return done.stdout.toString().trim()
 }
 function reg(...args: string[]) {
-  const done = Bun.spawnSync(['reg.exe', ...args], { stdout: 'pipe', stderr: 'pipe' })
+  const done = Bun.spawnSync(['reg.exe', ...args], { stdout: 'pipe', stderr: 'pipe', windowsHide: true })
   return done.exitCode === 0
 }
 /** A PowerShell string literal. */
@@ -74,7 +74,7 @@ export function removeFromPath(dir: string) {
 
 /** The folder a person's install is in, if one is listed. */
 export function installedAt(): string | null {
-  const done = Bun.spawnSync(['reg.exe', 'query', APP_KEY, '/v', 'InstallLocation'], { stdout: 'pipe', stderr: 'pipe' })
+  const done = Bun.spawnSync(['reg.exe', 'query', APP_KEY, '/v', 'InstallLocation'], { stdout: 'pipe', stderr: 'pipe', windowsHide: true })
   if (done.exitCode !== 0) return null
   const found = /InstallLocation\s+REG_SZ\s+(.+)/.exec(done.stdout.toString())?.[1]?.trim()
   return found && existsSync(found) ? found : null
