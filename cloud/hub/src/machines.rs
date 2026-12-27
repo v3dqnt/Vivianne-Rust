@@ -8,14 +8,14 @@ use crate::jobs::{Cell, Cells, cells, one};
 use crate::uses::give_back;
 
 pub(crate) const MINUTE: u64 = 60_000;
-/// One step at a time. Longer than a call to Boat may take.
+/// One step at a time. Longer than a call to Vercel may take.
 const LOCK: u64 = MINUTE;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Machine {
-    /// Its id as a worker, and what makes asking Boat for it twice one machine.
+    /// Its id as a worker, and its sandbox's name, so asking for it twice is one machine.
     pub(crate) id: String,
-    /// Boat's name for it, once it is known.
+    /// The id of its sandbox's session, once it is known.
     pub(crate) sandbox: String,
     /// `making` (asked for), `starting` (rented), `on` (told to work) or `off`.
     pub(crate) state: String,
