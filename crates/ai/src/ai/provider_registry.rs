@@ -46,6 +46,55 @@ pub struct ProviderSpec {
     pub api_kind: ApiKind,
 }
 
+/// What a provider needs before it can answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Needs {
+    /// One API key.
+    Key,
+    /// A sign-in, not a key.
+    SignIn,
+    /// An address of the person's own as well as credentials.
+    Address,
+    /// A server running on this computer; no key.
+    Local,
+}
+
+/// One provider the engine can call.
+pub struct Known {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// `None` when the address is the person's own.
+    pub base: Option<&'static str>,
+    pub api_kind: ApiKind,
+    pub needs: Needs,
+}
+
+/// Every provider there is a route to. What offers a provider reads this list.
+#[rustfmt::skip]
+pub const PROVIDERS: &[Known] = &[
+    Known { id: "anthropic", name: "Anthropic", base: Some("https://api.anthropic.com"), api_kind: ApiKind::AnthropicMessages, needs: Needs::Key },
+    Known { id: "openai", name: "OpenAI", base: Some("https://api.openai.com/v1"), api_kind: ApiKind::OpenAiResponses, needs: Needs::Key },
+    Known { id: "chatgpt", name: "ChatGPT plan", base: Some("https://api.openai.com/v1"), api_kind: ApiKind::OpenAiResponses, needs: Needs::SignIn },
+    Known { id: "google", name: "Google", base: Some("https://generativelanguage.googleapis.com"), api_kind: ApiKind::GoogleGenerative, needs: Needs::Key },
+    Known { id: "groq", name: "Groq", base: Some("https://api.groq.com/openai/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "xai", name: "xAI", base: Some("https://api.x.ai/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "deepseek", name: "DeepSeek", base: Some("https://api.deepseek.com/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "mistral", name: "Mistral", base: Some("https://api.mistral.ai/v1"), api_kind: ApiKind::MistralChat, needs: Needs::Key },
+    Known { id: "together", name: "Together AI", base: Some("https://api.together.xyz/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "fireworks", name: "Fireworks AI", base: Some("https://api.fireworks.ai/inference/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "openrouter", name: "OpenRouter", base: Some("https://openrouter.ai/api/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "cerebras", name: "Cerebras", base: Some("https://api.cerebras.ai/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "nvidia-nim", name: "NVIDIA NIM", base: Some("https://integrate.api.nvidia.com/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "nebius", name: "Nebius Token Factory", base: Some("https://api.tokenfactory.nebius.com/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "sarvam", name: "Sarvam", base: Some("https://api.sarvam.ai/v2"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "huggingface", name: "Hugging Face", base: Some("https://router.huggingface.co/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "cloudflare-workers-ai", name: "Cloudflare Workers AI", base: None, api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "bedrock", name: "Amazon Bedrock", base: None, api_kind: ApiKind::Bedrock, needs: Needs::Address },
+    Known { id: "azure-openai-responses", name: "Azure OpenAI", base: None, api_kind: ApiKind::AzureOpenAiResponses, needs: Needs::Address },
+    Known { id: "local", name: "A server on this computer", base: None, api_kind: ApiKind::OpenAiChat, needs: Needs::Local },
+    Known { id: "ssm-moe", name: "ssm-moe on this computer", base: None, api_kind: ApiKind::OpenAiChat, needs: Needs::Local },
+];
+
 /// Canonical provider ids — must match `env_api_keys.rs`'s `get_api_key_env_vars`
 /// and `ApiKeyManager.tsx`'s `PROVIDERS` list, since those are what actually
 /// stores/looks up the credential. This table only adds the *routing* half.
@@ -73,50 +122,12 @@ pub fn provider_spec(provider: &str) -> Option<ProviderSpec> {
         return Some(ProviderSpec { default_base_url: None, api_kind });
     }
 
-    Some(match provider {
-        "anthropic" => ProviderSpec { default_base_url: Some("https://api.anthropic.com"), api_kind: AnthropicMessages },
-        "openai" => ProviderSpec { default_base_url: Some("https://api.openai.com/v1"), api_kind: OpenAiResponses },
-        // Signed in with ChatGPT: the same Responses API, paid from the plan.
-        "chatgpt" => ProviderSpec { default_base_url: Some("https://api.openai.com/v1"), api_kind: OpenAiResponses },
-        "groq" => ProviderSpec { default_base_url: Some("https://api.groq.com/openai/v1"), api_kind: OpenAiChat },
-        "xai" => ProviderSpec { default_base_url: Some("https://api.x.ai/v1"), api_kind: OpenAiChat },
-        "deepseek" => ProviderSpec { default_base_url: Some("https://api.deepseek.com/v1"), api_kind: OpenAiChat },
-        "together" => ProviderSpec { default_base_url: Some("https://api.together.xyz/v1"), api_kind: OpenAiChat },
-        "fireworks" => ProviderSpec { default_base_url: Some("https://api.fireworks.ai/inference/v1"), api_kind: OpenAiChat },
-        "openrouter" => ProviderSpec { default_base_url: Some("https://openrouter.ai/api/v1"), api_kind: OpenAiChat },
-        "cerebras" => ProviderSpec { default_base_url: Some("https://api.cerebras.ai/v1"), api_kind: OpenAiChat },
-        "sarvam" => ProviderSpec { default_base_url: Some("https://api.sarvam.ai/v2"), api_kind: OpenAiChat },
-        "nvidia" | "nvidia-nim" => ProviderSpec { default_base_url: Some("https://integrate.api.nvidia.com/v1"), api_kind: OpenAiChat },
-        "huggingface" => ProviderSpec { default_base_url: Some("https://router.huggingface.co/v1"), api_kind: OpenAiChat },
-        // Nebius Token Factory: OpenAI-compatible, hosts NVIDIA's Nemotron
-        // models among others.
-        "nebius" => ProviderSpec { default_base_url: Some("https://api.tokenfactory.nebius.com/v1"), api_kind: OpenAiChat },
-        // No default: the URL is account-specific (account id, optional
-        // gateway id — see `api::cloudflare::resolve_cloudflare_url`). The
-        // model's own `base_url` must carry the already-resolved endpoint,
-        // same requirement as "local"/"ssm-moe" above.
-        "cloudflare-workers-ai" => ProviderSpec { default_base_url: None, api_kind: OpenAiChat },
-        "google" => ProviderSpec { default_base_url: Some("https://generativelanguage.googleapis.com"), api_kind: GoogleGenerative },
-        "mistral" => ProviderSpec { default_base_url: Some("https://api.mistral.ai/v1"), api_kind: MistralChat },
-        "bedrock" => ProviderSpec { default_base_url: None, api_kind: Bedrock },
-        "azure-openai-responses" => ProviderSpec { default_base_url: None, api_kind: AzureOpenAiResponses },
-        // Local ssm-moe engine (see the ssm-moe/ crate in this workspace):
-        // one shared MoEPipeline behind an OpenAI-compatible /v1/chat/completions
-        // endpoint. `default_base_url` is `None` on purpose — the port is
-        // user-chosen at `ssm-moe --serve --port N`, so the model config MUST
-        // provide its own `base_url` (typically http://127.0.0.1:8090/v1).
-        // No API key is required; the server ignores the Authorization header,
-        // but the openai_completions client demands *something*, so users set
-        // any non-empty value.
-        "ssm-moe" => ProviderSpec { default_base_url: None, api_kind: OpenAiChat },
-        // Local providers: any OpenAI-compatible server running on the user's
-        // machine (llama.cpp, colibri, custom endpoints). No default URL — the
-        // base URL comes from the local endpoint registry or the model's own
-        // `base_url` field. API key is handled as a dummy placeholder (local
-        // servers ignore Authorization).
-        "local" => ProviderSpec { default_base_url: None, api_kind: OpenAiChat },
-        _ => return None,
-    })
+    // The old app saved NVIDIA's key under either id.
+    let id = if provider == "nvidia" { "nvidia-nim" } else { provider };
+    PROVIDERS
+        .iter()
+        .find(|known| known.id == id)
+        .map(|known| ProviderSpec { default_base_url: known.base, api_kind: known.api_kind })
 }
 
 /// Resolve the base URL to actually call: the model's own override always

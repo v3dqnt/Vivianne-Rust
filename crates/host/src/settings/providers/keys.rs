@@ -114,9 +114,10 @@ pub fn strategy_from(word: &str) -> Result<RotationStrategy, String> {
 }
 
 /// Refuses an id that is no provider's, so nothing is filed under a name nothing reads.
-fn known(provider: &str) -> Result<(), String> {
-    vivianne_ai::ai::provider_registry::provider_spec(provider)
-        .map(|_| ())
+pub(super) fn known(provider: &str) -> Result<(), String> {
+    let gateway = provider == "vercel";
+    (gateway || vivianne_ai::ai::provider_registry::provider_spec(provider).is_some())
+        .then_some(())
         .ok_or_else(|| format!("There is no provider called {provider}."))
 }
 

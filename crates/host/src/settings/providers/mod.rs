@@ -9,36 +9,31 @@ pub mod routing;
 use std::collections::HashMap;
 
 use serde::Serialize;
+use vivianne_ai::ai::provider_registry::{Needs, PROVIDERS};
 use vivianne_ai::custom_providers::CustomProvider;
 use vivianne_ai::providers::{Hub, KeySource};
 
-/// The providers that take one API key, as (id, name): the ids of the old provider registry.
-pub const CLOUD_PROVIDERS: [(&str, &str); 16] = [
-    ("anthropic", "Anthropic"),
-    ("openai", "OpenAI"),
-    ("google", "Google"),
-    ("groq", "Groq"),
-    ("xai", "xAI"),
-    ("deepseek", "DeepSeek"),
-    ("mistral", "Mistral"),
-    ("together", "Together AI"),
-    ("fireworks", "Fireworks AI"),
-    ("openrouter", "OpenRouter"),
-    ("cerebras", "Cerebras"),
-    ("nvidia-nim", "NVIDIA NIM"),
-    ("nebius", "Nebius Token Factory"),
-    ("sarvam", "Sarvam"),
-    ("huggingface", "Hugging Face"),
-    ("cloudflare-workers-ai", "Cloudflare Workers AI"),
-];
+/// The gateway is routed outside the registry, and takes one key like the rest.
+const VERCEL: (&str, &str) = ("vercel", "Vercel AI Gateway");
+
+/// The providers that take one API key, as (id, name), from the engine's own registry.
+pub fn key_providers() -> impl Iterator<Item = (&'static str, &'static str)> {
+    PROVIDERS
+        .iter()
+        .filter(|known| known.needs == Needs::Key)
+        .map(|known| (known.id, known.name))
+        .chain(std::iter::once(VERCEL))
+}
 
 /// The name shown for a provider id.
 #[must_use]
 pub fn provider_name(id: &str) -> String {
-    CLOUD_PROVIDERS
+    PROVIDERS
         .iter()
+        .map(|known| (known.id, known.name))
+        .chain(std::iter::once(VERCEL))
         .find(|(p, _)| *p == id)
-        .map_or_else(|| id.to_owned(), |(_, name)| (*name).to_owned())
+        .map_or_else(|| id.to_owned(), |(_, name)| name.to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,9 +68,8 @@ fn cloud(id: &str, name: &str, source: Option<KeySource>) -> Cloud {
 #[must_use]
 pub fn page_of(custom: &[CustomProvider], sources: &HashMap<String, KeySource>) -> Providers {
     Providers {
-        cloud: CLOUD_PROVIDERS
-            .iter()
-            .map(|(id, name)| cloud(id, name, sources.get(*id).copied()))
+        cloud: key_providers()
+            .map(|(id, name)| cloud(id, name, sources.get(id).copied()))
             .collect(),
         custom: custom
             .iter()
@@ -87,10 +81,7 @@ pub fn page_of(custom: &[CustomProvider], sources: &HashMap<String, KeySource>) 
 /// Reads the custom providers and asks the key store who has a key.
 pub async fn page(hub: &Hub) -> Providers {
     let custom = vivianne_ai::custom_providers::list().await;
-    let mut ids: Vec<String> = CLOUD_PROVIDERS
-        .iter()
-        .map(|(id, _)| (*id).to_owned())
-        .collect();
+    let mut ids: Vec<String> = key_providers().map(|(id, _)| id.to_owned()).collect();
     ids.extend(custom.iter().map(|p| p.id.clone()));
     page_of(&custom, &hub.sources(&ids).await)
 }
@@ -100,12 +91,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_catalog_matches_the_old_apps_provider_ids() {
-        for (id, _) in CLOUD_PROVIDERS {
-            assert!(
-                vivianne_ai::ai::provider_registry::provider_spec(id).is_some(),
-                "{id} is not a known provider"
-            );
+    fn every_provider_with_one_key_is_offered_and_can_hold_it() {
+        let offered: Vec<_> = page_of(&[], &HashMap::new()).cloud;
+        for known in PROVIDERS {
+            let listed = offered.iter().any(|c| c.id == known.id);
+            assert_eq!(listed, known.needs == Needs::Key, "{}", known.id);
+        }
+        for provider in &offered {
+            assert!(keys::known(&provider.id).is_ok(), "{}", provider.id);
         }
     }
 

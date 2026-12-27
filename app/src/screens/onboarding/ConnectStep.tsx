@@ -72,8 +72,6 @@ export function ConnectStep({ calls, onConnected }: { calls: OnboardingCalls; on
   }, [])
   // One function for every row, so a row that did not change is not drawn again.
   const ready = useCallback(() => onConnected(), [onConnected])
-  // The few most people use lead; the rest are in Settings.
-  const shown = providers.slice(0, 8)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -88,7 +86,7 @@ export function ConnectStep({ calls, onConnected }: { calls: OnboardingCalls; on
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: radius.control, backgroundColor: colors.surface2 }}>
         <Text weight={500}>Or bring your own API key</Text>
         <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {shown.map(entry => (
+          {providers.map(entry => (
             <PressButton key={entry.id} testId={`provider-${entry.id}`} kind="quiet" selected={provider === entry.id} onPress={() => setProvider(entry.id)}>{saved.includes(entry.id) || entry.connected ? `${entry.name} ✓` : entry.name}</PressButton>
           ))}
         </div>
