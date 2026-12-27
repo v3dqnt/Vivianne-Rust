@@ -1,7 +1,8 @@
 // What a Windows install touches outside its own folder, all of it for the one person (HKCU, their Start menu): shortcuts,
 // the entry in Settings, Apps, the `vivianne://` link, and `viv` on their PATH. Each undoes what it did.
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { ensureDir } from './payload'
 
 const APP_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Vivianne'
 const LINK_KEY = 'HKCU\\Software\\Classes\\vivianne'
@@ -24,7 +25,7 @@ export const shortcuts = {
 }
 
 export function makeShortcut(link: string, target: string) {
-  mkdirSync(dirname(link), { recursive: true })
+  ensureDir(dirname(link))
   powershell(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${quote(link)}); $s.TargetPath=${quote(target)}; $s.WorkingDirectory=${quote(process.env.USERPROFILE ?? '')}; $s.Save()`)
 }
 export function removeShortcut(link: string) {

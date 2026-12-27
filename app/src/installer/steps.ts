@@ -1,8 +1,8 @@
 // What installing and removing do, in order. The pages only show what these report.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { listing, unpack } from './payload'
+import { ensureDir, listing, unpack } from './payload'
 import * as system from './system'
 
 export interface Options {
@@ -47,7 +47,7 @@ const breathe = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 
 export async function install(payload: Uint8Array, version: string, options: Options, report: (progress: Progress) => void, self: string) {
   const { dir } = options
-  mkdirSync(dir, { recursive: true })
+  ensureDir(dir)
   report({ label: 'Copying files', fraction: 0 })
   await unpack(payload, dir, async (path, done, total) => {
     report({ label: path, fraction: (done / total) * 0.85 })
