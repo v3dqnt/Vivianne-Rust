@@ -81,3 +81,6 @@ mod usage_api;
 #[cfg(feature = "sqlite")]
 mod usage_tests;
 mod uses;
+mod waiting;
+#[cfg(test)]
+mod waiting_tests;

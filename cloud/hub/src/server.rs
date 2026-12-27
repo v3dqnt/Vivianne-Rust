@@ -179,7 +179,15 @@ pub async fn serve_with(
                 .header_read_timeout(HEADER_TIMEOUT)
                 .serve_connection(TokioIo::new(stream), service);
             // A broken or slow client is its own problem; nothing about its request is logged.
-            let _ = tokio::time::timeout(CONNECTION_TIMEOUT, connection).await;
+            // At the limit a call still being held is answered before the connection closes.
+            tokio::pin!(connection);
+            if tokio::time::timeout(CONNECTION_TIMEOUT, connection.as_mut())
+                .await
+                .is_err()
+            {
+                connection.as_mut().graceful_shutdown();
+                let _ = tokio::time::timeout(BODY_TIMEOUT, connection).await;
+            }
             drop(slot);
         });
     }

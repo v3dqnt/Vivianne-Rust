@@ -326,6 +326,8 @@ pub struct Next {
     pub projects: Option<Vec<Folder>>,
 }
 
+// Each is its own thing the service says.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NextReply {
     #[serde(default)]
@@ -347,6 +349,9 @@ pub struct NextReply {
     /// The devices whose orders and answers count. Sent with a job and with answers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<Device>,
+    /// The service held the call until there was something to say, so it may be asked again at once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waited: bool,
     /// [`SERVICE_TAKES`]. Empty from an older service.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takes: Vec<String>,

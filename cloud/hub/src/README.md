@@ -17,5 +17,6 @@
 - `signin.rs`: signing in through the provider; `signin_tests.rs`.
 - `answer.rs`: a read request to its reply, shared by every host.
 - `api.rs`: request in, status and JSON out; no sockets. `api_tests.rs` has the over-the-wire scenarios.
+- `waiting.rs`: holds a job call that has nothing to say (`?wait=`) until something changes. `HUB_WAIT_SECONDS` sets the longest (10; 0 holds none).
 - `server.rs`: the HTTP listener with size, time and connection limits.
 - `main.rs`: the `viv-hub` command.
