@@ -2,6 +2,7 @@
 
 A conversation with whatever answers it, with nothing drawn.
 
+- `stopped.rs`: what a stopped run added is taken back out of the saved thread.
 - `session.rs`: the conversation and what answers it (Vivianne's loop or a coding agent); `turn.rs`: usage and the task
   ledger around a turn; `harness.rs`: a coding agent's turn; `own_tools.rs`: what a coding agent is offered.
 - `remembering.rs`: the project's memory around a turn.

@@ -17,6 +17,7 @@ pub use remembering::forget_memory;
 pub mod session;
 pub mod setup;
 pub mod shown;
+mod stopped;
 pub mod text;
 pub mod toolcalls;
 mod turn;

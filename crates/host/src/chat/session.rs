@@ -507,22 +507,7 @@ impl Session {
         if let Some(before) = self.before_run.take() {
             // The run saved itself as it went; what the stopped run added is taken back out of the saved copy too.
             if matches!(self.engine, Engine::Own(_)) {
-                // A thread of handed-over work, or of a phone's job, is its record, so it is kept.
-                let kept = vivianne_runtime::store::whereabouts(&self.thread)
-                    .is_some_and(|(_, origin)| origin.handed.is_some() || origin.job.is_some());
-                let saved = if before.is_empty() && !kept {
-                    vivianne_runtime::store::delete(&self.thread)
-                } else {
-                    vivianne_runtime::store::checkpoint(
-                        &self.thread,
-                        &self.folder.display().to_string(),
-                        "",
-                        "",
-                        self.mode,
-                        &before,
-                    )
-                };
-                let _ = saved;
+                super::stopped::take_back(&self.thread, &self.folder, self.mode, &before);
             }
             self.history = Some(before);
         }

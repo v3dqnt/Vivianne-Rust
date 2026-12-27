@@ -15,6 +15,8 @@ struct Looks {
     seen: Seen,
     page: Seen,
     fails: bool,
+    /// The person stops it from their phone while the model is at work.
+    stops: Option<Service>,
 }
 
 impl std::fmt::Debug for Looks {
@@ -50,6 +52,10 @@ impl Provider for Looks {
             rows.iter()
                 .map(|r| (r.title.clone(), r.running, r.standing.to_owned())),
         );
+        if let Some(service) = &self.stops {
+            service.0.lock().unwrap().cancel = true;
+            return Ok(Box::pin(stream::pending()));
+        }
         if self.fails {
             return Err(ProviderError::Failed("no".to_owned()));
         }
@@ -60,6 +66,10 @@ impl Provider for Looks {
 
 /// Does `more` of an order in the window's own folder or `project`, looking while the model is asked.
 fn sent(more: &Value, fails: bool) {
+    ran(more, fails, false);
+}
+
+fn ran(more: &Value, fails: bool, stopped: bool) {
     let shop = home().unwrap().join("shop");
     let project = home().unwrap().join("project");
     std::fs::create_dir_all(&shop).unwrap();
@@ -96,11 +106,17 @@ fn sent(more: &Value, fails: bool) {
         seen: seen.clone(),
         page: page.clone(),
         fails,
+        stops: stopped.then(|| service.clone()),
     };
     HELD.store(true, std::sync::atomic::Ordering::Relaxed);
     work_with(&service, 1, Arc::new(model), Some(app.clone()));
     let ends = service.0.lock().unwrap().ends.clone();
-    assert_eq!(ends[0]["status"] == "failed", fails, "{ends:?}");
+    let ended = match (fails, stopped) {
+        (true, _) => "failed",
+        (_, true) => "cancelled",
+        _ => "done",
+    };
+    assert_eq!(ends[0]["status"], ended, "{ends:?}");
 
     let title = "Make the report".to_owned();
     assert_eq!(
@@ -156,5 +172,12 @@ fn code_in_another_project_than_the_windows_shows_while_it_runs() {
 fn a_message_with_no_kind_and_no_project_shows_too() {
     if in_own_home() {
         sent(&json!({}), false);
+    }
+}
+
+#[test]
+fn one_stopped_from_the_phone_stays_listed_and_is_no_longer_working() {
+    if in_own_home() {
+        ran(&json!({ "kind": "superbot" }), false, true);
     }
 }
