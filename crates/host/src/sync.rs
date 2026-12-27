@@ -23,11 +23,32 @@ use vivianne_runtime::store::{self, SavedThread};
 use crate::app::{App, AppUpdate};
 
 const BUSY: &str = "a sync is already running";
+pub(crate) const SIGN_IN: &str = "Sign in from Vivianne first: sync uses the same account.";
 /// How often the app looks for what other devices did, and sends usage.
 const LOOK_EVERY: Duration = Duration::from_secs(5 * 60);
 const USAGE_EVERY: Duration = Duration::from_secs(60 * 60);
 /// A moment after a reply ends, so a queued message going out right behind it is not raced.
 const AFTER_A_REPLY: Duration = Duration::from_secs(5);
+
+/// When conversations were last compared, in milliseconds, and why the last try failed.
+static LAST: std::sync::Mutex<(Option<u64>, Option<String>)> = std::sync::Mutex::new((None, None));
+
+#[must_use]
+pub(crate) fn last() -> (Option<u64>, Option<String>) {
+    LAST.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+fn note(problem: Option<&str>) {
+    let mut last = LAST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if problem.is_none() {
+        last.0 = Some(store::now().saturating_mul(1000));
+    }
+    last.1 = problem.map(str::to_owned);
+}
 
 static REPLY_SAVED: LazyLock<Notify> = LazyLock::new(Notify::new);
 
@@ -125,6 +146,16 @@ pub fn turn_off() -> Result<(), String> {
     .save()
 }
 
+/// Whether a conversation is one with the Superbot, such as every one the phone wrote.
+fn of_the_bot(thread: &Value) -> bool {
+    let text = |key: &str| thread[key].as_str().unwrap_or_default();
+    let marked = vivianne_runtime::origin::Origin {
+        bot: thread["origin"]["bot"].as_bool().unwrap_or(false),
+        ..Default::default()
+    };
+    marked.read(text("provider"), text("model")).bot
+}
+
 struct Threads {
     workspace: String,
     /// The window's app, so an open chat takes what was fetched.
@@ -167,7 +198,18 @@ impl Local for Threads {
     fn workspace(&self) -> String {
         self.workspace.clone()
     }
+    fn workspace_for(&self, thread: &Value) -> String {
+        if of_the_bot(thread) {
+            crate::superbot::folder().display().to_string()
+        } else {
+            self.workspace()
+        }
+    }
     fn home(&self, thread: &Value) -> Value {
+        // A conversation with the Superbot lives in no project.
+        if of_the_bot(thread) {
+            return Value::Null;
+        }
         let folder = thread["workspace"].as_str().unwrap_or_default();
         let folder = std::path::Path::new(folder).file_name();
         match (crate::work::id(), folder) {
@@ -269,12 +311,14 @@ pub async fn client() -> Result<Client<Http>, String> {
     // A service on this machine, for trying things out, may be given its token directly. A hosted one may not: a
     // token in the environment would be in reach of every command the agent runs.
     let local = address.starts_with("http://");
+    // A test run stops here for any address but this machine's, before a sign-in is looked for.
+    config::may_reach(&address)?;
     let token = match std::env::var("VIV_HUB_TOKEN") {
         Ok(token) if local => Some(token),
         _ => config::token(&address).await?,
     };
     if token.is_none() {
-        return Err("Sign in from Vivianne first: sync uses the same account.".to_owned());
+        return Err(SIGN_IN.to_owned());
     }
     let transport = Http::new(&address)?;
     Ok(Client::new(transport, token))
@@ -305,6 +349,7 @@ pub async fn sync_now(
     let mut done = client.sync(&threads, &mut state, all).await;
     // What did go through is remembered even when the rest failed.
     state.save(&path)?;
+    note(done.as_ref().err().map(ToString::to_string).as_deref());
     if let (Ok(report), true) = (&mut done, switch.memory) {
         for part in Part::ALL {
             match client.sync_memory(&Shared(part)).await {

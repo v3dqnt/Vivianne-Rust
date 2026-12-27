@@ -8,6 +8,8 @@ rust-version.workspace = true
 
 [dependencies]
 vivianne-ai.workspace = true
+zip = "4.2"
+vivianne-bots.workspace = true
 vivianne-core.workspace = true
 vivianne-git.workspace = true
 vivianne-hub-client.workspace = true

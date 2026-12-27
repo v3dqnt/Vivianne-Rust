@@ -1,8 +1,9 @@
 // What installing and removing do, in order. The pages only show what these report.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { removeLater } from './handoff'
+import { copyFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { listing, unpack } from './payload'
+import { ensureDir, listing, unpack } from './payload'
 import * as system from './system'
 
 export interface Options {
@@ -47,7 +48,7 @@ const breathe = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 
 export async function install(payload: Uint8Array, version: string, options: Options, report: (progress: Progress) => void, self: string) {
   const { dir } = options
-  mkdirSync(dir, { recursive: true })
+  ensureDir(dir)
   report({ label: 'Copying files', fraction: 0 })
   await unpack(payload, dir, async (path, done, total) => {
     report({ label: path, fraction: (done / total) * 0.85 })
@@ -84,7 +85,8 @@ export async function uninstall(dir: string, settings: boolean, report: (progres
   // This program is running from `uninstall.exe`, which Windows will not let it delete: a command waits for it to end.
   const left = existsSync(dir) && readdirSync(dir).every(name => name === 'uninstall.exe')
   if (left) {
-    Bun.spawn(['powershell.exe', '-NoProfile', '-Command', `Start-Sleep 3; Remove-Item -LiteralPath '${dir.replaceAll("'", "''")}' -Recurse -Force`], { stdio: ['ignore', 'ignore', 'ignore'] }).unref()
+    const later = removeLater(dir)
+    Bun.spawn(later.command, later.options).unref()
   }
   report({ label: 'Done', fraction: 1 })
 }

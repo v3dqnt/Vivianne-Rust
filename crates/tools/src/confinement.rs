@@ -44,6 +44,8 @@ pub fn enforceable() -> bool {
     vivianne_sandbox::confine::usable_backend().is_some()
 }
 
+const APART: u8 = 0x80;
+
 #[derive(Debug, Clone, Default)]
 pub struct Confinement(Arc<AtomicU8>);
 
@@ -54,12 +56,24 @@ impl Confinement {
             Mode::ReadOnly => 1,
             Mode::WorkspaceWrite => 2,
         };
-        self.0.store(code, Ordering::Relaxed);
+        let apart = self.0.load(Ordering::Relaxed) & APART;
+        self.0.store(code | apart, Ordering::Relaxed);
+    }
+
+    /// Marks work that runs by itself in a folder of its own (`vivianne_core::held`). Everything that shares this, a
+    /// subagent too, then asks before it reaches past the folder.
+    pub fn set_apart(&self) {
+        self.0.fetch_or(APART, Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn is_apart(&self) -> bool {
+        self.0.load(Ordering::Relaxed) & APART != 0
     }
 
     #[must_use]
     pub fn get(&self) -> Mode {
-        match self.0.load(Ordering::Relaxed) {
+        match self.0.load(Ordering::Relaxed) & !APART {
             1 => Mode::ReadOnly,
             2 => Mode::WorkspaceWrite,
             _ => Mode::DangerFullAccess,

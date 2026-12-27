@@ -1,6 +1,6 @@
 // A thread: its transcript, following what is new, over the message box.
 import { span } from '../../ui/grid'
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { useFit } from '../../ui/code'
 import { useLook } from '../../ui/theme'
 import { Question } from './boxes'
@@ -21,7 +21,18 @@ import { fill } from '../../ui/layout'
 // The reading column, in spans of the layout grid (616, 723 and 960 wide).
 const COLUMN = { narrow: span(6), normal: span(7), wide: span(9) } as const
 
-export function Chat({ store, onNewThread, folder, project, place, onSettings }: {
+/** A conversation with someone other than a project's agent: what they are called, how an empty one opens, and what sits
+ * under the box in place of the project. */
+export interface Someone {
+  name: string
+  title: string
+  hint: string
+  starts: readonly string[]
+  under: ReactNode
+}
+
+export function Chat({ store, onNewThread, folder, project, place, onSettings, someone }: {
+  someone?: Someone
   onSettings?: () => void
   place?: Place
   store: ThreadStore
@@ -79,9 +90,10 @@ export function Chat({ store, onNewThread, folder, project, place, onSettings }:
         </virtual-list>
       )}
       <div testId="composer-column" style={empty ? { ...column, gap: 18 } : column}>
-        {empty && <Greeting project={project ?? 'this project'} />}
+        {empty && <Greeting project={project ?? 'this project'} title={someone?.title} hint={someone?.hint} />}
         <Standing state={state} store={store} folder={folder} />
-        <Composer state={state} store={store} onNewThread={onNewThread} onSettings={onSettings} place={place} under={empty ? fill => <Starts fill={fill} /> : undefined} />
+        <Composer state={state} store={store} onNewThread={onNewThread} onSettings={onSettings} place={place} name={someone?.name} under={empty ? fill => <Starts fill={fill} starts={someone?.starts} /> : undefined} />
+        {someone?.under}
         {place && (
           // Where the work happens, under the box rather than in it: the project and its branch or worktree.
           <div testId="composer-place" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', minWidth: 0, paddingLeft: 6 }}>

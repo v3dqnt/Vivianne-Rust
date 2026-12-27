@@ -71,7 +71,7 @@ pub use limits::{
 };
 pub use models::{known_commands, known_models, preferred_model};
 pub use own_tools::{CallFn, McpServerSpec, OfferedTool, OwnTools, SERVER_NAME, ToolOutput};
-pub use permission::changes_what_runs;
+pub use permission::{asked, changes_what_runs};
 pub use pipes::{DELEGATED, run_over};
 pub use registry::{Harness, find, harnesses, is_usable, known_name, ready_agents};
 pub use reply::Reply;
@@ -222,14 +222,17 @@ impl Acp {
             .remove(&(thread.to_owned(), harness_id.to_owned()));
     }
 
-    /// The sessions agent `harness_id` remembers for the project in `cwd`.
+    /// The sessions agent `harness_id` remembers for the project in `cwd`, or for every folder when it is empty.
     pub async fn list_sessions(
         &self,
         harness_id: &str,
         cwd: &str,
     ) -> Result<Vec<AgentSession>, String> {
         let harness = find(harness_id).await?;
-        let conn = spawn(&harness, cwd).await?;
+        // The agent still has to start somewhere.
+        let at = std::env::home_dir().filter(|_| cwd.is_empty());
+        let at = at.map_or_else(|| cwd.to_owned(), |home| home.display().to_string());
+        let conn = spawn(&harness, &at).await?;
         history::list(&conn, cwd).await
     }
 

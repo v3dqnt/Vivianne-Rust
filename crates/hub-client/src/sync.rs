@@ -186,6 +186,10 @@ pub trait Local: Sync {
     fn lease(&self, id: &str) -> Option<Box<dyn Any + Send>>;
     /// The folder a thread new to this device works in.
     fn workspace(&self) -> String;
+    /// The folder this one works in, when it is not like the others.
+    fn workspace_for(&self, _thread: &Value) -> String {
+        self.workspace()
+    }
     /// Where a thread lives, for a phone to send the next message there: this computer's id and name, and the name of
     /// its folder. `Null`: it is not said.
     fn home(&self, _thread: &Value) -> Value {
@@ -294,9 +298,10 @@ impl<T: Transport> Client<T> {
         if !incoming["parent"]["thread"].as_str().is_none_or(plain_id) {
             incoming["parent"] = Value::Null;
         }
-        incoming["workspace"] = local
-            .as_ref()
-            .map_or_else(|| json!(device.workspace()), |l| l["workspace"].clone());
+        incoming["workspace"] = local.as_ref().map_or_else(
+            || json!(device.workspace_for(&incoming)),
+            |l| l["workspace"].clone(),
+        );
         if let Some(local) = &local {
             let changed_here = seen.is_none_or(|s| s.hash != hash(local));
             if changed_here && hash(local) != hash(&incoming) {

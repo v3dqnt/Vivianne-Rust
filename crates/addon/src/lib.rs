@@ -29,6 +29,7 @@ mod repository;
 mod saved_machines;
 mod settings;
 mod source_control;
+mod superbot;
 mod terminal;
 mod theme;
 mod trace;

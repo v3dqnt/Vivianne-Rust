@@ -4,7 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use vivianne_core::Mode;
-use vivianne_projects::jobs::Order;
+use vivianne_projects::jobs::{Kind, Order};
+use vivianne_runtime::origin::By;
 use vivianne_runtime::store::{self, SavedThread};
 
 use super::state::{Going, State};
@@ -46,7 +47,12 @@ pub(super) fn conversation(
 }
 
 /// What the model is sent. `fresh`: this worker has not heard the conversation before.
-pub(super) fn message(order: &Order, fresh: bool, files: &[AttachedFile]) -> String {
+pub(super) fn message(
+    order: &Order,
+    fresh: bool,
+    files: &[AttachedFile],
+    folder: &std::path::Path,
+) -> String {
     if order.thread.is_some() {
         return compose_message(&order.text, files);
     }
@@ -58,6 +64,14 @@ pub(super) fn message(order: &Order, fresh: bool, files: &[AttachedFile]) -> Str
         );
     }
     text += &compose_message(&order.text, files);
+    if order.kind == Some(Kind::Superbot) {
+        text += &format!(
+            "\n\n(I am writing from my phone. What I attach is in `in/`. Save everything to send me back in `{}`: \
+             nothing outside it can be written. Scratch work goes in a folder there whose name starts with a dot.)",
+            folder.display()
+        );
+        return text;
+    }
     text += "\n\n(I am writing from my phone. What I attach is in `in/`. Put every file you finish for me directly in \
              `out/`: only those reach me.)";
     text
@@ -91,6 +105,17 @@ pub(super) fn remember(order: &Order, session: &Session) {
             history,
         );
         if saved.is_err() {
+            return;
+        }
+        // Each task for the Superbot's section stands alone: it is marked as that, and nothing goes on from it.
+        if order.kind == Some(Kind::Superbot) {
+            let marked = store::change_origin(&thread, |origin| {
+                origin.by = By::SuperbotPhone;
+                origin.job = Some(order.id.clone());
+            });
+            if let Err(why) = marked {
+                vivianne_core::debuglog::log("work", format!("{thread}: {why}"));
+            }
             return;
         }
         let mut state = State::load();

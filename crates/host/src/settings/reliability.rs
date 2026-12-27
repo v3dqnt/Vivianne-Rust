@@ -58,6 +58,8 @@ pub struct Reliability {
     pub hivemind_model: String,
     pub hivemind_records: u64,
     pub hivemind_bytes: u64,
+    /// The mode new conversations start in (`startMode`).
+    pub start_mode: vivianne_core::Mode,
     /// Shrunk conversations whose whole copy is still kept, so they can be put back.
     pub archived: Vec<ArchivedThread>,
     /// The model that writes tool patches, as `provider/id`; empty until one is chosen.
@@ -189,6 +191,7 @@ pub fn read_in(settings: &Value) -> Reliability {
         profiler: env::profiler_in(settings),
         archive_old_threads: env::archive_old_threads_in(settings),
         reflect_on_use: env::reflect_on_use_in(settings),
+        start_mode: crate::app::origins::mode_of(settings),
         economy_tools: settings["economyTools"].as_bool().unwrap_or(false),
         tool_profile: Profile::parse(settings["toolProfile"].as_str().unwrap_or_default())
             .id()
@@ -255,6 +258,19 @@ pub async fn set_tool_tuning(on: bool) -> Result<(), String> {
 /// When it could not be written.
 pub async fn set_archive_old_threads(on: bool) -> Result<(), String> {
     super::save(move |s| env::set_archive_old_threads_in(s, on)).await
+}
+
+/// # Errors
+/// When it could not be written.
+pub async fn set_start_mode(mode: String) -> Result<(), String> {
+    serde_json::from_value::<vivianne_core::Mode>(mode.as_str().into())
+        .map_err(|_| format!("There is no mode called {mode}."))?;
+    super::save(move |s| {
+        if let Some(object) = s.as_object_mut() {
+            object.insert("startMode".to_owned(), mode.into());
+        }
+    })
+    .await
 }
 
 /// # Errors

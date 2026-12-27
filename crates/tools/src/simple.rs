@@ -166,7 +166,12 @@ impl Workspace {
     /// The name is checked first, then where it really lands: a link inside the project that leads out is refused.
     pub fn resolve(&self, path: &str) -> Result<PathBuf, ToolError> {
         let resolved = normalize(&self.root.join(path));
-        let outside = || ToolError::Failed(format!("`{path}` is outside the workspace"));
+        let outside = || {
+            ToolError::Failed(format!(
+                "`{path}` is outside the workspace. Only files under `{}` can be used.",
+                self.root.display()
+            ))
+        };
         if !resolved.starts_with(&self.root) {
             return Err(outside());
         }

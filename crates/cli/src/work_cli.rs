@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::runtime::Runtime;
 use vivianne_host::{services, sync, work};
 
-const USAGE: &str = "usage: viv work [--cloud [--setup]] | on|off|status | forget <phone> | \
+const USAGE: &str = "usage: viv work [--cloud [--setup]] | on|off|status | allow <phone> | forget <phone> | \
                      share-keys <what the cloud machine printed> | export-sign-in <file>";
 
 async fn status() -> Result<(), String> {
@@ -19,6 +19,9 @@ async fn status() -> Result<(), String> {
     }
     for phone in phones {
         println!("  {}  {}", phone.id, phone.name);
+    }
+    for (id, name) in work::waiting_phones() {
+        println!("waiting for your yes: {id}  {name}  (`viv work allow {id}`)");
     }
     Ok(())
 }
@@ -45,6 +48,17 @@ pub(crate) async fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         ["status"] => status().await,
+        ["allow", phone] => {
+            // Said by a person at a keyboard: an agent's shell has none.
+            if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+                return Err(
+                    "Type this yourself in a terminal: it is not run for anyone else.".to_owned(),
+                );
+            }
+            work::allow_phone(phone)?;
+            println!("That phone may give this computer work now. Send it again from there.");
+            Ok(())
+        }
         ["forget", phone] => {
             let client = sync::client().await?;
             let gone = client.forget_device(phone).await;

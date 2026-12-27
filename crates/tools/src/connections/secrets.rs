@@ -15,7 +15,19 @@ use serde_json::Value;
 
 const SERVICE: &str = "vivianne";
 
+/// As `keychain_store::offline` in `vivianne-ai`, which this crate may not depend on.
+fn offline() -> bool {
+    std::env::var_os("VIV_OFFLINE_SIGNINS").is_some()
+        || std::env::current_exe()
+            .ok()
+            .is_some_and(|exe| exe.parent().is_some_and(|dir| dir.ends_with("deps")))
+}
+
 fn entry(key: &str) -> Option<keyring::Entry> {
+    // A test run never opens the keychain; what it keeps goes to the file in its own home.
+    if offline() {
+        return None;
+    }
     keyring::Entry::new(SERVICE, &format!("conn:{key}")).ok()
 }
 

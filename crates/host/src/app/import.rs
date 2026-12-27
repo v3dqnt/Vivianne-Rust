@@ -56,6 +56,7 @@ async fn keep(
     };
     let seen = history.len();
     store::save(&SavedThread {
+        origin: vivianne_runtime::origin::Origin::default(),
         id: id.clone(),
         workspace: workspace.to_owned(),
         title,
@@ -94,6 +95,10 @@ pub async fn import(
     workspace: &str,
 ) -> Result<String, String> {
     let services = crate::services::get().ok_or(NO_SERVICES)?;
+    // A session's folder may since have gone; the agent cannot start in one that is not there.
+    let home = std::env::home_dir().filter(|_| !std::path::Path::new(workspace).is_dir());
+    let home = home.map(|home| home.display().to_string());
+    let workspace = home.as_deref().unwrap_or(workspace);
     let history = services.acp.read_session(agent, session, workspace).await?;
     let session = AgentSession {
         id: session.to_owned(),

@@ -213,6 +213,7 @@ mod tests {
         let workspace = format!("/viv-test-{}", uuid::Uuid::new_v4());
         let id = uuid::Uuid::new_v4().to_string();
         let thread = |id: &str, workspace: &str| store::SavedThread {
+            origin: crate::threads::origin::Origin::default(),
             id: id.to_owned(),
             workspace: workspace.to_owned(),
             title: "Fix the parser".into(),

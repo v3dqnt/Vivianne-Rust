@@ -12,11 +12,14 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use vivianne_ai::host::ModelRef;
+use vivianne_core::context::ContextSource;
 use vivianne_core::{Message, Mode, Role, Thinking};
 use vivianne_providers::acp::{Acp, Line, PermissionRequest};
 use vivianne_runtime::checkpoints;
 use vivianne_runtime::{Agent, AgentEvent};
 use vivianne_tools::confinement::{Confinement, SandboxMode};
+
+mod handed;
 
 use super::harness::{HarnessTurn, lines_of};
 use super::remembering;
@@ -64,6 +67,8 @@ pub struct Session {
     access: Confinement,
     /// Whether it wants agent teamwork, which its agents are built with.
     team: Option<bool>,
+    /// Set while the message being sent is not the person's own words.
+    from: Option<ContextSource>,
 }
 
 impl std::fmt::Debug for Session {
@@ -116,6 +121,7 @@ impl Session {
             folder,
             lease: None,
             refused: None,
+            from: None,
         }
     }
 
@@ -167,6 +173,10 @@ impl Session {
     /// The file access mode in force; none for a coding agent, which nothing here holds to one.
     #[must_use]
     pub fn sandbox(&self) -> Option<SandboxMode> {
+        // The Superbot has no file tool for a mode to hold.
+        if crate::superbot::is_folder(&self.folder) {
+            return None;
+        }
         match &self.engine {
             Engine::Own(agent) => Some(agent.sandbox()),
             Engine::Harness { .. } => None,
@@ -259,6 +269,10 @@ impl Session {
 
     /// Answer from now on with the coding agent `id`, working in `workspace`.
     pub fn use_harness(&mut self, id: &str, acp: Arc<Acp>, workspace: PathBuf) {
+        // A coding agent runs its own tools: it is never the Superbot.
+        if crate::superbot::is_folder(&workspace) {
+            return;
+        }
         self.engine = Engine::Harness {
             id: id.to_owned(),
             acp,
@@ -305,21 +319,12 @@ impl Session {
         let mut history = self.history.take()?;
         let text = begin_task(&self.thread, &self.folder, text);
         // A mention of another conversation becomes plain text, with a hidden snapshot of that conversation after it.
-        let (text, snapshot) = match vivianne_runtime::thread_refs::prepare_message(
-            &self.thread,
-            &self.folder.display().to_string(),
-            &text,
-            None,
-        ) {
-            Ok(prepared) => prepared,
-            Err(why) => (
-                format!("{text}\n\n(The conversation mentioned above could not be read: {why})"),
-                None,
-            ),
-        };
+        let (text, snapshot) = self.mentions(text);
         let request = text.clone();
         self.before_run = Some(history.clone());
-        history.push(Message::new(Role::User, text.clone()).with_attachments(attachments));
+        let mut said = Message::new(Role::User, text.clone()).with_attachments(attachments);
+        said.context = self.from.clone();
+        history.push(said);
         history.extend(snapshot);
         let (events_tx, events) = mpsc::unbounded_channel();
         let (done_tx, done) = oneshot::channel();
@@ -502,7 +507,10 @@ impl Session {
         if let Some(before) = self.before_run.take() {
             // The run saved itself as it went; what the stopped run added is taken back out of the saved copy too.
             if matches!(self.engine, Engine::Own(_)) {
-                let saved = if before.is_empty() {
+                // A thread of handed-over work is its record, so it is kept.
+                let kept = vivianne_runtime::store::whereabouts(&self.thread)
+                    .is_some_and(|(_, origin)| origin.handed.is_some());
+                let saved = if before.is_empty() && !kept {
                     vivianne_runtime::store::delete(&self.thread)
                 } else {
                     vivianne_runtime::store::checkpoint(
@@ -528,6 +536,11 @@ impl Session {
             .unwrap_or_else(PoisonError::into_inner)
             .get(id)
             .map(|request| request.tool.clone())
+    }
+
+    /// Whether a yes to our own agent's question may not stand for later ones.
+    pub(crate) fn must_ask_each_time(&self, id: &str) -> bool {
+        matches!(&self.engine, Engine::Own(agent) if agent.must_ask_each_time(id))
     }
 
     /// Answer a coding agent's request. `false` if it is no longer waiting.

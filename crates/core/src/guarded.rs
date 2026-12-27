@@ -44,6 +44,9 @@ const GUARDED: &[&str] = &[
     ".viv/agent/",
     ".viv/agents/",
     ".viv/skills/",
+    // Which phones may give this computer work.
+    ".viv/superbot/state.json",
+    ".viv/superbot/worker.json",
 ];
 
 /// Settings of git that name a program it runs.
@@ -145,6 +148,17 @@ pub fn command_names_one(command: &str) -> bool {
         .any(|word| word == "git");
     GUARDED.iter().any(|guarded| command.contains(guarded))
         || (git && GIT_RUNS.iter().any(|setting| command.contains(setting)))
+        || allows_a_phone(&command)
+}
+
+/// Whether it is Vivianne's own command that lets a phone give this computer work. Only the person says that.
+fn allows_a_phone(command: &str) -> bool {
+    let words: Vec<&str> = command
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    words.iter().any(|word| word.starts_with("viv"))
+        && words.windows(2).any(|pair| pair == ["work", "allow"])
 }
 
 /// `text` without the characters that are not seen but change how the rest is: those that reverse the direction of
@@ -197,6 +211,15 @@ mod tests {
         }
         assert!(command_names_one(r"Set-Content .claude\settings.json '{}'"));
         assert!(!command_names_one("cargo test"));
+        for allow in [
+            "viv work allow p1",
+            r#"C:\bin\viv.exe work "allow" p1"#,
+            "cargo run -p vivianne-cli -- work allow p1",
+            "echo {} > ~/.viv/superbot/state.json",
+        ] {
+            assert!(command_names_one(allow), "{allow}");
+        }
+        assert!(!command_names_one("viv work status"));
     }
 
     #[test]

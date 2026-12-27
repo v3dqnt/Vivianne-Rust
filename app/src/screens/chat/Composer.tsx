@@ -30,7 +30,9 @@ const FIRST_PLACEHOLDER = 'Message Vivianne…  @ adds a file, / runs a command'
 const RUNNING_PLACEHOLDER = 'Queue a message for when the agent is done…'
 const PLAN_PLACEHOLDER = 'Describe your task to generate a plan'
 
-export function Composer({ state, store, onNewThread, onSettings, place, under }: {
+export function Composer({ state, store, onNewThread, onSettings, place, under, name }: {
+  /** Who is written to, when it is not Vivianne. */
+  name?: string
   onSettings?: () => void
   place?: Place
   state: ThreadState
@@ -132,7 +134,7 @@ export function Composer({ state, store, onNewThread, onSettings, place, under }
           testId="composer"
           aria-label="Message"
           value={state.draft}
-          placeholder={state.controls.mode === 'plan' ? PLAN_PLACEHOLDER : state.running ? RUNNING_PLACEHOLDER : state.items.length === 0 ? FIRST_PLACEHOLDER : PLACEHOLDER}
+          placeholder={state.controls.mode === 'plan' ? PLAN_PLACEHOLDER : state.running ? RUNNING_PLACEHOLDER : name ? `Message ${name}…` : state.items.length === 0 ? FIRST_PLACEHOLDER : PLACEHOLDER}
           minRows={1}
           maxRows={8}
           onFocus={() => setTyping(true)}

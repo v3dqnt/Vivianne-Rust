@@ -21,6 +21,7 @@ function calls() {
     agents: async () => [agent('claude', 'Claude Code', true), agent('codex', 'Codex', true), agent('gemini', 'Gemini', false)],
     sessions: async (id, folder) => (did.push(['sessions', id, folder]), id === 'claude' ? sessions : []),
     importSession: async (id, session) => (did.push(['import', id, session.id]), 'thread'),
+    setUp: async id => void did.push(['setUp', id]),
     check: async id => (did.push(['check', id]), { state: 'signedIn' }),
     signIn: async () => ({ state: 'signedIn' }),
     providers: async () => ({ cloud: [{ id: 'openai', name: 'OpenAI', connected: false, saved: false, sourceLabel: '' }], custom: [] }),
@@ -30,13 +31,13 @@ function calls() {
   return { fake, did }
 }
 
-async function open() {
+async function open(over: Partial<OnboardingCalls> = {}) {
   const { fake, did } = calls()
   let done = false
   const screen = await mount(
     <ThemeProvider>
       <Surface>
-        <Onboarding calls={fake} folder="/p" browse={() => {}} onDone={() => (done = true)} />
+        <Onboarding calls={{ ...fake, ...over }} folder="/p" browse={() => {}} onDone={() => (done = true)} />
       </Surface>
     </ThemeProvider>,
   )
@@ -82,14 +83,15 @@ test('only the chosen agents are asked, and every session they remember comes in
   const { screen, did } = await open()
   await screen.press('next')
   await screen.until(() => screen.there('pick-claude'))
-  // Not set up, so not offered.
-  expect(await screen.there('pick-gemini')).toBe(false)
+  // Not set up, so offered but not picked, and not downloaded unasked.
+  expect(await screen.there('pick-gemini')).toBe(true)
   await screen.press('pick-codex')
   await screen.press('import')
-  await screen.until(() => did.some(call => call[0] === 'import' && call[2] === 's2'))
-  expect(did).toContainEqual(['sessions', 'claude', '/p'])
-  expect(did).not.toContainEqual(['sessions', 'codex', '/p'])
-  expect(did.filter(call => call[0] === 'import')).toEqual([['import', 'claude', 's1'], ['import', 'claude', 's2']])
+  await screen.until(() => did.some(call => call[0] === 'import' && call[2] === 's1'))
+  expect(did.some(call => call[0] === 'setUp')).toBe(false)
+  expect(did).toContainEqual(['sessions', 'claude', ''])
+  expect(did).not.toContainEqual(['sessions', 'codex', ''])
+  expect(did.filter(call => call[0] === 'import')).toEqual([['import', 'claude', 's2'], ['import', 'claude', 's1']])
   await screen.shows('Continue')
   screen.unmount()
 }, 120_000)
@@ -109,5 +111,25 @@ test('an agent is signed in to, a key is kept, and the tour lights one region at
   await screen.shows('2. The change')
   await screen.press('tour-issues')
   await screen.shows('1. Filters')
+  screen.unmount()
+}, 120_000)
+
+test('a sign-in that needs a terminal opens one', async () => {
+  const { screen } = await open({ check: async () => ({ state: 'needsSignIn', methods: [{ id: 't', name: 'Sign in', description: '', kind: 'terminal', command: 'claude /login' }] }) })
+  await screen.press('next')
+  await screen.press('next')
+  await screen.press('connect-codex')
+  await screen.press('method-codex-t')
+  await screen.shows('Running: claude /login')
+  screen.unmount()
+}, 120_000)
+
+test('an agent that was never set up is set up before it is asked to sign in', async () => {
+  const { screen, did } = await open()
+  await screen.press('next')
+  await screen.press('next')
+  await screen.press('connect-gemini')
+  await screen.until(() => did.some(call => call[0] === 'check'))
+  expect(did.filter(call => call[1] === 'gemini').map(call => call[0])).toEqual(['setUp', 'check'])
   screen.unmount()
 }, 120_000)

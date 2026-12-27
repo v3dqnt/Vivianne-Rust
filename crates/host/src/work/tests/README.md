@@ -1,0 +1,6 @@
+# tests
+
+| File | What |
+|---|---|
+| `kinds.rs` | what an order's mode and sort of work hold a job to |
+| `projects.rs` | jobs in a project, newer parts of an order, phones not yet allowed |

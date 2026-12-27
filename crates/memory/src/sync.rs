@@ -28,7 +28,9 @@ impl Part {
         }
     }
 
-    fn root(self) -> &'static str {
+    /// Where this device keeps it.
+    #[must_use]
+    pub fn root(self) -> &'static str {
         match self {
             Self::Life => USER_ROOT,
             Self::Code => CODE_ROOT,

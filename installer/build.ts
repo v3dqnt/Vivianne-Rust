@@ -29,10 +29,19 @@ function files(dir: string): string[] {
 
 if (!process.argv.includes('--skip-rust')) run('cargo', ['build', '--release', '-p', 'vivianne-addon', '-p', 'vivianne-sandbox', '-p', 'vivianne-cli'])
 
+/** Marks a program as a window app, so Windows opens no terminal with it. Bun 1.3.5's --windows-hide-console does not. */
+function windowed(exe: string) {
+  const bytes = readFileSync(exe)
+  const subsystem = bytes.readUInt32LE(0x3c) + 24 + 68
+  bytes.writeUInt16LE(2, subsystem)
+  writeFileSync(exe, bytes)
+}
+
 rmSync(stage, { recursive: true, force: true })
 mkdirSync(join(stage, 'native'), { recursive: true })
 mkdirSync(out, { recursive: true })
 run('bun', ['build', '--compile', '--target=bun-windows-x64', '--windows-hide-console', '--windows-title=Vivianne', '--outfile', join(stage, 'vivianne.exe'), 'src/launch.ts'], join(root, 'app'))
+windowed(join(stage, 'vivianne.exe'))
 copyFileSync(join(target, 'release', 'vivianne_addon.dll'), join(stage, 'native', 'vivianne.node'))
 copyFileSync(join(target, 'release', 'viv-sandbox-run.exe'), join(stage, 'native', 'viv-sandbox-run.exe'))
 copyFileSync(join(root, 'app', 'node_modules', '@gpuix', 'native-win32-x64-msvc', 'gpuix-native.win32-x64-msvc.node'), join(stage, 'native', 'gpuix-native.win32-x64-msvc.node'))
@@ -45,4 +54,5 @@ console.log(`Packed ${(payload.length / 1024 / 1024).toFixed(0)} MB`)
 
 const exe = join(out, `Vivianne-${version}-setup.exe`)
 run('bun', ['build', '--compile', '--target=bun-windows-x64', '--windows-hide-console', '--windows-title=Vivianne Setup', `--define=SETUP_VERSION=${JSON.stringify(version)}`, '--outfile', exe, 'src/installer/launch.ts'], join(root, 'app'))
+windowed(exe)
 console.log(`Built ${exe}`)

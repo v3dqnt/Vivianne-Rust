@@ -118,6 +118,14 @@ impl Chat {
     }
 
     /// What the agent is for from the next message on.
+    /// The mode a new thread starts in. Nothing was chosen in it yet, so no box of it is kept for this.
+    pub(crate) fn start_in(&self, mode: Mode) {
+        let mut state = self.lock();
+        state.mode = mode;
+        state.session.set_mode(mode);
+        self.tell_controls(&state);
+    }
+
     pub fn set_mode(&self, mode: Mode) {
         let mut state = self.lock();
         if mode == Mode::Plan && state.mode != Mode::Plan {

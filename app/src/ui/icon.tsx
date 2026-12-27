@@ -19,6 +19,9 @@ import tag from './icons/tag.svg' with { type: 'text' }
 import home from './icons/folder.svg' with { type: 'text' }
 import panel from './icons/panel-right.svg' with { type: 'text' }
 import panelLeft from './icons/panel-left.svg' with { type: 'text' }
+import cloud from './icons/cloud.svg' with { type: 'text' }
+import monitor from './icons/monitor.svg' with { type: 'text' }
+import phone from './icons/smartphone.svg' with { type: 'text' }
 import terminal from './icons/square-terminal.svg' with { type: 'text' }
 import more from './icons/ellipsis.svg' with { type: 'text' }
 import newChat from './icons/square-pen.svg' with { type: 'text' }
@@ -70,7 +73,7 @@ import kaggle from './icons/brand-kaggle.svg' with { type: 'text' }
 import list from './icons/list.svg' with { type: 'text' }
 import columns from './icons/columns.svg' with { type: 'text' }
 
-const ICONS = { branch, tag, list, columns, refresh, minus, link, trophy, chatBubble, rocket, share, medal, github, leetcode, kaggle, knob, user, palette, frame, heart, bookOpen, star, calendar, asterisk, bell, pencil, check, mic, audioLines, arrowUp, square, stop, failed, bot, dashboard, apps, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
+const ICONS = { cloud, monitor, phone, branch, tag, list, columns, refresh, minus, link, trophy, chatBubble, rocket, share, medal, github, leetcode, kaggle, knob, user, palette, frame, heart, bookOpen, star, calendar, asterisk, bell, pencil, check, mic, audioLines, arrowUp, square, stop, failed, bot, dashboard, apps, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
 
 export type IconName = keyof typeof ICONS
 

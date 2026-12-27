@@ -47,7 +47,7 @@ fn can_load(conn: &Conn) -> bool {
     }
 }
 
-/// The agent's sessions in `cwd`.
+/// The agent's sessions in `cwd`; all of them when it is empty (the protocol's `cwd` is only a filter).
 pub(super) async fn list(conn: &Conn, cwd: &str) -> Result<Vec<AgentSession>, String> {
     if !can_list(conn) {
         return Err("this agent cannot list its earlier sessions".to_owned());
@@ -61,7 +61,10 @@ pub(super) async fn list(conn: &Conn, cwd: &str) -> Result<Vec<AgentSession>, St
     let mut found = Vec::new();
     let mut cursor: Option<String> = None;
     for _ in 0..PAGES {
-        let mut params = json!({ "cwd": cwd });
+        let mut params = json!({});
+        if !cwd.is_empty() {
+            params["cwd"] = json!(cwd);
+        }
         if let Some(cursor) = &cursor {
             params["cursor"] = json!(cursor);
         }
@@ -211,6 +214,18 @@ mod tests {
             found.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
             ["s1", "s2"]
         );
+
+        // With no folder, none is named: the agent lists every one.
+        let (conn, mut agent) =
+            start(json!({"loadSession": true, "sessionCapabilities": {"list": {}}})).await;
+        let listed = tokio::spawn({
+            let conn = conn.clone();
+            async move { list(&conn, "").await }
+        });
+        let asked = agent.recv().await;
+        assert!(asked["params"].get("cwd").is_none());
+        agent.answer(&asked["id"], json!({"sessions": []})).await;
+        assert!(listed.await.is_ok_and(|r| r.is_ok()));
 
         let (conn, _agent) = start(json!({})).await;
         assert!(

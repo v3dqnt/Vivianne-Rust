@@ -16,8 +16,10 @@ use super::secrets::tests::{phone, sign};
 use super::*;
 
 const CHILD: &str = "VIV_WORK_TEST_CHILD";
+/// Set by a test, which runs in a process of its own, to stand in for a computer that holds commands to a folder.
+static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn in_own_home() -> bool {
+pub(crate) fn in_own_home() -> bool {
     let current = std::thread::current();
     let test = current.name().unwrap();
     if std::env::var_os(CHILD).is_some() {
@@ -30,9 +32,10 @@ fn in_own_home() -> bool {
     ));
     std::fs::create_dir_all(&home).unwrap();
     let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", test, "--nocapture"])
+        .args(["--exact", test, "--nocapture", "--include-ignored"])
         .env(CHILD, "1")
         .env("VIV_HOME", &home)
+        .env("VIV_OFFLINE_SIGNINS", "1")
         // For the window of one test. Nothing is asked of it.
         .env("VIV_PROVIDER", "openai")
         .env("VIV_MODEL", "none")
@@ -53,6 +56,11 @@ struct Kept {
     events: Vec<(String, Value)>,
     parts: HashMap<String, Vec<u8>>,
     ends: Vec<Value>,
+    /// Whether the service is one that reads the newer parts of a call, and what each call said it knows.
+    newer: bool,
+    said: Vec<Value>,
+    /// Put back: it refuses them now.
+    back: bool,
 }
 
 #[derive(Clone, Default)]
@@ -69,6 +77,14 @@ impl Transport for Service {
         let body = request.body.clone().unwrap_or_default();
         let path = request.path.as_str();
         let reply = if path.ends_with("/next") {
+            kept.said.push(body["supports"].clone());
+            if kept.back && !body["supports"].is_null() {
+                kept.newer = false;
+                return Ok((
+                    400,
+                    json!({ "error": "the request body is not what this call takes" }),
+                ));
+            }
             let working = body["working"].is_string();
             let read = body["read"].as_u64().unwrap();
             let new: Vec<_> = kept
@@ -78,7 +94,12 @@ impl Transport for Service {
                 .cloned()
                 .collect();
             let job = if working { None } else { kept.jobs.pop_front() };
-            json!({ "job": job, "held": working, "answers": new, "devices": [phone("p", 7)] })
+            let takes = if kept.newer {
+                vec!["project"]
+            } else {
+                Vec::new()
+            };
+            json!({ "job": job, "held": working, "answers": new, "devices": [phone("p", 7)], "takes": takes })
         } else if path.ends_with("/events") {
             let mark = body["mark"].as_str().unwrap().to_owned();
             if body["kind"] == "ask" {
@@ -99,6 +120,8 @@ impl Transport for Service {
         } else if path.ends_with("/finish") {
             kept.ends.push(body);
             json!({})
+        } else if path == "/v1/devices" {
+            json!({ "devices": [phone("p", 7)] })
         } else if request.method == "PUT" {
             let bytes = STANDARD.decode(body["body"].as_str().unwrap()).unwrap();
             kept.parts.insert(path.to_owned(), bytes);
@@ -167,10 +190,31 @@ fn work_with(
     model: Arc<dyn Provider>,
     app: Option<Arc<crate::app::App>>,
 ) {
+    work_as(service, ends, model, app, true);
+}
+
+/// `known`: the test's phone gave work here before.
+fn work_as(
+    service: &Service,
+    ends: usize,
+    model: Arc<dyn Provider>,
+    app: Option<Arc<crate::app::App>>,
+    known: bool,
+) {
+    if known {
+        let mut state = super::state::State::load();
+        state.known.insert("p".to_owned());
+        state.save().unwrap();
+    }
     let runtime = Arc::new(Runtime::new().unwrap());
     let mut setup = Setup::new(runtime.clone(), false);
     setup.app = app;
     setup.seats = Some(Vec::new());
+    // Nothing here ever asks a real model where something belongs.
+    setup.judge = Some(model.clone());
+    setup.held = HELD
+        .load(std::sync::atomic::Ordering::Relaxed)
+        .then_some(true);
     setup.make = Arc::new(move |order, folder, access| {
         Ok(crate::chat::setup::build_agent(
             model.clone(),
@@ -370,6 +414,7 @@ fn a_conversation_of_this_computer_goes_on_where_it_is() {
     let project = home().unwrap().join("project");
     std::fs::create_dir_all(&project).unwrap();
     let saved = SavedThread {
+        origin: vivianne_runtime::origin::Origin::default(),
         id: "t1".to_owned(),
         workspace: project.display().to_string(),
         title: "The parser".to_owned(),
@@ -455,7 +500,7 @@ fn a_rented_machine_leaves_when_there_is_nothing_to_do() {
     setup.seats = Some(Vec::new());
     setup.leave_after = Some(Duration::from_millis(50));
     let given =
-        json!({ "worker": "w1", "token": "vivw_x", "address": "https://hub.test", "keys": {} });
+        json!({ "worker": "w1", "token": "vivw_x", "address": "http://127.0.0.1:1", "keys": {} });
     let client = Client::new(Service::default(), Some("t".to_owned()));
     let done = async {
         assert!(super::settle("{}").await.is_err());
@@ -465,3 +510,6 @@ fn a_rented_machine_leaves_when_there_is_nothing_to_do() {
     };
     runtime.block_on(done).expect("it left").unwrap();
 }
+
+mod kinds;
+mod projects;

@@ -118,6 +118,12 @@ pub fn from_history(history: &[vivianne_core::Message]) -> Vec<Item> {
                     details: None,
                 }));
             }
+            // What work they handed over came to is said to have come from there.
+            Role::User if crate::chat::controller::is_from_computers(message) => {
+                items.push(Item::Notice(crate::chat::controller::note_of(
+                    &message.text,
+                )));
+            }
             // Instruction files, the clock and the like are for the model, not the transcript.
             Role::User if message.context.is_some() => {}
             Role::User if message.text.trim_start().starts_with("<compacted_history>") => {}

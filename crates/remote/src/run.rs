@@ -152,6 +152,7 @@ pub async fn turn(
             .unwrap_or_default()
     };
     let _ = store::save(&store::SavedThread {
+        origin: vivianne_runtime::origin::Origin::default(),
         id: t.thread_id.to_owned(),
         workspace: t.workspace.to_owned(),
         title,

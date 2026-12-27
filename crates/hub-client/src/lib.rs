@@ -1,6 +1,7 @@
 //! A person's side of the shared-projects service. The shapes are `vivianne_projects::wire`'s; nothing here decides
 //! who may do what, the service does.
 
+pub mod apps;
 pub mod avatar;
 pub mod config;
 mod http;

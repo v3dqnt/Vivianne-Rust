@@ -164,6 +164,10 @@ pub(super) fn permission_ask(params: &Value, known_kind: Option<String>) -> Perm
     if let (Some(path), Some(args)) = (paths.first(), args.as_object_mut()) {
         args.entry("path").or_insert_with(|| json!(path));
     }
+    // Every file it names, so that a rule about where they are sees them all.
+    if let Some(args) = args.as_object_mut().filter(|_| paths.len() > 1) {
+        args.entry("paths").or_insert_with(|| json!(paths));
+    }
     PermissionAsk {
         id: text(call.get("toolCallId")).unwrap_or_default(),
         name: tool_name(kind.as_deref().unwrap_or_default()).to_owned(),
@@ -176,6 +180,13 @@ pub(super) fn permission_ask(params: &Value, known_kind: Option<String>) -> Perm
             .cloned()
             .unwrap_or_default(),
     }
+}
+
+/// The tool name and arguments a permission request is read as, for tests of what is done with them.
+#[must_use]
+pub fn asked(params: &Value) -> (String, Value) {
+    let ask = permission_ask(params, None);
+    (ask.name, ask.args)
 }
 
 /// Files named in a question before the rest are only counted.

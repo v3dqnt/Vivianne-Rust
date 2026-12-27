@@ -23,6 +23,29 @@ The worker calls out; nothing listens on the PC.
   when the job ends; everything goes after 7 days.
 - The service runs nothing in the background, so a lost worker and old jobs are dealt with when somebody next calls.
 
+## Choosing where, what and how hard
+
+An order may also say `project`, `thinking`, `title`, `place` and `switch_model` (`crates/projects/src/jobs.rs`). All
+are left out unless the person, or their Superbot for them, chose.
+
+- `project`: the opaque id of a project of the computer named by `worker`, from the list that computer sends (ids and
+  names, never paths). The job is a conversation of that project. A computer that no longer has it fails the job; it is
+  never done in another folder. The cloud has none of them, so a cloud job that names one is refused.
+- `thinking`: `off`, `low`, `medium` or `high`, used where the model lists it (`Model.thinking`).
+- `place`: `cloud` is done by the cloud although a computer that is on could; `pc` never by the cloud. Without it, as
+  before. A cloud job runs only Sarvam's models and goes on with no conversation of a computer's. When no cloud machine
+  can be made, `POST /v1/cloud/wake` says why.
+- `switch_model`: the person chose `seat` and `model` for `thread`. Without it a conversation keeps its own.
+- `title`: what to call it. A worker may ignore it.
+
+**Old and new together.** An older worker or service ignores a part it does not know, which would put the work in the
+wrong folder or place. So a service says what it passes on (`takes`, on `GET /v1/workers` and every `next` reply), and a
+worker says what it knows (`supports`). The phone sends `place` only to a service that takes it, and `project`,
+`thinking` and `switch_model` only for a computer that supports them; otherwise it says to update Vivianne there. The
+service refuses an order naming a computer that does not, and gives such a job to no worker that does not. An older
+service refuses a `next` with a field it does not know, so a worker sends `supports` and `projects` only after a reply
+carried `takes`, and drops them again when a call that has them is refused.
+
 ## Trust
 
 Being signed in to the same account pairs a phone with a computer; there is no code. Each phone makes an Ed25519 key of its
@@ -43,6 +66,10 @@ service gives a worker those public halves (`devices`) with each job and with ea
   account, can add a phone and give the person's computers work. Until 2026-12-25 a code typed by hand prevented that; it
   was given up so that signing in is all there is to do. What remains is Ask mode and its questions (which the added phone
   would also answer), the folder the commands are held to, and `viv work off`.
+- `project`, `thinking`, `title`, `place` and `switch_model` are inside the signed order, so the service cannot change
+  them. What a worker supports and which projects it has are unsigned: a service that lied could make a phone send a part
+  to a computer that ignores it, as it could already misreport a job. A project id names no path, and a computer looks it
+  up in its own list; nothing from the service is used as a folder. Project names now pass through the service.
 - A question shows everything it is about, or is not asked: a command over 4,000 characters, or a request that does not
   say what it is for, is refused and the person is told. Only a file's own words may be cut, after everything else, and
   never for a file that decides what runs next. A coding agent's question carries the call it asked about; when the
@@ -54,7 +81,7 @@ service gives a worker those public halves (`devices`) with each job and with ea
 ## Who does a job
 
 - The PC while it was seen in the last 45 seconds; else a cloud worker that offers the chosen model. A cloud worker is
-  refused a job that a live PC could do.
+  refused a job that a live PC could do, unless the order says `cloud`.
 - A coding agent is offered only by a worker that has it, so only while the PC is on.
 - Claimed in one database update with a 60 second lease, renewed by a task of its own. Losing the lease stops the run.
   A job whose worker went away is marked failed and never run again by itself: half of it may already have happened.
@@ -65,13 +92,27 @@ service gives a worker those public halves (`devices`) with each job and with ea
 ## What a job may touch
 
 - Its own folder, `~/.viv/superbot/jobs/<chat>/`, with `in/` and `out/`. Only plain files directly in `out/` go back.
-- Our own agent runs in Ask mode, commands held to that folder where the computer can do so. Questions go to the phone,
-  wait 10 minutes, then are refused. "Allow for this job" is held by the worker.
+- Our own agent runs in Ask mode, commands held to that folder where the computer can do so. A closed list
+  (`core::delegated`) runs unasked: edits in the folder while it is held there, and a few commands that only look, each
+  alone, with no pipe, redirection, substitution or path outside. Everything else asks. Questions go to the phone, wait
+  10 minutes, then are refused. "Allow for this job" is held by the worker, and is never offered for leaving the folder,
+  a file that decides what runs next, what the second opinion flags, what speaks to people, or a command recognised as
+  outward or impossible to undo.
+- **What this does not promise:** that nothing outward runs unasked after the person allowed a command for the job. A
+  test or build runner runs the project's own code, and Windows does not cut the network, so those ask.
 - A coding agent runs its own tools, so the folder does not hold it. Its questions reach the phone the same way.
 - A person started each job and can stop it, so this is not a bot running alone; `core::unattended` still governs those.
 - "Allow for this job" covers one tool, and never a command that leaves the folder or a file that decides what runs next:
   those are asked for each time.
-- It never becomes a project on the desktop, and never changes the desktop's chosen model or an agent's preferred one.
+- A job that names a project is a conversation of that project, in its sidebar, and marked as Superbot's. Without one
+  it stays in its own folder and is no project. A job never changes the desktop's chosen model or an agent's preferred
+  one.
+- A phone that has not given this computer work before waits for one yes given on the computer, for that phone's key
+  on that computer; another key asks again. What it sent is held and starts when the yes is given, after being checked
+  again (still signed in, its own signature, not older than a day); older work lapses. Removing the phone drops it. The
+  worker must stay open meanwhile: a held job is not kept across a restart. The yes is given at the computer only, in
+  the app or with `viv work allow` typed at a terminal; an agent's command that names it asks first. A cloud machine
+  asks nothing: nobody is at it.
 
 ## Keys in the cloud
 

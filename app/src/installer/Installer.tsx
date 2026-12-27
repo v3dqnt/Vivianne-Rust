@@ -7,7 +7,7 @@ import { Switch } from '../ui/controls'
 import { Shards, type ShardState } from '../ui/shards'
 import { Text } from '../ui/text'
 import { useLook } from '../ui/theme'
-import { defaultDir, inUse, install, sizeOf, uninstall, type Options, type Progress } from './steps'
+import { defaultDir, inUse, install, sizeOf, type Options, type Progress } from './steps'
 
 export type Mode = 'install' | 'remove'
 type Page = 'welcome' | 'options' | 'working' | 'done' | 'busy' | 'failed'
@@ -22,6 +22,8 @@ export interface Setup {
   found: string | null
   /** For the done page: starts the app. */
   open: (dir: string) => void
+  /** Takes Vivianne off; `settings` is true only when the person asked for that. */
+  uninstall: (dir: string, settings: boolean, report: (progress: Progress) => void) => Promise<void>
   close: () => void
 }
 
@@ -53,7 +55,8 @@ export function Installer({ setup }: { setup: Setup }) {
   const removing = setup.mode === 'remove'
   const [page, setPage] = useState<Page>('welcome')
   const [options, setOptions] = useState<Options>({ dir: setup.found ?? defaultDir(), desktop: false, path: true })
-  const [keep, setKeep] = useState(false)
+  // Deleting is asked for, never the default.
+  const [alsoDelete, setAlsoDelete] = useState(false)
   const [progress, setProgress] = useState<Progress>({ label: '', fraction: 0 })
   const [problem, setProblem] = useState('')
   const [blocker, setBlocker] = useState('')
@@ -71,7 +74,7 @@ export function Installer({ setup }: { setup: Setup }) {
     // One turn so that the page is drawn before the work starts.
     await new Promise(resolve => setTimeout(resolve, 60))
     try {
-      if (removing) await uninstall(options.dir, !keep, setProgress)
+      if (removing) await setup.uninstall(options.dir, alsoDelete, setProgress)
       else await install(setup.payload, setup.version, options, setProgress, setup.self)
       setPage('done')
     } catch (error) {
@@ -107,7 +110,7 @@ export function Installer({ setup }: { setup: Setup }) {
                 </Text>
                 {removing && (
                   <Line label="Also delete my settings and threads" hint="Your keys and past work. This cannot be undone.">
-                    <Switch on={!keep} onChange={on => setKeep(!on)} label="Also delete my settings and threads" testId="delete-settings" />
+                    <Switch on={alsoDelete} onChange={setAlsoDelete} label="Also delete my settings and threads" testId="delete-settings" />
                   </Line>
                 )}
               </div>

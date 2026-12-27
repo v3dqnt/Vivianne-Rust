@@ -127,6 +127,10 @@ While a sandbox mode is standing, `write` and `edit` refuse under `read-only`, `
 
 The agent's browser, in `~/.viv/agent/browser.json` (Settings, Web writes it): `enabled`, `auto`, `headed`, `allowedDomains`, and `yours` (off unless `true`): work in the person's own browser through the Vivianne extension instead of Vivianne's. `browser` (`Chrome`, `Edge` or `Brave`; empty means the first found) is the one it starts. The extension is written to `~/.viv/browser/extension`, is loaded once by hand, and connects to `127.0.0.1:47322`; each side proves it holds the secret in that folder. Only tabs Vivianne opened or the person shared can be used. Sign-in, payment and identity fields are never read or filled, and the button that sends them is left to the person.
 
+Work the Superbot hands over on this computer is marked in the thread it is done in: `origin.handed` of the saved thread holds `asker` (the Superbot conversation that asked), `thinking`, `stands` (`going`, `done`, `failed`, `stopped`), `said` (its last words), `fresh` (ended and not looked at) and `report` (what that conversation has still to be told).
+
+Starting mode: the `startMode` key of `settings.json` (`auto`, the default; `ask`; `plan`) is the mode of a thread that the person, or their Superbot, starts in the app. Threads already saved keep theirs; automations, scheduled tasks and threads a thread starts are as they were; a repository's `.viv.json` cannot set it (R4.4). A delegated job itself runs as `viv work` says below, whatever this is.
+
 Tool profile (`crates/tools/src/on_demand.rs`): the `toolProfile` key of `settings.json` (or of a workspace's settings; never of a repository's `.viv.json`) or `VIV_TOOL_PROFILE` (the environment wins); `viv config list --show-origin` shows it as `tool_profile`; Settings, Reliability has it. `standard` (the default) shows the model the tools most work needs and names the rest by group (`terminals`, `subagents`, `code`, `threads`, `schedule`, `memory`, `computer`, `browser`), which it opens with the `more_tools` tool `{group}` or by calling one of their tools; a group stays open for the conversation. `lean` shows the shell, background jobs, skills, memory and `task`, with a prompt of under 200 words; the file tools are a group too, except in Ask and Plan mode, where they are always shown. `full` shows every tool. A tool of a server the person connected is always shown. What is shown never changes what is allowed: mode, approval and sandbox judge each call as before. Any other value means `standard`. Takes effect in new conversations.
 
 Coding agents' environment (`crates/providers/src/acp/child_env.rs`): an agent starts without any variable that looks like a credential, except its own maker's (Claude Code gets `ANTHROPIC_*`, Codex `OPENAI_*`, and so on). The `agentEnv` key of `settings.json`, a list of names (`["GITHUB_TOKEN"]`), passes more; `VIV_*` is never passed.
@@ -178,7 +182,7 @@ Output: `{"ready":true}` once, `{"opened":id}`, `{"thread":id,"update":{"kind":.
 
 ## `viv work`
 
-`viv work` does jobs sent from the phone, on this computer, until Ctrl+C or `SIGTERM`. It calls out to the service and opens no listener. `viv work --cloud` does the same on a cloud machine, which takes only jobs no computer of the person's that is on could do.
+`viv work` does jobs sent from the phone, on this computer, until Ctrl+C or `SIGTERM`. It calls out to the service and opens no listener. `viv work --cloud` does the same on a cloud machine, which takes only jobs no computer of the person's that is on could do. What a phone that has not given this computer work before sends is held, a day at most, until the person allows it here: `viv work allow <phone>`, typed at a terminal (or Settings, Phone & devices); `viv work status` lists who waits. A delegated job runs edits in its project and commands that only look without asking; every other command, and anything that speaks to people, asks. A coding agent is held in its asking mode.
 
 - `--cloud --setup`: how the service starts a machine it rented. Reads one JSON object from standard input (whose job, a token for this machine only, the model key), because arguments can be read by other programs, and stops by itself when there is nothing to do.
 - `on|off`: whether the open desktop app does them too. On for whoever is signed in, until `off`.
@@ -232,11 +236,11 @@ Limits (counted in memory by each running instance, so a host's own firewall is 
 | `PUT /v1/me/projects/<id>/shown` | `shown` |
 | `PUT /v1/me/projects/<id>/description` | `description` (plain text, at most 300 characters) |
 | `DELETE /v1/me/projects/<id>` | removes one |
-| `GET /v1/workers` | returns `workers` (each `id`, `name`, `cloud`, `live`, `seen_at`, `seats`, `key`, `has_keys`) |
+| `GET /v1/workers` | returns `workers` (each `id`, `name`, `cloud`, `live`, `seen_at`, `seats`, `key`, `has_keys`, `supports`, `projects`) and `takes`, the optional parts of an order the service passes on. A model in `seats` may list `thinking` levels |
 | `DELETE /v1/workers/{id}` | takes a computer off the list |
-| `POST /v1/workers/{id}/next` | a worker says it is there and asks for a job |
+| `POST /v1/workers/{id}/next` | a worker says it is there and asks for a job; it may say what it `supports` and its `projects` (`id`, `name`). The reply has `takes` |
 | `PUT /v1/workers/{id}/parcel`, `GET` | provider keys sealed to a cloud worker; the service cannot open them |
-| `POST /v1/jobs` | `order` (the exact signed text), `mac` |
+| `POST /v1/jobs` | `order` (the exact signed text), `mac`. It may say `project` (with `worker`), `thinking`, `title`, `place` (`pc` or `cloud`) and `switch_model`; `409` with the reason when that computer or the cloud cannot do it as asked |
 | `GET /v1/jobs`, `GET /v1/jobs/{id}?after=N` | your jobs; one job with its `order` and the `events` after N |
 | `POST /v1/jobs/{id}/submit`, `cancel`, `answer` | from the phone; `answer` takes `ask`, `say`, `mac` |
 | `POST /v1/jobs/{id}/events`, `finish` | from the worker that holds the job |

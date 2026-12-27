@@ -77,8 +77,12 @@ pub fn selection() -> Result<Selection, String> {
         return Ok(Selection { provider, model });
     }
     from_settings(&settings_blocking(), wanted.as_deref())
+        .or_else(|| crate::auto::automatic(wanted.as_deref()))
+        // Only for before any list of models has been fetched.
         .or_else(|| unpicked(wanted.as_deref(), is_usable))
-        .ok_or_else(|| "set VIV_MODEL, or pick a model with a saved key in Vivianne".to_owned())
+        .ok_or_else(|| {
+            "there is no model to answer with; add a key under Settings, Providers".to_owned()
+        })
 }
 
 /// The models to fall back to, in order, from the old app's settings (`fallbackModel`, then the

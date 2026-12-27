@@ -2,26 +2,34 @@
 //! nothing here listens. Being signed in turns it on, the person can turn it off, and nothing is done that a phone
 //! signed in to the same account did not sign.
 
+mod carry;
+mod find;
 mod folder;
 mod going;
 mod job;
+mod judgement;
 mod keys;
+pub(crate) mod local;
+mod new_project;
+mod offer;
 mod parcel;
 mod rented;
 mod secrets;
 mod state;
+pub mod status;
 mod telling;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::runtime::Runtime;
 use vivianne_hub_client::{Client, Error, Transport};
-use vivianne_projects::jobs::{Device, Model, Next, Seat};
-use vivianne_providers::acp;
+use vivianne_projects::jobs::{Device, Folder, Model, Next, Seat};
+use vivianne_providers::{Provider, acp};
 
 pub use job::MakeAgent;
 pub use rented::settle;
@@ -65,9 +73,14 @@ pub fn turn(on: bool) -> Result<(), String> {
 
 /// This computer's id to the service, made the first time.
 pub(crate) fn id() -> Result<String, String> {
+    // The page, sync and the worker ask at once on a first run; each would make up its own.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut switch = Switch::load();
     if switch.id.is_empty() {
-        switch.id = uuid::Uuid::new_v4().to_string();
+        switch.id = secrets::settle_id("", secrets::kept_id, secrets::keep_id)?;
         switch.save()?;
     }
     Ok(switch.id)
@@ -84,7 +97,7 @@ pub(crate) fn computer_name() -> String {
 }
 
 /// What the phone's picker shows: one entry for each provider with a key, then the coding agents.
-fn seats_of(choices: &[ModelChoice], ready: &[String]) -> Vec<Seat> {
+fn seats_of(choices: &[ModelChoice], ready: &[String], confined: bool) -> Vec<Seat> {
     let mut seats: Vec<Seat> = Vec::new();
     for choice in choices {
         if choice.is_agent() && !ready.contains(&choice.id) {
@@ -108,12 +121,17 @@ fn seats_of(choices: &[ModelChoice], ready: &[String]) -> Vec<Seat> {
                     id: m.id.clone(),
                     name: m.name.clone(),
                     children: Vec::new(),
+                    thinking: Vec::new(),
+                    modes: None,
                 })
                 .collect(),
+            thinking: offer::levels(!choice.is_agent()),
+            modes: choice.is_agent().then(|| offer::agent_modes(&choice.id)),
         };
         match seats.iter_mut().find(|s| s.id == choice.provider) {
             Some(seat) => seat.models.push(model),
             None => seats.push(Seat {
+                modes: Some(offer::seat_modes(choice.is_agent(), confined)),
                 id: choice.provider.clone(),
                 name,
                 kind: kind.to_owned(),
@@ -124,14 +142,17 @@ fn seats_of(choices: &[ModelChoice], ready: &[String]) -> Vec<Seat> {
     seats
 }
 
-async fn seats() -> Vec<Seat> {
+pub(crate) async fn seats() -> Vec<Seat> {
     let (choices, agents) = tokio::join!(models::discover(), acp::harnesses());
     let ready: Vec<String> = agents
         .into_iter()
         .filter(|a| a.available && !a.needs_setup())
         .map(|a| a.id)
         .collect();
-    seats_of(&choices, &ready)
+    let confined = tokio::task::spawn_blocking(vivianne_tools::confinement::enforceable)
+        .await
+        .unwrap_or(false);
+    seats_of(&choices, &ready, confined)
 }
 
 /// How a worker runs.
@@ -146,6 +167,10 @@ pub struct Setup {
     pub app: Option<Arc<crate::app::App>>,
     /// The models, when they are not to be looked up.
     pub seats: Option<Vec<Seat>>,
+    /// As [`job::Bench::held`].
+    pub held: Option<bool>,
+    /// As [`job::Bench::judge`].
+    pub judge: Option<Arc<dyn Provider>>,
     /// Asked before each call; `false` ends it.
     pub go_on: Box<dyn Fn() -> bool + Send + Sync>,
     /// What the person should see on its console.
@@ -170,11 +195,16 @@ impl Setup {
             make: Arc::new(job::chosen_agent),
             app: None,
             seats: None,
+            held: None,
+            judge: None,
             go_on: Box::new(|| true),
             say: Box::new(|text| vivianne_core::debuglog::log("work", text)),
         }
     }
 }
+
+/// The most jobs held for phones waiting for their yes.
+const MOST_PARKED: usize = 5;
 
 /// Does jobs until it is told not to go on.
 ///
@@ -186,7 +216,10 @@ pub async fn run<T: Transport + Clone + 'static>(
 ) -> Result<(), String> {
     let _one = vivianne_runtime::store::lease("superbot-worker")
         .map_err(|_| "Another Vivianne on this computer does the jobs already.".to_owned())?;
-    let (worker, name, lease) = (
+    // One job is done at a time; those waiting for a phone to be allowed are held beside them.
+    let turn = Arc::new(tokio::sync::Mutex::new(()));
+    let mut parked = tokio::task::JoinSet::new();
+    let (worker, name, mut lease) = (
         id()?,
         computer_name(),
         uuid::Uuid::new_v4().simple().to_string(),
@@ -201,6 +234,8 @@ pub async fn run<T: Transport + Clone + 'static>(
         ));
     }
     let (mut sent, mut looked): (Option<Vec<Seat>>, Option<Instant>) = (None, None);
+    let newer = Arc::new(AtomicBool::new(false));
+    let mut told: Option<Vec<Folder>> = None;
     let mut fresh: Option<Vec<Seat>> = setup.seats.clone();
     let mut busy_at: Option<Instant> = None;
     let began = Instant::now();
@@ -228,9 +263,13 @@ pub async fn run<T: Transport + Clone + 'static>(
             let (found, client) = (found.clone(), client.clone());
             let task = tokio::spawn(async move {
                 // A service that keeps no keys, or is away, changes nothing here.
-                if keys::take(&client).await == Ok(true) {
-                    vivianne_ai::host::discover_models(true).await;
-                    let _ = found.send(seats().await);
+                match keys::take(&client).await {
+                    Ok(true) => {
+                        vivianne_ai::host::discover_models(true).await;
+                        let _ = found.send(seats().await);
+                    }
+                    Ok(false) => {}
+                    Err(why) => vivianne_core::debuglog::log("work", why),
                 }
             });
             comparing = Some((Instant::now(), task));
@@ -238,7 +277,21 @@ pub async fn run<T: Transport + Clone + 'static>(
         while let Ok(list) = finding.try_recv() {
             fresh = Some(list);
         }
+        let supports = offer::supports(newer.load(Ordering::Relaxed));
+        // A rented machine has none of the person's projects.
+        let projects: Option<Vec<Folder>> = (!supports.is_empty()).then(|| {
+            if setup.cloud {
+                Vec::new()
+            } else {
+                offer::projects(&worker)
+                    .into_iter()
+                    .map(|(f, _)| f)
+                    .collect()
+            }
+        });
         let next = Next {
+            projects: projects.clone().filter(|list| told.as_ref() != Some(list)),
+            supports,
             name: name.clone(),
             cloud: setup.cloud,
             lease: lease.clone(),
@@ -248,10 +301,17 @@ pub async fn run<T: Transport + Clone + 'static>(
         };
         match client.work_next(&worker, &next).await {
             Ok(reply) => {
+                status::answered(true);
                 if away {
                     (setup.say)("Back in touch with the service.");
                 }
                 away = false;
+                newer.store(!reply.takes.is_empty(), Ordering::Relaxed);
+                if reply.want_seats {
+                    told = None;
+                } else if projects.is_some() {
+                    told = projects;
+                }
                 sent = fresh
                     .clone()
                     .filter(|list| !reply.want_seats || list.is_empty());
@@ -274,22 +334,42 @@ pub async fn run<T: Transport + Clone + 'static>(
                         name: name.clone(),
                         cloud: setup.cloud,
                         lease: lease.clone(),
+                        newer: newer.clone(),
                         app: setup.app.clone(),
                         runtime: setup.runtime.clone(),
                         make: setup.make.clone(),
+                        held: setup.held,
+                        judge: setup.judge.clone(),
+                        local: None,
                     });
+                    while parked.try_join_next().is_some() {}
+                    if parked.len() < MOST_PARKED && bench.waits(&new, &reply.devices) {
+                        parked.spawn(bench.park(new, reply.devices.clone(), turn.clone()));
+                        // The held job keeps its lease; with the same one it would be handed out again.
+                        lease = uuid::Uuid::new_v4().simple().to_string();
+                        continue;
+                    }
+                    let one = turn.lock().await;
+                    let _doing = status::Doing::of(&new.order);
                     bench.work(&new, &reply.devices).await;
+                    drop(one);
                     busy_at = Some(Instant::now());
                     // An agent that ran for the first time has said which models it has.
                     looked = None;
                     continue;
                 }
             }
+            // Put back to a service that refuses what it does not know: said again without.
+            Err(Error::Refused(_)) if newer.swap(false, Ordering::Relaxed) => {
+                (sent, told) = (None, None);
+                continue;
+            }
             Err(Error::SignedOut) => return Err(Error::SignedOut.to_string()),
             Err(Error::NotFound) => {
                 return Err("The service does not take jobs from the phone yet.".to_owned());
             }
             Err(why) => {
+                status::answered(false);
                 if !away {
                     (setup.say)(&why.to_string());
                 }
@@ -359,8 +439,68 @@ pub async fn share_keys<T: Transport>(
     Ok((machine.name, names))
 }
 
+/// The phones that sent work and wait for a yes here: id and name.
+#[must_use]
+pub fn waiting_phones() -> Vec<(String, String)> {
+    let asking = State::load().asking;
+    asking.into_iter().map(|(id, a)| (id, a.name)).collect()
+}
+
+/// The person's yes, given on this computer, to a phone that is waiting.
+///
+/// # Errors
+/// No such phone is waiting, or it cannot be written.
+pub fn allow_phone(id: &str) -> Result<(), String> {
+    let mut state = State::load();
+    if !state.allow(id) {
+        return Err("No phone with that id is waiting.".to_owned());
+    }
+    state.save()
+}
+
+/// [`allow_phone`] for a phone that is on the account's list and may not have asked yet (every phone, on a computer
+/// just set up again). One that is asking is allowed with the key it asked with.
+///
+/// # Errors
+/// No such phone, or it cannot be written.
+pub(crate) fn allow_listed(devices: &[Device], id: &str) -> Result<(), String> {
+    let mut state = State::load();
+    if !state.allow(id) {
+        let phone = devices.iter().find(|d| d.id == id);
+        state.allow_listed(phone.ok_or("That phone is not on your account any more.")?);
+    }
+    state.save()
+}
+
+/// The account's phones as this computer treats each: whether it may start work here, and what it waits to start.
+pub(crate) fn phones_here(devices: &[Device]) -> Vec<(&Device, bool, Option<String>)> {
+    let state = State::load();
+    devices
+        .iter()
+        .map(|device| {
+            let wants = state.asking.get(&device.id).map(|a| a.wants.clone());
+            (device, state.allows(device), wants)
+        })
+        .collect()
+}
+
+/// This computer's yes to a phone, and its asking, go.
+pub(crate) fn drop_phone(id: &str) -> Result<(), String> {
+    let mut state = State::load();
+    state.drop_phone(id);
+    state.save()
+}
+
+/// The person's projects whose folders are there, under the ids the phone knows them by.
+pub(crate) fn projects_of(
+    worker: &str,
+) -> Vec<(vivianne_projects::jobs::Folder, std::path::PathBuf)> {
+    offer::projects(worker)
+}
+
 /// Somebody signed out here: what their account put on this computer goes.
 pub(crate) async fn signed_out() {
+    crate::account::forget();
     if let Err(why) = keys::leave().await {
         vivianne_core::debuglog::log("work", why);
     }
@@ -376,6 +516,15 @@ pub async fn phones<T: Transport>(client: &Client<T>) -> Result<Vec<Device>, Str
 
 /// Does jobs while the switch is on, for as long as the app runs.
 pub fn start(app: &Arc<crate::app::App>) {
+    local::recover(app);
+    // An install from before the name was kept outside `~/.viv` keeps it now.
+    let id = Switch::load().id;
+    if !id.is_empty()
+        && secrets::kept_id().is_ok_and(|kept| kept.as_deref() != Some(&id))
+        && let Err(why) = secrets::keep_id(&id)
+    {
+        vivianne_core::debuglog::log("work", why);
+    }
     let (runtime, app) = (app.runtime(), app.clone());
     runtime.clone().spawn(async move {
         let mut told = String::new();

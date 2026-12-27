@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vivianne_core::{Message, Mode};
 
+use crate::threads::origin::Origin;
 use crate::{formats, log};
 
 /// One conversation as saved.
@@ -30,6 +31,8 @@ pub struct SavedThread {
     /// The conversation this one was branched from, if it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<Parent>,
+    #[serde(default, skip_serializing_if = "Origin::is_plain")]
+    pub origin: Origin,
 }
 
 /// Where a branched conversation came from: the thread, and the turn it was cut before.
@@ -45,6 +48,7 @@ pub struct Summary {
     pub id: String,
     pub title: String,
     pub updated_at: u64,
+    pub origin: Origin,
 }
 
 #[must_use]
@@ -57,6 +61,20 @@ pub fn now() -> u64 {
 /// An id is a file name, so only the characters a uuid has are allowed: it can never name another folder.
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// Where a saved thread works and who started it.
+#[must_use]
+pub fn whereabouts(id: &str) -> Option<(String, Origin)> {
+    log::whereabouts(&default_dir().ok()?, id)
+}
+
+/// Changes who started a thread and how it stands, and nothing else of it.
+///
+/// # Errors
+/// There is no such thread, or it cannot be written.
+pub fn change_origin(id: &str, change: impl FnOnce(&mut Origin)) -> Result<(), String> {
+    log::change_origin(&default_dir()?, id, change)
 }
 
 /// Whether a conversation is still saved.
@@ -455,6 +473,7 @@ fn checkpoint_in(
             ..existing
         },
         None => SavedThread {
+            origin: crate::threads::origin::Origin::default(),
             id: id.to_owned(),
             workspace: workspace.to_owned(),
             title: crate::title::first_ask(history).map_or_else(
@@ -483,7 +502,8 @@ pub fn list_everywhere() -> Vec<(String, Summary)> {
     let mut found: Vec<(String, Summary)> = ids_in(&dir)
         .into_iter()
         .filter_map(|id| load_in(&dir, &id))
-        .filter(|t| !t.history.is_empty())
+        // Handed-over work is listed before it has said anything: it may ask before its first save.
+        .filter(|t| !t.history.is_empty() || t.origin.handed.is_some())
         .map(|t| {
             (
                 t.workspace,
@@ -491,6 +511,7 @@ pub fn list_everywhere() -> Vec<(String, Summary)> {
                     id: t.id,
                     title: t.title,
                     updated_at: t.updated_at,
+                    origin: t.origin.read(&t.provider, &t.model),
                 },
             )
         })
@@ -509,6 +530,7 @@ fn list_in(dir: &Path, workspace: &str) -> Vec<Summary> {
         .filter_map(|id| load_in(dir, &id))
         .filter(|t| t.workspace == workspace && !t.history.is_empty())
         .map(|t| Summary {
+            origin: t.origin.read(&t.provider, &t.model),
             id: t.id,
             title: t.title,
             updated_at: t.updated_at,
@@ -813,6 +835,7 @@ mod tests {
 
     fn thread(id: &str, workspace: &str, updated_at: u64) -> SavedThread {
         SavedThread {
+            origin: crate::threads::origin::Origin::default(),
             id: id.into(),
             workspace: workspace.into(),
             title: format!("title {id}"),
@@ -863,6 +886,7 @@ mod parent_tests {
         let dir =
             std::env::temp_dir().join(format!("viv-parent-{}", uuid::Uuid::new_v4().simple()));
         let original = SavedThread {
+            origin: crate::threads::origin::Origin::default(),
             id: "11111111-1111-1111-1111-111111111111".into(),
             workspace: "/w".into(),
             title: "t".into(),

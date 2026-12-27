@@ -9,6 +9,8 @@ export interface OnboardingCalls {
   agents: () => Promise<CodingAgent[]>
   sessions: (agent: string, folder: string) => Promise<AgentSession[]>
   importSession: (agent: string, session: AgentSession, folder: string) => Promise<string>
+  /** Downloads an agent so that it can be started. */
+  setUp: (agent: string) => Promise<void>
   check: (agent: string) => Promise<AgentAuth>
   signIn: (agent: string, method: string) => Promise<AgentAuth>
   providers: () => Promise<Providers>
@@ -32,6 +34,7 @@ export function cached(calls: OnboardingCalls): OnboardingCalls {
     ...calls,
     agents: () => (agents ??= calls.agents().catch(error => ((agents = null), Promise.reject(error)))),
     providers: () => (provided ??= calls.providers().catch(error => ((provided = null), Promise.reject(error)))),
+    setUp: id => fresh(calls.setUp(id)),
     check: id => fresh(calls.check(id)),
     signIn: (id, method) => fresh(calls.signIn(id, method)),
     saveKey: async (provider, key) => {
@@ -47,6 +50,7 @@ export const realCalls: OnboardingCalls = {
   agents: codingAgents.list,
   sessions: codingAgents.sessions,
   importSession: codingAgents.importSession,
+  setUp: codingAgents.setUp,
   check: id => codingAgents.check(id, true),
   signIn: codingAgents.signIn,
   providers: providers.page,

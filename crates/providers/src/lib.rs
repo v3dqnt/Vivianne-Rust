@@ -5,6 +5,7 @@
 
 pub mod acp;
 pub mod ai_provider;
+pub mod auto;
 pub mod env;
 
 use std::pin::Pin;

@@ -15,3 +15,5 @@ A saved format stays readable: new `Message` fields are `#[serde(default)]` and 
 - **Check it:** `cargo test -p vivianne-core` and `cargo clippy -p vivianne-core --all-targets`. Tests read no real `~/.viv` and need no network (R7.3).
 
 `guarded.rs`: the files that decide what runs next (MCP servers, hooks, editor tasks), which are asked about in every mode.
+
+`held.rs`: what a job kept to a folder of its own may do there without a question.

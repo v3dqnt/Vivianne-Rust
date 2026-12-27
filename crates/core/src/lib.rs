@@ -2,12 +2,15 @@
 //! No I/O and no async here; this crate stays dependency-light on purpose.
 
 pub mod advisors;
+pub mod apps;
 pub mod attachment;
 pub mod context;
 pub mod council;
 pub mod debuglog;
-pub mod unattended;
+pub mod delegated;
 pub mod guarded;
+pub mod held;
+pub mod unattended;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

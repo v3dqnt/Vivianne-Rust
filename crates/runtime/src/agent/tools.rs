@@ -1,4 +1,9 @@
+use std::sync::atomic::Ordering;
+
 use super::*;
+
+/// The tools that only read a file they name.
+const READS: [&str; 4] = ["read", "ls", "grep", "glob"];
 
 impl Agent {
     /// The user's answer to an [`AgentEvent::Approval`]. `false` if nothing is waiting on `id` any more.
@@ -17,6 +22,16 @@ impl Agent {
         call: &ToolCall,
         events: &UnboundedSender<AgentEvent>,
     ) -> bool {
+        self.approved_as(call, approval_title(call), events).await
+    }
+
+    /// [`Self::approved`], with a card that says `title`.
+    async fn approved_as(
+        &self,
+        call: &ToolCall,
+        title: String,
+        events: &UnboundedSender<AgentEvent>,
+    ) -> bool {
         // A bot has nobody to ask.
         if self.unattended.is_some() {
             return false;
@@ -30,10 +45,45 @@ impl Agent {
             events,
             AgentEvent::Approval {
                 id: call.id.clone(),
-                title: approval_title(call),
+                title,
             },
         );
         rx.await.unwrap_or(false)
+    }
+
+    async fn hazardous(&self, call: &ToolCall) -> bool {
+        let flagged = super::hazard::flags(&self.hazard, call).await;
+        if flagged {
+            self.each_time(&call.id);
+        }
+        flagged
+    }
+
+    fn each_time(&self, id: &str) {
+        self.each_time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id.to_owned());
+    }
+
+    /// Whether a yes to this call may not stand for later ones.
+    #[must_use]
+    pub fn must_ask_each_time(&self, id: &str) -> bool {
+        self.each_time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(id)
+    }
+
+    /// This agent does a job given from elsewhere (`vivianne_core::delegated`). It asks as ever, save for the closed
+    /// list of what such a job does unasked.
+    pub fn set_delegated(&self) {
+        self.delegated.store(true, Ordering::Relaxed);
+    }
+
+    /// With [`Self::set_delegated`]: nothing is changed or run unasked, not even what the closed list would let.
+    pub fn set_asks_all(&self) {
+        self.asks_all.store(true, Ordering::Relaxed);
     }
 
     /// `invalid arguments: …` when the model's arguments do not fit the tool's parameter schema. A tool of a connected
@@ -185,7 +235,61 @@ impl Agent {
         );
         // Not offering a tool is not enough: a model can still ask for one it remembers from earlier in the
         // conversation (or from before the mode changed), so the mode is enforced here too.
-        let result = if let Some(invalid) = self.invalid_arguments(call) {
+        let guarded = matches!(asked, Ok(Some(_)))
+            || (self.unattended.is_none()
+                && changes_what_runs(call, &self.tools.working_directory().get()));
+        // A delegated job runs a closed list without a question. The sandbox, guarded files and the hazard judge ask as
+        // ever, and a yes for the whole job never covers those. So its calls are judged before anything else is asked.
+        let delegated = self.delegated.load(Ordering::Relaxed);
+        let flagged = delegated && self.hazardous(call).await;
+        let granted = delegated
+            && !self.asks_all.load(Ordering::Relaxed)
+            && vivianne_core::delegated::runs_unasked(
+                &call.name,
+                &call.args,
+                self.tools.confinement().is_confined(),
+            );
+        // Work apart runs by itself, save for what reaches past its folder. Reading elsewhere is not that.
+        let apart = self.tools.confinement().is_apart();
+        let strays = apart
+            && vivianne_core::held::reaches_out(
+                &call.name,
+                &call.args,
+                self.tools.working_directory().root(),
+            );
+        let leaves =
+            matches!(asked, Ok(Some(_))) && !(apart && READS.contains(&call.name.as_str()));
+        if guarded || strays || vivianne_core::delegated::asks_every_time(&call.name, &call.args) {
+            self.each_time(&call.id);
+        }
+        // Under a policy of the caller's own: `Some` says it decided, and holds why the call is not run.
+        let invalid = self.invalid_arguments(call);
+        let gated = match self.gate.as_ref().filter(|_| invalid.is_none()) {
+            None => None,
+            Some(gate) => Some({
+                let judged = match self.caller() {
+                    Some(caller) => {
+                        crate::orchestration::scope(caller, async { gate.judge(call, mode) }).await
+                    }
+                    None => gate.judge(call, mode),
+                };
+                let card = match judged {
+                    super::Judged::Run => Ok(None),
+                    super::Judged::Refuse(why) => Ok(Some(why)),
+                    super::Judged::Ask => Err(super::approval_title(call)),
+                    super::Judged::AskAbout(words) => Err(words),
+                };
+                match card {
+                    Ok(said) => said,
+                    Err(title) => {
+                        self.each_time(&call.id);
+                        (!self.approved_as(call, title, events).await)
+                            .then(|| "the user did not allow this".to_owned())
+                    }
+                }
+            }),
+        };
+        let result = if let Some(invalid) = invalid {
             // Before asking the user to approve a call that could not run anyway.
             self.tools.note_call(&call.name, &call.args, true);
             let hint = self
@@ -198,7 +302,13 @@ impl Agent {
                 is_error: true,
                 details: None,
             }
-        } else if self.unattended.is_none() && !mode.allows(&call.name) {
+        } else if let Some(Some(why)) = &gated {
+            ToolResult {
+                content: why.clone(),
+                is_error: true,
+                details: None,
+            }
+        } else if gated.is_none() && self.unattended.is_none() && !mode.allows(&call.name) {
             ToolResult {
                 content: format!("`{}` is not available in {} mode", call.name, mode.label()),
                 is_error: true,
@@ -223,13 +333,16 @@ impl Agent {
                 is_error: true,
                 details: None,
             }
-        } else if self.unattended.is_none()
-            && (mode.needs_approval(&call.name) && !runs_without_asking(&call.name)
+        } else if gated.is_none()
+            && self.unattended.is_none()
+            && (mode.needs_approval(&call.name) && !runs_without_asking(&call.name) && !granted
             // Leaving the standing sandbox mode is asked for whatever the approval mode is, and so is changing a file
             // that decides what runs next.
-            || matches!(asked, Ok(Some(_)))
+            || leaves
                 || changes_what_runs(call, &self.tools.working_directory().get())
-                || super::hazard::flags(&self.hazard, call).await)
+                || flagged
+                || strays
+                || !delegated && self.hazardous(call).await)
             && !self.approved(call, events).await
         {
             ToolResult {

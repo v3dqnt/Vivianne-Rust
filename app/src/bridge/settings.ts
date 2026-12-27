@@ -1,8 +1,11 @@
 // The settings pages.
 import type { Appearance, FileAccess, GithubDevice, LayoutPage, Reliability, ToolProfile, UpdateStatus } from './types/settings'
+import type { Mode } from './types/chat'
 import type { ConnectionApp, McpServer } from './types/connections'
 import type { SkillRow } from './types/skills'
 import type { Picture, PictureKind, Profile, Recorded, Sharing } from './types/diagnostics'
+import type { DevicesPage } from './types/devices'
+import type { BotApps, Hand, KnownFact, SuperbotPage } from './types/superbot'
 import type { ConfigHost, MachineCheck, SavedMachine } from './types/savedMachines'
 import type { ModelPick, SourceControlPage, SourceControlSwitch, SourceControlTools } from './types/sourceControl'
 import type { BrowserPage, ComputerPage, FoundRelease } from './types/operate'
@@ -21,6 +24,7 @@ export const settings = {
   restoreArchivedThread: async (id: string) => void (await native.restoreArchivedThread(id)),
   setEconomyTools: async (on: boolean) => void (await native.setEconomyTools(on)),
   setToolProfile: async (profile: ToolProfile) => void (await native.setToolProfile(profile)),
+  setStartMode: async (mode: Mode) => void (await native.setStartMode(mode)),
   setReflectOnUse: async (on: boolean) => void (await native.setReflectOnUse(on)),
   setHivemind: async (on: boolean) => void (await native.setHivemind(on)),
   setHivemindModel: async (text: string) => void (await native.setHivemindModel(text)),
@@ -224,6 +228,34 @@ export const savedMachines = {
   install: (target: string): Promise<string> => native.installViv(target),
   reconnect: (id: string) => native.reconnectMachine(id),
 }
+
+export const devices = {
+  page: async (): Promise<DevicesPage> => JSON.parse(await native.devicesPage()),
+  setWorks: async (on: boolean) => void (await native.setPhoneWork(on)),
+  setSync: async (on: boolean) => void (await native.setSync(on)),
+  syncNow: (): Promise<string> => native.syncNow(),
+  remove: async (phone: string) => void (await native.removePhone(phone)),
+  allow: async (phone: string) => void (await native.allowPhone(phone)),
+}
+
+export const superbot = {
+  page: async (): Promise<SuperbotPage> => JSON.parse(await native.superbotPage()),
+  open: (id: string | null): Promise<string> => native.superbotOpen(id),
+  setHand: async (thread: string, hand: Hand) => void (await native.superbotHand(thread, JSON.stringify(hand))),
+  answer: async (work: string, ask: string, say: 'allow' | 'always' | 'refuse') => void (await native.superbotAnswer(work, ask, say)),
+  stop: async (work: string) => void (await native.superbotStop(work)),
+  /** It ended and needs nothing more. */
+  settle: async (work: string) => void (await native.superbotSettle(work)),
+  memory: async (part: 'life' | 'code'): Promise<KnownFact[]> => JSON.parse(await native.superbotMemory(part)),
+  forget: async (part: 'life' | 'code', id: string) => void (await native.superbotForget(part, id)),
+  apps: async (query: string): Promise<BotApps> => JSON.parse(await native.superbotApps(query)),
+  /** Answers the address where the person signs in to the app. */
+  connect: (app: string): Promise<string> => native.superbotConnect(app),
+  disconnect: async (app: string) => void (await native.superbotDisconnect(app)),
+  setSync: async (on: boolean) => void (await native.setSync(on)),
+}
+
+export type SuperbotCalls = typeof superbot
 
 export const diagnostics = {
   version: (): string => native.appVersion(),

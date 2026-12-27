@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use vivianne_ai::ai::auth::{ApiKeyCredential, Credential, CredentialStore as _};
 use vivianne_ai::ai::keychain_store::KeychainCredentialStore;
 use vivianne_projects::jobs::{Device, Signed};
+use vivianne_projects::jobs::{MOST_FILE_BYTES, MOST_FILES, NewJob, Order, order_words};
 
 /// Letters and digits nobody mixes up (Crockford's base32).
 const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -90,6 +91,53 @@ fn in_keychain() -> bool {
     std::env::var_os("VIV_HOME").is_none() && KeychainCredentialStore::is_available()
 }
 
+/// The entry holding this computer's name to the service, which outlives `~/.viv`.
+const WORKER: &str = "worker-id";
+
+/// The name kept outside `~/.viv`. `Err` when it could not be asked, which is not the same as there being none.
+pub(super) fn kept_id() -> Result<Option<String>, String> {
+    if !in_keychain() {
+        return Ok(None);
+    }
+    Ok(match KeychainCredentialStore::read_blocking(WORKER)? {
+        Some(Credential::ApiKey(kept)) => kept.key,
+        _ => None,
+    })
+}
+
+pub(super) fn keep_id(id: &str) -> Result<(), String> {
+    if !in_keychain() {
+        return Ok(());
+    }
+    let credential = Credential::ApiKey(ApiKeyCredential {
+        kind: "api_key".to_owned(),
+        key: Some(id.to_owned()),
+        env: None,
+    });
+    KeychainCredentialStore::write_blocking(WORKER, &credential)
+}
+
+/// This computer's name: the one in `~/.viv`, else the one kept from before, else a new one. Never a new one while the
+/// kept one cannot be asked for, which would put this computer on the account twice.
+pub(super) fn settle_id(
+    in_file: &str,
+    kept: impl FnOnce() -> Result<Option<String>, String>,
+    keep: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<String, String> {
+    if !in_file.is_empty() {
+        return Ok(in_file.to_owned());
+    }
+    if let Some(id) = kept()?.filter(|id| !id.is_empty()) {
+        return Ok(id);
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    // Without a place to keep it, it lasts as long as `~/.viv` does.
+    if let Err(why) = keep(&id) {
+        vivianne_core::debuglog::log("work", why);
+    }
+    Ok(id)
+}
+
 /// Keeps a provider's key where the app looks for it, or takes it away.
 pub(super) async fn keep_key(provider: &str, key: Option<&str>) -> Result<(), String> {
     if !in_keychain() {
@@ -138,6 +186,39 @@ pub(super) fn write_private(path: &std::path::Path, text: &str) -> Result<(), St
         .and_then(|mut f| f.write_all(text.as_bytes()))
         .and_then(|()| std::fs::rename(&beside, path))
         .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The order, if one of the person's `devices` sent it and it may be done by `worker`.
+pub(super) fn check<'a>(
+    devices: &'a [Device],
+    worker: &str,
+    new: &NewJob,
+) -> Result<(Order, &'a Device), String> {
+    let from = signer(devices, &order_words(&new.order), &new.mac).ok_or(
+        "It did not come from a phone that is signed in to your account, so nothing was done. Sign out and in again on the phone.",
+    )?;
+    let order: Order =
+        serde_json::from_str(&new.order).map_err(|_| "The job could not be read.".to_owned())?;
+    let size = order
+        .files
+        .iter()
+        .fold(0_u64, |n, f| n.saturating_add(f.size));
+    let plain = |id: &str| {
+        !id.is_empty()
+            && id.len() <= 64
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    if !plain(&order.id) || !plain(&order.chat) {
+        return Err("The job could not be read.".to_owned());
+    }
+    if order.files.len() > MOST_FILES || size > MOST_FILE_BYTES {
+        return Err("Too many files came with it.".to_owned());
+    }
+    // The service cannot hand it to another one either.
+    if order.worker.as_ref().is_some_and(|only| only != worker) {
+        return Err("It was meant for another computer.".to_owned());
+    }
+    Ok((order, from))
 }
 
 #[cfg(test)]
@@ -194,5 +275,34 @@ pub(in crate::work) mod tests {
         ] {
             assert!(signer(&mine, words, bad).is_none(), "{bad}");
         }
+    }
+}
+
+#[cfg(test)]
+mod id_tests {
+    use super::settle_id;
+
+    #[test]
+    fn a_wiped_home_finds_the_same_name_and_an_unreadable_one_mints_none() {
+        let kept = std::cell::RefCell::new(None::<String>);
+        let settle = |file: &str| {
+            settle_id(
+                file,
+                || Ok(kept.borrow().clone()),
+                |id| {
+                    *kept.borrow_mut() = Some(id.to_owned());
+                    Ok(())
+                },
+            )
+        };
+        let first = settle("").unwrap();
+        assert_eq!(settle("").unwrap(), first, "the home was wiped");
+        assert_eq!(settle("written").unwrap(), "written");
+        let failed = settle_id(
+            "",
+            || Err("locked".to_owned()),
+            |_| panic!("nothing is kept"),
+        );
+        assert_eq!(failed, Err("locked".to_owned()));
     }
 }

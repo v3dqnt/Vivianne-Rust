@@ -7,6 +7,7 @@ What the agent loop sees of a model provider.
   OpenAI chat and responses, Google, and the Vercel AI Gateway. Streams text, hands back complete tool
   calls, and sends the thinking level to the provider.
 - `env.rs`: picks a provider and model from environment variables, until Settings and the keychain do.
+- `auto.rs`: the model used when nobody picked one, from what the providers listed.
 
 ## acp/
 

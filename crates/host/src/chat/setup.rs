@@ -32,7 +32,7 @@ pub fn new_session(runtime: &Arc<Runtime>, workspace: &std::path::Path) -> Setup
             },
         )
     } else {
-        let selection = last_used().map_or_else(|| env::selection().map_err(|p| hint(&p)), Ok)?;
+        let selection = last_used().map_or_else(|| selected(runtime).map_err(|p| hint(&p)), Ok)?;
         (
             env::provider_for(&selection.provider).map_err(|p| hint(&p))?,
             selection,
@@ -48,6 +48,29 @@ pub fn new_session(runtime: &Arc<Runtime>, workspace: &std::path::Path) -> Setup
         ChatSession::new(agent, runtime.clone(), workspace.to_path_buf()),
         selection,
     ))
+}
+
+/// The settings' model, else one a key reaches. With keys and no list of models yet (a fresh install, a key that has
+/// just synced), the list is fetched first, on a thread of its own: `block_on` may not be called from the runtime.
+fn selected(runtime: &Runtime) -> Result<Selection, String> {
+    env::selection().or_else(|problem| {
+        if !vivianne_providers::auto::any_key() {
+            return Err(problem);
+        }
+        std::thread::scope(|scope| {
+            scope.spawn(|| runtime.block_on(vivianne_ai::host::discover_models(true)));
+        });
+        env::selection().map_err(|_| {
+            "a key is saved, but no model could be listed with it; check the key and your connection, or pick a \
+             model under Settings, Providers"
+                .to_owned()
+        })
+    })
+}
+
+/// The model a new thread would have.
+pub(crate) fn usual_model() -> Option<Selection> {
+    last_used().or_else(|| env::selection().ok())
 }
 
 /// The model the person last picked, when it still works (its provider still has a key). A model named in the
@@ -134,7 +157,17 @@ pub(crate) fn build_agent(
     team: Option<bool>,
     access: Option<Confinement>,
 ) -> Agent {
+    // Its folder has its own agent, with no tool of a coding one, whoever asks.
+    if crate::superbot::is_folder(workspace) {
+        return crate::superbot::agent(provider, model, workspace);
+    }
     let mut tools = Toolbox::coding_under(workspace, access.clone().unwrap_or_default());
+    // Work the Superbot handed over has every tool, asks before it reaches past its folder, and can say it needs a
+    // project instead.
+    if crate::superbot::is_job(workspace) {
+        tools.confinement().set_apart();
+        tools.add(crate::superbot::NeedsProject);
+    }
     let stored = vivianne_ai::host::settings_blocking();
     vivianne_runtime::watch::set_enabled(env::watch_in(&stored));
     vivianne_runtime::profiler::set_enabled(env::profiler_in(&stored));
@@ -308,7 +341,5 @@ fn fallback_targets(chosen: &Selection) -> Vec<Target> {
 }
 
 fn hint(problem: &str) -> String {
-    format!(
-        "Not set up: {problem}. Set VIV_MODEL and a provider key, or VIV_DEMO=1 to try it offline."
-    )
+    format!("Nothing can answer yet: {problem}.")
 }

@@ -41,6 +41,7 @@
     clippy::unreadable_literal
 )]
 
+mod account;
 pub mod app;
 pub mod characters;
 pub mod chat;
@@ -57,6 +58,7 @@ pub mod services;
 pub mod settings;
 pub mod source;
 pub mod suggest;
+pub mod superbot;
 pub mod sync;
 pub mod text;
 pub mod theme;

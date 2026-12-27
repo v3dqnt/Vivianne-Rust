@@ -100,6 +100,7 @@ export const native = require(nativeFile('vivianne.node')) as {
   setReflectOnUse(on: boolean): Promise<string>
   setEconomyTools(on: boolean): Promise<string>
   setToolProfile(profile: string): Promise<string>
+  setStartMode(mode: string): Promise<string>
   setHivemind(on: boolean): Promise<string>
   setHivemindModel(text: string): Promise<string>
   exportHivemind(): string
@@ -179,6 +180,24 @@ export const native = require(nativeFile('vivianne.node')) as {
   savedMachines(): string
   machineAddressProblem(target: string): string | null
   addMachine(target: string, label: string): void
+  devicesPage(): Promise<string>
+  setPhoneWork(on: boolean): Promise<string>
+  setSync(on: boolean): Promise<string>
+  syncNow(): Promise<string>
+  removePhone(id: string): Promise<string>
+  allowPhone(id: string): Promise<string>
+  superbotPage(): Promise<string>
+  /** Opens one of the bot's conversations, or a new one, as a thread this window can show. Answers the thread's id. */
+  superbotOpen(id: string | null): Promise<string>
+  superbotHand(thread: string, hand: string): Promise<string>
+  superbotAnswer(work: string, ask: string, say: string): Promise<string>
+  superbotStop(work: string): Promise<string>
+  superbotSettle(work: string): Promise<string>
+  superbotMemory(part: string): Promise<string>
+  superbotForget(part: string, id: string): Promise<string>
+  superbotApps(query: string): Promise<string>
+  superbotConnect(app: string): Promise<string>
+  superbotDisconnect(app: string): Promise<string>
   setMachineEnabled(id: string, on: boolean): void
   removeMachine(id: string): void
   reconnectMachine(id: string): void

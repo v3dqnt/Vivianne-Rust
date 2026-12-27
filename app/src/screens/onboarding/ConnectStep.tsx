@@ -2,6 +2,7 @@
 // API key for one of the model providers.
 import { memo, useCallback, useEffect, useState } from 'react'
 import type { AgentAuth, CodingAgent, Providers } from '../../bridge'
+import { SignInBox } from '../panels/SignInBox'
 import { BrandTile } from '../../ui/brand'
 import { PressButton } from '../../ui/button'
 import { Secret } from '../../ui/secret'
@@ -11,10 +12,14 @@ import type { OnboardingCalls } from './calls'
 
 const words = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-const AgentRow = memo(function AgentRow({ calls, agent, onReady }: { calls: OnboardingCalls; agent: CodingAgent; onReady: () => void }) {
+/** Opens a terminal for a sign-in; `done` once the person says they have signed in. */
+type InTerminal = (name: string, command: string, done: () => void) => void
+
+const AgentRow = memo(function AgentRow({ calls, agent, onReady, inTerminal }: { calls: OnboardingCalls; agent: CodingAgent; onReady: () => void; inTerminal: InTerminal }) {
   const { colors } = useLook()
   const [auth, setAuth] = useState<AgentAuth | null>(agent.signedIn ? { state: 'signedIn' } : null)
   const [busy, setBusy] = useState(false)
+  const [ready, setReady] = useState(agent.ready)
   const act = (work: () => Promise<AgentAuth>) => {
     setBusy(true)
     work().then(
@@ -34,13 +39,22 @@ const AgentRow = memo(function AgentRow({ calls, agent, onReady }: { calls: Onbo
           <Text size="xs" tone="subtle">{auth?.state === 'signedIn' ? 'Signed in' : agent.status}</Text>
         </div>
         {auth?.state !== 'signedIn' && (
-          <PressButton testId={`connect-${agent.id}`} onPress={busy ? () => {} : () => act(() => calls.check(agent.id))}>{busy ? 'Checking…' : 'Sign in'}</PressButton>
+          <PressButton testId={`connect-${agent.id}`} onPress={busy ? () => {} : () => act(async () => {
+            // One that was never downloaded cannot be asked anything.
+            if (!ready) {
+              await calls.setUp(agent.id)
+              setReady(true)
+            }
+            return calls.check(agent.id)
+          })}>{busy ? (ready ? 'Checking…' : 'Setting up…') : ready ? 'Sign in' : 'Set up and sign in'}</PressButton>
         )}
       </div>
       {auth?.state === 'failed' && <Text size="xs" tone="danger">{auth.why}</Text>}
       {auth?.state === 'needsSignIn' && auth.methods.map(method =>
         method.kind === 'terminal' ? (
-          <Text key={method.id} size="xs" tone="muted">{`Run ${method.command ?? method.name} in a terminal, then press Sign in again.`}</Text>
+          <div key={method.id} style={{ display: 'flex', flexDirection: 'row' }}>
+            <PressButton testId={`method-${agent.id}-${method.id}`} onPress={() => inTerminal(agent.name, method.command ?? method.name, () => act(() => calls.check(agent.id)))}>{`${method.name} in a terminal`}</PressButton>
+          </div>
         ) : (
           <div key={method.id} style={{ display: 'flex', flexDirection: 'row' }}>
             <PressButton testId={`method-${agent.id}-${method.id}`} onPress={() => act(() => calls.signIn(agent.id, method.id))}>{method.name}</PressButton>
@@ -55,7 +69,7 @@ const AgentRow = memo(function AgentRow({ calls, agent, onReady }: { calls: Onbo
 const PLAIN = 4
 
 /** Reports when anything was connected, so the step can say Continue. */
-export function ConnectStep({ calls, onConnected }: { calls: OnboardingCalls; onConnected: () => void }) {
+export function ConnectStep({ calls, folder, onConnected }: { calls: OnboardingCalls; folder: string; onConnected: () => void }) {
   const { colors } = useLook()
   const [agents, setAgents] = useState<CodingAgent[]>([])
   const [providers, setProviders] = useState<Providers['cloud']>([])
@@ -70,10 +84,11 @@ export function ConnectStep({ calls, onConnected }: { calls: OnboardingCalls; on
       alive = false
     }
   }, [])
+  // Over the step, not in a row: a row may be in a list that only draws what is in view.
+  const [terminal, setTerminal] = useState<{ name: string; command: string; done: () => void } | null>(null)
+  const inTerminal = useCallback<InTerminal>((name, command, done) => setTerminal({ name, command, done }), [])
   // One function for every row, so a row that did not change is not drawn again.
   const ready = useCallback(() => onConnected(), [onConnected])
-  // The few most people use lead; the rest are in Settings.
-  const shown = providers.slice(0, 8)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -81,14 +96,14 @@ export function ConnectStep({ calls, onConnected }: { calls: OnboardingCalls; on
         {agents.length === 0 && <Text size="xs" tone="subtle">None found. Install one and it appears in Settings, under Coding agents.</Text>}
         {agents.length > PLAIN ? (
           <virtual-list estimatedItemHeight={62} style={{ display: 'flex', flexDirection: 'column', height: 62 * PLAIN, width: '100%' }}>
-            {agents.map(agent => <div key={agent.id} style={{ display: 'flex', flexDirection: 'column', paddingBottom: 6 }}><AgentRow calls={calls} agent={agent} onReady={ready} /></div>)}
+            {agents.map(agent => <div key={agent.id} style={{ display: 'flex', flexDirection: 'column', paddingBottom: 6 }}><AgentRow calls={calls} agent={agent} onReady={ready} inTerminal={inTerminal} /></div>)}
           </virtual-list>
-        ) : agents.map(agent => <AgentRow key={agent.id} calls={calls} agent={agent} onReady={ready} />)}
+        ) : agents.map(agent => <AgentRow key={agent.id} calls={calls} agent={agent} onReady={ready} inTerminal={inTerminal} />)}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: radius.control, backgroundColor: colors.surface2 }}>
         <Text weight={500}>Or bring your own API key</Text>
         <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {shown.map(entry => (
+          {providers.map(entry => (
             <PressButton key={entry.id} testId={`provider-${entry.id}`} kind="quiet" selected={provider === entry.id} onPress={() => setProvider(entry.id)}>{saved.includes(entry.id) || entry.connected ? `${entry.name} ✓` : entry.name}</PressButton>
           ))}
         </div>
@@ -109,6 +124,12 @@ export function ConnectStep({ calls, onConnected }: { calls: OnboardingCalls; on
         <Text size="xs" tone="subtle">The key is kept on this computer and sent only to the provider.</Text>
         {problem && <Text tone="danger">{problem}</Text>}
       </div>
+      {terminal && (
+        <SignInBox name={terminal.name} command={terminal.command} folder={folder} onClose={() => setTerminal(null)} onDone={() => {
+          setTerminal(null)
+          terminal.done()
+        }} />
+      )}
     </div>
   )
 }

@@ -88,6 +88,7 @@ fn new_thread(
         |s| (s.provider, s.model),
     );
     let saved = crate::store::SavedThread {
+        origin: crate::threads::origin::Origin::default(),
         id: crate::orchestration::new_thread_id(),
         workspace: folder.display().to_string(),
         title,

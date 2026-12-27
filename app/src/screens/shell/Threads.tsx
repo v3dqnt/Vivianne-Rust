@@ -8,7 +8,8 @@ import { Text, Tip, useTip } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import { threadMoves, type PickFolder } from './threadMoves'
 import type { Shell } from './useShell'
-import { Arrive, Finished, Sliding, useDrawn, useLeaving, ROW } from './motion'
+import { Arrive, Finished, Sliding, useDrawn, useLeaving, THREAD } from './motion'
+import { ThreadLine } from './ThreadLine'
 import { ThreadMark } from './ThreadMark'
 import { PullMark, pullWords, usePull, usePullTone, type Pull } from './PullChip'
 import { fill } from '../../ui/layout'
@@ -76,7 +77,7 @@ function Thread({ thread, shell, pickFolder, pull }: { thread: ThreadRow; shell:
   // Read from disk only once the pointer has rested on the row.
   const info = useMemo(() => (tip.side ? threadInfo(thread.id) : null), [tip.side, thread.id])
   return (
-    <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column', position: 'relative', flexShrink: 0, height: ROW }}>
+    <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column', position: 'relative', flexShrink: 0, height: THREAD }}>
     <Finished running={thread.running} color={colors.success} />
     <Menu grow entries={threadMoves(thread, shell, pickFolder)} trigger={press => (
       <Row
@@ -103,8 +104,9 @@ function Thread({ thread, shell, pickFolder, pull }: { thread: ThreadRow; shell:
           ) : pull ? <PullMark pr={pull} /> : undefined
         }
       >
-        <div {...tip.on} style={{ display: 'flex', alignItems: 'center', flexGrow: 1, minWidth: 0, height: ROW }}>
+        <div {...tip.on} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 1, flexGrow: 1, flexBasis: 0, minWidth: 0, height: THREAD }}>
           <Text tone={selected ? 'ink' : 'muted'} oneLine>{thread.title}</Text>
+          <ThreadLine thread={thread} store={thread.running ? shell.session.thread(thread.id) : null} />
           {tip.side && info && <Tip side={tip.side} card={<Card info={info} pull={pull} testId={`thread-info-${thread.id}`} />} />}
         </div>
       </Row>
@@ -126,9 +128,9 @@ export function Threads({ sidebar, shell, pickFolder }: { sidebar: Sidebar; shel
       <div style={{ paddingLeft: 8, paddingTop: 16, paddingBottom: 4, flexShrink: 0 }}>
         <Text size="xs" tone="subtle" weight={500}>Threads</Text>
       </div>
-      <Sliding at={rows.findIndex(thread => thread.id === picked)}>
+      <Sliding row={THREAD} at={rows.findIndex(thread => thread.id === picked)}>
         {rows.map((thread, at) => (
-          <Arrive key={thread.id} fresh={drawn.current} leaving={!!thread.leaving} at={at}>
+          <Arrive key={thread.id} fresh={drawn.current} leaving={!!thread.leaving} at={at} row={THREAD}>
             <Thread thread={thread} shell={shell} pickFolder={pickFolder} pull={thread.id === picked ? pull : null} />
           </Arrive>
         ))}

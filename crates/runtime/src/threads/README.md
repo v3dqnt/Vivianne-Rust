@@ -7,6 +7,7 @@ Saved conversations on disk, under `~/.viv/agent/threads`.
 | `log.rs` | The append-only `.jsonl` log: lines, replay, repair of a torn tail |
 | `formats.rs` | Versions of the saved formats and how an old one is read |
 | `store.rs` | Save, load, list, fork and checkpoint a thread |
+| `origin.rs` | Who started a thread, the work it came from and how that stands |
 | `session.rs` | A conversation as a typed, numbered sequence of events, and forking it at a turn |
 | `session_stats.rs` | Whole-conversation figures and a turn-by-turn outline |
 | `lease.rs` | One writer per conversation: a run holds the lease while it works, and a second process that tries is told |

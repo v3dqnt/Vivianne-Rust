@@ -9,6 +9,7 @@ import { floating } from '../../ui/raised'
 import { Spinner } from '../../ui/spinner'
 import { Appear } from '../../ui/motion'
 import { radius, useLook } from '../../ui/theme'
+import { SuperbotMark } from '../../ui/superbotMark'
 import { Text } from '../../ui/text'
 import { CollapseButton } from './CollapseButton'
 import { LISTED, listedAs } from './page'
@@ -53,6 +54,7 @@ export function Rail({ shell, onLeft, onExpand, onSettings, pickFolder }: {
           {peek && <Peek shell={shell} onLeft={onLeft} pickFolder={pickFolder} onClose={opener.outside} onEscape={() => setPeek(false)} />}
         </div>
         <div style={{ display: 'flex', flexGrow: 1 }} />
+        <IconButton testId="page-superbot" icon={<SuperbotMark size={18} />} label="Superbot" selected={shell.page.name === 'superbot'} onPress={() => shell.go({ name: 'superbot' })} />
         <IconButton testId="page-home" icon="explore" label="Explore" selected={shell.page.name === 'home' || shell.page.name === 'explore'} onPress={() => shell.go({ name: 'home' })} />
         <IconButton testId="page-usage" icon="chart" label="Usage" selected={shell.page.name === 'usage'} onPress={() => shell.go({ name: 'usage' })} />
         <IconButton testId="page-settings" icon="settings" label="Settings" onPress={onSettings} />

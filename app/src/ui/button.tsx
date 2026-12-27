@@ -16,7 +16,7 @@ export function IconButton({ icon, label, onPress, selected, testId, color, prim
   disabled?: boolean
   /** Instead of the theme's muted ink. */
   color?: string
-  icon: IconName
+  icon: IconName | ReactNode
   /** What a screen reader says. */
   label: string
   onPress: () => void
@@ -51,7 +51,7 @@ export function IconButton({ icon, label, onPress, selected, testId, color, prim
         focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },
       }}
     >
-      <Icon name={icon} size={glyph} color={color ?? (primary ? (disabled ? colors.inkSubtle : colors.onPrimary) : colors.inkMuted)} />
+      {typeof icon !== 'string' ? icon : <Icon name={icon as IconName} size={glyph} color={color ?? (primary ? (disabled ? colors.inkSubtle : colors.onPrimary) : colors.inkMuted)} />}
     </Button>
     </div>
   )

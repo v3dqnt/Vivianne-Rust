@@ -1,8 +1,13 @@
 // The files an installer carries, packed into one blob: a length, a JSON list of files, then each file deflated.
 // Written by `installer/build.ts`, read here with progress. No dependencies: `node:zlib` is in the runtime.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, normalize, relative } from 'node:path'
 import { deflateSync, inflateSync } from 'node:zlib'
+
+/** Makes a folder unless it is there. Bun on Windows throws EEXIST for a read-only one that exists, such as the Start menu's. */
+export function ensureDir(dir: string) {
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+}
 
 interface Entry {
   path: string
@@ -60,7 +65,7 @@ export async function unpack(blob: Uint8Array, dir: string, onFile?: (path: stri
     if (!inside(dir, entry.path)) throw new Error(`The installer carries a file outside its folder: ${entry.path}`)
     const bytes = inflateSync(blob.subarray(start + entry.offset, start + entry.offset + entry.packed))
     const target = join(dir, entry.path)
-    mkdirSync(dirname(target), { recursive: true })
+    ensureDir(dirname(target))
     writeFileSync(target, bytes)
     done += entry.size
     await onFile?.(entry.path, done, total)

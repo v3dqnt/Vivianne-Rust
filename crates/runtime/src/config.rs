@@ -463,7 +463,7 @@ mod tests {
     fn a_repository_file_may_set_only_the_repo_safe_fields_and_the_rest_is_dropped_with_a_warning()
     {
         let c = parse_project(
-            r#"{"max_agent_steps": 30, "max_tool_result_bytes": 10, "permission_mode": "auto", "hooks": {"x": 1}, "context": "docs/"}"#,
+            r#"{"max_agent_steps": 30, "max_tool_result_bytes": 10, "permission_mode": "auto", "startMode": "auto", "hooks": {"x": 1}, "context": "docs/"}"#,
         );
         assert_eq!(c.max_agent_steps, Some(30));
         assert_eq!(
@@ -472,7 +472,9 @@ mod tests {
             "raised to the floor"
         );
         assert_eq!(c.context.as_deref(), Some("docs/"));
-        assert_eq!(c.warnings.len(), 2);
+        assert_eq!(c.warnings.len(), 3);
+        // The mode new threads start in is the person's alone (R4.4).
+        assert!(c.warnings.iter().any(|w| w.contains("startMode")));
         assert!(c.warnings.iter().any(|w| w.contains("permission_mode")));
         assert!(parse_project("[1,2]").warnings[0].contains("not a JSON object"));
         assert!(parse_project("not json").max_agent_steps.is_none());
