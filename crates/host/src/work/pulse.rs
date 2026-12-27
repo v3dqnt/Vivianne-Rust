@@ -16,6 +16,7 @@ use super::telling::Said;
 const SAY_EVERY: Duration = Duration::from_secs(3);
 /// With no word through for this long, the service has given the job up.
 pub(super) const LOST_AFTER: Duration = Duration::from_secs(55);
+pub(super) const AT_LEAST: Duration = Duration::from_secs(1);
 pub(super) const TRY_AGAIN: Duration = Duration::from_secs(2);
 
 impl<T: Transport + Clone + 'static> Bench<T> {
@@ -33,9 +34,13 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                 supports: offer::supports(self.newer.load(Ordering::Relaxed)),
                 ..Next::default()
             };
-            match self.client.work_next(&self.worker, &next).await {
+            let asked = Instant::now();
+            let mut held = false;
+            match self.client.work_next_waiting(&self.worker, &next).await {
                 Ok(reply) if reply.held => {
                     heard = Instant::now();
+                    // After a Stop the service has it to say on every call, so those are paced here.
+                    held = reply.waited && !reply.cancel;
                     for event in reply.answers {
                         read = read.max(event.seq);
                         if let Ok(answer) = serde_json::from_value(event.body) {
@@ -54,7 +59,13 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                     return;
                 }
             }
-            tokio::time::sleep(SAY_EVERY).await;
+            // A held call is asked again at once; never more than once a second whatever the service says.
+            let pause = if held {
+                AT_LEAST.saturating_sub(asked.elapsed())
+            } else {
+                SAY_EVERY
+            };
+            tokio::time::sleep(pause).await;
         }
     }
 

@@ -243,6 +243,7 @@ pub async fn run<T: Transport + Clone + 'static>(
     // Looked up beside the loop: a provider that is slow to answer must not make this computer look off.
     let (found, mut finding) = tokio::sync::mpsc::unbounded_channel();
     let mut away = false;
+    let mut touched = false;
     let mut comparing: Option<(Instant, tokio::task::JoinHandle<()>)> = None;
     while (setup.go_on)()
         && setup
@@ -300,8 +301,33 @@ pub async fn run<T: Transport + Clone + 'static>(
             key: lock.as_ref().map(parcel::Lock::public_text),
             ..Next::default()
         };
-        match client.work_next(&worker, &next).await {
+        // Held by the service until there is a job, so one starts at once. Dropped to say something newer, or to stop.
+        let asked = Instant::now();
+        let mut held = false;
+        // The first call, and the first after being out of touch, asks for no wait: it says at once how things are.
+        let answered = tokio::select! {
+            answered = async {
+                if touched {
+                    client.work_next_waiting(&worker, &next).await
+                } else {
+                    client.work_next(&worker, &next).await
+                }
+            } => answered,
+            Some(list) = finding.recv() => {
+                fresh = Some(list);
+                continue;
+            }
+            () = async {
+                while (setup.go_on)() {
+                    tokio::time::sleep(pulse::AT_LEAST).await;
+                }
+            } => break,
+        };
+        match answered {
             Ok(reply) => {
+                // A computer with no model to offer is never held, so it keeps its own pace.
+                held = !touched || (reply.waited && !reply.want_seats);
+                touched = true;
                 status::answered(true);
                 if away {
                     (setup.say)("Back in touch with the service.");
@@ -370,6 +396,7 @@ pub async fn run<T: Transport + Clone + 'static>(
                 return Err("The service does not take jobs from the phone yet.".to_owned());
             }
             Err(why) => {
+                touched = false;
                 status::answered(false);
                 if !away {
                     (setup.say)(&why.to_string());
@@ -379,7 +406,11 @@ pub async fn run<T: Transport + Clone + 'static>(
         }
         let lively = busy_at.is_some_and(|at| at.elapsed() < LIVELY_FOR);
         tokio::select! {
-            () = tokio::time::sleep(if lively && !away { LIVELY } else { IDLE }) => {}
+            () = tokio::time::sleep(match (held, lively && !away) {
+                (true, _) => pulse::AT_LEAST.saturating_sub(asked.elapsed()),
+                (false, true) => LIVELY,
+                (false, false) => IDLE,
+            }) => {}
             Some(list) = finding.recv() => fresh = Some(list),
         }
     }
