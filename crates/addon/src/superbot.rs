@@ -44,7 +44,7 @@ pub fn remove_phone(id: String) -> AsyncTask<Job> {
 #[allow(dead_code)]
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn allow_phone(id: String) -> AsyncTask<Job> {
-    change(move || async move { work::allow_phone(&id) })
+    change(move || async move { devices::allow(&id).await })
 }
 
 #[allow(dead_code)]

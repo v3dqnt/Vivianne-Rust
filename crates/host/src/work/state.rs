@@ -139,6 +139,13 @@ impl State {
         self.known.remove(id);
     }
 
+    /// The yes given to a phone on the account's list before it has asked for anything; its key is held from now.
+    pub fn allow_listed(&mut self, phone: &Device) {
+        self.asking.remove(&phone.id);
+        self.known.insert(phone.id.clone());
+        self.pinned.insert(phone.id.clone(), phone.key.clone());
+    }
+
     /// The yes given on this computer. `false`: no such phone is waiting.
     pub fn allow(&mut self, id: &str) -> bool {
         let Some(asked) = self.asking.remove(id) else {
@@ -183,6 +190,10 @@ mod tests {
         assert!(!new.admit(&phone("k2"), false, ""), "another key");
         new.drop_phone("p");
         assert!(new.asking.is_empty() && !new.admit(&phone("k1"), false, ""));
+        let mut fresh = State::default();
+        fresh.allow_listed(&phone("k1"));
+        assert!(fresh.allows(&phone("k1")) && !fresh.allows(&phone("k2")));
+        assert!(!fresh.admit(&phone("k2"), false, ""), "another key");
         let mut before: State = serde_json::from_str(r#"{"known":["p"]}"#).unwrap();
         assert!(before.admit(&phone("k1"), false, ""));
         assert!(

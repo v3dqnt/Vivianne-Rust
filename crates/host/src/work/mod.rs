@@ -449,6 +449,20 @@ pub fn allow_phone(id: &str) -> Result<(), String> {
     state.save()
 }
 
+/// [`allow_phone`] for a phone that is on the account's list and may not have asked yet (every phone, on a computer
+/// just set up again). One that is asking is allowed with the key it asked with.
+///
+/// # Errors
+/// No such phone, or it cannot be written.
+pub(crate) fn allow_listed(devices: &[Device], id: &str) -> Result<(), String> {
+    let mut state = State::load();
+    if !state.allow(id) {
+        let phone = devices.iter().find(|d| d.id == id);
+        state.allow_listed(phone.ok_or("That phone is not on your account any more.")?);
+    }
+    state.save()
+}
+
 /// The account's phones as this computer treats each: whether it may start work here, and what it waits to start.
 pub(crate) fn phones_here(devices: &[Device]) -> Vec<(&Device, bool, Option<String>)> {
     let state = State::load();

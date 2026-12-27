@@ -117,6 +117,14 @@ pub async fn sync_now() -> Result<String, String> {
     })
 }
 
+/// The person's yes to a phone on the page.
+///
+/// # Errors
+/// The phone is not on the account, or the yes cannot be written.
+pub async fn allow(id: &str) -> Result<(), String> {
+    work::allow_listed(&account::seen().await.devices, id)
+}
+
 /// Removes a phone from the account, and this computer's yes to it.
 ///
 /// # Errors
