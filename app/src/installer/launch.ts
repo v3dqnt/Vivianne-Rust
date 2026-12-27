@@ -2,6 +2,7 @@
 // and Vivianne's add-on (for the theme and fonts), unpacked to a folder of its own before anything draws. `--uninstall`
 // is how Settings, Apps removes Vivianne (`--quiet` with no window).
 import { spawn } from 'bun'
+import { appStart, removeLater, removeQuietly } from './handoff'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import payloadFile from '../../../installer/stage/payload.bin' with { type: 'file' }
@@ -16,7 +17,7 @@ const payload = new Uint8Array(await Bun.file(payloadFile).arrayBuffer())
 const found = installedAt()
 
 if (removing && quiet) {
-  await uninstall(found ?? dirname(process.execPath), false, () => {})
+  await removeQuietly(uninstall, found ?? dirname(process.execPath))
   process.exit(0)
 }
 
@@ -27,7 +28,8 @@ process.env.NAPI_RS_NATIVE_LIBRARY_PATH = join(scratch, 'native', 'gpuix-native.
 // The two files stay loaded while the window is open, so they go once it has closed.
 process.on('exit', () => {
   try {
-    spawn(['powershell.exe', '-NoProfile', '-Command', `Start-Sleep 4; Remove-Item -LiteralPath '${scratch}' -Recurse -Force`], { stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true }).unref()
+    const later = removeLater(scratch)
+    spawn(later.command, later.options).unref()
   } catch {
     // the system's temp folder is cleared in time
   }
@@ -41,8 +43,10 @@ open({
   self: process.execPath,
   found: removing ? (found ?? dirname(process.execPath)) : found,
   open: dir => {
-    spawn([join(dir, 'vivianne.exe')], { stdio: ['ignore', 'ignore', 'ignore'] }).unref()
+    const app = appStart(dir)
+    spawn(app.command, app.options).unref()
     process.exit(0)
   },
+  uninstall,
   close: () => process.exit(0),
 })

@@ -33,7 +33,7 @@ test('a payload cannot write outside its folder', async () => {
 })
 
 function setup(over: Partial<Setup> = {}): Setup {
-  return { mode: 'install', version: '1.2.3', payload: sample, self: process.execPath, found: null, open: () => {}, close: () => {}, ...over }
+  return { mode: 'install', version: '1.2.3', payload: sample, self: process.execPath, found: null, open: () => {}, uninstall: async () => {}, close: () => {}, ...over }
 }
 
 test('the pages: welcome, then options and back', async () => {
@@ -53,4 +53,18 @@ test('removing says what it keeps', async () => {
   await screen.until(() => screen.said().includes('Remove Vivianne'))
   expect(screen.said()).toContain('settings and threads')
   screen.unmount()
+})
+
+// Uninstalling once deleted the person's threads unless they noticed a switch that was already on.
+test.each([[false], [true]])('removing deletes settings and threads only when switched on: %p', async ask => {
+  const asked: boolean[] = []
+  const found = mkdtempSync(join(tmpdir(), 'viv-remove-'))
+  const screen = await mount(<Installer setup={setup({ mode: 'remove', found, uninstall: async (_dir, settings) => void asked.push(settings) })} />, 780, 470)
+  await screen.until(() => screen.said().includes('Remove Vivianne'))
+  if (ask) screen.window.getByTestId('delete-settings').click()
+  screen.window.getByTestId('go').click()
+  await screen.until(() => asked.length === 1)
+  expect(asked).toEqual([ask])
+  screen.unmount()
+  rmSync(found, { recursive: true, force: true })
 })
