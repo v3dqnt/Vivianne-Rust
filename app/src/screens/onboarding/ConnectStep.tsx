@@ -12,8 +12,10 @@ import type { OnboardingCalls } from './calls'
 
 const words = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-const AgentRow = memo(function AgentRow({ calls, agent, onReady, folder }: { calls: OnboardingCalls; agent: CodingAgent; onReady: () => void; folder: string }) {
-  const [terminalFor, setTerminalFor] = useState<string | null>(null)
+/** Opens a terminal for a sign-in; `done` once the person says they have signed in. */
+type InTerminal = (name: string, command: string, done: () => void) => void
+
+const AgentRow = memo(function AgentRow({ calls, agent, onReady, inTerminal }: { calls: OnboardingCalls; agent: CodingAgent; onReady: () => void; inTerminal: InTerminal }) {
   const { colors } = useLook()
   const [auth, setAuth] = useState<AgentAuth | null>(agent.signedIn ? { state: 'signedIn' } : null)
   const [busy, setBusy] = useState(false)
@@ -43,19 +45,13 @@ const AgentRow = memo(function AgentRow({ calls, agent, onReady, folder }: { cal
       {auth?.state === 'needsSignIn' && auth.methods.map(method =>
         method.kind === 'terminal' ? (
           <div key={method.id} style={{ display: 'flex', flexDirection: 'row' }}>
-            <PressButton testId={`method-${agent.id}-${method.id}`} onPress={() => setTerminalFor(method.command ?? method.name)}>{`${method.name} in a terminal`}</PressButton>
+            <PressButton testId={`method-${agent.id}-${method.id}`} onPress={() => inTerminal(agent.name, method.command ?? method.name, () => act(() => calls.check(agent.id)))}>{`${method.name} in a terminal`}</PressButton>
           </div>
         ) : (
           <div key={method.id} style={{ display: 'flex', flexDirection: 'row' }}>
             <PressButton testId={`method-${agent.id}-${method.id}`} onPress={() => act(() => calls.signIn(agent.id, method.id))}>{method.name}</PressButton>
           </div>
         ),
-      )}
-      {terminalFor && (
-        <SignInBox name={agent.name} command={terminalFor} folder={folder} onClose={() => setTerminalFor(null)} onDone={() => {
-          setTerminalFor(null)
-          act(() => calls.check(agent.id))
-        }} />
       )}
     </div>
   )
@@ -80,6 +76,9 @@ export function ConnectStep({ calls, folder, onConnected }: { calls: OnboardingC
       alive = false
     }
   }, [])
+  // Over the step, not in a row: a row may be in a list that only draws what is in view.
+  const [terminal, setTerminal] = useState<{ name: string; command: string; done: () => void } | null>(null)
+  const inTerminal = useCallback<InTerminal>((name, command, done) => setTerminal({ name, command, done }), [])
   // One function for every row, so a row that did not change is not drawn again.
   const ready = useCallback(() => onConnected(), [onConnected])
   return (
@@ -89,9 +88,9 @@ export function ConnectStep({ calls, folder, onConnected }: { calls: OnboardingC
         {agents.length === 0 && <Text size="xs" tone="subtle">None found. Install one and it appears in Settings, under Coding agents.</Text>}
         {agents.length > PLAIN ? (
           <virtual-list estimatedItemHeight={62} style={{ display: 'flex', flexDirection: 'column', height: 62 * PLAIN, width: '100%' }}>
-            {agents.map(agent => <div key={agent.id} style={{ display: 'flex', flexDirection: 'column', paddingBottom: 6 }}><AgentRow calls={calls} agent={agent} onReady={ready} folder={folder} /></div>)}
+            {agents.map(agent => <div key={agent.id} style={{ display: 'flex', flexDirection: 'column', paddingBottom: 6 }}><AgentRow calls={calls} agent={agent} onReady={ready} inTerminal={inTerminal} /></div>)}
           </virtual-list>
-        ) : agents.map(agent => <AgentRow key={agent.id} calls={calls} agent={agent} onReady={ready} folder={folder} />)}
+        ) : agents.map(agent => <AgentRow key={agent.id} calls={calls} agent={agent} onReady={ready} inTerminal={inTerminal} />)}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: radius.control, backgroundColor: colors.surface2 }}>
         <Text weight={500}>Or bring your own API key</Text>
@@ -117,6 +116,12 @@ export function ConnectStep({ calls, folder, onConnected }: { calls: OnboardingC
         <Text size="xs" tone="subtle">The key is kept on this computer and sent only to the provider.</Text>
         {problem && <Text tone="danger">{problem}</Text>}
       </div>
+      {terminal && (
+        <SignInBox name={terminal.name} command={terminal.command} folder={folder} onClose={() => setTerminal(null)} onDone={() => {
+          setTerminal(null)
+          terminal.done()
+        }} />
+      )}
     </div>
   )
 }

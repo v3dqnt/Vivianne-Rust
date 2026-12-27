@@ -1,5 +1,6 @@
 // The phone and this computer: whether the phone can send work here, whether conversations are the same on both, and
 // every other device signed in to the account. A device that is off stays in its list and says when it was last on.
+import { useState } from 'react'
 import type { DevicesPage as Page } from '../../../bridge'
 import { PressButton } from '../../../ui/button'
 import { Switch, useConfirm } from '../../../ui/controls'
@@ -65,6 +66,8 @@ export function DevicesPage({ api }: PageProps) {
 function Devices({ api, who }: { api: PageProps['api']; who: string | null }) {
   const of = useResource(() => api.devices.page(), '', LOOK_EVERY, 'devices')
   const confirm = useConfirm()
+  // Why the last yes to a phone failed, said on that phone's line.
+  const [refused, setRefused] = useState<{ id: string; why: string } | null>(null)
   return (
     <>
       <Read of={of}>
@@ -96,10 +99,16 @@ function Devices({ api, who }: { api: PageProps['api']; who: string | null }) {
                   key={phone.id}
                   mark={<Device icon="phone" />}
                   title={phone.name}
-                  detail={phoneSays(phone)}
+                  detail={refused?.id === phone.id ? refused.why : phoneSays(phone)}
                   end={
                     <>
-                      {!phone.allowed && <PressButton testId={`allow-${phone.id}`} kind="primary" label={`Allow ${phone.name}`} onPress={() => void of.run('Allowing', () => api.devices.allow(phone.id))}>Allow</PressButton>}
+                      {!phone.allowed && <PressButton testId={`allow-${phone.id}`} kind="primary" label={`Allow ${phone.name}`} onPress={() => void of.run('Allowing', async () => {
+                        setRefused(null)
+                        try { await api.devices.allow(phone.id) } catch (error) {
+                          setRefused({ id: phone.id, why: error instanceof Error ? error.message : String(error) })
+                          throw error
+                        }
+                      })}>Allow</PressButton>}
                       <PressButton testId={`remove-${phone.id}`} kind="quiet" onPress={() => confirm.ask({ title: `Remove ${phone.name}?`, detail: 'Your computers will take no more work from it. To use it again, sign out and in on that phone.', yes: 'Remove', go: () => void of.run('Removing', () => api.devices.remove(phone.id)) })}>Remove</PressButton>
                     </>
                   }

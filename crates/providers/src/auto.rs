@@ -24,6 +24,21 @@ pub fn any_key() -> bool {
         .any(is_usable)
 }
 
+/// Listings without capability data mix in models that do not converse at all.
+fn talks(id: &str) -> bool {
+    let id = id.to_ascii_lowercase();
+    [
+        "embed",
+        "moderation",
+        "rerank",
+        "guard",
+        "realtime",
+        "transcribe",
+    ]
+    .iter()
+    .all(|kind| !id.contains(kind))
+}
+
 /// The one to hold on to: `held` while its key is there, else the best of `models`. A model that can call tools comes
 /// first, then the longest context, then the order the providers gave.
 #[must_use]
@@ -38,7 +53,7 @@ pub fn choose(
         models
             .iter()
             .filter(|m| !m.is_image_model && !m.is_audio_model && m.supports_tools != Some(false))
-            .filter(|m| fits(&m.provider))
+            .filter(|m| fits(&m.provider) && talks(&m.id))
             .min_by_key(|m| (m.supports_tools != Some(true), Reverse(m.context_window)))
             .map(|m| Selection {
                 provider: m.provider.clone(),
@@ -62,7 +77,12 @@ pub(crate) fn automatic(wanted: Option<&str>) -> Option<Selection> {
 mod tests {
     use super::*;
 
-    fn model(provider: &str, id: &str, tools: Option<bool>, window: Option<u32>) -> DiscoveredModel {
+    fn model(
+        provider: &str,
+        id: &str,
+        tools: Option<bool>,
+        window: Option<u32>,
+    ) -> DiscoveredModel {
         DiscoveredModel {
             provider: provider.into(),
             id: id.into(),
@@ -84,15 +104,37 @@ mod tests {
             model("b", "small", Some(true), Some(1)),
             model("b", "large", Some(true), Some(2)),
         ];
-        assert_eq!(id(choose(None, &models, None, |_| true)), Some("large".into()));
-        assert_eq!(id(choose(None, &models, None, |p| p == "a")), Some("unsaid".into()));
+        assert_eq!(
+            id(choose(None, &models, None, |_| true)),
+            Some("large".into())
+        );
+        assert_eq!(
+            id(choose(None, &models, None, |p| p == "a")),
+            Some("unsaid".into())
+        );
+    }
+
+    #[test]
+    fn models_that_do_not_converse_are_passed_over() {
+        let models = [
+            model("a", "text-embedding-3", None, None),
+            model("a", "omni-moderation", None, None),
+            model("a", "chat", None, None),
+        ];
+        assert_eq!(
+            id(choose(None, &models, None, |_| true)),
+            Some("chat".into())
+        );
     }
 
     #[test]
     fn no_key_is_no_model_and_a_key_that_arrives_is_used() {
         let models = [model("a", "one", None, None)];
         assert_eq!(choose(None, &models, None, |_| false), None);
-        assert_eq!(id(choose(None, &models, None, |_| true)), Some("one".into()));
+        assert_eq!(
+            id(choose(None, &models, None, |_| true)),
+            Some("one".into())
+        );
     }
 
     #[test]
@@ -102,7 +144,13 @@ mod tests {
             model: "first".into(),
         });
         let better = [model("b", "better", Some(true), Some(9))];
-        assert_eq!(id(choose(held.clone(), &better, None, |_| true)), Some("first".into()));
-        assert_eq!(id(choose(held, &better, None, |p| p == "b")), Some("better".into()));
+        assert_eq!(
+            id(choose(held.clone(), &better, None, |_| true)),
+            Some("first".into())
+        );
+        assert_eq!(
+            id(choose(held, &better, None, |p| p == "b")),
+            Some("better".into())
+        );
     }
 }

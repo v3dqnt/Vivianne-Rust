@@ -31,15 +31,14 @@ const Row = memo(function Row({ agent, on, onChange }: { agent: CodingAgent; on:
   )
 })
 
-/** Runs `work` over `items`, `AT_ONCE` at a time; every one is attempted, and the count that worked is returned. */
-async function pooled<T>(items: T[], work: (item: T) => Promise<void>): Promise<number> {
+/** Runs `work` over `items`, `AT_ONCE` at a time; returns how many said they worked. `work` does not throw. */
+async function pooled<T>(items: T[], work: (item: T) => Promise<boolean>): Promise<number> {
   let next = 0
   let made = 0
   const lane = async () => {
     while (next < items.length) {
       const item = items[next++]!
-      await work(item)
-      made++
+      if (await work(item)) made++
     }
   }
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, lane))
@@ -88,9 +87,20 @@ export function ImportStep({ calls, folder, onImported }: { calls: OnboardingCal
       const name = agents?.find(agent => agent.id === id)?.name ?? id
       try {
         // Every folder's: the installed app has no project of its own to look in.
-        const found = (await calls.sessions(id, '')).slice(0, MOST)
-        const made = await pooled(found, async session => void (await calls.importSession(id, session, session.cwd || folder)))
+        const found = (await calls.sessions(id, '')).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, MOST)
+        // One session that will not load must not lose the rest.
+        let failed = ''
+        const made = await pooled(found, async session => {
+          try {
+            await calls.importSession(id, session, session.cwd || folder)
+            return true
+          } catch (error) {
+            failed = words(error)
+            return false
+          }
+        })
         total += made
+        if (failed) setLines(now => [...now, `${name}: ${found.length - made} could not be brought in. ${failed}`])
         setLines(now => [...now, found.length === 0 ? `${name}: no earlier sessions found.` : `${name}: brought in ${made} ${made === 1 ? 'session' : 'sessions'}.`])
       } catch (error) {
         setLines(now => [...now, `${name}: ${words(error)}`])

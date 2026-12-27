@@ -215,6 +215,18 @@ mod tests {
             ["s1", "s2"]
         );
 
+        // With no folder, none is named: the agent lists every one.
+        let (conn, mut agent) =
+            start(json!({"loadSession": true, "sessionCapabilities": {"list": {}}})).await;
+        let listed = tokio::spawn({
+            let conn = conn.clone();
+            async move { list(&conn, "").await }
+        });
+        let asked = agent.recv().await;
+        assert!(asked["params"].get("cwd").is_none());
+        agent.answer(&asked["id"], json!({"sessions": []})).await;
+        assert!(listed.await.is_ok_and(|r| r.is_ok()));
+
         let (conn, _agent) = start(json!({})).await;
         assert!(
             list(&conn, "/p")

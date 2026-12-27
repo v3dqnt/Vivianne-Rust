@@ -32,8 +32,7 @@ pub fn new_session(runtime: &Arc<Runtime>, workspace: &std::path::Path) -> Setup
             },
         )
     } else {
-        let selection = last_used()
-            .map_or_else(|| selected(runtime).map_err(|p| hint(&p)), Ok)?;
+        let selection = last_used().map_or_else(|| selected(runtime).map_err(|p| hint(&p)), Ok)?;
         (
             env::provider_for(&selection.provider).map_err(|p| hint(&p))?,
             selection,
@@ -59,9 +58,13 @@ fn selected(runtime: &Runtime) -> Result<Selection, String> {
             return Err(problem);
         }
         std::thread::scope(|scope| {
-            scope.spawn(|| runtime.block_on(vivianne_ai::host::discover_models(false)));
+            scope.spawn(|| runtime.block_on(vivianne_ai::host::discover_models(true)));
         });
-        env::selection()
+        env::selection().map_err(|_| {
+            "a key is saved, but no model could be listed with it; check the key and your connection, or pick a \
+             model under Settings, Providers"
+                .to_owned()
+        })
     })
 }
 

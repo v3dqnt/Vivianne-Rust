@@ -258,9 +258,13 @@ pub async fn run<T: Transport + Clone + 'static>(
             let (found, client) = (found.clone(), client.clone());
             let task = tokio::spawn(async move {
                 // A service that keeps no keys, or is away, changes nothing here.
-                if keys::take(&client).await == Ok(true) {
-                    vivianne_ai::host::discover_models(true).await;
-                    let _ = found.send(seats().await);
+                match keys::take(&client).await {
+                    Ok(true) => {
+                        vivianne_ai::host::discover_models(true).await;
+                        let _ = found.send(seats().await);
+                    }
+                    Ok(false) => {}
+                    Err(why) => vivianne_core::debuglog::log("work", why),
                 }
             });
             comparing = Some((Instant::now(), task));

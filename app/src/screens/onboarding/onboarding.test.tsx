@@ -30,13 +30,13 @@ function calls() {
   return { fake, did }
 }
 
-async function open() {
+async function open(over: Partial<OnboardingCalls> = {}) {
   const { fake, did } = calls()
   let done = false
   const screen = await mount(
     <ThemeProvider>
       <Surface>
-        <Onboarding calls={fake} folder="/p" browse={() => {}} onDone={() => (done = true)} />
+        <Onboarding calls={{ ...fake, ...over }} folder="/p" browse={() => {}} onDone={() => (done = true)} />
       </Surface>
     </ThemeProvider>,
   )
@@ -86,10 +86,10 @@ test('only the chosen agents are asked, and every session they remember comes in
   expect(await screen.there('pick-gemini')).toBe(false)
   await screen.press('pick-codex')
   await screen.press('import')
-  await screen.until(() => did.some(call => call[0] === 'import' && call[2] === 's2'))
+  await screen.until(() => did.some(call => call[0] === 'import' && call[2] === 's1'))
   expect(did).toContainEqual(['sessions', 'claude', ''])
   expect(did).not.toContainEqual(['sessions', 'codex', ''])
-  expect(did.filter(call => call[0] === 'import')).toEqual([['import', 'claude', 's1'], ['import', 'claude', 's2']])
+  expect(did.filter(call => call[0] === 'import')).toEqual([['import', 'claude', 's2'], ['import', 'claude', 's1']])
   await screen.shows('Continue')
   screen.unmount()
 }, 120_000)
@@ -109,5 +109,15 @@ test('an agent is signed in to, a key is kept, and the tour lights one region at
   await screen.shows('2. The change')
   await screen.press('tour-issues')
   await screen.shows('1. Filters')
+  screen.unmount()
+}, 120_000)
+
+test('a sign-in that needs a terminal opens one', async () => {
+  const { screen } = await open({ check: async () => ({ state: 'needsSignIn', methods: [{ id: 't', name: 'Sign in', description: '', kind: 'terminal', command: 'claude /login' }] }) })
+  await screen.press('next')
+  await screen.press('next')
+  await screen.press('connect-codex')
+  await screen.press('method-codex-t')
+  await screen.shows('Running: claude /login')
   screen.unmount()
 }, 120_000)
