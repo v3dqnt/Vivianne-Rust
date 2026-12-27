@@ -53,7 +53,7 @@ export function Onboarding({ calls: given, folder, shared, browse, onDone }: {
       )}
       {at === 2 && (
         <Frame {...common} title="Connect something to answer with" lead="Sign in to a coding agent, or bring your own API key. You can change this any time in Settings." next={next} nextLabel={connected ? 'Continue' : 'Skip for now'}>
-          <ConnectStep calls={calls} onConnected={markConnected} />
+          <ConnectStep calls={calls} folder={folder} onConnected={markConnected} />
         </Frame>
       )}
       {at === 3 && (

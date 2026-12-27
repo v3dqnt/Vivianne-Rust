@@ -2,6 +2,7 @@
 // API key for one of the model providers.
 import { memo, useCallback, useEffect, useState } from 'react'
 import type { AgentAuth, CodingAgent, Providers } from '../../bridge'
+import { SignInBox } from '../panels/SignInBox'
 import { BrandTile } from '../../ui/brand'
 import { PressButton } from '../../ui/button'
 import { Secret } from '../../ui/secret'
@@ -11,7 +12,8 @@ import type { OnboardingCalls } from './calls'
 
 const words = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-const AgentRow = memo(function AgentRow({ calls, agent, onReady }: { calls: OnboardingCalls; agent: CodingAgent; onReady: () => void }) {
+const AgentRow = memo(function AgentRow({ calls, agent, onReady, folder }: { calls: OnboardingCalls; agent: CodingAgent; onReady: () => void; folder: string }) {
+  const [terminalFor, setTerminalFor] = useState<string | null>(null)
   const { colors } = useLook()
   const [auth, setAuth] = useState<AgentAuth | null>(agent.signedIn ? { state: 'signedIn' } : null)
   const [busy, setBusy] = useState(false)
@@ -40,12 +42,20 @@ const AgentRow = memo(function AgentRow({ calls, agent, onReady }: { calls: Onbo
       {auth?.state === 'failed' && <Text size="xs" tone="danger">{auth.why}</Text>}
       {auth?.state === 'needsSignIn' && auth.methods.map(method =>
         method.kind === 'terminal' ? (
-          <Text key={method.id} size="xs" tone="muted">{`Run ${method.command ?? method.name} in a terminal, then press Sign in again.`}</Text>
+          <div key={method.id} style={{ display: 'flex', flexDirection: 'row' }}>
+            <PressButton testId={`method-${agent.id}-${method.id}`} onPress={() => setTerminalFor(method.command ?? method.name)}>{`${method.name} in a terminal`}</PressButton>
+          </div>
         ) : (
           <div key={method.id} style={{ display: 'flex', flexDirection: 'row' }}>
             <PressButton testId={`method-${agent.id}-${method.id}`} onPress={() => act(() => calls.signIn(agent.id, method.id))}>{method.name}</PressButton>
           </div>
         ),
+      )}
+      {terminalFor && (
+        <SignInBox name={agent.name} command={terminalFor} folder={folder} onClose={() => setTerminalFor(null)} onDone={() => {
+          setTerminalFor(null)
+          act(() => calls.check(agent.id))
+        }} />
       )}
     </div>
   )
@@ -55,7 +65,7 @@ const AgentRow = memo(function AgentRow({ calls, agent, onReady }: { calls: Onbo
 const PLAIN = 4
 
 /** Reports when anything was connected, so the step can say Continue. */
-export function ConnectStep({ calls, onConnected }: { calls: OnboardingCalls; onConnected: () => void }) {
+export function ConnectStep({ calls, folder, onConnected }: { calls: OnboardingCalls; folder: string; onConnected: () => void }) {
   const { colors } = useLook()
   const [agents, setAgents] = useState<CodingAgent[]>([])
   const [providers, setProviders] = useState<Providers['cloud']>([])
@@ -79,9 +89,9 @@ export function ConnectStep({ calls, onConnected }: { calls: OnboardingCalls; on
         {agents.length === 0 && <Text size="xs" tone="subtle">None found. Install one and it appears in Settings, under Coding agents.</Text>}
         {agents.length > PLAIN ? (
           <virtual-list estimatedItemHeight={62} style={{ display: 'flex', flexDirection: 'column', height: 62 * PLAIN, width: '100%' }}>
-            {agents.map(agent => <div key={agent.id} style={{ display: 'flex', flexDirection: 'column', paddingBottom: 6 }}><AgentRow calls={calls} agent={agent} onReady={ready} /></div>)}
+            {agents.map(agent => <div key={agent.id} style={{ display: 'flex', flexDirection: 'column', paddingBottom: 6 }}><AgentRow calls={calls} agent={agent} onReady={ready} folder={folder} /></div>)}
           </virtual-list>
-        ) : agents.map(agent => <AgentRow key={agent.id} calls={calls} agent={agent} onReady={ready} />)}
+        ) : agents.map(agent => <AgentRow key={agent.id} calls={calls} agent={agent} onReady={ready} folder={folder} />)}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: radius.control, backgroundColor: colors.surface2 }}>
         <Text weight={500}>Or bring your own API key</Text>
