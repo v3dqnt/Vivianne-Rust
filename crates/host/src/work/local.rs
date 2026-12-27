@@ -128,6 +128,21 @@ pub(crate) fn narrow(access: &Confinement, folder: &Path, thread: Option<&str>) 
     }
 }
 
+fn restricted(folder: &Path, thread: Option<&str>) -> bool {
+    let access = Confinement::default();
+    narrow(&access, folder, thread);
+    access.is_confined()
+}
+
+/// A coding agent cannot be held to a file mode, so where the person set one it asks.
+pub(crate) fn mode_for(seat: &str, mode: Mode, restricted: bool) -> Mode {
+    if restricted && seat == vivianne_providers::acp::PROVIDER {
+        Mode::Ask
+    } else {
+        mode
+    }
+}
+
 /// Starts the work and comes back at once.
 pub(crate) fn launch(app: &Arc<App>, work: Work, means: Means) -> Result<(), String> {
     let slot = Slot::take()?;
@@ -238,12 +253,25 @@ fn prepare(work: &mut Work, worker: &str, running: bool) -> Result<(String, Mode
         let earlier = store::whereabouts(&id).and_then(|(_, o)| o.handed);
         if running
             || store::lease(&id).is_err()
-            || earlier.is_some_and(|h| h.stands == Stands::Going || h.report.is_some())
+            || earlier.is_some_and(|h| {
+                // News that nobody is left to hear does not hold the thread.
+                h.stands == Stands::Going || (h.report.is_some() && store::load(&h.asker).is_some())
+            })
         {
             return Err("That thread is busy. Give it again when it is free.".to_owned());
         }
         store::change_origin(&id, |origin| origin.handed = Some(handed))?;
-        return Ok((id, saved.mode));
+        let seat = if order.switch_model {
+            &order.seat
+        } else {
+            &saved.provider
+        };
+        let mode = mode_for(
+            seat,
+            saved.mode,
+            restricted(Path::new(&saved.workspace), Some(&id)),
+        );
+        return Ok((id, mode));
     }
     let folder: PathBuf = match offer::folder_of(order, worker)? {
         Some(folder) => folder,
@@ -284,6 +312,7 @@ fn prepare(work: &mut Work, worker: &str, running: bool) -> Result<(String, Mode
     order.thread = Some(id.clone());
     // Its thread has this model already; a coding agent's own model is taken up with it.
     order.switch_model = true;
+    let mode = mode_for(&order.seat, mode, restricted(&folder, None));
     Ok((id, mode))
 }
 

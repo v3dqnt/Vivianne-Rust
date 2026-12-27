@@ -85,6 +85,10 @@ fn what_work_here_may_write_is_never_wider_than_the_folder_is_set_to() {
         r#"{"sandbox":"read-only"}"#,
     )
     .unwrap();
+    let agent = vivianne_providers::acp::PROVIDER;
+    assert_eq!(local::mode_for(agent, Mode::Auto, false), Mode::Auto);
+    assert_eq!(local::mode_for(agent, Mode::Auto, true), Mode::Ask);
+    assert_eq!(local::mode_for("openai", Mode::Auto, true), Mode::Auto);
     access.set(SandboxMode::WorkspaceWrite);
     local::narrow(&access, &shop, None);
     assert_eq!(access.get(), SandboxMode::ReadOnly);
