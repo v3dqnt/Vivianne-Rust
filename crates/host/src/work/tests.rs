@@ -61,6 +61,10 @@ struct Kept {
     said: Vec<Value>,
     /// Put back: it refuses them now.
     back: bool,
+    /// Says it held the call, and that it wants this computer's models.
+    holds: bool,
+    /// The person stopped the job.
+    cancel: bool,
 }
 
 #[derive(Clone, Default)]
@@ -99,7 +103,9 @@ impl Transport for Service {
             } else {
                 Vec::new()
             };
-            json!({ "job": job, "held": working, "answers": new, "devices": [phone("p", 7)], "takes": takes })
+            let (waited, cancel) = (kept.holds, working && kept.cancel);
+            json!({ "job": job, "held": working, "answers": new, "devices": [phone("p", 7)], "takes": takes,
+                "waited": waited, "want_seats": waited, "cancel": cancel })
         } else if path.ends_with("/events") {
             let mark = body["mark"].as_str().unwrap().to_owned();
             if body["kind"] == "ask" {
@@ -512,4 +518,5 @@ fn a_rented_machine_leaves_when_there_is_nothing_to_do() {
 }
 
 mod kinds;
+mod live;
 mod projects;

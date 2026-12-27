@@ -2,22 +2,20 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use vivianne_core::Mode;
 use vivianne_hub_client::{Client, Error, Transport};
-use vivianne_projects::jobs::{
-    Answer, Device, Finish, Kind, NewEvent, NewJob, Next, Order, Status,
-};
+use vivianne_projects::jobs::{Answer, Device, Finish, Kind, NewJob, Order, Status};
 use vivianne_providers::{Provider, acp, env};
 use vivianne_runtime::{Agent, AgentEvent};
 use vivianne_tools::confinement::{Confinement, SandboxMode, enforceable};
 
 use super::folder::before;
-use super::going::{BUSY_THERE, conversation, message, put_back, remember, resume};
+use super::going::{BUSY_THERE, conversation, lists, message, over, record, remember, resume};
 use super::judgement::use_judgement;
 use super::offer;
 use super::secrets::check;
@@ -28,11 +26,7 @@ use crate::chat::attachments::AttachedFile;
 use crate::chat::controller::{Chat, Here};
 use crate::chat::session::Session;
 
-/// How often a working computer says it is still at it. Answers and Stop come back the same way.
-const SAY_EVERY: Duration = Duration::from_secs(3);
-/// With no word through for this long, the service has given the job up.
-const LOST_AFTER: Duration = Duration::from_secs(55);
-const TRY_AGAIN: Duration = Duration::from_secs(2);
+use super::pulse::{LOST_AFTER, TRY_AGAIN};
 
 /// Makes our own agent for a job, in a folder and under a file mode. A test gives one with a model of its own.
 pub type MakeAgent = Arc<dyn Fn(&Order, &Path, Confinement) -> Result<Agent, String> + Send + Sync>;
@@ -199,59 +193,6 @@ impl<T: Transport + Clone + 'static> Bench<T> {
         }
     }
 
-    /// Keeps the job this worker's while it works, and brings what the person says.
-    async fn keep(self: Arc<Self>, job: String, to: UnboundedSender<Word>) {
-        let (mut read, mut heard) = (0, Instant::now());
-        loop {
-            let next = Next {
-                name: self.name.clone(),
-                cloud: self.cloud,
-                lease: self.lease.clone(),
-                working: Some(job.clone()),
-                read,
-                // On every call: a call without it is taken for an older Vivianne's.
-                supports: offer::supports(self.newer.load(Ordering::Relaxed)),
-                ..Next::default()
-            };
-            match self.client.work_next(&self.worker, &next).await {
-                Ok(reply) if reply.held => {
-                    heard = Instant::now();
-                    for event in reply.answers {
-                        read = read.max(event.seq);
-                        if let Ok(answer) = serde_json::from_value(event.body) {
-                            let _ = to.send(Word::Answer(answer, reply.devices.clone()));
-                        }
-                    }
-                    if reply.cancel {
-                        let _ = to.send(Word::Stop);
-                    }
-                }
-                // The service was put back to one that refuses what it does not know.
-                Err(Error::Refused(_)) if self.newer.swap(false, Ordering::Relaxed) => continue,
-                Err(_) if heard.elapsed() < LOST_AFTER => {}
-                Ok(_) | Err(_) => {
-                    let _ = to.send(Word::Lost);
-                    return;
-                }
-            }
-            tokio::time::sleep(SAY_EVERY).await;
-        }
-    }
-
-    /// Sends what is said, in order, until there is no more.
-    async fn send(self: Arc<Self>, job: String, mut said: UnboundedReceiver<Said>) {
-        while let Some(said) = said.recv().await {
-            let event = NewEvent {
-                lease: self.lease.clone(),
-                mark: said.mark,
-                kind: said.kind.to_owned(),
-                body: said.body,
-            };
-            // Refused (the job has said too much, or is not ours): the rest is still tried.
-            let _ = self.insist(|| self.client.job_event(&job, &event)).await;
-        }
-    }
-
     pub(super) async fn run(
         &self,
         order: &Order,
@@ -407,13 +348,19 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             }
             None => resume(order, &mut session),
         };
-        // The person's own conversation shows it as it happens, whether or not it was open.
+        let apart = saved
+            .is_none()
+            .then(|| record(order, &folder, session.thread_id()))
+            .flatten();
+        // The conversation shows it as it happens, whether or not it was open.
         let (to, mut here) = unbounded_channel();
         let shown = saved
             .as_ref()
+            .or(apart.as_ref())
             .zip(self.app.as_ref())
             .and_then(|(saved, app)| app.open_saved(&saved.id).ok())
             .filter(|chat| chat.phone_begins(&order.text, to));
+        lists(self.app.as_ref());
         let turn = Turn {
             fresh,
             files: &files,
@@ -425,12 +372,32 @@ impl<T: Transport + Clone + 'static> Bench<T> {
             .await;
         if let Some(saved) = saved {
             // Its files are the person's project: they stay where they are.
-            let id = saved.id.clone();
-            put_back(saved, &session, self.app.as_ref(), shown.as_ref());
-            offer::ended(&id, &order.id, matches!(end, End::Failed(_)), &telling);
+            let (app, failed) = (self.app.as_ref(), matches!(end, End::Failed(_)));
+            over(
+                saved,
+                &session,
+                app,
+                shown.as_ref(),
+                (&order.id, failed),
+                &telling,
+            );
             return end;
         }
-        remember(order, &session);
+        // The next message of a conversation goes on from here; a task for the Superbot's section stands alone.
+        if order.kind != Some(Kind::Superbot) {
+            remember(order, &session);
+        }
+        if let Some(record) = apart {
+            let (app, failed) = (self.app.as_ref(), matches!(end, End::Failed(_)));
+            over(
+                record,
+                &session,
+                app,
+                shown.as_ref(),
+                (&order.id, failed),
+                &telling,
+            );
+        }
         if matches!(end, End::Lost) {
             return end;
         }

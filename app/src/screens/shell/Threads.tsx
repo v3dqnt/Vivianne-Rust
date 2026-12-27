@@ -125,6 +125,14 @@ export function Threads({ sidebar, shell, pickFolder }: { sidebar: Sidebar; shel
   const pull = usePull(sidebar.workspace)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 1, ...fill, overflow: 'scroll', scrollbarColor: colors.hairlineStrong }}>
+      {!!sidebar.phone?.length && (
+        <div testId="from-phone" style={{ display: 'flex', flexDirection: 'column', gap: 1, flexShrink: 0 }}>
+          <div style={{ paddingLeft: 8, paddingTop: 16, paddingBottom: 4, flexShrink: 0 }}>
+            <Text size="xs" tone="subtle" weight={500}>From your phone</Text>
+          </div>
+          {sidebar.phone.map(thread => <Thread key={thread.id} thread={thread} shell={shell} pickFolder={pickFolder} pull={null} />)}
+        </div>
+      )}
       <div style={{ paddingLeft: 8, paddingTop: 16, paddingBottom: 4, flexShrink: 0 }}>
         <Text size="xs" tone="subtle" weight={500}>Threads</Text>
       </div>

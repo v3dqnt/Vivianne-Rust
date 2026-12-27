@@ -503,7 +503,12 @@ pub fn list_everywhere() -> Vec<(String, Summary)> {
         .into_iter()
         .filter_map(|id| load_in(&dir, &id))
         // Handed-over work is listed before it has said anything: it may ask before its first save.
-        .filter(|t| !t.history.is_empty() || t.origin.handed.is_some())
+        // Handed-over work and a phone's job are listed before, and without, anything said in them.
+        .filter(|t| {
+            !t.history.is_empty()
+                || t.origin.handed.is_some()
+                || (t.origin.by == crate::origin::By::SuperbotPhone && t.origin.job.is_some())
+        })
         .map(|t| {
             (
                 t.workspace,

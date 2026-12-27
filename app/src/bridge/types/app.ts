@@ -25,6 +25,8 @@ export interface Folder {
 }
 
 export interface Sidebar {
+  /** The latest work sent from the phone, in any folder. */
+  phone?: ThreadRow[]
   name: string
   workspace: string
   /** The colour of a banner with no picture, from 0 to 1. */
