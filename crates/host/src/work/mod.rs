@@ -13,6 +13,7 @@ pub(crate) mod local;
 mod new_project;
 mod offer;
 mod parcel;
+mod pulse;
 mod rented;
 mod secrets;
 mod state;

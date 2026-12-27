@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use vivianne_core::Mode;
 use vivianne_projects::jobs::{Kind, Order};
-use vivianne_runtime::origin::By;
+use vivianne_runtime::origin::{By, Origin};
 use vivianne_runtime::store::{self, SavedThread};
 
 use super::state::{Going, State};
+use super::telling::Telling;
 use crate::app::App;
 use crate::chat::attachments::{AttachedFile, compose_message};
 use crate::chat::controller::Chat;
@@ -44,6 +45,61 @@ pub(super) fn conversation(
         return Err(BUSY_THERE.to_owned());
     }
     Ok(Some(saved))
+}
+
+/// Writes a phone's job with no conversation of this computer down as it starts, so that it shows here while it runs
+/// and not only once it is over. One that goes on from an earlier job keeps what that said. `None` when it could not be
+/// written.
+pub(super) fn record(order: &Order, folder: &Path, thread: &str) -> Option<SavedThread> {
+    let mark = |origin: &mut Origin| {
+        origin.by = By::SuperbotPhone;
+        origin.job = Some(order.id.clone());
+    };
+    if store::whereabouts(thread).is_some() {
+        let _ = store::change_origin(thread, mark);
+        return store::load(thread);
+    }
+    let title = order.title.as_deref().unwrap_or(&order.text);
+    let mut saved = SavedThread {
+        id: thread.to_owned(),
+        workspace: folder.display().to_string(),
+        title: vivianne_runtime::title::fallback_title(title),
+        title_source: "auto".to_owned(),
+        provider: order.seat.clone(),
+        model: order.model.clone(),
+        mode: crate::app::origins::start_mode(),
+        updated_at: store::now(),
+        history: Vec::new(),
+        parent: None,
+        origin: Origin::default(),
+    };
+    mark(&mut saved.origin);
+    store::save(&saved)
+        .inspect_err(|why| vivianne_core::debuglog::log("work", format!("{thread}: {why}")))
+        .ok()?;
+    Some(saved)
+}
+
+/// A job that was shown in a conversation is over: what was said is kept there, with how it ended.
+pub(super) fn over(
+    saved: SavedThread,
+    session: &Session,
+    app: Option<&Arc<App>>,
+    shown: Option<&Arc<Chat>>,
+    (job, failed): (&str, bool),
+    telling: &Telling,
+) {
+    let id = saved.id.clone();
+    put_back(saved, session, app, shown);
+    super::offer::ended(&id, job, failed, telling);
+    lists(app);
+}
+
+/// The window reads its lists again: a phone's job started or ended.
+pub(super) fn lists(app: Option<&Arc<App>>) {
+    if let Some(app) = app {
+        app.tell(crate::app::AppUpdate::Lists);
+    }
 }
 
 /// What the model is sent. `fresh`: this worker has not heard the conversation before.
@@ -107,17 +163,6 @@ pub(super) fn remember(order: &Order, session: &Session) {
         if saved.is_err() {
             return;
         }
-        // Each task for the Superbot's section stands alone: it is marked as that, and nothing goes on from it.
-        if order.kind == Some(Kind::Superbot) {
-            let marked = store::change_origin(&thread, |origin| {
-                origin.by = By::SuperbotPhone;
-                origin.job = Some(order.id.clone());
-            });
-            if let Err(why) = marked {
-                vivianne_core::debuglog::log("work", format!("{thread}: {why}"));
-            }
-            return;
-        }
         let mut state = State::load();
         let last = order.id.clone();
         state
@@ -128,7 +173,7 @@ pub(super) fn remember(order: &Order, session: &Session) {
 }
 
 /// Puts what was said back into the person's own conversation, which keeps its name and mode. An open window shows it.
-pub(super) fn put_back(
+fn put_back(
     mut saved: SavedThread,
     session: &Session,
     app: Option<&Arc<App>>,

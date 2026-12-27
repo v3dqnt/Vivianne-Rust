@@ -512,4 +512,5 @@ fn a_rented_machine_leaves_when_there_is_nothing_to_do() {
 }
 
 mod kinds;
+mod live;
 mod projects;

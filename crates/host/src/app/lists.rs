@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use vivianne_runtime::origin::By;
 use vivianne_runtime::origin::Pull;
 use vivianne_runtime::store::{self, Summary};
 
@@ -78,6 +79,8 @@ pub struct Sidebar {
     pub more_open: Option<String>,
     /// This project's saved threads that are not open.
     pub saved: Vec<ThreadRow>,
+    /// The latest work sent from the person's phone, whatever folder it is done in. Not listed above as well.
+    pub phone: Vec<ThreadRow>,
     pub folders: Vec<Folder>,
 }
 
@@ -91,6 +94,31 @@ fn on_disk(chat: &Summary) -> ThreadRow {
         running: false,
         open: false,
     }
+}
+
+const PHONE_LISTED: usize = 5;
+
+/// `saved` is newest first; `working` are the threads a reply is under way in.
+fn from_phone(saved: &[(String, Summary)], working: &[String]) -> Vec<ThreadRow> {
+    let mut sent: Vec<&Summary> = saved
+        .iter()
+        .map(|(_, chat)| chat)
+        .filter(|chat| chat.origin.by == By::SuperbotPhone && !chat.origin.bot)
+        .collect();
+    // One under way is never left out for newer ones that are over.
+    sent.sort_by_key(|chat| !working.contains(&chat.id));
+    sent.into_iter()
+        .take(PHONE_LISTED)
+        .map(|chat| {
+            let running = working.contains(&chat.id);
+            ThreadRow {
+                standing: standing(&chat.origin, running),
+                running,
+                open: running,
+                ..on_disk(chat)
+            }
+        })
+        .collect()
 }
 
 impl App {
@@ -126,8 +154,20 @@ impl App {
             store::list_everywhere()
         };
         look_at_pulls(&self.runtime());
-        let all_open = self.open_rows();
-        let open_ids: Vec<String> = all_open.iter().map(|(_, row)| row.id.clone()).collect();
+        let working: Vec<String> = self
+            .open_chats()
+            .iter()
+            .filter(|chat| chat.is_running())
+            .map(|chat| chat.thread_id())
+            .collect();
+        let phone = from_phone(&saved, &working);
+        let mut all_open = self.open_rows();
+        all_open.retain(|(_, row)| phone.iter().all(|sent| sent.id != row.id));
+        let open_ids: Vec<String> = all_open
+            .iter()
+            .map(|(_, row)| row.id.clone())
+            .chain(phone.iter().map(|row| row.id.clone()))
+            .collect();
         let here: Vec<ThreadRow> = all_open
             .into_iter()
             .filter(|(folder, _)| *folder == workspace)
@@ -145,6 +185,7 @@ impl App {
                 .map(|(_, chat)| on_disk(chat))
                 .collect(),
             folders: self.folders(),
+            phone,
         }
     }
 
