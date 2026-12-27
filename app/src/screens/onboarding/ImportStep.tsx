@@ -24,7 +24,7 @@ const Row = memo(function Row({ agent, on, onChange }: { agent: CodingAgent; on:
       <BrandTile id={agent.id} name={agent.name} size={28} />
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
         <Text weight={500}>{agent.name}</Text>
-        <Text size="xs" tone="subtle">{agent.status}</Text>
+        <Text size="xs" tone="subtle">{agent.ready ? agent.status : 'Not set up. Switching it on downloads it.'}</Text>
       </div>
       <Switch testId={`pick-${agent.id}`} label={`Bring sessions from ${agent.name}`} on={on} onChange={value => onChange(agent.id, value)} />
     </div>
@@ -61,10 +61,10 @@ export function ImportStep({ calls, folder, onImported }: { calls: OnboardingCal
     calls.agents().then(
       list => {
         if (!alive) return
-        // Only agents that are set up can say what they remember; the next step sets the others up.
-        const ready = list.filter(agent => agent.ready)
-        setAgents(ready)
-        setChosen(ready.map(agent => agent.id))
+        // Those set up are picked. One that is not is downloaded only if the person switches it on.
+        const here = list.filter(agent => agent.ready || agent.available)
+        setAgents([...here.filter(agent => agent.ready), ...here.filter(agent => !agent.ready)])
+        setChosen(here.filter(agent => agent.ready).map(agent => agent.id))
       },
       error => alive && setProblem(words(error)),
     )
@@ -84,8 +84,10 @@ export function ImportStep({ calls, folder, onImported }: { calls: OnboardingCal
     setLines([])
     let total = 0
     for (const id of chosen) {
-      const name = agents?.find(agent => agent.id === id)?.name ?? id
+      const agent = agents?.find(agent => agent.id === id)
+      const name = agent?.name ?? id
       try {
+        if (agent && !agent.ready) await calls.setUp(id)
         // Every folder's: the installed app has no project of its own to look in.
         const found = (await calls.sessions(id, '')).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, MOST)
         // One session that will not load must not lose the rest.
@@ -112,7 +114,7 @@ export function ImportStep({ calls, folder, onImported }: { calls: OnboardingCal
   }
 
   if (!agents) return <Text tone="subtle">{problem ?? 'Looking for coding agents on this computer…'}</Text>
-  if (agents.length === 0) return <Text testId="import-none" tone="subtle">No other coding agent is set up on this computer yet. The next step can set them up, and you can import from Settings later.</Text>
+  if (agents.length === 0) return <Text testId="import-none" tone="subtle">No other coding agent was found on this computer. You can import from Settings later.</Text>
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {agents.length > PLAIN ? (

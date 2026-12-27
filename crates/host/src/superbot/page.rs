@@ -148,13 +148,17 @@ pub fn set_hand(thread: &str, hand: &str) -> Result<(), String> {
 }
 
 fn key() -> Key {
-    let ready = vivianne_providers::auto::any_key() || vivianne_providers::env::selection().is_ok();
+    let ready = vivianne_providers::env::selection().is_ok();
     Key {
         ready,
         why: (!ready).then(|| {
-            "Add a model key under Settings, Providers, or add your Sarvam key on your phone while this computer is \
-             signed in."
-                .to_owned()
+            if vivianne_providers::auto::any_key() {
+                "A key is saved, but no model is listed for it yet. Pick one under Settings, Providers."
+            } else {
+                "Add a model key under Settings, Providers, or add your Sarvam key on your phone while this computer \
+                 is signed in."
+            }
+            .to_owned()
         }),
     }
 }

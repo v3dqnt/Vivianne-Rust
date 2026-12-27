@@ -73,6 +73,11 @@ pub fn turn(on: bool) -> Result<(), String> {
 
 /// This computer's id to the service, made the first time.
 pub(crate) fn id() -> Result<String, String> {
+    // The page, sync and the worker ask at once on a first run; each would make up its own.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut switch = Switch::load();
     if switch.id.is_empty() {
         switch.id = secrets::settle_id("", secrets::kept_id, secrets::keep_id)?;

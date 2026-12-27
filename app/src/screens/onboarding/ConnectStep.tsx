@@ -19,6 +19,7 @@ const AgentRow = memo(function AgentRow({ calls, agent, onReady, inTerminal }: {
   const { colors } = useLook()
   const [auth, setAuth] = useState<AgentAuth | null>(agent.signedIn ? { state: 'signedIn' } : null)
   const [busy, setBusy] = useState(false)
+  const [ready, setReady] = useState(agent.ready)
   const act = (work: () => Promise<AgentAuth>) => {
     setBusy(true)
     work().then(
@@ -38,7 +39,14 @@ const AgentRow = memo(function AgentRow({ calls, agent, onReady, inTerminal }: {
           <Text size="xs" tone="subtle">{auth?.state === 'signedIn' ? 'Signed in' : agent.status}</Text>
         </div>
         {auth?.state !== 'signedIn' && (
-          <PressButton testId={`connect-${agent.id}`} onPress={busy ? () => {} : () => act(() => calls.check(agent.id))}>{busy ? 'Checking…' : 'Sign in'}</PressButton>
+          <PressButton testId={`connect-${agent.id}`} onPress={busy ? () => {} : () => act(async () => {
+            // One that was never downloaded cannot be asked anything.
+            if (!ready) {
+              await calls.setUp(agent.id)
+              setReady(true)
+            }
+            return calls.check(agent.id)
+          })}>{busy ? (ready ? 'Checking…' : 'Setting up…') : ready ? 'Sign in' : 'Set up and sign in'}</PressButton>
         )}
       </div>
       {auth?.state === 'failed' && <Text size="xs" tone="danger">{auth.why}</Text>}

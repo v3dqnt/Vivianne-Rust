@@ -88,7 +88,7 @@ pub const PROVIDERS: &[Known] = &[
     Known { id: "nebius", name: "Nebius Token Factory", base: Some("https://api.tokenfactory.nebius.com/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
     Known { id: "sarvam", name: "Sarvam", base: Some("https://api.sarvam.ai/v2"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
     Known { id: "huggingface", name: "Hugging Face", base: Some("https://router.huggingface.co/v1"), api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
-    Known { id: "cloudflare-workers-ai", name: "Cloudflare Workers AI", base: None, api_kind: ApiKind::OpenAiChat, needs: Needs::Key },
+    Known { id: "cloudflare-workers-ai", name: "Cloudflare Workers AI", base: None, api_kind: ApiKind::OpenAiChat, needs: Needs::Address },
     Known { id: "bedrock", name: "Amazon Bedrock", base: None, api_kind: ApiKind::Bedrock, needs: Needs::Address },
     Known { id: "azure-openai-responses", name: "Azure OpenAI", base: None, api_kind: ApiKind::AzureOpenAiResponses, needs: Needs::Address },
     Known { id: "local", name: "A server on this computer", base: None, api_kind: ApiKind::OpenAiChat, needs: Needs::Local },
