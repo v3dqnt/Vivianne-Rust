@@ -229,6 +229,12 @@ mod tests {
         );
         let unsigned = exchange(address, me("")).await;
         assert!(unsigned.starts_with("HTTP/1.1 401"), "{unsigned}");
+        for response in [&signed, &unsigned] {
+            let (headers, _) = response.split_once("\r\n\r\n").expect("HTTP headers");
+            let headers = headers.to_ascii_lowercase();
+            assert!(headers.contains("\r\ncache-control: no-store"));
+            assert!(headers.contains("\r\nx-content-type-options: nosniff"));
+        }
         let size = MAX_BODY + 1;
         let huge = format!(
             "POST /v1/projects HTTP/1.1\r\nHost: x\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n{}",

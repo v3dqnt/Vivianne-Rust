@@ -62,7 +62,7 @@ const FAILURES_PER_ADDRESS: u32 = 20;
 const FAILURE_WINDOW: u64 = 5 * MINUTE;
 
 /// A request as it came in.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Incoming {
     pub method: String,
     pub path: String,
@@ -75,6 +75,14 @@ pub struct Incoming {
     /// Who is asking, as the host knows it: the connection's address, or the one a trusted proxy reports.
     pub client: Option<String>,
     pub body: Vec<u8>,
+}
+
+impl std::fmt::Debug for Incoming {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Incoming")
+            .field("body_bytes", &self.body.len())
+            .finish_non_exhaustive()
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
