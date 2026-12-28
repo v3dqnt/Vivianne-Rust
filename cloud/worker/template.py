@@ -47,7 +47,7 @@ writing="$base --tmpfs /tmp --bind $work $work"
 # Where a new /proc is refused: says what covers it, and whether confinement holds without one.
 if ! bwrap $writing -- true 2>/dev/null; then
   echo "--- mounted over /proc"; findmnt -R /proc -o TARGET,FSTYPE,OPTIONS
-  plain=${writing//--proc \/proc/}
+  plain=${writing//--proc \\/proc/}
   echo "--- without a new /proc"
   SECRET=1 sleep 30 & other=$!
   bwrap $plain --unshare-net -- sh -c "echo starts
