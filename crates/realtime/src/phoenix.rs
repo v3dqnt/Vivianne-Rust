@@ -105,12 +105,12 @@ fn frame(join_ref: &str, reference: &str, topic: &str, event: &str, payload: Val
     }
 }
 
-/// Joins a private channel with presence on.
+/// Joins a private channel, with presence on when there is a key to be present as.
 #[must_use]
 pub fn join(topic: &str, join_ref: &str, token: &str, presence_key: &str) -> Frame {
     let config = json!({
         "broadcast": { "ack": false, "self": false },
-        "presence": { "enabled": true, "key": presence_key },
+        "presence": { "enabled": !presence_key.is_empty(), "key": presence_key },
         "postgres_changes": [],
         "private": true,
     });
@@ -183,6 +183,12 @@ pub fn leave(topic: &str, join_ref: &str, reference: &str) -> Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_join_with_no_key_asks_for_no_presence() {
+        let quiet = join("realtime:person:u", "1", "tok", "").to_text();
+        assert!(quiet.contains(r#""enabled":false"#) && quiet.contains(r#""private":true"#));
+    }
 
     #[test]
     fn frames_round_trip_and_match_the_documented_shapes() {

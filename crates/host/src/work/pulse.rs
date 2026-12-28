@@ -54,7 +54,10 @@ impl<T: Transport + Clone + 'static> Bench<T> {
                     return;
                 }
             }
-            tokio::time::sleep(SAY_EVERY).await;
+            tokio::select! {
+                () = tokio::time::sleep(SAY_EVERY) => {}
+                () = self.wake.busy.notified() => {}
+            }
         }
     }
 

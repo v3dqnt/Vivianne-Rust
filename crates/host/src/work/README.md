@@ -8,6 +8,7 @@ Jobs from the person's phone, done on this computer. The design is `docs/plans/p
 - `telling.rs`: a run's events as the phone hears them, and the questions with their signed answers.
 - `going.rs`: what a job goes on with: an earlier job's conversation, or one of the person's own on this computer. It also writes down a task for the Superbot as it starts, so this computer shows it while it runs.
 - `pulse.rs`: the calls beside the work: still at it, and what is said.
+- `wake.rs`: listens on the realtime channel for the signal that there is news, so the next call is made at once. Polling goes on without it.
 - `folder.rs`: the job's `in/` and `out/`.
 - `park.rs`: a job from a phone that has had no yes here: held until it is allowed, a day at most.
 - `offer.rs`: the projects and thinking levels this computer offers, and a job that chose one. `judgement.rs`: what a run is told when it asks for a written answer.
