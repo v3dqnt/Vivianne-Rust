@@ -23,6 +23,7 @@
 - `0015_jobs.sql`: jobs from a person's phone to their own computer, with their events and files. Run after 14.
 - `0016_memory.sql`: a person's memory, one row for the bot's part and one for the coding agents'. Run after 15.
 - `0017_account_devices.sql`: phones and their public keys, sealed provider keys, daily use, and cloud machines. Run after 16.
+- `0018_wake_signals.sql`: a content-free signal to a person's own devices when a job changes. Run after 17.
 
 **Not in place yet:** nothing sets `repository_verified`, so the main-branch news 0010 guards is never delivered.
 

@@ -23,6 +23,9 @@ sha2 = "0.10"
 [dev-dependencies]
 # The tests talk to the real API, in memory.
 vivianne-hub = { path = "../../cloud/hub" }
+# The wake probe joins a channel.
+tokio-websockets = { version = "0.13", features = ["client", "rustls-webpki-roots", "ring", "getrandom"] }
+futures.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt", "time"] }
 
 [lints]
