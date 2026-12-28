@@ -123,10 +123,11 @@ impl Sandboxes {
 
     /// Starts `viv` on it and writes `setup` to its standard input. `No` when it was surely not told.
     pub(crate) async fn start(&self, session: &str, setup: &str) -> Came {
-        // The sandbox's user is handed capabilities, and `bwrap` refuses to start with any.
+        // The sandbox's user is handed capabilities, and `bwrap` refuses to start with any. It also has `sudo`, which
+        // nothing `viv` starts may use: that would read the keys out of its memory.
         let body = json!({
             "command": "/usr/bin/setpriv",
-            "args": ["--inh-caps=-all", "--ambient-caps=-all", "/usr/local/bin/viv", "work", "--cloud", "--setup"],
+            "args": ["--no-new-privs", "--inh-caps=-all", "--ambient-caps=-all", "/usr/local/bin/viv", "work", "--cloud", "--setup"],
             "attachStdin": true, "wait": false,
         });
         let path = Self::session(session, "/cmd");

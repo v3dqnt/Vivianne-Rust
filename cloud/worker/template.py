@@ -39,7 +39,7 @@ CONFINE = """set -u
 fail() { echo "bwrap check failed: $1"; exit 1; }
 [ "$(id -u)" != 0 ] || fail "run as root, which says nothing about the agent's user"
 # As the service starts `viv`: the sandbox's user is handed capabilities, and `bwrap` refuses to start with any.
-bwrap() { setpriv --inh-caps=-all --ambient-caps=-all bwrap "$@"; }
+bwrap() { setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all bwrap "$@"; }
 base="--ro-bind / / --dev /dev --unshare-pid --unshare-ipc --new-session --proc /proc --tmpfs /run
  --unsetenv DBUS_SESSION_BUS_ADDRESS --unsetenv SSH_AUTH_SOCK --die-with-parent"
 # As `confine.rs` does for a rented machine: only where nothing but the new /proc is refused, without it.
@@ -79,8 +79,39 @@ echo "bwrap check passed"
 """
 # A `viv` from before cloud machines would start, and then every machine would come to nothing.
 SETUP = """grep -qa "Can't mount proc " /usr/local/bin/viv || { echo "this viv is older than the sandbox fix"; exit 1; }
-echo '{}' | /usr/local/bin/viv work --cloud --setup 2>&1 | tee /tmp/setup.log
+echo '{}' | setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all /usr/local/bin/viv work --cloud --setup 2>&1 | tee /tmp/setup.log
 grep -q "not what the service gives" /tmp/setup.log"""
+# The real `viv`, started as the service starts it, with made-up keys: nothing else here may get hold of them.
+SEALED = """set -u
+fail() { echo "the key check failed: $1"; kill ${viv:-} ${other:-} 2>/dev/null; exit 1; }
+as="setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all"
+if sudo -n true 2>/dev/null; then echo "sudo works for this user, but not for what viv starts:"; fi
+$as sudo -n true 2>/dev/null && fail "what viv starts can use sudo"
+home=$(mktemp -d /var/tmp/viv-sealed-XXXXXX)
+given='{"worker":"the-check","token":"canary-token","address":"http://127.0.0.1:9","keys":{"anthropic":"canary-key"}}'
+echo "$given" | VIV_HOME=$home VIV_OFFLINE_SIGNINS=1 $as /usr/local/bin/viv work --cloud --setup >$home.log 2>&1 &
+viv=$!
+for i in $(seq 30); do grep -rqa the-check $home && break; sleep 1; done
+grep -rqa the-check $home || { cat $home.log; fail "viv did not take what it was given"; }
+sleep 2
+kill -0 $viv || { cat $home.log; fail "viv did not stay up"; }
+SECRET=1 $as sleep 60 </dev/null >/dev/null 2>&1 &
+other=$!
+sleep 1
+# As a job's command is confined where a new /proc is refused, which leaves the most to see.
+inside="$as bwrap --ro-bind / / --dev /dev --unshare-user --unshare-pid --die-with-parent --"
+for read in "cat /proc/PID/environ" "ls /proc/PID/fd/" "ls /proc/PID/root/" "head -c0 /proc/PID/mem"; do
+  $as ${read/PID/$viv} >/dev/null 2>&1 && fail "another program could: ${read/PID/viv}"
+  $inside ${read/PID/$viv} >/dev/null 2>&1 && fail "a command could: ${read/PID/viv}"
+  # The control: it works on a process that did not shut itself.
+  case $read in *mem) ;; *) $as ${read/PID/$other} >/dev/null || fail "the control: ${read/PID/other}" ;; esac
+done
+$inside true || fail "bwrap did not start, so nothing above says anything"
+grep -rqa canary- $home $home.log && fail "a key or the token was written to disk"
+kill $viv $other
+rm -rf $home $home.log
+echo "key check passed"
+"""
 PUT = """set -e
 echo "$SUM  /tmp/viv" | sha256sum -c -
 sudo install -m 755 /tmp/viv /usr/local/bin/viv
@@ -197,6 +228,7 @@ def main():
                    headers={"content-type": "application/gzip", "x-cwd": "/tmp"}, timeout=600)
         vercel.run(session, "putting viv in place", PUT, {"SUM": hashlib.sha256(binary).hexdigest()})
         vercel.run(session, "viv knows cloud machines", SETUP)
+        vercel.run(session, "viv keeps its keys to itself", SEALED)
         # 0: it is kept until it is deleted. One that expired would stop every machine.
         taken = vercel.ask("POST", f"{session}/snapshot", {"expiration": 0}, timeout=600)["snapshot"]["id"]
 
@@ -206,6 +238,7 @@ def main():
         with vercel.machine({"source": {"type": "snapshot", "snapshotId": taken}}) as session:
             vercel.run(session, "confining commands", CONFINE)
             vercel.run(session, "viv starts", SETUP)
+            vercel.run(session, "viv keeps its keys to itself", SEALED)
     except BaseException:
         # One that does not work is not left to be paid for, or used.
         vercel.ask("DELETE", f"/v2/sandboxes/snapshots/{taken}")
