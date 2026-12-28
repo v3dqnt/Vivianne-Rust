@@ -45,6 +45,8 @@ fn a_covered_proc_is_refused_until_allowed_and_then_shows_nothing_of_others() {
     );
 
     confine::allow_without_new_proc();
+    // As a rented machine does before any command.
+    let _ = vivianne_sandbox::seal::seal();
     let inside = folder.join("in");
     assert_eq!(
         sh(&format!("echo a > {}", inside.display()), &policy),
