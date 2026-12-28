@@ -162,6 +162,46 @@ fn jobs_behave_as_on_sqlite() {
 
 #[test]
 #[ignore = "needs a Postgres database"]
+fn usage_at_capacity_allows_replacement_and_rolls_back_over_limit_reports() {
+    use crate::usage::{MOST_KEPT, Row, Usage};
+    let schemas = Schemas::default();
+    let db = schemas.fresh();
+    batch(
+        &db,
+        &format!(
+            "INSERT INTO hub_usage SELECT 'ada', 'pc', '2026-12-23', 'model-' || n,
+             1, 10, 0, 0, 0, 0, false FROM generate_series(1, {MOST_KEPT}) n"
+        ),
+    )
+    .expect("at capacity");
+    let user = "ada".into();
+    let row = |model: &str, input| Row {
+        day: "2026-12-23".into(),
+        model: model.into(),
+        input,
+        ..Row::default()
+    };
+    assert!(
+        db.put_usage(&user, "pc", &[row("model-1", 20)])
+            .expect("replacement")
+    );
+    assert!(
+        !db.put_usage(&user, "pc", &[row("model-1", 30), row("new", 30)])
+            .expect("rejected")
+    );
+    let rows = db.usage_of(&user).expect("kept");
+    assert_eq!(rows.len() as u64, MOST_KEPT);
+    assert_eq!(
+        rows.iter()
+            .find(|row| row.model == "model-1")
+            .expect("replaced")
+            .input,
+        20
+    );
+}
+
+#[test]
+#[ignore = "needs a Postgres database"]
 fn cloud_machines_behave_as_on_sqlite() {
     let schemas = Schemas::default();
     crate::cloud_tests::all(|| schemas.fresh());

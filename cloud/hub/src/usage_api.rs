@@ -7,7 +7,7 @@ use vivianne_projects::model::UserId;
 use crate::api::{Request, Response, body, failure, refused};
 use crate::backend::Backend;
 use crate::threads::plain_id;
-use crate::usage::{MOST_KEPT, MOST_SENT, Row};
+use crate::usage::{MOST_SENT, Row};
 
 fn stored<T>(r: vivianne_projects::store::Stored<T>) -> Result<T, Response> {
     r.map_err(|e| refused(&e.into()))
@@ -47,10 +47,9 @@ fn put<B: Backend>(
     if !plain_id(device) || rows.len() > MOST_SENT || !rows.iter().all(Row::plain) {
         return Err(failure(400, "that is not a usage report"));
     }
-    if stored(db.usage_rows(user))? + rows.len() as u64 > MOST_KEPT {
+    if !stored(db.put_usage(user, device, rows))? {
         return Err(failure(413, "too much usage is kept already"));
     }
-    stored(db.put_usage(user, device, rows))?;
     Ok(Response {
         status: 200,
         body: json!({}),

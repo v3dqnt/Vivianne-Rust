@@ -299,3 +299,20 @@ fn a_provider_key_follows_the_person_and_nobody_else() {
         json!({ "rev": 2, "key": null })
     );
 }
+#[test]
+fn debugging_requests_omits_request_values() {
+    let incoming = Incoming {
+        authorization: Some("Bearer sample-token".into()),
+        query: "some-query".into(),
+        body: b"private body".to_vec(),
+        ..Incoming::default()
+    };
+    let request = crate::api::Request {
+        bearer: Some("sample-token"),
+        query: &incoming.query,
+        body: &incoming.body,
+        ..crate::api::Request::default()
+    };
+    assert_eq!(format!("{incoming:?}"), "Incoming { body_bytes: 12, .. }");
+    assert_eq!(format!("{request:?}"), "Request { body_bytes: 12, .. }");
+}

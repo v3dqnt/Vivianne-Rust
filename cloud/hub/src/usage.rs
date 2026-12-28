@@ -47,20 +47,20 @@ impl Row {
 }
 
 pub trait Usage {
-    /// Replaces what `device` said before about each row's day and model.
-    fn put_usage(&self, member: &UserId, device: &str, rows: &[Row]) -> Stored<()>;
+    /// Replaces what `device` said before about each row's day and model, atomically.
+    /// Returns false if the report would add rows beyond the account limit.
+    fn put_usage(&self, member: &UserId, device: &str, rows: &[Row]) -> Stored<bool>;
     /// Every device's rows added together, newest day first.
     fn usage_of(&self, member: &UserId) -> Stored<Vec<Row>>;
-    fn usage_rows(&self, member: &UserId) -> Stored<u64>;
 }
 
 #[cfg(feature = "sqlite")]
 mod on_sqlite {
-    use rusqlite::params;
+    use rusqlite::{TransactionBehavior, params};
     use vivianne_projects::model::UserId;
     use vivianne_projects::store::Stored;
 
-    use super::{Row, Usage};
+    use super::{MOST_KEPT, Row, Usage};
     use crate::backend::unavailable;
     use crate::sqlite::Database;
 
@@ -73,13 +73,20 @@ mod on_sqlite {
     }
 
     impl Usage for Database {
-        fn put_usage(&self, member: &UserId, device: &str, rows: &[Row]) -> Stored<()> {
-            let c = self.connection();
+        fn put_usage(&self, member: &UserId, device: &str, rows: &[Row]) -> Stored<bool> {
+            let mut connection = self.connection();
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(unavailable)?;
+            let count = "SELECT COUNT(*) FROM usage WHERE member = ?1";
+            let before = tx
+                .query_row(count, params![member.0], |r| natural(r, 0))
+                .map_err(unavailable)?;
             let sql = "INSERT OR REPLACE INTO usage (member, device, day, model, requests, input, output, \
                        cache_read, cache_write, cost_micros, cost_partial) \
                        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
             for r in rows {
-                c.execute(
+                tx.execute(
                     sql,
                     params![
                         member.0,
@@ -97,7 +104,15 @@ mod on_sqlite {
                 )
                 .map_err(unavailable)?;
             }
-            Ok(())
+            let after = tx
+                .query_row(count, params![member.0], |r| natural(r, 0))
+                .map_err(unavailable)?;
+            if after > before.max(MOST_KEPT) {
+                tx.rollback().map_err(unavailable)?;
+                return Ok(false);
+            }
+            tx.commit().map_err(unavailable)?;
+            Ok(true)
         }
 
         fn usage_of(&self, member: &UserId) -> Stored<Vec<Row>> {
@@ -122,13 +137,6 @@ mod on_sqlite {
                 })
                 .map_err(unavailable)?;
             rows.collect::<rusqlite::Result<_>>().map_err(unavailable)
-        }
-
-        fn usage_rows(&self, member: &UserId) -> Stored<u64> {
-            let sql = "SELECT COUNT(*) FROM usage WHERE member = ?1";
-            self.connection()
-                .query_row(sql, params![member.0], |r| natural(r, 0))
-                .map_err(unavailable)
         }
     }
 }

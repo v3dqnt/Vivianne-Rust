@@ -22,7 +22,7 @@ use crate::people::{Patch, Picture, plain_bio, plain_picture};
 use crate::review_api;
 use crate::sessions::{plain_name, random_hex, valid_user};
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Clone, Copy, Default)]
 pub struct Request<'a> {
     pub method: &'a str,
     pub path: &'a str,
@@ -31,6 +31,14 @@ pub struct Request<'a> {
     pub bearer: Option<&'a str>,
     pub idempotency_key: Option<&'a str>,
     pub body: &'a [u8],
+}
+
+impl std::fmt::Debug for Request<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Request")
+            .field("body_bytes", &self.body.len())
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, PartialEq)]
