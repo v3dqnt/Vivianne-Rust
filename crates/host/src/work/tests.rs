@@ -80,6 +80,9 @@ impl Transport for Service {
         let mut kept = self.0.lock().unwrap();
         let body = request.body.clone().unwrap_or_default();
         let path = request.path.as_str();
+        if path == "/v1/realtime-token" {
+            return Ok((404, json!({ "error": "no channel" })));
+        }
         let reply = if path.ends_with("/next") {
             kept.said.push(body["supports"].clone());
             if kept.back && !body["supports"].is_null() {

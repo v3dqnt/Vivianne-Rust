@@ -21,6 +21,7 @@ pub mod status;
 mod telling;
 #[cfg(test)]
 pub(crate) mod tests;
+mod wake;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -244,6 +245,9 @@ pub async fn run<T: Transport + Clone + 'static>(
     let (found, mut finding) = tokio::sync::mpsc::unbounded_channel();
     let mut away = false;
     let mut comparing: Option<(Instant, tokio::task::JoinHandle<()>)> = None;
+    // A rented machine only polls.
+    let wake = Arc::new(wake::Wake::default());
+    let _listening = (!setup.cloud).then(|| wake::listen(client.clone(), wake.clone()));
     while (setup.go_on)()
         && setup
             .leave_after
@@ -342,6 +346,7 @@ pub async fn run<T: Transport + Clone + 'static>(
                         held: setup.held,
                         judge: setup.judge.clone(),
                         local: None,
+                        wake: wake.clone(),
                     });
                     while parked.try_join_next().is_some() {}
                     if parked.len() < MOST_PARKED && bench.waits(&new, &reply.devices) {
@@ -381,6 +386,7 @@ pub async fn run<T: Transport + Clone + 'static>(
         tokio::select! {
             () = tokio::time::sleep(if lively && !away { LIVELY } else { IDLE }) => {}
             Some(list) = finding.recv() => fresh = Some(list),
+            () = wake.idle.notified() => {}
         }
     }
     Ok(())

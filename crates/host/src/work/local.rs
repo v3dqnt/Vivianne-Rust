@@ -361,6 +361,7 @@ async fn run(app: &Arc<App>, mut work: Work, means: Means) -> Result<(), String>
     let running = open.is_some_and(|chat| chat.is_running());
     let (thread, mode) = prepare(&mut work, &worker, running)?;
     let bench = Bench {
+        wake: std::sync::Arc::default(),
         client: Client::new(Nowhere, None),
         worker,
         name: super::computer_name(),

@@ -62,6 +62,8 @@ struct Turn<'a> {
 
 /// What a job needs of the worker that does it.
 pub(super) struct Bench<T> {
+    /// Cuts the wait between calls short.
+    pub wake: std::sync::Arc<super::wake::Wake>,
     pub client: Client<T>,
     pub worker: String,
     pub name: String,
