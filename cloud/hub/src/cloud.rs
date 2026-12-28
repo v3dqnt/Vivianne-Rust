@@ -1,5 +1,5 @@
 //! A machine in the cloud that does a person's jobs while none of their computers is on: `/v1/cloud`. The service rents
-//! it from Boat with its own key, for minutes a person has left today, and only while a job is waiting that it could do.
+//! it from Vercel Sandbox with its own token, for minutes a person has left today, and only while a job is waiting that it could do.
 //!
 //! What it is trusted with is little: a token that ends with it and reaches only the jobs it took, and the person's
 //! Sarvam key. The person's sign-in, the service's own keys and `HUB_KEYS_SECRET` never go there. Nothing runs in the
@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use reqwest::Method;
 use serde_json::{Value, json};
 use vivianne_projects::jobs::{Order, Place};
 use vivianne_projects::model::UserId;
@@ -19,13 +18,12 @@ use crate::jobs::{Cell, Job, Jobs, cells};
 use crate::jobs_api::at_home;
 use crate::keys::{Vault, kept};
 use crate::machines::{MINUTE, Machine, Mine};
-use crate::outside::{Outside, part};
 use crate::page_answer::blocking;
+use crate::sandbox::{Account, Came, SESSION_MOST, Sandboxes};
 use crate::sessions::{random_hex, token_hash};
 use crate::signin::SignIns;
 use crate::uses::{Most, take};
 
-const ADDRESS: &str = "https://boat.dev/api/v1/";
 pub(crate) const TOKEN: &str = "vivw_";
 /// The one kind of job it does: the key for it is the one the account keeps.
 pub(crate) const SEAT: &str = "sarvam";
@@ -38,13 +36,12 @@ pub(crate) const NEARLY: u64 = 10 * MINUTE;
 const TOO_LONG: u64 = 5 * MINUTE;
 /// How long after one that came to nothing another may be rented: whatever was wrong mostly still is.
 const REST: u64 = 10 * MINUTE;
-/// What a day allows, when the operator does not say. At Boat's price of 2026 everybody's comes to less than a dollar.
+/// What a day allows, when the operator does not say. Vercel's free plan has less than this in a month if it is all
+/// used: set `HUB_CLOUD_MINUTES` lower there (`cloud/hub/README.md`).
 const A_DAY: Most = Most { each: 60, all: 600 };
 
 pub struct Cloud {
-    boat: Outside,
-    /// The saved snapshot with `viv` in it.
-    template: String,
+    pub(crate) sandboxes: Sandboxes,
     /// This service, for one that is not the hosted one.
     here: Option<String>,
     most: Most,
@@ -63,8 +60,7 @@ impl Cloud {
     /// One of them is not what it should be.
     pub fn new(
         address: Option<&str>,
-        key: &str,
-        template: &str,
+        account: &Account,
         minutes: Option<&str>,
     ) -> Result<Self, String> {
         let most = match minutes {
@@ -79,17 +75,8 @@ impl Cloud {
                 })
                 .ok_or("HUB_CLOUD_MINUTES is a day's minutes for one person and for all: 60/600")?,
         };
-        let template = template.trim();
-        if template.is_empty() || part(template) != template {
-            return Err("HUB_BOAT_TEMPLATE is the name of a saved snapshot".to_owned());
-        }
         Ok(Self {
-            boat: Outside::new(
-                address.unwrap_or(ADDRESS),
-                "authorization",
-                &format!("Bearer {}", key.trim()),
-            )?,
-            template: template.to_owned(),
+            sandboxes: Sandboxes::new(address, account)?,
             here: None,
             most,
         })
@@ -235,84 +222,21 @@ fn key<D: Backend>(
     })
 }
 
-/// What came of asking Boat.
-pub(crate) enum Came {
-    Yes(Value),
-    /// Ask the same again: nobody knows, or it is not ready.
-    Again,
-    No(u16),
-}
-
 impl Cloud {
     pub(crate) fn most(&self) -> Most {
         self.most
     }
 
-    pub(crate) async fn boat(
-        &self,
-        method: Method,
-        path: &str,
-        headers: &[(&'static str, &str)],
-        body: Option<&Value>,
-    ) -> Came {
-        let Ok((status, said)) = self.boat.ask(method, path, headers, body).await else {
-            return Came::Again;
-        };
-        let text = if status == 409 {
-            said.to_string()
-        } else {
-            String::new()
-        };
-        match status {
-            200..=299 => Came::Yes(said),
-            500.. | 429 => Came::Again,
-            409 if text.contains("idempotency_in_progress") || text.contains("boat_starting") => {
-                Came::Again
-            }
-            _ => {
-                eprintln!(
-                    "viv-hub: Boat refused {path_kind} ({status})",
-                    path_kind = path.split('/').count()
-                );
-                Came::No(status)
-            }
-        }
-    }
-
-    async fn make(&self, m: &Machine) -> Came {
-        let body = json!({
-            "from": self.template,
-            // None of the operator's own secrets, no copy of its disk, no record of what was typed or printed.
-            "noEnv": true, "snapshots": false, "monitoring": false, "visibility": "private",
-            // Whatever becomes of this service, it stops by itself.
-            "ttlSeconds": AT_ONCE * 60,
-            "name": m.id, "labels": { "app": "vivianne" },
-        });
-        let once = [("idempotency-key", m.id.as_str())];
-        self.boat(Method::POST, "sandboxes", &once, Some(&body))
-            .await
-    }
-
-    async fn destroy(&self, sandbox: &str) {
-        if !sandbox.is_empty() {
-            let path = format!("sandboxes/{}", part(sandbox));
-            let sure = [("x-ascii-confirm-delete", sandbox)];
-            // One that could not be deleted stops when its time is up, and keeps nothing.
-            self.boat(Method::DELETE, &path, &sure, None).await;
-        }
-    }
-
     async fn work(&self, m: &Machine, token: &str, key: &str) -> Came {
         let setup =
             json!({ "worker": m.id, "token": token, "address": self.here, "keys": { SEAT: key } });
-        let body = json!({
-            "command": "viv work --cloud --setup", "detached": true,
-            // Not in the command, its environment or its history.
-            "stdin": setup.to_string(),
-        });
-        let path = format!("sandboxes/{}/commands", part(&m.sandbox));
-        self.boat(Method::POST, &path, &[], Some(&body)).await
+        self.sandboxes.start(&m.sandbox, &setup.to_string()).await
     }
+}
+
+/// Whether more time may be added to a machine's session: Vercel ends it at [`SESSION_MOST`] whatever is asked.
+pub(crate) fn may_go_on(m: &Machine) -> bool {
+    m.awake_until + MORE * MINUTE <= m.since + SESSION_MOST * MINUTE
 }
 
 type Change<B> = Box<dyn FnOnce(&Mine<'_, B>) -> Result<bool, Response> + Send>;
@@ -345,7 +269,7 @@ async fn wake<B: Backend + 'static>(
     let over = async |why: &'static str| {
         let id = m.id.clone();
         write(Box::new(move |me| me.off(&id, why))).await?;
-        cloud.destroy(&m.sandbox).await;
+        cloud.sandboxes.delete(&m.id).await;
         Ok(said("off", why))
     };
     let later = async || {
@@ -358,46 +282,35 @@ async fn wake<B: Backend + 'static>(
     };
     match m.state.as_str() {
         "off" => {
-            cloud.destroy(&m.sandbox).await;
+            cloud.sandboxes.delete(&m.id).await;
             Ok(said("off", &m.why))
         }
-        "making" => match cloud.make(&m).await {
+        "making" => match cloud.sandboxes.make(&m.id, AT_ONCE * MINUTE).await {
             Came::Again => later().await,
-            Came::No(402 | 403) => {
-                over("The cloud has no room now. It works on your computer.").await
-            }
+            Came::No(402) => over("The cloud has no room now. It works on your computer.").await,
             Came::No(_) => over("The cloud machine could not be started.").await,
             Came::Yes(made) => {
-                let Some(sandbox) = made["sandbox"]["id"].as_str().map(str::to_owned) else {
-                    return over("The cloud machine could not be started.").await;
-                };
-                let (now_m, rented) = (m.clone(), sandbox.clone());
+                let rented = made.as_str().unwrap_or_default().to_owned();
+                let now_m = m.clone();
                 let kept = write(Box::new(move |me| {
                     me.go_on(&now_m, "starting", &rented, &[]).map_err(wrong)
                 }));
                 if !kept.await? {
-                    cloud.destroy(&sandbox).await;
+                    cloud.sandboxes.delete(&m.id).await;
                     return Ok(said("off", ""));
                 }
                 Ok(said("starting", ""))
             }
         },
         _ => {
-            let path = format!("sandboxes/{}", part(&m.sandbox));
-            let state = match cloud.boat(Method::GET, &path, &[], None).await {
+            match cloud.sandboxes.state(&m.sandbox).await {
                 Came::Again => return later().await,
                 Came::No(_) => return over("The cloud machine went away.").await,
-                Came::Yes(found) => found["sandbox"]["state"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned(),
-            };
-            match state.as_str() {
-                "ready" | "idle" | "running" => {}
-                "error" | "cancelled" | "archiving" | "archived" => {
-                    return over("The cloud machine went away.").await;
-                }
-                _ => return later().await,
+                Came::Yes(state) => match state.as_str() {
+                    Some("running") => {}
+                    Some("pending") => return later().await,
+                    _ => return over("The cloud machine went away.").await,
+                },
             }
             let Some(key) = key else {
                 return over("It needs your Sarvam key. Add it in the app first.").await;
@@ -438,13 +351,13 @@ pub(crate) async fn sleep<B: Backend + 'static>(
         let Some(m) = me.read().map_err(wrong)? else {
             return Ok(None);
         };
-        Ok(me.off(&m.id, why)?.then_some(m.sandbox))
+        Ok(me.off(&m.id, why)?.then_some(m.id))
     });
     let had = had
         .await
         .map_err(|_| failure(500, "the request could not be handled"))??;
-    if let Some(sandbox) = had {
-        cloud.destroy(&sandbox).await;
+    if let Some(name) = had {
+        cloud.sandboxes.delete(&name).await;
     }
     Ok(said("off", why))
 }
