@@ -42,21 +42,14 @@ fail() { echo "bwrap check failed: $1"; exit 1; }
 bwrap() { setpriv --inh-caps=-all --ambient-caps=-all bwrap "$@"; }
 base="--ro-bind / / --dev /dev --unshare-pid --unshare-ipc --new-session --proc /proc --tmpfs /run
  --unsetenv DBUS_SESSION_BUS_ADDRESS --unsetenv SSH_AUTH_SOCK --die-with-parent"
+# As `confine.rs` does for a rented machine: only where nothing but the new /proc is refused, without it.
+kept=
+said=$(bwrap $base --unshare-net -- true 2>&1) || case $said in
+  *"Can't mount proc "*) kept=1; base="${base/'--proc /proc '/} --unshare-user" ;;
+  *) fail "$said" ;;
+esac
 work=$(mktemp -d /var/tmp/viv-check-XXXXXX); out=$(mktemp -d /var/tmp/viv-outside-XXXXXX)
 writing="$base --tmpfs /tmp --bind $work $work"
-# Where a new /proc is refused: says what covers it, and whether confinement holds without one.
-if ! bwrap $writing -- true 2>/dev/null; then
-  echo "--- mounted over /proc"; findmnt -R /proc -o TARGET,FSTYPE,OPTIONS
-  plain=${writing//--proc \\/proc/}
-  echo "--- without a new /proc"
-  SECRET=1 sleep 30 & other=$!
-  bwrap $plain --unshare-net -- sh -c "echo starts
-    cat /proc/$other/environ >/dev/null 2>&1 && echo 'other environment: READABLE' || echo 'other environment: refused'
-    ls /proc/$other/root/ >/dev/null 2>&1 && echo 'other files: READABLE' || echo 'other files: refused'
-    echo a > $out/x 2>/dev/null && echo 'outside write: ALLOWED' || echo 'outside write: refused'
-    kill -0 $other 2>/dev/null && echo 'signal to others: ALLOWED' || echo 'signal to others: refused'"
-  kill $other
-fi
 bwrap $writing -- sh -c "echo a > $work/in" || fail "it cannot start a command that may write in its folder"
 [ -f "$work/in" ] || fail "a write in the folder was lost"
 bwrap $writing -- sh -c "echo a > $out/x" 2>/dev/null
@@ -65,11 +58,28 @@ bwrap $base --unshare-net -- true || fail "it cannot start a command that may on
 bwrap $base --unshare-net -- sh -c "echo a > $work/looked" 2>/dev/null
 [ ! -e "$work/looked" ] || fail "a command that may only look wrote a file"
 [ "$(bwrap $base --unshare-net -- sh -c 'grep -c : /proc/net/dev')" = 1 ] || fail "a command that may only look has a network"
+if [ -n "$kept" ]; then
+  echo "A new /proc is refused here, so the host's is seen: checking that it shows nothing of other processes."
+  plain="setpriv --inh-caps=-all --ambient-caps=-all"
+  SECRET=1 $plain sleep 60 & other=$!
+  sleep 1
+  # The control: the same reads work from outside `bwrap`, so a refusal inside is its doing.
+  $plain cat /proc/$other/environ >/dev/null || fail "the control could not read another process's environment"
+  $plain ls /proc/$other/root/ >/dev/null || fail "the control could not read another process's files"
+  for mode in "$writing" "$base --unshare-net"; do
+    [ "$(bwrap $mode -- sh -c "[ -e /proc/$other ] && echo listed")" = listed ] || fail "the other process is not there to try"
+    bwrap $mode -- sh -c "cat /proc/$other/environ" >/dev/null 2>&1 && fail "a command read another process's environment"
+    bwrap $mode -- sh -c "ls /proc/$other/root/" >/dev/null 2>&1 && fail "a command reached another process's files"
+    bwrap $mode -- sh -c "kill -0 $other" 2>/dev/null && fail "a command could signal another process"
+  done
+  kill $other
+fi
 rm -rf "$work" "$out"
 echo "bwrap check passed"
 """
 # A `viv` from before cloud machines would start, and then every machine would come to nothing.
-SETUP = """echo '{}' | /usr/local/bin/viv work --cloud --setup 2>&1 | tee /tmp/setup.log
+SETUP = """grep -qa "Can't mount proc " /usr/local/bin/viv || { echo "this viv is older than the sandbox fix"; exit 1; }
+echo '{}' | /usr/local/bin/viv work --cloud --setup 2>&1 | tee /tmp/setup.log
 grep -q "not what the service gives" /tmp/setup.log"""
 PUT = """set -e
 echo "$SUM  /tmp/viv" | sha256sum -c -
