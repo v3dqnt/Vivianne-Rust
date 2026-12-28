@@ -28,7 +28,7 @@ STEP = float(os.environ.get("HUB_SANDBOX_STEP", "3"))
 IMAGE = "vercel/sandbox/ubuntu"
 MINUTES = 30
 
-INFO = """id; uname -m; ldd --version | head -n 1; sudo -n true && echo "sudo without a password: yes" """
+INFO = """id; grep ^Cap /proc/self/status; uname -m; ldd --version | head -n 1; sudo -n true && echo "sudo without a password: yes" """
 INSTALL = """set -e
 sudo apt-get update -q
 sudo apt-get install -yq --no-install-recommends bubblewrap ca-certificates curl git libasound2t64 libdbus-1-3
@@ -38,6 +38,8 @@ sudo apt-get install -yq --no-install-recommends bubblewrap ca-certificates curl
 CONFINE = """set -u
 fail() { echo "bwrap check failed: $1"; exit 1; }
 [ "$(id -u)" != 0 ] || fail "run as root, which says nothing about the agent's user"
+# As the service starts `viv`: the sandbox's user is handed capabilities, and `bwrap` refuses to start with any.
+bwrap() { setpriv --inh-caps=-all --ambient-caps=-all bwrap "$@"; }
 base="--ro-bind / / --dev /dev --unshare-pid --unshare-ipc --new-session --proc /proc --tmpfs /run
  --unsetenv DBUS_SESSION_BUS_ADDRESS --unsetenv SSH_AUTH_SOCK --die-with-parent"
 work=$(mktemp -d /var/tmp/viv-check-XXXXXX); out=$(mktemp -d /var/tmp/viv-outside-XXXXXX)
