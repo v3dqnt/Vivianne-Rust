@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::answer::{Incoming, answer};
@@ -10,6 +12,7 @@ use crate::cloud::Cloud;
 use crate::jobs::{Cell, cells};
 use crate::keys::Vault;
 use crate::outside::fake::{Heard, start};
+use crate::sandbox::Account;
 use crate::signin::SignIns;
 use crate::sqlite::Database;
 
@@ -29,26 +32,28 @@ fn stored<T>(ask: impl FnOnce() -> T) -> T {
 }
 
 impl<B: Backend + 'static> Rig<B> {
-    /// Boat, whose machine is ready the second time it is asked.
+    /// Vercel, whose machine runs the second time it is looked at.
     async fn new(db: Arc<B>, minutes: &str) -> Self {
         let looks = AtomicU64::new(0);
         let (address, heard) = start(move |asked| {
-            let state = match (asked.method.as_str(), asked.path.as_str()) {
-                ("GET", _) if looks.fetch_add(1, Ordering::SeqCst) % 2 == 1 => "idle",
-                _ => "provisioning",
+            let path = asked.path.split('?').next().unwrap_or_default();
+            let reply = if path.ends_with("/stdin") || path.ends_with("/cmd") {
+                json!({ "command": { "id": "cmd_1" }, "bytesWritten": 1 })
+            } else {
+                let again = asked.method == "GET" && looks.fetch_add(1, Ordering::SeqCst) % 2 == 1;
+                let status = if again { "running" } else { "pending" };
+                json!({ "sandbox": { "currentSessionId": "sbx_1" }, "session": { "id": "sbx_1", "status": status } })
             };
-            (
-                200,
-                json!({ "ok": true, "sandbox": { "id": "bx_1", "state": state } }),
-            )
+            (200, reply)
         })
         .await;
-        let cloud = Cloud::new(
-            Some(&format!("{address}/api/v1/")),
-            "boat_x",
-            "viv",
-            Some(minutes),
-        );
+        let account = Account {
+            token: "vercel_x",
+            team: "team_1",
+            project: "prj_1",
+            snapshot: "snap_1",
+        };
+        let cloud = Cloud::new(Some(&format!("{address}/")), &account, Some(minutes));
         let vault = Vault::new(&"s".repeat(40)).expect("a vault");
         Self {
             db,
@@ -121,21 +126,30 @@ impl<B: Backend + 'static> Rig<B> {
             assert_eq!(self.wake(token).await["state"], "starting");
         }
         let heard = self.heard.lock().expect("heard");
+        for asked in heard.iter().filter(|a| !a.path.contains("/stdin")) {
+            let all = asked.body.to_string();
+            assert!(!all.contains("sk_") && !all.contains("vivw_"), "{all}");
+        }
         let told = heard
             .iter()
             .rev()
-            .find(|a| a.path.ends_with("/commands"))
+            .find(|a| a.path.contains("/cmd_1/stdin?"))
             .expect("told");
-        assert!(!told.body["command"].to_string().contains("sk_"));
-        serde_json::from_str(told.body["stdin"].as_str().expect("text")).expect("json")
+        assert_eq!(
+            (&told.body["offset"], &told.body["close"]),
+            (&json!(0), &json!(true))
+        );
+        let data = told.body["data"].as_str().expect("text");
+        serde_json::from_slice(&STANDARD.decode(data).expect("base64")).expect("json")
     }
 
-    fn asked(&self, method: &str) -> usize {
+    /// How often `method` was asked of a path holding `part`.
+    fn asked(&self, method: &str, part: &str) -> usize {
         self.heard
             .lock()
             .expect("heard")
             .iter()
-            .filter(|a| a.method == method)
+            .filter(|a| a.method == method && a.path.contains(part))
             .count()
     }
 
@@ -186,7 +200,7 @@ async fn it_is_rented_once_for_a_job_only_it_can_do_and_given_back<B: Backend + 
         200
     );
     assert_eq!(rig.wake(&ada).await["state"], "off", "her computer is on");
-    assert_eq!(rig.asked("POST"), 0);
+    assert_eq!(rig.asked("POST", ""), 0);
 
     rig.later(2 * MINUTE);
     let told = rig.up(&ada).await;
@@ -198,18 +212,23 @@ async fn it_is_rented_once_for_a_job_only_it_can_do_and_given_back<B: Backend + 
     {
         let heard = rig.heard.lock().unwrap();
         let made = &heard[0];
-        assert_eq!(made.path, "/api/v1/sandboxes");
-        assert!(made.head.contains("authorization: bearer boat_x"));
-        assert!(made.head.contains(&format!("idempotency-key: {worker}")));
+        assert_eq!(made.path, "/v3/sandboxes?teamId=team_1");
+        assert!(made.head.contains("authorization: bearer vercel_x"));
         assert_eq!(
-            (&made.body["noEnv"], &made.body["ttlSeconds"]),
-            (&json!(true), &json!(1800))
+            made.body,
+            json!({ "projectId": "prj_1", "name": worker, "timeout": 1_800_000, "persistent": false,
+                "source": { "type": "snapshot", "snapshotId": "snap_1" }, "tags": { "app": "vivianne" } })
         );
-        assert!(!made.body.to_string().contains("sk_ada"));
+        let ran = heard
+            .iter()
+            .find(|a| a.path.contains("/sbx_1/cmd?"))
+            .unwrap();
+        assert_eq!(ran.body["attachStdin"], true);
+        assert_eq!(ran.body.get("env"), None);
     }
     assert_eq!(
-        (rig.asked("POST"), rig.used("ada"), rig.used("")),
-        (2, 30, 30)
+        (rig.asked("POST", ""), rig.used("ada"), rig.used("")),
+        (3, 30, 30)
     );
 
     // It takes the job, and the phone hears that it is on.
@@ -235,7 +254,19 @@ async fn it_is_rented_once_for_a_job_only_it_can_do_and_given_back<B: Backend + 
             true
         );
     }
-    assert_eq!((rig.asked("PATCH"), rig.used("ada")), (1, 45));
+    assert_eq!(
+        (rig.asked("POST", "/extend-timeout"), rig.used("ada")),
+        (1, 45)
+    );
+    // Vercel ends a session at 45 minutes, so no more is asked for or counted.
+    for _ in 0..10 {
+        rig.later(MINUTE - 1);
+        rig.call(token, "POST", &path, working.clone()).await;
+    }
+    assert_eq!(
+        (rig.asked("POST", "/extend-timeout"), rig.used("ada")),
+        (1, 45)
+    );
     let end = json!({ "lease": LEASE, "status": "done" });
     assert_eq!(
         rig.call(token, "POST", "/v1/jobs/j1/finish", end)
@@ -255,7 +286,13 @@ async fn it_is_rented_once_for_a_job_only_it_can_do_and_given_back<B: Backend + 
         rig.call(token, "POST", &path, next("sarvam")).await.status,
         401
     );
-    assert_eq!((rig.asked("DELETE"), rig.used("ada")), (1, 45 - 24));
+    assert_eq!(
+        (
+            rig.asked("DELETE", "?teamId=team_1&projectId=prj_1"),
+            rig.used("ada")
+        ),
+        (1, 45 - 14)
+    );
     assert_eq!(rig.used(""), rig.used("ada"));
 }
 
@@ -316,7 +353,7 @@ async fn a_day_has_an_end_and_two_calls_at_once_rent_one<B: Backend + 'static>(d
         (&one["state"], &two["state"]),
         (&json!("starting"), &json!("starting"))
     );
-    assert_eq!((rig.asked("POST"), rig.used("ada")), (1, 30));
+    assert_eq!((rig.asked("POST", ""), rig.used("ada")), (1, 30));
     // Everybody's minutes are not enough for Bob, and it is not counted against him.
     let no = rig.call(&bob, "POST", "/v1/cloud/wake", Value::Null).await;
     assert_eq!((no.status, rig.used("bob")), (429, 0));
@@ -328,12 +365,12 @@ async fn a_day_has_an_end_and_two_calls_at_once_rent_one<B: Backend + 'static>(d
         (&off["state"], off["why"].as_str().unwrap().is_empty()),
         (&json!("off"), false)
     );
-    assert_eq!((rig.asked("DELETE"), rig.used("ada")), (1, 6));
+    assert_eq!((rig.asked("DELETE", ""), rig.used("ada")), (1, 6));
 
     // Another is not rented at once for the same work, and is after a while, or once the key is another.
-    let made = rig.asked("POST");
+    let made = rig.asked("POST", "");
     assert_eq!(rig.wake(&ada).await["why"], off["why"]);
-    assert_eq!(rig.asked("POST"), made);
+    assert_eq!(rig.asked("POST", ""), made);
     rig.later(11 * MINUTE);
     let told = rig.up(&ada).await;
     let path = format!("/v1/workers/{}/next", told["worker"].as_str().unwrap());
@@ -342,12 +379,53 @@ async fn a_day_has_an_end_and_two_calls_at_once_rent_one<B: Backend + 'static>(d
     let bad = json!({ "name": "x", "lease": LEASE, "seats": [] });
     rig.call(token, "POST", &path, bad.clone()).await;
     assert_eq!(rig.call(token, "POST", &path, bad).await.status, 401);
-    assert_eq!(rig.asked("DELETE"), 2);
+    assert_eq!(rig.asked("DELETE", ""), 2);
     let why = rig.wake(&ada).await["why"].to_string();
     assert!(why.contains("your key"), "{why}");
     let other = json!({ "key": "sk_ada_another" });
     rig.call(&ada, "PUT", "/v1/keys/sarvam", other).await;
     assert_eq!(rig.wake(&ada).await["state"], "starting");
+}
+
+async fn a_lost_answer_neither_makes_two_nor_starts_blind<B: Backend + 'static>(db: Arc<B>) {
+    let mut rig = Rig::new(db, "60/600").await;
+    let made = AtomicU64::new(0);
+    let (address, heard) = start(move |asked| {
+        let path = asked.path.split('?').next().unwrap_or_default();
+        match (asked.method.as_str(), path) {
+            // The first answer is lost on the way; asked again, the name is taken.
+            ("POST", "/v3/sandboxes") if made.fetch_add(1, Ordering::SeqCst) == 0 => {
+                (502, Value::Null)
+            }
+            ("POST", "/v3/sandboxes") => (409, json!({ "error": { "message": "taken" } })),
+            ("POST", p) if p.ends_with("/cmd") => (502, Value::Null),
+            _ => (
+                200,
+                json!({ "sandbox": { "currentSessionId": "sbx_1" }, "session": { "status": "running" } }),
+            ),
+        }
+    })
+    .await;
+    let account = Account {
+        token: "t",
+        team: "team_1",
+        project: "prj_1",
+        snapshot: "snap_1",
+    };
+    let cloud = Cloud::new(Some(&format!("{address}/")), &account, None).expect("set up");
+    rig.sign_ins = SignIns::new(None)
+        .with_vault(Vault::new(&"s".repeat(40)).expect("a vault"))
+        .with_cloud(cloud);
+    rig.heard = heard;
+    let ada = rig.person("ada").await;
+    rig.job(&ada, "a", Value::Null).await;
+    assert_eq!(rig.wake(&ada).await["state"], "starting");
+    assert_eq!(rig.wake(&ada).await["state"], "starting");
+    assert_eq!(rig.asked("GET", "/v2/sandboxes/cloud-"), 1, "found by name");
+    // Without the command's id it cannot be told anything.
+    let off = rig.wake(&ada).await;
+    assert_eq!(off["state"], "off");
+    assert_eq!((rig.asked("DELETE", ""), rig.used("ada")), (1, 0));
 }
 
 /// Each on a store of its own.
@@ -366,6 +444,10 @@ pub fn all<B: Backend + 'static>(fresh: impl Fn() -> B) {
     run.block_on(a_day_has_an_end_and_two_calls_at_once_rent_one(Arc::clone(
         &db,
     )));
+    let db = Arc::new(fresh());
+    run.block_on(a_lost_answer_neither_makes_two_nor_starts_blind(
+        Arc::clone(&db),
+    ));
 }
 
 #[test]

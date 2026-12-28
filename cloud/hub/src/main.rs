@@ -14,6 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use vivianne_hub::apps::Apps;
 use vivianne_hub::cloud::Cloud;
 use vivianne_hub::keys::Vault;
+use vivianne_hub::sandbox::Account;
 use vivianne_hub::search::Search;
 use vivianne_hub::server;
 use vivianne_hub::session_jwt::SessionVerifier;
@@ -79,15 +80,25 @@ fn with_keys(mut sign_ins: SignIns) -> Result<SignIns, Failed> {
             Search::new(given("HUB_TAVILY_ADDRESS").as_deref(), &key).map_err(Failed::Usage)?,
         );
     }
-    if let (Some(key), Some(template)) = (given("HUB_BOAT_KEY"), given("HUB_BOAT_TEMPLATE")) {
+    let names = ["TOKEN", "TEAM", "PROJECT", "SNAPSHOT"];
+    let account = names.map(|n| given(&format!("HUB_SANDBOX_{n}")));
+    if account.iter().any(Option::is_some) {
+        let [Some(token), Some(team), Some(project), Some(snapshot)] = account else {
+            return Err(Failed::Usage(
+                "cloud machines need all of HUB_SANDBOX_TOKEN, _TEAM, _PROJECT and _SNAPSHOT"
+                    .into(),
+            ));
+        };
+        let account = Account {
+            token: &token,
+            team: &team,
+            project: &project,
+            snapshot: &snapshot,
+        };
+        let address = given("HUB_SANDBOX_ADDRESS");
         let minutes = given("HUB_CLOUD_MINUTES");
-        let mut cloud = Cloud::new(
-            given("HUB_BOAT_ADDRESS").as_deref(),
-            &key,
-            &template,
-            minutes.as_deref(),
-        )
-        .map_err(Failed::Usage)?;
+        let mut cloud =
+            Cloud::new(address.as_deref(), &account, minutes.as_deref()).map_err(Failed::Usage)?;
         if let Some(here) = given("HUB_ADDRESS") {
             cloud = cloud.reached_at(&here);
         }

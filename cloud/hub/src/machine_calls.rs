@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use reqwest::Method;
 use serde_json::json;
 use vivianne_projects::jobs::Next;
 use vivianne_projects::model::UserId;
@@ -10,10 +9,9 @@ use vivianne_projects::model::UserId;
 use crate::answer::Incoming;
 use crate::api::{Request, Response, failure};
 use crate::backend::Backend;
-use crate::cloud::{MORE, NEARLY, SEAT, TOKEN, for_cloud, sleep, wrong};
+use crate::cloud::{MORE, NEARLY, SEAT, TOKEN, for_cloud, may_go_on, sleep, wrong};
 use crate::jobs::{Cell, Jobs, Row, cells, one};
 use crate::machines::{MINUTE, Machine, Mine};
-use crate::outside::part;
 use crate::sessions::token_hash;
 use crate::signin::SignIns;
 use crate::uses::take;
@@ -131,6 +129,7 @@ pub(crate) async fn machine<B: Backend + 'static>(
         if let Some(most) = most
             && reply.body["held"] == true
             && m.awake_until.saturating_sub(now) < NEARLY
+            && may_go_on(&m)
             && me.lock(&m).map_err(wrong)?
         {
             if take(&*kept, &member, now, "cloud", MORE, most).is_ok() {
@@ -140,7 +139,7 @@ pub(crate) async fn machine<B: Backend + 'static>(
                     cells![until, member.0.as_str(), m.id.as_str()],
                 )
                 .map_err(wrong)?;
-                longer = Ok(Some((m.sandbox.clone(), until.saturating_sub(now) / 1000)));
+                longer = Ok(Some(m.sandbox.clone()));
             }
             me.unlock(&m.id).map_err(wrong)?;
         }
@@ -154,10 +153,8 @@ pub(crate) async fn machine<B: Backend + 'static>(
         Err(refusal) => return Some(refusal),
     };
     let cloud = sign_ins.cloud();
-    if let (Some(cloud), Ok(Some((sandbox, seconds)))) = (&cloud, &longer) {
-        let body = json!({ "ttlSeconds": seconds, "extendOnly": true });
-        let path = format!("sandboxes/{}", part(sandbox));
-        cloud.boat(Method::PATCH, &path, &[], Some(&body)).await;
+    if let (Some(cloud), Ok(Some(session))) = (&cloud, &longer) {
+        cloud.sandboxes.extend(session, MORE * MINUTE).await;
     }
     if let Some(reply) = reply {
         return Some(reply);
