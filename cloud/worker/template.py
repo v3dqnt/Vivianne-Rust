@@ -1,69 +1,92 @@
-"""Makes the Vercel Sandbox snapshot that the service starts cloud machines from (`HUB_SANDBOX_SNAPSHOT`): Vercel's
-Ubuntu with `viv` in it, built there from the public repository. Run it again after a change to `viv`.
+"""Checks that a Vercel Sandbox can confine the agent's commands, and makes the snapshot that the service starts cloud
+machines from (`HUB_SANDBOX_SNAPSHOT`): Vercel's Ubuntu with the Linux `viv` that CI built.
 
-    python cloud/worker/template.py <branch>
+    python cloud/worker/template.py --check         # only the check: a few minutes, nothing is kept
+    python cloud/worker/template.py <path to viv>   # the check, then the snapshot
 
 It takes `HUB_SANDBOX_TOKEN` (a Vercel access token), `HUB_SANDBOX_TEAM` and `HUB_SANDBOX_PROJECT` from the
-environment, or asks. It keeps the token nowhere. The build machine is deleted at the end. Vercel counts the time it
-ran, and keeping the snapshot.
+environment, or asks. It keeps the token nowhere, and the token never reaches a machine. The machines it makes are
+deleted at the end. Vercel counts the time they ran, and keeping the snapshot.
 """
 
+import contextlib
 import getpass
+import gzip
+import hashlib
+import io
 import json
 import os
-import re
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 ADDRESS = os.environ.get("HUB_SANDBOX_ADDRESS", "https://api.vercel.com").rstrip("/")
-REPOSITORY = "https://github.com/v3dqnt/Vivianne-Rust.git"
-STEP = float(os.environ.get("HUB_SANDBOX_STEP", "10"))
-# The longest a session may run on Vercel's Hobby plan.
-MINUTES = 45
-BUILD = f"""set -eu
+STEP = float(os.environ.get("HUB_SANDBOX_STEP", "3"))
+IMAGE = "vercel/sandbox/ubuntu"
+MINUTES = 30
+
+INFO = """id; uname -m; ldd --version | head -n 1; sudo -n true && echo "sudo without a password: yes" """
+INSTALL = """set -e
 sudo apt-get update -q
-sudo apt-get install -yq --no-install-recommends git curl ca-certificates build-essential pkg-config cmake clang libasound2-dev libdbus-1-dev bubblewrap
-# The agent's commands are confined with it: a machine whose kernel refuses it would fail every job.
-bwrap --ro-bind / / --unshare-net true
-at=$(mktemp -d)
-export RUSTUP_HOME=$at/rustup CARGO_HOME=$at/cargo
-curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
-git clone -q --depth 1 --branch "$BRANCH" {REPOSITORY} "$at/src"
-cd "$at/src"
-"$CARGO_HOME/bin/cargo" build --release --locked -p vivianne-cli
-sudo install -m 755 target/release/viv /usr/local/bin/viv
-cd / && rm -rf "$at"
-# A version from before cloud machines would build, and then every machine would come to nothing.
-echo '{{}}' | viv work --cloud --setup 2>&1 | grep -q "not what the service gives"
+sudo apt-get install -yq --no-install-recommends bubblewrap ca-certificates curl git libasound2t64 libdbus-1-3
 """
-# Only the end of what it printed is wanted, and only if it failed.
-RUN = 'bash -c "$BUILD" >/tmp/build.log 2>&1 || { tail -c 3000 /tmp/build.log; exit 1; }'
+# The arguments of `bwrap_args` in `crates/sandbox/src/confine.rs`, run as the user the agent runs as. The folder is
+# outside /tmp, which a command gets an empty one of.
+CONFINE = """set -u
+fail() { echo "bwrap check failed: $1"; exit 1; }
+[ "$(id -u)" != 0 ] || fail "run as root, which says nothing about the agent's user"
+base="--ro-bind / / --dev /dev --unshare-pid --unshare-ipc --new-session --proc /proc --tmpfs /run
+ --unsetenv DBUS_SESSION_BUS_ADDRESS --unsetenv SSH_AUTH_SOCK --die-with-parent"
+work=$(mktemp -d /var/tmp/viv-check-XXXXXX); out=$(mktemp -d /var/tmp/viv-outside-XXXXXX)
+writing="$base --tmpfs /tmp --bind $work $work"
+bwrap $writing -- sh -c "echo a > $work/in" || fail "it cannot start a command that may write in its folder"
+[ -f "$work/in" ] || fail "a write in the folder was lost"
+bwrap $writing -- sh -c "echo a > $out/x" 2>/dev/null
+[ ! -e "$out/x" ] || fail "a command wrote outside its folder"
+bwrap $base --unshare-net -- true || fail "it cannot start a command that may only look"
+bwrap $base --unshare-net -- sh -c "echo a > $work/looked" 2>/dev/null
+[ ! -e "$work/looked" ] || fail "a command that may only look wrote a file"
+[ "$(bwrap $base --unshare-net -- sh -c 'grep -c : /proc/net/dev')" = 1 ] || fail "a command that may only look has a network"
+rm -rf "$work" "$out"
+echo "bwrap check passed"
+"""
+# A `viv` from before cloud machines would start, and then every machine would come to nothing.
+SETUP = """echo '{}' | /usr/local/bin/viv work --cloud --setup 2>&1 | tee /tmp/setup.log
+grep -q "not what the service gives" /tmp/setup.log"""
+PUT = """set -e
+echo "$SUM  /tmp/viv" | sha256sum -c -
+sudo install -m 755 /tmp/viv /usr/local/bin/viv
+rm /tmp/viv
+"""
 
 
 class Vercel:
-    def __init__(self, token, team):
-        self.token, self.team = token, team
+    def __init__(self, token, team, project):
+        self.token, self.team, self.project = token, team, project
 
-    def ask(self, method, path, body=None, query=None):
+    def ask(self, method, path, body=None, query=None, headers=None, timeout=60):
         query = urllib.parse.urlencode({"teamId": self.team, **(query or {})})
+        raw = body if isinstance(body, bytes) or body is None else json.dumps(body).encode()
         request = urllib.request.Request(
             f"{ADDRESS}{path}?{query}",
             method=method,
-            data=None if body is None else json.dumps(body).encode(),
-            headers={"authorization": f"Bearer {self.token}", "content-type": "application/json"},
+            data=raw,
+            headers={"authorization": f"Bearer {self.token}", "content-type": "application/json", **(headers or {})},
         )
         for tried in range(5):
             try:
-                with urllib.request.urlopen(request, timeout=60) as reply:
+                with urllib.request.urlopen(request, timeout=timeout) as reply:
                     text = reply.read().decode(errors="replace")
                     # A command's output comes a line at a time.
                     if path.endswith("/logs"):
                         return [json.loads(line) for line in text.splitlines() if line.strip()]
                     return json.loads(text or "{}")
             except urllib.error.HTTPError as error:
+                if error.code == 413:
+                    sys.exit("Vercel refused the upload as too large (413). Is the binary stripped?")
                 # Only a read may be sent twice.
                 if error.code < 500 or method != "GET" or tried == 4:
                     sys.exit(f"Vercel said {error.code}: {error.read()[:400].decode(errors='replace')}")
@@ -72,57 +95,97 @@ class Vercel:
                     sys.exit(f"Vercel could not be reached: {error}")
             time.sleep(STEP)
 
+    def wait(self, path, key, good, bad, minutes):
+        """Asks until the thing's status is `good`."""
+        end = time.monotonic() + minutes * 60
+        while (now := self.ask("GET", path)[key]["status"]) != good:
+            if now in bad or time.monotonic() > end:
+                sys.exit(f"Stopped waiting: Vercel says it is {now}.")
+            time.sleep(STEP)
 
-def wait(look, good, bad, minutes):
-    """Asks until the answer is one of `good`."""
-    end = time.monotonic() + minutes * 60
-    while (now := look()) not in good:
-        if now in bad or time.monotonic() > end:
-            sys.exit(f"Stopped waiting: Vercel says it is {now}.")
-        time.sleep(STEP)
-    return now
+    @contextlib.contextmanager
+    def machine(self, source):
+        """A new sandbox, deleted afterwards whatever happens. Its session's path."""
+        name = f"viv-build-{time.strftime('%Y%m%d-%H%M%S')}-{os.urandom(3).hex()}"
+        made = self.ask("POST", "/v3/sandboxes", {
+            "projectId": self.project, "name": name, "resources": {"vcpus": 2},
+            "timeout": MINUTES * 60_000, "persistent": False, **source,
+        })
+        try:
+            session = f"/v2/sandboxes/sessions/{made['session']['id']}"
+            self.wait(session, "session", "running", ("failed", "aborted", "stopped"), 10)
+            yield session
+        finally:
+            self.ask("DELETE", f"/v2/sandboxes/{name}", query={"projectId": self.project})
+
+    def run(self, session, what, script, env=None):
+        """Runs `script` there and prints the end of what it said. Stops here if it failed."""
+        print(f"- {what}", flush=True)
+        run = self.ask("POST", f"{session}/cmd", {
+            "command": "bash", "args": ["-c", f"{{\n{script}\n}} 2>&1"], "env": env or {}, "wait": False,
+        })
+        command = f"{session}/cmd/{run['command']['id']}"
+        limit = time.monotonic() + MINUTES * 60
+        while (end := self.ask("GET", command)["command"]["exitCode"]) is None:
+            if time.monotonic() > limit or self.ask("GET", session)["session"]["status"] != "running":
+                sys.exit(f"The machine ended before `{what}` did.")
+            time.sleep(STEP)
+        said = "".join(line.get("data", "") for line in self.ask("GET", f"{command}/logs")
+                       if isinstance(line.get("data"), str))
+        print(said[-3000:].rstrip(), flush=True)
+        if end != 0:
+            sys.exit(f"Failed ({end}): {what}. No snapshot to use.")
+
+
+def packed(binary):
+    """A `.tar.gz` holding the file as `viv`."""
+    out = io.BytesIO()
+    with gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as zipped, tarfile.open(fileobj=zipped, mode="w") as tar:
+        info = tarfile.TarInfo("viv")
+        info.size, info.mode = len(binary), 0o755
+        tar.addfile(info, io.BytesIO(binary))
+    return out.getvalue()
 
 
 def main():
-    if len(sys.argv) != 2 or not re.fullmatch(r"[\w][\w./-]*", sys.argv[1]):
+    if len(sys.argv) != 2 or (sys.argv[1].startswith("-") and sys.argv[1] != "--check"):
         sys.exit(__doc__)
-    branch = sys.argv[1]
+    binary = None
+    if sys.argv[1] != "--check":
+        with open(sys.argv[1], "rb") as file:
+            binary = file.read()
+        if binary[:4] != b"\x7fELF":
+            sys.exit("That is not a Linux program. Use the `viv` from the CI artifact.")
     token = os.environ.get("HUB_SANDBOX_TOKEN") or getpass.getpass("Vercel token (not shown): ").strip()
     team = os.environ.get("HUB_SANDBOX_TEAM") or input("Team id: ").strip()
     project = os.environ.get("HUB_SANDBOX_PROJECT") or input("Project id: ").strip()
-    vercel = Vercel(token, team)
-    name = time.strftime("viv-build-%Y%m%d-%H%M%S")
-    made = vercel.ask("POST", "/v3/sandboxes", {
-        "projectId": project, "name": name, "image": "vercel/sandbox/ubuntu",
-        "resources": {"vcpus": 4}, "timeout": MINUTES * 60_000, "persistent": False,
-    })
-    session = f"/v2/sandboxes/sessions/{made['session']['id']}"
-    print(f"Building {branch} on {name}. This takes a while.", flush=True)
-    try:
-        wait(lambda: vercel.ask("GET", session)["session"]["status"], ("running",), ("failed", "aborted", "stopped"), 10)
-        run = vercel.ask("POST", f"{session}/cmd", {
-            "command": "bash", "args": ["-c", RUN], "env": {"BRANCH": branch, "BUILD": BUILD}, "wait": False,
-        })
-        build = f"{session}/cmd/{run['command']['id']}"
+    vercel = Vercel(token, team, project)
 
-        def code():
-            done = vercel.ask("GET", build)["command"]["exitCode"]
-            if done is None and vercel.ask("GET", session)["session"]["status"] != "running":
-                sys.exit(f"The build machine ended before the build did. It has {MINUTES} minutes.")
-            return "going" if done is None else done
-
-        limit = time.monotonic() + MINUTES * 60
-        while (end := code()) == "going" and time.monotonic() < limit:
-            time.sleep(STEP)
-        if end != 0:
-            said = "".join(line.get("data", "") for line in vercel.ask("GET", f"{build}/logs") if isinstance(line.get("data"), str))
-            sys.exit(f"The build failed ({end}):\n{said[-3000:]}")
+    with vercel.machine({"image": IMAGE}) as session:
+        vercel.run(session, "the machine", INFO)
+        vercel.run(session, "installing what `viv` needs", INSTALL)
+        vercel.run(session, "confining commands as the agent does", CONFINE)
+        if binary is None:
+            print("The sandbox can confine commands. Nothing was kept.")
+            return
+        print(f"- sending viv ({len(binary) // 1_000_000} MB)", flush=True)
+        vercel.ask("POST", f"{session}/fs/write", packed(binary),
+                   headers={"content-type": "application/gzip", "x-cwd": "/tmp"}, timeout=600)
+        vercel.run(session, "putting viv in place", PUT, {"SUM": hashlib.sha256(binary).hexdigest()})
+        vercel.run(session, "viv knows cloud machines", SETUP)
         # 0: it is kept until it is deleted. One that expired would stop every machine.
-        taken = vercel.ask("POST", f"{session}/snapshot", {"expiration": 0})["snapshot"]["id"]
-        wait(lambda: vercel.ask("GET", f"/v2/sandboxes/snapshots/{taken}")["snapshot"]["status"],
-             ("created",), ("failed", "deleted"), 30)
-    finally:
-        vercel.ask("DELETE", f"/v2/sandboxes/{name}", query={"projectId": project})
+        taken = vercel.ask("POST", f"{session}/snapshot", {"expiration": 0}, timeout=600)["snapshot"]["id"]
+
+    try:
+        vercel.wait(f"/v2/sandboxes/snapshots/{taken}", "snapshot", "created", ("failed", "deleted"), 30)
+        print("Starting a machine from the snapshot, as the service will.")
+        with vercel.machine({"source": {"type": "snapshot", "snapshotId": taken}}) as session:
+            vercel.run(session, "confining commands", CONFINE)
+            vercel.run(session, "viv starts", SETUP)
+    except BaseException:
+        # One that does not work is not left to be paid for, or used.
+        vercel.ask("DELETE", f"/v2/sandboxes/snapshots/{taken}")
+        raise
     print(f"Done. Set HUB_SANDBOX_SNAPSHOT to {taken}")
 
 

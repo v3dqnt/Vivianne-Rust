@@ -3,19 +3,36 @@
 What makes the machine a person's job runs on while none of their computers is on. The service (`cloud/hub/src/cloud.rs`)
 makes a Vercel Sandbox for it, starts `viv work --cloud --setup` there, and deletes it when it has nothing to do.
 
-`template.py` makes the snapshot those machines start from. It builds `viv` in a Vercel Sandbox from this public
-repository, takes a snapshot of it that does not expire, and deletes it:
+`template.py` checks that a sandbox can confine the agent's commands, and makes the snapshot those machines start
+from. The `viv` in it is built by CI (`.github/workflows/cloud-viv.yml` on the desktop line), as the artifact
+`viv-linux-x86_64`.
 
-```sh
-python cloud/worker/template.py <branch>
-```
+1. In Vercel, make a project used for nothing else. Note its id, your team id, and make an access token.
+2. Check the sandbox first (a few minutes, nothing is kept):
 
-The branch must have `viv work --cloud --setup`; the script checks that before it takes a snapshot, and that `bwrap`
-runs there. A session on Vercel's Hobby plan lasts 45 minutes at most, and the build has to fit in it.
+   ```sh
+   python cloud/worker/template.py --check
+   ```
 
-It takes `HUB_SANDBOX_TOKEN`, `HUB_SANDBOX_TEAM` and `HUB_SANDBOX_PROJECT` from the environment, or asks, and at the end
-prints what to put in `HUB_SANDBOX_SNAPSHOT`. Run it again after a change to `viv`, and delete the old snapshot in
-Vercel.
+3. Get the binary from a finished `cloud-viv` run:
+
+   ```sh
+   gh run list --repo v3dqnt/Vivianne-Rust --workflow cloud-viv.yml
+   gh run download <run id> --repo v3dqnt/Vivianne-Rust --name viv-linux-x86_64 --dir viv-linux
+   ```
+
+4. Make the snapshot:
+
+   ```sh
+   python cloud/worker/template.py viv-linux/viv
+   ```
+
+5. Set `HUB_SANDBOX_TOKEN`, `HUB_SANDBOX_TEAM`, `HUB_SANDBOX_PROJECT` and `HUB_SANDBOX_SNAPSHOT` where the service
+   runs, and `HUB_CLOUD_MINUTES=60/200` on Vercel's Hobby plan.
+
+The script takes the first three from the environment, or asks; type the token at its hidden prompt, not into a file or
+a chat. It starts a second machine from the snapshot and checks it again before it prints the id. Run it again after a
+change to `viv`, and delete the old snapshot in Vercel.
 
 Nothing secret is in the snapshot. A machine is told whose job it does, its token and that person's Sarvam key on its
 standard input, and keeps the token in memory only. The key is a file on the machine that the agent there could read;
