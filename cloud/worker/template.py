@@ -125,11 +125,10 @@ class Vercel:
             "command": "bash", "args": ["-c", f"{{\n{script}\n}} 2>&1"], "env": env or {}, "wait": False,
         })
         command = f"{session}/cmd/{run['command']['id']}"
-        limit = time.monotonic() + MINUTES * 60
-        while (end := self.ask("GET", command)["command"]["exitCode"]) is None:
-            if time.monotonic() > limit or self.ask("GET", session)["session"]["status"] != "running":
-                sys.exit(f"The machine ended before `{what}` did.")
-            time.sleep(STEP)
+        # Vercel gives the exit code only to a call that asks to wait for it.
+        end = self.ask("GET", command, query={"wait": "true"}, timeout=MINUTES * 60)["command"]["exitCode"]
+        if end is None:
+            sys.exit(f"The machine ended before `{what}` did.")
         said = "".join(line.get("data", "") for line in self.ask("GET", f"{command}/logs")
                        if isinstance(line.get("data"), str))
         print(said[-3000:].rstrip(), flush=True)
