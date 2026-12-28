@@ -105,6 +105,8 @@ fn serve(cloud: Option<bool>) -> Result<(), String> {
             setup.say = Box::new(|text| println!("{text}"));
             let client = if rented {
                 setup.leave_after = Some(QUIET);
+                // Before the keys are read, so nothing else on this machine can take them from this process.
+                vivianne_tools::confinement::seal_process()?;
                 let given = std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?;
                 work::settle(&given).await?
             } else {

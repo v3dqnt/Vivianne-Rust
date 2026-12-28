@@ -8,6 +8,7 @@ pub mod env;
 pub mod output;
 pub mod policy;
 pub mod runner;
+pub mod seal;
 pub mod spawn;
 pub mod tree;
 #[cfg(windows)]

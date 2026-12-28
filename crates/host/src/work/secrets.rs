@@ -140,6 +140,10 @@ pub(super) fn settle_id(
 
 /// Keeps a provider's key where the app looks for it, or takes it away.
 pub(super) async fn keep_key(provider: &str, key: Option<&str>) -> Result<(), String> {
+    if vivianne_ai::held_keys::is_on() {
+        vivianne_ai::held_keys::hold(provider, key);
+        return Ok(());
+    }
     if !in_keychain() {
         let path = vivianne_ai::paths::viv_agent_dir()?.join("auth.json");
         let mut all: Value = std::fs::read_to_string(&path)

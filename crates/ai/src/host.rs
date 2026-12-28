@@ -14,7 +14,8 @@ use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
 
 use crate::ai::auth::{
-    wait_for_state, AuthState, Credential, CredentialStore, DefaultAuthContext, ModifyFuture,
+    wait_for_state, ApiKeyCredential, AuthState, Credential, CredentialStore, DefaultAuthContext,
+    ModifyFuture,
 };
 use crate::ai::env_api_keys::get_env_api_key;
 use crate::ai::keychain_store::KeychainCredentialStore;
@@ -184,6 +185,9 @@ pub fn stored_api_key(provider: &str) -> Option<String> {
     std::iter::once(provider)
         .chain(provider_alias(provider))
         .find_map(|id| {
+            if crate::held_keys::is_on() {
+                return credential_from_auth_file(id).and_then(key_in);
+            }
             let from_keychain = KeychainCredentialStore::read_blocking(id).ok().flatten();
             from_keychain
                 .or_else(|| credential_from_auth_file(id))
@@ -201,6 +205,15 @@ fn provider_alias(provider: &str) -> Option<&'static str> {
 }
 
 fn credential_from_auth_file(provider: &str) -> Option<Credential> {
+    if crate::held_keys::is_on() {
+        return crate::held_keys::key(provider).map(|key| {
+            Credential::ApiKey(ApiKeyCredential {
+                kind: "api_key".to_owned(),
+                key: Some(key),
+                env: None,
+            })
+        });
+    }
     let path = viv_home().ok()?.join("agent").join("auth.json");
     let text = std::fs::read_to_string(path).ok()?;
     let mut credentials: HashMap<String, Credential> = serde_json::from_str(&text).ok()?;
@@ -218,7 +231,12 @@ pub struct SavedCredentials {
 impl CredentialStore for SavedCredentials {
     async fn read(&self, provider_id: &str) -> Result<Option<Credential>, String> {
         for id in std::iter::once(provider_id).chain(provider_alias(provider_id)) {
-            if let Some(credential) = self.keychain.read(id).await.ok().flatten() {
+            let kept = if crate::held_keys::is_on() {
+                None
+            } else {
+                self.keychain.read(id).await.ok().flatten()
+            };
+            if let Some(credential) = kept {
                 return Ok(Some(credential));
             }
             if let Some(credential) = credential_from_auth_file(id) {
