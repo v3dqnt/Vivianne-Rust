@@ -37,6 +37,11 @@ pub fn hint(mode: Mode) -> &'static str {
     }
 }
 
+/// For a rented cloud machine only: see `vivianne_sandbox::confine::allow_without_new_proc`.
+pub fn allow_without_new_proc() {
+    vivianne_sandbox::confine::allow_without_new_proc();
+}
+
 /// Whether this machine can hold a confined mode. Without it, a confined mode refuses every command. May start a
 /// process: call it off the UI thread.
 #[must_use]

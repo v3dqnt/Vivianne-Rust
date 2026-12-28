@@ -93,6 +93,10 @@ const QUIET: Duration = Duration::from_mins(10);
 /// in the cloud, and says whether the service rented it.
 fn serve(cloud: Option<bool>) -> Result<(), String> {
     let rented = cloud == Some(true);
+    if cloud.is_some() {
+        // A cloud host covers parts of `/proc`, so commands could not be confined otherwise.
+        vivianne_tools::confinement::allow_without_new_proc();
+    }
     std::thread::spawn(move || {
         let runtime = Arc::new(Runtime::new().map_err(|e| e.to_string())?);
         services::init_headless(&runtime);
