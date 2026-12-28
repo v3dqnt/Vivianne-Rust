@@ -44,6 +44,19 @@ base="--ro-bind / / --dev /dev --unshare-pid --unshare-ipc --new-session --proc 
  --unsetenv DBUS_SESSION_BUS_ADDRESS --unsetenv SSH_AUTH_SOCK --die-with-parent"
 work=$(mktemp -d /var/tmp/viv-check-XXXXXX); out=$(mktemp -d /var/tmp/viv-outside-XXXXXX)
 writing="$base --tmpfs /tmp --bind $work $work"
+# Where a new /proc is refused: says what covers it, and whether confinement holds without one.
+if ! bwrap $writing -- true 2>/dev/null; then
+  echo "--- mounted over /proc"; findmnt -R /proc -o TARGET,FSTYPE,OPTIONS
+  plain=${writing//--proc \/proc/}
+  echo "--- without a new /proc"
+  SECRET=1 sleep 30 & other=$!
+  bwrap $plain --unshare-net -- sh -c "echo starts
+    cat /proc/$other/environ >/dev/null 2>&1 && echo 'other environment: READABLE' || echo 'other environment: refused'
+    ls /proc/$other/root/ >/dev/null 2>&1 && echo 'other files: READABLE' || echo 'other files: refused'
+    echo a > $out/x 2>/dev/null && echo 'outside write: ALLOWED' || echo 'outside write: refused'
+    kill -0 $other 2>/dev/null && echo 'signal to others: ALLOWED' || echo 'signal to others: refused'"
+  kill $other
+fi
 bwrap $writing -- sh -c "echo a > $work/in" || fail "it cannot start a command that may write in its folder"
 [ -f "$work/in" ] || fail "a write in the folder was lost"
 bwrap $writing -- sh -c "echo a > $out/x" 2>/dev/null
