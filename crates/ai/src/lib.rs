@@ -10,6 +10,7 @@
 pub mod ai;
 pub mod custom_providers;
 pub mod events;
+pub mod held_keys;
 pub mod host;
 pub mod inference;
 pub mod paths;

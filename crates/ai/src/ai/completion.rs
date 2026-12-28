@@ -62,7 +62,9 @@ pub async fn complete_background(app: &Events, model: &ModelRef, system_prompt: 
 pub async fn complete_text(app: &Events, model: &ModelRef, system_prompt: &str, user_prompt: &str) -> Result<String, String> {
     let spec = provider_spec(&model.provider)
         .ok_or_else(|| format!("Unknown provider '{}' — no routing entry in provider_registry.", model.provider))?;
-    let base_url = resolve_base_url(&spec, model.base_url.as_deref())
+    // A model's address may come from a file, which must not say where a key held in memory is sent.
+    let named = model.base_url.as_deref().filter(|_| !crate::held_keys::is_on());
+    let base_url = resolve_base_url(&spec, named)
         .ok_or_else(|| format!("Provider '{}' has no default base URL and none was configured on the model.", model.provider))?
         .to_string();
 

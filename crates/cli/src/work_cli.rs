@@ -93,6 +93,10 @@ const QUIET: Duration = Duration::from_mins(10);
 /// in the cloud, and says whether the service rented it.
 fn serve(cloud: Option<bool>) -> Result<(), String> {
     let rented = cloud == Some(true);
+    if cloud.is_some() {
+        // A cloud host covers parts of `/proc`, so commands could not be confined otherwise.
+        vivianne_tools::confinement::allow_without_new_proc();
+    }
     std::thread::spawn(move || {
         let runtime = Arc::new(Runtime::new().map_err(|e| e.to_string())?);
         services::init_headless(&runtime);
@@ -101,6 +105,8 @@ fn serve(cloud: Option<bool>) -> Result<(), String> {
             setup.say = Box::new(|text| println!("{text}"));
             let client = if rented {
                 setup.leave_after = Some(QUIET);
+                // Before the keys are read, so nothing else on this machine can take them from this process.
+                vivianne_tools::confinement::seal_process()?;
                 let given = std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?;
                 work::settle(&given).await?
             } else {

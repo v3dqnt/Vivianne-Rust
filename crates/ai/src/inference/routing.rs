@@ -112,7 +112,8 @@ fn model_from_value(v: &serde_json::Value) -> Option<ModelRef> {
         name: s("name").unwrap_or_default(),
         api: s("api")?,
         provider: s("provider")?,
-        base_url: s("baseUrl"),
+        // With keys held in memory no file may say where they are sent.
+        base_url: s("baseUrl").filter(|_| !crate::held_keys::is_on()),
         reasoning: false,
         max_tokens: n("maxTokens").unwrap_or(8192),
         context_window: n("contextWindow").unwrap_or(128_000),

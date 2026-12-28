@@ -3,6 +3,7 @@
 //! unconfined: a command never runs with more than the mode says.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::policy::{Mode, PROTECTED, Policy, PolicyError};
 
@@ -50,10 +51,33 @@ fn text(path: &std::path::Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// Whether this process may do without a new `/proc` ([`allow_without_new_proc`]).
+static MAY_KEEP_PROC: AtomicBool = AtomicBool::new(false);
+/// Set once the probe has found that only the new `/proc` is refused here.
+static PROC_KEPT: AtomicBool = AtomicBool::new(false);
+
+/// For a rented cloud machine only (`viv work --cloud`): its host covers parts of `/proc`, so the kernel lets no
+/// unprivileged process mount a new one. Commands then see the host's `/proc`. Their own user namespace keeps other
+/// processes' environment, files and signals shut, but command lines stay readable: nothing secret may be in one.
+/// Everywhere else a refused `/proc` still refuses the command.
+pub fn allow_without_new_proc() {
+    MAY_KEEP_PROC.store(true, Ordering::Relaxed);
+}
+
+/// Whether `bwrap` said that what it could not do is mount the new `/proc`.
+fn proc_refused(said: &str) -> bool {
+    said.lines()
+        .any(|line| line.starts_with("bwrap: ") && line.contains("Can't mount proc "))
+}
+
 /// `bwrap` arguments: the whole system read-only, the writable folders bound over it (their protected folders read-only
 /// again), a private `/tmp`, no shared IPC, a new session (so it cannot type into the terminal), `/run` empty (no
 /// D-Bus, Docker or agent sockets), and in read-only mode no network.
 pub fn bwrap_args(policy: &Policy) -> Result<Vec<String>, PolicyError> {
+    args_for(policy, !PROC_KEPT.load(Ordering::Relaxed))
+}
+
+fn args_for(policy: &Policy, new_proc: bool) -> Result<Vec<String>, PolicyError> {
     let mut args: Vec<String> = [
         "--ro-bind",
         "/",
@@ -75,6 +99,13 @@ pub fn bwrap_args(policy: &Policy) -> Result<Vec<String>, PolicyError> {
     ]
     .map(str::to_owned)
     .to_vec();
+    if !new_proc {
+        if let Some(at) = args.iter().position(|a| a == "--proc") {
+            args.drain(at..at + 2);
+        }
+        // `bwrap` would make one anyway when it needs to; the shut `/proc` rests on it, so it is asked for.
+        args.push("--unshare-user".to_owned());
+    }
     if policy.mode == Mode::ReadOnly {
         args.push("--unshare-net".to_owned());
     }
@@ -243,22 +274,56 @@ pub fn usable_backend() -> Option<Backend> {
         // Nothing to probe: a runner that cannot confine says so and runs nothing.
         return crate::runner::helper().map(|_| Backend::WindowsAcl);
     }
-    let (backend, program) = if cfg!(target_os = "linux") {
-        (Backend::Bwrap, "bwrap")
-    } else if cfg!(target_os = "macos") {
-        (Backend::Seatbelt, "sandbox-exec")
-    } else {
+    if cfg!(target_os = "linux") {
+        return usable_bwrap().then_some(Backend::Bwrap);
+    }
+    if !cfg!(target_os = "macos") {
         return None;
-    };
-    let root = Policy::new(Mode::ReadOnly, std::path::Path::new("/"), &[]).ok()?;
-    let probe = confine_with(backend, &["true".to_owned()], &root).ok()?;
+    }
+    let probe = confine_with(Backend::Seatbelt, &["true".to_owned()], &probe_policy()?).ok()?;
+    probed("sandbox-exec", &probe.argv[1..])
+        .is_ok()
+        .then_some(Backend::Seatbelt)
+}
+
+fn probe_policy() -> Option<Policy> {
+    Policy::new(Mode::ReadOnly, std::path::Path::new("/"), &[]).ok()
+}
+
+/// Runs `program`; `Err` holds what it said when it failed.
+fn probed(program: &str, args: &[String]) -> Result<(), String> {
     let ran = std::process::Command::new(program)
-        .args(&probe.argv[1..])
+        .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-    ran.is_ok_and(|s| s.success()).then_some(backend)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if ran.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&ran.stderr).into_owned())
+    }
+}
+
+fn usable_bwrap() -> bool {
+    let Some(policy) = probe_policy() else {
+        return false;
+    };
+    let run = |new_proc: bool| {
+        let mut args = args_for(&policy, new_proc).map_err(|e| e.to_string())?;
+        args.extend(["--".to_owned(), "true".to_owned()]);
+        probed("bwrap", &args)
+    };
+    let (kept, usable) = match run(true) {
+        Ok(()) => (false, true),
+        Err(said) if MAY_KEEP_PROC.load(Ordering::Relaxed) && proc_refused(&said) => {
+            let works = run(false).is_ok();
+            (works, works)
+        }
+        Err(_) => (false, false),
+    };
+    PROC_KEPT.store(kept, Ordering::Relaxed);
+    usable
 }
 
 /// Confines `argv` with this machine's backend, or says that it cannot.
@@ -353,6 +418,37 @@ mod tests {
         );
         assert!(belt[1].contains("(deny process-exec"));
         let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn without_a_new_proc_only_that_changes_and_the_user_namespace_is_asked_for() {
+        let policy = policy(Mode::WorkspaceWrite);
+        let with = args_for(&policy, true).expect("args");
+        let mut without = args_for(&policy, false).expect("args");
+        assert!(with.windows(2).any(|w| w[0] == "--proc" && w[1] == "/proc"));
+        assert!(!without.iter().any(|a| a == "--proc"));
+        assert!(without.iter().any(|a| a == "--unshare-pid"));
+        let at = without
+            .iter()
+            .position(|a| a == "--unshare-user")
+            .expect("asked for");
+        without.remove(at);
+        let mut rest = with.clone();
+        let at = rest.iter().position(|a| a == "--proc").expect("there");
+        rest.drain(at..at + 2);
+        assert_eq!(without, rest);
+    }
+
+    #[test]
+    fn only_a_refused_proc_counts_as_one() {
+        assert!(proc_refused(
+            "bwrap: Can't mount proc on /newroot/proc: Operation not permitted\n"
+        ));
+        assert!(!proc_refused(
+            "bwrap: Creating new namespace failed: Operation not permitted"
+        ));
+        assert!(!proc_refused("Can't mount proc on /newroot/proc"));
+        assert!(!proc_refused(""));
     }
 
     #[test]

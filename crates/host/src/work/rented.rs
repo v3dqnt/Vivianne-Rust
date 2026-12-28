@@ -27,6 +27,8 @@ pub async fn settle(text: &str) -> Result<Client<Http>, String> {
         .map_err(|_| "That is not what the service gives a machine it rented.")?;
     let address = given.address.as_deref().unwrap_or(config::DEFAULT_ADDRESS);
     let transport = Http::new(&config::check_address(address)?)?;
+    // Never to a file: the commands of a job can read every one.
+    vivianne_ai::held_keys::switch_on();
     Switch {
         id: given.worker,
         ..Switch::default()

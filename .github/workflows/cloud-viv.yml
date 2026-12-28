@@ -1,0 +1,36 @@
+name: cloud-viv
+# The Linux `viv` that cloud machines run (`cloud/worker`). Kept as an artifact; nothing is published.
+on:
+  push:
+    branches: [imp/cloud-viv-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # An older system than the sandbox's, so that the binary asks for nothing the sandbox does not have.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends pkg-config cmake clang libasound2-dev libdbus-1-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.96.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p vivianne-cli
+      - run: mkdir dist && cp target/release/viv dist/viv && strip dist/viv && ldd dist/viv
+      - name: it runs on the sandbox's system and knows `work --cloud --setup`
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" ubuntu:26.04 bash -ec '
+            apt-get update -q >/dev/null
+            apt-get install -yq --no-install-recommends ca-certificates libasound2t64 libdbus-1-3 >/dev/null
+            ! ldd /dist/viv | grep "not found"
+            echo "{}" | setpriv --no-new-privs /dist/viv work --cloud --setup 2>&1 | grep -q "not what the service gives"
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viv-linux-x86_64
+          path: dist/viv
+          if-no-files-found: error
