@@ -2,7 +2,7 @@
 
 The watch: a cheap second pair of eyes on a run, which hands the agent a short nudge when it should prove a claim,
 stop repeating a failing step, or put back a test it weakened. It never runs tools or edits. Plan:
-`docs/plans/intelligence-layer.md` (step 1 of it).
+`TODO.md` (step 1 of it).
 
 - `mod.rs`: `Watch`, the state of one run, and its checks: `unchecked` (files changed, never checked), `prove-it`
   (a finished or fixed claim after a failing check), `tests-weakened`, `stuck` (the same step failing three times).

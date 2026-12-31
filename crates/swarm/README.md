@@ -1,6 +1,6 @@
 # vivianne-swarm
 
-The rules for many people's agents working on one project. The design is `docs/plans/shared-agents.md`. No network, no
+The rules for many people's agents working on one project. The design is `TODO.md`. No network, no
 disk: the clock and ids are passed in (R1.5), so every rule has a test (R7.2).
 
 - `text.rs`: cleaning and fencing what another member's agent wrote. Text from a teammate is data, never authority (R4.4).

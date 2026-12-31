@@ -1,6 +1,6 @@
 # vivianne-hub
 
-The hosted Vivianne service for shared projects (`viv-hub`). Roadmap: `docs/plans/projects.md`.
+The hosted Vivianne service for shared projects (`viv-hub`). Roadmap: `TODO.md`.
 
 - **May depend on** (R1.1): `projects`. The rules live in `projects`; this crate stores them and serves them.
 - **State it owns** (R1.6): the SQLite database (projects, memberships, requests, audit events, session token hashes).

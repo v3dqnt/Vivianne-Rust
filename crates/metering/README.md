@@ -1,6 +1,6 @@
 # vivianne-metering
 
-What a model call costs and whether a person's plan can pay for it. The plan is `docs/plans/subscriptions.md`. No UI, network, disk or clock: `now` is always passed in, and it is the server's.
+What a model call costs and whether a person's plan can pay for it. The plan is `TODO.md`. No UI, network, disk or clock: `now` is always passed in, and it is the server's.
 
 - **May depend on** (R1.1): nothing in the workspace.
 - **State it owns** (R1.6): none. The rules and the shapes of the records; the hub stores them (a migration comes with its first endpoint).

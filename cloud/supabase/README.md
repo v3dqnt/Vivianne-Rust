@@ -1,6 +1,6 @@
 # supabase
 
-Sign-in does not use Supabase Auth: it goes through Clerk (`docs/plans/projects.md`, section 8). The shared-projects
+Sign-in does not use Supabase Auth: it goes through Clerk (`TODO.md`, section 8). The shared-projects
 service keeps its tables here (migration 2); the app never talks to Supabase itself. Migration 1's accounts are not
 read by anything.
 
