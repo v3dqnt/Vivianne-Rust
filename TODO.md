@@ -13,7 +13,7 @@ Sources: the desktop plans and gap files on `imp/docs-cleanup`, the Git notes an
 - [ ] `crates/plugins` is depended on by nothing (only the root `Cargo.toml` lists it). Wire it into a surface or delete it.
 - [ ] `crates/metering` is not wired into `cloud/hub` (no dependency edge; only a comment in `cloud/hub/src/usage.rs`). See section 6.
 - [ ] Unused: `crates/runtime/src/edits/uncommitted.rs` `uncommitted`. Use it for the Changes page "uncommitted" marker (section 7) or delete it.
-- [ ] Unused: `crates/runtime/src/orchestration/subagents.rs` `cut` (only the module's own use, if any). Use or delete.
+- [ ] Unused: `crates/runtime/src/orchestration/subagents.rs` `cut` (no caller in that file). Use or delete.
 - [ ] Unused: `crates/host/src/settings/advisors.rs` `is_a_council`. Wire it into the advisor or council setting (section 3) or delete it.
 - [ ] Unused outside tests: `app/src/bridge/chat.ts` `openChat` (used only by `chat.test.ts`). Wire it to the chat screen or delete it.
 - [ ] Unused: `app/src/bridge/settings.ts` `tasks.savable` (line ~156; calls `native.taskSavable`). Use it in the task form or delete it.
