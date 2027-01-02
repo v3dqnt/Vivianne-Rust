@@ -1,6 +1,7 @@
 # TODO
 
-The one checklist of unbuilt work. It replaces the old plans, gap files and notes in `docs/`, which were removed.
+The one checklist of unbuilt work. Speed, bugs, the new memory system and Superbot on the desktop are in
+[CHECKLIST.md](CHECKLIST.md). It replaces the old plans, gap files and notes in `docs/`, which were removed.
 Each item says what is missing and where it lives. Items already built were left out. Design reasons were
 dropped with the old files; rebuild a feature from its item and the code it names.
 
