@@ -43,6 +43,8 @@ pub mod terminal;
 
 mod simple;
 
+pub use simple::{Shell, Workspace};
+
 use std::path::Path;
 
 use serde_json::Value;
@@ -218,7 +220,8 @@ impl Toolbox {
             simple::Shell::new(workspace.clone())
                 .with_default_timeout(toolbox.shell_timeout.clone())
                 .confined(toolbox.confinement.clone())
-                .with_jobs(toolbox.jobs.clone()),
+                .with_jobs(toolbox.jobs.clone())
+                .with_spare(),
         );
         toolbox.add(jobs::JobOutput(toolbox.jobs.clone()));
         toolbox.add(jobs::JobList(toolbox.jobs.clone()));

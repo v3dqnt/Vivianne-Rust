@@ -19,6 +19,9 @@ use crate::jobs::Jobs;
 
 mod background;
 mod patching;
+mod spare;
+mod workspace;
+pub use workspace::Workspace;
 
 #[cfg(test)]
 #[path = "simple/timeout_tests.rs"]
@@ -139,103 +142,6 @@ pub fn definitions() -> Vec<Value> {
     ]
 }
 
-// ── The folder the tools may touch ───────────────────────────────────────
-
-#[derive(Debug, Clone)]
-pub struct Workspace {
-    root: PathBuf,
-}
-
-impl Workspace {
-    #[must_use]
-    pub fn new(root: &Path) -> Self {
-        Self {
-            root: root.to_path_buf(),
-        }
-    }
-
-    #[must_use]
-    pub fn root(&self) -> &Path {
-        &self.root
-    }
-
-    /// Resolve `path` for writing: it must stay inside the workspace.
-    /// The name is checked first, then where it really lands: a link inside the project that leads out is refused.
-    pub fn resolve(&self, path: &str) -> Result<PathBuf, ToolError> {
-        let resolved = normalize(&self.root.join(path));
-        let outside = || ToolError::Failed(format!("`{path}` is outside the workspace"));
-        if !resolved.starts_with(&self.root) {
-            return Err(outside());
-        }
-        let real_root = self.root.canonicalize().ok();
-        let real_near = resolved.ancestors().find_map(|p| p.canonicalize().ok());
-        match (real_root, real_near) {
-            (Some(root), Some(near)) if !near.starts_with(&root) => Err(outside()),
-            _ => Ok(resolved),
-        }
-    }
-
-    /// `path` as shown to the model and the UI: relative to the workspace when it is inside.
-    #[must_use]
-    pub fn display(&self, path: &Path) -> String {
-        let shown = path.strip_prefix(&self.root).unwrap_or(path);
-        let text = shown.to_string_lossy().replace('\\', "/");
-        if text.is_empty() {
-            ".".to_owned()
-        } else {
-            text
-        }
-    }
-}
-
-fn normalize(path: &Path) -> PathBuf {
-    let mut resolved = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::ParentDir => {
-                resolved.pop();
-            }
-            Component::CurDir => {}
-            other => resolved.push(other),
-        }
-    }
-    resolved
-}
-
-#[cfg(test)]
-mod workspace_tests {
-    use super::*;
-
-    fn ws() -> Workspace {
-        Workspace::new(&std::env::temp_dir().join("viv-ws"))
-    }
-
-    #[test]
-    fn relative_paths_stay_inside() {
-        assert!(ws().resolve("src/a.rs").unwrap().ends_with("src/a.rs"));
-        assert!(ws().resolve("./x/../y").unwrap().ends_with("y"));
-    }
-
-    #[test]
-    fn parent_escapes_are_refused() {
-        assert!(ws().resolve("../secret").is_err());
-        assert!(ws().resolve("a/../../secret").is_err());
-    }
-
-    #[test]
-    fn absolute_paths_outside_are_refused() {
-        let outside = std::env::temp_dir().join("elsewhere");
-        assert!(ws().resolve(outside.to_str().unwrap()).is_err());
-    }
-
-    #[test]
-    fn display_is_relative_with_forward_slashes() {
-        let w = ws();
-        assert_eq!(w.display(&w.root().join("src").join("a.rs")), "src/a.rs");
-        assert_eq!(w.display(w.root()), ".");
-    }
-}
-
 // ── shell ────────────────────────────────────────────────────────────────
 
 pub(crate) const DEFAULT_TIMEOUT_SECS: u64 = 120;
@@ -258,6 +164,8 @@ pub struct Shell {
     jobs: Option<Jobs>,
     /// The default timeout, in seconds; shared so the toolbox that owns this shell can change it.
     default_secs: Arc<AtomicU64>,
+    /// The next call's shell, started ahead (Windows, and only if asked for).
+    spare: Option<spare::SpareSlot>,
 }
 
 impl Shell {
@@ -268,7 +176,37 @@ impl Shell {
             confinement: Confinement::default(),
             jobs: None,
             default_secs: Arc::new(AtomicU64::new(DEFAULT_TIMEOUT_SECS)),
+            spare: None,
         }
+    }
+
+    /// Keeps the next call's PowerShell started and waiting (Windows; elsewhere nothing changes), so a call returns in
+    /// tens of milliseconds, not hundreds. A spare serves one call and only one run under the same sandbox.
+    #[must_use]
+    pub fn with_spare(self) -> Self {
+        self.with_spare_idle(spare::IDLE)
+    }
+
+    /// [`Self::with_spare`], retiring an unused spare after `idle`.
+    #[must_use]
+    pub fn with_spare_idle(mut self, idle: Duration) -> Self {
+        self.spare = cfg!(windows).then(|| spare::SpareSlot::new(idle));
+        self
+    }
+
+    /// The process id of the spare that is waiting, if one is.
+    #[must_use]
+    pub fn spare_pid(&self) -> Option<u32> {
+        self.spare.as_ref().and_then(spare::SpareSlot::waiting)
+    }
+
+    fn spare_plan(&self, mode: Mode) -> Option<spare::Plan> {
+        (mode != Mode::ReadOnly).then_some(())?; // read-only is constrained language: cold
+        Some(spare::Plan {
+            mode,
+            argv: self.argv(&spare::bootstrap(), mode).ok()?.argv,
+            root: std::path::absolute(self.workspace.root()).ok()?,
+        })
     }
 
     /// The default timeout is the one `secs` holds (the settings' `shellTimeoutSecs`).
@@ -317,7 +255,19 @@ impl SimpleTool for Shell {
             .unwrap_or(standing);
         let argv = self.argv(command, mode)?;
         let guard = guard(self.workspace.root(), mode)?;
+        let spare = background::Taken::default();
+        if let Some(slot) = &self.spare
+            && mode == standing
+            && let Some(plan) = self.spare_plan(mode)
+        {
+            match slot.claim(&plan, &start, command).await {
+                spare::Claim::Running(launched) => background::hold(&spare, *launched),
+                spare::Claim::Lost(why) => return Err(ToolError::Failed(why)),
+                spare::Claim::Cold => {}
+            }
+        }
         let call = background::Command {
+            spare,
             guard,
             command,
             argv: argv.argv,
@@ -328,13 +278,21 @@ impl SimpleTool for Shell {
         };
         let limit = Duration::from_secs(secs);
         let background = args["run_in_background"].as_bool() == Some(true);
-        match &self.jobs {
+        let result = match &self.jobs {
             Some(jobs) => background::run(jobs, call, limit, background).await,
             None if background => Err(ToolError::Failed(
                 "background jobs are unavailable here".to_owned(),
             )),
             None => background::foreground(call, limit).await,
+        };
+        // The next call's shell is started for the standing mode, whatever mode this call ran as.
+        if let Some(slot) = &self.spare {
+            let standing = self.confinement.get();
+            if let Some(plan) = self.spare_plan(standing) {
+                slot.refill(plan, self.confinement.clone());
+            }
         }
+        result
     }
 }
 

@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use vivianne_sandbox::confine;
 use vivianne_sandbox::output::{Collected, Spill};
 use vivianne_sandbox::policy::{self, Guard, Mode};
-use vivianne_sandbox::spawn::{self, Handle, Output, Spec};
+use vivianne_sandbox::spawn::{self, Handle, Launched, Output, Spec};
 
 use super::{MAX_OUTPUT_BYTES, SimpleOutput, ToolError, truncate};
 use crate::jobs::{
@@ -23,8 +23,25 @@ use crate::jobs::{
 /// A job's whole stream is kept on disk up to this size, so what falls out of memory can still be read.
 const SPILL_BYTES: u64 = 64 * 1024 * 1024;
 
+/// A process started ahead of the call, already running it, that the call takes over instead of starting one.
+pub(super) type Taken = Arc<Mutex<Option<Launched>>>;
+
+pub(super) fn hold(taken: &Taken, launched: Launched) {
+    *taken.lock().unwrap_or_else(PoisonError::into_inner) = Some(launched);
+}
+
+/// Starts the command, or takes over the process that was started ahead for it.
+fn start(taken: &Taken, spec: Spec) -> Result<Handle, spawn::SpawnError> {
+    let ahead = taken.lock().unwrap_or_else(PoisonError::into_inner).take();
+    match ahead {
+        Some(launched) => Ok(launched.attach(spec)),
+        None => spawn::spawn(spec),
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Command<'a> {
+    pub spare: Taken,
     pub command: &'a str,
     pub argv: Vec<String>,
     pub start: PathBuf,
@@ -109,7 +126,8 @@ pub(super) async fn foreground(
     call: Command<'_>,
     limit: Duration,
 ) -> Result<SimpleOutput, ToolError> {
-    let mut handle = spawn::spawn(call.spec(None)).map_err(|e| ToolError::Failed(e.to_string()))?;
+    let mut handle =
+        start(&call.spare, call.spec(None)).map_err(|e| ToolError::Failed(e.to_string()))?;
     // Dropping the handle (a cancelled turn) ends the command and everything it started.
     if !handle.wait_for_exit(limit).await {
         handle.terminate();
@@ -212,6 +230,7 @@ fn job(call: &Command<'_>, slot: &Slot, jobs: &Jobs) -> JobSpec {
     spec.cancel = Some(stop.clone());
     let (mode, signatures, failures) = (call.mode, call.denial_signatures, call.failure_signatures);
     let guard = Arc::clone(&call.guard);
+    let taken = Arc::clone(&call.spare);
     let source = |errors| {
         Box::new(Stream {
             slot: Arc::clone(slot),
@@ -224,7 +243,7 @@ fn job(call: &Command<'_>, slot: &Slot, jobs: &Jobs) -> JobSpec {
             let stop = stop.clone();
             Arc::new(move |_: Option<&str>| stop.cancel())
         };
-        let done: futures::future::BoxFuture<'static, JobOutcome> = match spawn::spawn(spec) {
+        let done: futures::future::BoxFuture<'static, JobOutcome> = match start(&taken, spec) {
             Ok(handle) => {
                 let exited = handle.exited();
                 lock(&into).handle = Some(handle);
