@@ -139,6 +139,13 @@ async fn a_spare_and_a_cold_shell_answer_alike() {
         "Write-Host out; [Console]::Error.WriteLine('err')",
     ];
     run(&warm, "echo prime").await;
+    let waiting = wait_spare(&warm).await;
+    let used = run(&warm, "echo \"pid=$PID\"").await;
+    assert!(
+        used.content.contains(&format!("pid={waiting}")),
+        "the spare was not used: {}",
+        used.content
+    );
     for command in commands {
         let spare = wait_spare(&warm).await;
         let (a, b) = (run(&cold, command).await, run(&warm, command).await);

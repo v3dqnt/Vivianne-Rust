@@ -33,6 +33,12 @@ const GRACE: Duration = Duration::from_secs(3);
 /// How long a new spare has to say it is ready.
 const WARM_LIMIT: Duration = Duration::from_secs(20);
 const READY: &str = "@@VIV-READY@@";
+/// The bootstrap's own exit codes when it ran nothing: no command arrived, or it could not be read or its folder set.
+pub(super) const NO_COMMAND: i32 = 90;
+pub(super) const NOT_SET_UP: i32 = 91;
+/// What the bootstrap exits with when the command ran and failed; it is reported as 1, as `powershell -Command` gives.
+/// A plain 1 from a spare is then a process that was stopped.
+pub(super) const FAILED: i32 = 101;
 
 /// The program a spare runs. It holds no user data. It runs a warm-up command, says it is ready on both streams, then
 /// reads three lines: the folder, the command (both base64) and `END`. Anything else, including the end of input, and
@@ -43,11 +49,11 @@ pub(super) fn bootstrap() -> String {
         "$global:__vok=$false; iex ('echo warm'+[char]10+';$global:__vok=$?')|Out-Default; \
          [Console]::Out.Write('{READY}'); [Console]::Out.Flush(); [Console]::Error.Write('{READY}'); [Console]::Error.Flush(); \
          $__a=[Console]::In.ReadLine(); $__b=[Console]::In.ReadLine(); $__c=[Console]::In.ReadLine(); \
-         if($__c -ne 'END'){{exit 2}}; \
-         $__u=[Text.Encoding]::UTF8; $__d=$__u.GetString([Convert]::FromBase64String($__a)); \
+         if($__c -ne 'END'){{exit {NO_COMMAND}}}; \
+         try{{ $__u=[Text.Encoding]::UTF8; $__d=$__u.GetString([Convert]::FromBase64String($__a)); \
          $__t=$__u.GetString([Convert]::FromBase64String($__b)); \
-         Set-Location -LiteralPath $__d; if(!$?){{exit 2}}; [Environment]::CurrentDirectory=$__d; \
-         $global:__vok=$false; iex ($__t+[char]10+';$global:__vok=$?')|Out-Default; if(!$global:__vok){{exit 1}}"
+         Set-Location -LiteralPath $__d -ErrorAction Stop; [Environment]::CurrentDirectory=$__d }}catch{{ exit {NOT_SET_UP} }}; \
+         $global:__vok=$false; iex ($__t+[char]10+';$global:__vok=$?')|Out-Default; if(!$global:__vok){{exit {FAILED}}}"
     )
 }
 
@@ -140,10 +146,78 @@ struct State {
 pub(super) enum Claim {
     /// Run the call cold.
     Cold,
-    /// The call has been handed over and is running.
+    /// A spare is set aside for the call. Nothing has been sent to it: that waits until the call is admitted.
+    Reserved(Box<Reserved>),
+}
+
+/// A spare held for one call, with what it will be sent. Dropped unused, it is retired.
+#[derive(Debug)]
+pub(super) struct Reserved {
+    launched: Option<Launched>,
+    permit: Option<Permit>,
+    payload: String,
+}
+
+/// What handing the call to its spare came to.
+pub(super) enum Sent {
+    /// The command is running in the spare.
     Running(Box<Launched>),
-    /// Part of the call was handed over and the process failed: it may have started, so it is not run again.
+    /// Nothing reached it, so nothing started: run the call cold.
+    Unused,
+    /// Part of the call reached it and then the process failed: it may have started, so it is not run again.
     Lost(String),
+}
+
+impl Reserved {
+    fn new(launched: Launched, permit: Permit, start: &Path, command: &str) -> Self {
+        let line = |text: &str| STANDARD.encode(text);
+        Self {
+            launched: Some(launched),
+            permit: Some(permit),
+            payload: format!(
+                "{}\n{}\nEND\n",
+                line(start.to_str().unwrap_or_default()),
+                line(command)
+            ),
+        }
+    }
+
+    /// Gives the spare its command and closes its input.
+    pub(super) async fn send(mut self) -> Sent {
+        let (Some(mut launched), permit) = (self.launched.take(), self.permit.take()) else {
+            return Sent::Unused;
+        };
+        drop(permit);
+        let Some(mut input) = launched.stdin.take().filter(|_| !launched.has_exited()) else {
+            return Sent::Unused;
+        };
+        let bytes = self.payload.as_bytes();
+        // Until a byte has gone nothing has started, so a spare that cannot take it is simply not used.
+        let Ok(n @ 1..) = input.write(bytes).await else {
+            return Sent::Unused;
+        };
+        let lost = |e: std::io::Error| {
+            Sent::Lost(format!(
+                "the shell stopped while the command was being handed to it ({e}); it may have started, and it was not run again. Check what it did before running it again"
+            ))
+        };
+        if let Err(e) = input.write_all(&bytes[n..]).await {
+            return lost(e);
+        }
+        if let Err(e) = input.flush().await {
+            return lost(e);
+        }
+        drop(input);
+        Sent::Running(Box::new(launched))
+    }
+}
+
+impl Drop for Reserved {
+    fn drop(&mut self) {
+        if let (Some(launched), Some(permit)) = (self.launched.take(), self.permit.take()) {
+            retire(launched, permit);
+        }
+    }
 }
 
 /// The spare of one shell: at most one, single-use.
@@ -176,6 +250,7 @@ fn eligible(command: &str, start: &Path) -> bool {
     !command.trim().is_empty()
         && !command.contains('\0')
         && start.to_str().is_some()
+        && start.is_dir()
         && !["return", "$input", "$myinvocation", "write-error"]
             .iter()
             .any(|word| low.contains(word))
@@ -246,7 +321,7 @@ impl SpareSlot {
             return Claim::Cold;
         };
         let Spare {
-            mut launched,
+            launched,
             key: started,
             permit,
             ..
@@ -255,35 +330,8 @@ impl SpareSlot {
             retire(launched, permit);
             return Claim::Cold;
         }
-        drop(permit);
-        let Some(mut input) = launched.stdin.take().filter(|_| !launched.has_exited()) else {
-            return Claim::Cold;
-        };
-        let line = |text: &str| STANDARD.encode(text);
-        let sent = format!(
-            "{}\n{}\nEND\n",
-            line(start.to_str().unwrap_or_default()),
-            line(command)
-        );
-        // Until a byte has gone nothing has started, so a spare that cannot take it is simply not used.
-        match input.write(sent.as_bytes()).await {
-            Ok(n @ 1..) => {
-                let lost = |e: std::io::Error| {
-                    Claim::Lost(format!(
-                        "the shell stopped while the command was being handed to it ({e}); it was not run again"
-                    ))
-                };
-                if let Err(e) = input.write_all(&sent.as_bytes()[n..]).await {
-                    return lost(e);
-                }
-                if let Err(e) = input.flush().await {
-                    return lost(e);
-                }
-                drop(input);
-                Claim::Running(Box::new(launched))
-            }
-            _ => Claim::Cold,
-        }
+        let spare = Reserved::new(launched, permit, start, command);
+        Claim::Reserved(Box::new(spare))
     }
 
     /// Starts the next spare in the background, unless there is one (or one is starting). It is put aside only if the
@@ -349,3 +397,7 @@ impl Drop for SpareSlot {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "spare_tests.rs"]
+mod tests;

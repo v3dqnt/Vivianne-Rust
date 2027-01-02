@@ -259,12 +259,9 @@ impl SimpleTool for Shell {
         if let Some(slot) = &self.spare
             && mode == standing
             && let Some(plan) = self.spare_plan(mode)
+            && let spare::Claim::Reserved(held) = slot.claim(&plan, &start, command).await
         {
-            match slot.claim(&plan, &start, command).await {
-                spare::Claim::Running(launched) => background::hold(&spare, *launched),
-                spare::Claim::Lost(why) => return Err(ToolError::Failed(why)),
-                spare::Claim::Cold => {}
-            }
+            background::hold(&spare, *held);
         }
         let call = background::Command {
             spare,

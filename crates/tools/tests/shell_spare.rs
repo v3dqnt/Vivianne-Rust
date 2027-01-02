@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex, MutexGuard};
 use vivianne_sandbox::policy::Mode;
 use vivianne_tools::confinement::Confinement;
-use vivianne_tools::jobs::Jobs;
+use vivianne_tools::jobs::{Jobs, Limits};
 use vivianne_tools::{Shell, Tool, ToolResult, Workspace};
 
 static SERIAL: Mutex<()> = Mutex::const_new(());
@@ -484,6 +484,11 @@ async fn a_dead_spare_runs_the_call_once_cold_and_one_killed_after_the_command_s
     };
     let (out, ()) = tokio::join!(call, killer);
     assert!(!out.content.starts_with("exit 0"), "{}", out.content);
+    assert!(
+        out.content.contains("partly run"),
+        "no warning: {}",
+        out.content
+    );
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert_eq!(
         std::fs::read_to_string(ws.join("killed.txt"))
@@ -535,4 +540,55 @@ async fn retiring_leaves_no_runner_temp_folder_an_idle_spare_goes_and_a_program_
     let waiting = shells.iter().filter(|s| s.spare_pid().is_some()).count();
     assert!((1..=4).contains(&waiting), "{waiting} spares");
     assert_eq!(Shell::new(Workspace::new(&scratch.ws())).spare_pid(), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_background_call_the_registry_refuses_has_not_run() {
+    let _turn = begin().await;
+    let scratch = Scratch::new();
+    let ws = scratch.ws();
+    let jobs = Jobs::new(Limits {
+        max_active_per_owner: 1,
+        ..Limits::default()
+    });
+    let shell = Shell::new(Workspace::new(&ws)).with_jobs(jobs).with_spare();
+    run(&shell, "echo first").await;
+    wait_spare(&shell).await;
+    let held = run_with(
+        &shell,
+        json!({"command": "Set-Content j.txt $PID; Start-Sleep 120", "run_in_background": true}),
+    )
+    .await;
+    assert!(
+        held.content.contains("started background job"),
+        "{}",
+        held.content
+    );
+    let spare = wait_spare(&shell).await;
+    let refused = run_with(
+        &shell,
+        json!({"command": "Add-Content ran.txt x", "run_in_background": true}),
+    )
+    .await;
+    assert!(
+        refused.is_error && refused.content.contains("limit"),
+        "{}",
+        refused.content
+    );
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(
+        !ws.join("ran.txt").exists(),
+        "the refused command ran in the spare"
+    );
+    assert!(
+        gone(spare).await,
+        "the spare set aside for the refused call was left running"
+    );
+    kill(
+        std::fs::read_to_string(ws.join("j.txt"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap(),
+    );
 }
