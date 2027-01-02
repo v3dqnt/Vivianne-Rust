@@ -44,7 +44,7 @@ pub fn message(store: &Store, pictures: Vec<Picture>) -> Option<Message> {
                 captions.push(picture.caption);
             }
             Err(e) => {
-                vivianne_core::debuglog::log("seen", format!("a picture was not kept: {e:?}"))
+                vivianne_core::debuglog::log("seen", format!("a picture was not kept: {e:?}"));
             }
         }
     }

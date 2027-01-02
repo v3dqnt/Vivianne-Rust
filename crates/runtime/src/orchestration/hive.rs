@@ -29,10 +29,9 @@ pub const MIN_TASKS: usize = 40;
 /// The most tasks one area may claim: a squad of 16, eight rounds over.
 const MOST_PER_AREA: usize = SQUAD * 8;
 
-/// An open hive: what it is for, and the areas its foremen own.
+/// An open hive: what it is for. (The area names are not kept: the queen starts the foremen from the tool reply.)
 struct Hive {
     goal: String,
-    areas: Vec<String>,
 }
 
 static HIVES: LazyLock<Mutex<HashMap<String, Hive>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -70,7 +69,6 @@ pub fn open(thread: &str, goal: &str, areas: &[(String, usize)]) -> Result<Strin
         thread.to_owned(),
         Hive {
             goal: goal.trim().to_owned(),
-            areas: areas.iter().map(|(a, _)| a.trim().to_owned()).collect(),
         },
     );
     Ok(format!(
@@ -219,11 +217,12 @@ pub fn squad_of(id: &str) -> Option<String> {
 }
 
 /// The `open_hive` tool: the only way into a hive.
+#[derive(Debug)]
 pub struct OpenHive;
 
 #[async_trait]
 impl Tool for OpenHive {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "open_hive"
     }
 

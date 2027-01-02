@@ -168,6 +168,7 @@ impl Entry {
 }
 
 /// What a run has done, for the checks.
+#[derive(Debug)]
 pub struct Facts<'a> {
     /// Each call's tool name, its arguments as JSON, and whether it failed.
     pub done: &'a [(String, String, bool)],
@@ -473,20 +474,20 @@ pub fn shared() -> Arc<Library> {
     }
     let dir = vivianne_ai::paths::viv_home_path(&["agent", "library"]);
     let mut extra = Vec::new();
-    if !cfg!(test) {
-        if let Ok(read) = std::fs::read_dir(&dir) {
-            let mut paths: Vec<_> = read
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.extension().is_some_and(|x| x == "json"))
-                .collect();
-            paths.sort();
-            for p in paths.into_iter().take(200) {
-                if std::fs::metadata(&p).is_ok_and(|m| m.len() <= 1 << 20) {
-                    if let Ok(text) = std::fs::read_to_string(&p) {
-                        extra.push((p.display().to_string(), text));
-                    }
-                }
+    if !cfg!(test)
+        && let Ok(read) = std::fs::read_dir(&dir)
+    {
+        let mut paths: Vec<_> = read
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .collect();
+        paths.sort();
+        for p in paths.into_iter().take(200) {
+            if std::fs::metadata(&p).is_ok_and(|m| m.len() <= 1 << 20)
+                && let Ok(text) = std::fs::read_to_string(&p)
+            {
+                extra.push((p.display().to_string(), text));
             }
         }
     }
@@ -593,7 +594,7 @@ mod tests {
         assert_eq!(erp[0].id, "erp-sap", "its words and weight put it first");
     }
 
-    fn call(name: &str, args: serde_json::Value, failed: bool) -> (String, String, bool) {
+    fn call(name: &str, args: &serde_json::Value, failed: bool) -> (String, String, bool) {
         (name.to_owned(), args.to_string(), failed)
     }
 
@@ -633,12 +634,12 @@ mod tests {
         let request = "fix the null pointer crash in the export";
         let edit = call(
             "edit",
-            serde_json::json!({"path": "src/export.rs", "new_string": "x\n".repeat(20)}),
+            &serde_json::json!({"path": "src/export.rs", "new_string": "x\n".repeat(20)}),
             false,
         );
         let test = call(
             "shell",
-            serde_json::json!({"command": "cargo test export"}),
+            &serde_json::json!({"command": "cargo test export"}),
             false,
         );
 
@@ -675,7 +676,7 @@ mod tests {
         // Three failures: the advisor; the debugger once the same test fails twice.
         let fail = call(
             "shell",
-            serde_json::json!({"command": "cargo test export"}),
+            &serde_json::json!({"command": "cargo test export"}),
             true,
         );
         let stuck = fired(
@@ -692,7 +693,7 @@ mod tests {
         let request = "fix the null pointer crash in the export";
         let done = [call(
             "edit",
-            serde_json::json!({"path": "src/export.rs", "new_string": "x"}),
+            &serde_json::json!({"path": "src/export.rs", "new_string": "x"}),
             false,
         )];
         let lib = Library::from_files(&[]);

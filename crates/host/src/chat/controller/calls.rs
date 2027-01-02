@@ -26,6 +26,7 @@ impl Chat {
     }
 
     /// After a rewind: the calls that followed the messages that are gone are set aside.
+    #[allow(clippy::unused_self)] // a method like its siblings, though the saved calls are keyed by thread
     pub(super) fn set_calls_aside(&self, state: &super::State) {
         let kept = state
             .items

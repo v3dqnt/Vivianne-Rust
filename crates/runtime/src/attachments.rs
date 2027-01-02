@@ -15,8 +15,11 @@ use vivianne_core::attachment::{AttachmentRef, FileRef, ImageRef};
 use vivianne_providers::ImagePart;
 
 /// Whether a model takes pictures, by provider id and model id.
+type SeesFn = dyn Fn(&str, &str) -> bool + Send + Sync;
+
+/// Whether a model takes pictures, by provider id and model id.
 #[derive(Clone)]
-pub struct Vision(Arc<dyn Fn(&str, &str) -> bool + Send + Sync>);
+pub struct Vision(Arc<SeesFn>);
 
 impl Vision {
     pub fn new(f: impl Fn(&str, &str) -> bool + Send + Sync + 'static) -> Self {

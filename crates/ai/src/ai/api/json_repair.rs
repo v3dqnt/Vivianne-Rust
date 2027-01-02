@@ -46,11 +46,10 @@ fn missing_closers(text: &str) -> Option<String> {
             '"' => in_string = true,
             '{' => open.push('}'),
             '[' => open.push(']'),
-            '}' | ']' => {
-                if open.pop() != Some(c) {
+            '}' | ']'
+                if open.pop() != Some(c) => {
                     return None;
                 }
-            }
             _ => {}
         }
     }

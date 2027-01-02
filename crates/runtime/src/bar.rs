@@ -45,6 +45,7 @@ impl Ask for BarAsk {
 }
 
 /// Serves the bar until its event channel closes.
+#[allow(clippy::needless_pass_by_value)] // the bar owns its surface and run for as long as it serves
 pub fn serve(surface: Arc<dyn Surface>, events: Receiver<Event>, run: Run) {
     let (msgs, inbox) = channel::<Msg>();
     let forward = msgs.clone();

@@ -121,10 +121,10 @@ where
         };
         let plan = plan(&failure);
         // The provider knows when it will answer again better than a guess does, sooner or later than it.
-        let delay = failure
-            .wait_said()
-            .map(|wait| wait.max(Duration::from_millis(200)))
-            .unwrap_or_else(|| plan.backoff.delay(attempt, random_spread()));
+        let delay = failure.wait_said().map_or_else(
+            || plan.backoff.delay(attempt, random_spread()),
+            |wait| wait.max(Duration::from_millis(200)),
+        );
         let out_of_time = started.elapsed() + delay > budget;
         if attempt > plan.retries || out_of_time {
             return Err(Stopped::Failed(failure));
@@ -154,7 +154,7 @@ mod tests {
         let run = |said: &'static str| async move {
             let (started, tries) = (Instant::now(), Cell::new(0));
             let policy = RetryPolicy {
-                budget: Duration::from_secs(60),
+                budget: Duration::from_mins(1),
                 ..RetryPolicy::default()
             };
             let ended = retry(
