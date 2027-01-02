@@ -11,6 +11,7 @@ use vivianne_tools::screen::{Eyes, Shot};
 
 /// A provider and model that can read pictures. `look` blocks, so call it from a thread that may block (not an async
 /// worker): it runs the request on `runtime`.
+#[allow(missing_debug_implementations)] // holds a `dyn Provider`, which has no Debug
 pub struct ProviderEyes {
     provider: Arc<dyn Provider>,
     model: String,

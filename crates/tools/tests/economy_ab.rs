@@ -2,6 +2,13 @@
 //! old way (what a model did before) and the new way. Each scenario counts the calls (turns, since a model reads
 //! every result before its next call) and the bytes it reads back; run with `--nocapture` for the table.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::cast_precision_loss,
+    clippy::format_push_string
+)]
+
 use serde_json::{Value, json};
 use vivianne_tools::Toolbox;
 

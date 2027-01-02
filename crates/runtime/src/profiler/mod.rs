@@ -464,6 +464,7 @@ pub fn by_rules(request: &str) -> (&'static Category, f64) {
     match best {
         // Two words agreeing is a sort; one is a guess.
         Some((c, hits)) => (c, if hits >= 2 { 0.8 } else { 0.55 }),
+        #[allow(clippy::expect_used)] // "general" is in the built-in list, a test checks it
         None => (category("general").expect("general is listed"), 0.5),
     }
 }
@@ -672,6 +673,7 @@ const COMMITTING: &str = r"git\s+(commit|push)|gh\s+pr\s+create";
 
 /// Whether a failed call only says it was rejected before running, a tool is missing, or there was nothing to run.
 fn lookup_failure(output: &str) -> bool {
+    #[allow(clippy::expect_used)] // a fixed pattern, checked by the tests
     static MISSING: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(
             r"(?i)^error: (invalid arguments:|unknown tool|justification must)|command not found|is not recognized as|CommandNotFoundException|no module named '?(ruff|flake8|pylint|pytest|mypy|pyflakes|pycodestyle)\b|could not find files for the given pattern|no tests ran|collected 0 items",
@@ -717,6 +719,7 @@ pub fn has_linter(root: &std::path::Path) -> bool {
 
 /// What the profiler knows about one run.
 #[derive(Debug)]
+#[allow(clippy::struct_excessive_bools)] // independent flags of one run
 pub struct Run {
     pub profile: Profile,
     request: String,
@@ -756,6 +759,7 @@ impl Run {
 
     /// The calls a step made and what came back.
     pub fn saw(&mut self, calls: &[ToolCall], results: &[Message]) {
+        #[allow(clippy::expect_used)] // a fixed pattern
         static COMMIT: std::sync::LazyLock<regex::Regex> =
             std::sync::LazyLock::new(|| regex::Regex::new(COMMITTING).expect("valid"));
         for call in calls {

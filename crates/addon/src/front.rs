@@ -46,7 +46,7 @@ pub fn show_window() -> bool {
             }
             let mut class = [0u16; 64];
             // SAFETY: the buffer is ours and its length is given.
-            let length = unsafe { GetClassNameW(window, &mut class) } as usize;
+            let length = usize::try_from(unsafe { GetClassNameW(window, &mut class) }).unwrap_or(0);
             let name = String::from_utf16_lossy(&class[..length.min(class.len())]);
             // The command bar is its own window and stays hidden until its shortcut; the input-method windows are
             // not ours to show. The main window is the one the drawing library made.
@@ -67,7 +67,7 @@ pub fn show_window() -> bool {
         let mut visible = false;
         // SAFETY: `each` only touches `visible` through the pointer for the length of this call.
         unsafe { EnumWindows(Some(each), LPARAM(&raw mut visible as isize)).ok() };
-        return visible;
+        visible
     }
     #[cfg(not(windows))]
     true

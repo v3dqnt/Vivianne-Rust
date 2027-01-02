@@ -11,7 +11,8 @@ fn without_network_takes_away_the_tools_that_reach_it() {
     assert!(before.iter().any(|n| n == "repo_clone"));
     toolbox.without_network();
     let after: Vec<String> = toolbox.definitions().into_iter().map(|d| d.name).collect();
-    for gone in ["repo_clone"] {
+    {
+        let gone = "repo_clone";
         assert!(!after.iter().any(|n| n == gone), "{gone} is still offered");
     }
     assert!(after.iter().any(|n| n == "read") && after.iter().any(|n| n == "grep"));

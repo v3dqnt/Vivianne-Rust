@@ -664,14 +664,14 @@ mod tests {
         };
         let (old, _p1) = add("old");
         *old.used.lock().unwrap() = std::time::Instant::now()
-            .checked_sub(Duration::from_secs(60))
+            .checked_sub(Duration::from_mins(1))
             .unwrap();
         let (busy, _p2) = add("busy");
         *busy.used.lock().unwrap() = *old.used.lock().unwrap();
         let (tx, _rx) = mpsc::unbounded_channel();
         *busy.sink.lock().unwrap() = Some(tx);
         let (_new, _p3) = add("new");
-        assert_eq!(retire(&conns, Duration::from_secs(3600), 5), 0);
+        assert_eq!(retire(&conns, Duration::from_hours(1), 5), 0);
         assert_eq!(retire(&conns, Duration::from_secs(30), 5), 1);
         assert!(
             !conns
@@ -680,7 +680,7 @@ mod tests {
                 .contains_key(&("old".to_owned(), "a".to_owned()))
         );
         assert_eq!(
-            retire(&conns, Duration::from_secs(3600), 0),
+            retire(&conns, Duration::from_hours(1), 0),
             1,
             "more than are kept"
         );

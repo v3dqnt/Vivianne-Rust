@@ -3,6 +3,14 @@
 
 // The code `napi` generates for each binding calls into Node's C interface.
 #![allow(unsafe_code)]
+// Every `#[napi]` export is called from JavaScript, so Rust sees it unused; the napi ABI hands arguments over by value,
+// returns `Result` for the wrapper, and keeps some methods on a class. These lints cannot be met without breaking that.
+#![allow(
+    dead_code,
+    clippy::needless_pass_by_value,
+    clippy::unnecessary_wraps,
+    clippy::unused_self
+)]
 
 mod app;
 mod automations;

@@ -19,6 +19,7 @@ fn usage(why: &str) -> ! {
     std::process::exit(2);
 }
 
+#[allow(clippy::too_many_lines)] // one flat match over the subcommands
 pub async fn apps(mut args: Vec<String>) -> Result<(), String> {
     let home = vivianne_ai::paths::viv_home()?;
     let Some(command) = (!args.is_empty()).then(|| args.remove(0)) else {
