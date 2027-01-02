@@ -46,6 +46,7 @@ pub mod realtime;
 mod review_answer;
 pub mod review_api;
 pub mod reviews;
+pub mod sandbox;
 #[cfg(feature = "sqlite")]
 mod schema;
 pub mod search;
