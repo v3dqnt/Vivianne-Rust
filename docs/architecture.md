@@ -55,6 +55,8 @@ Each phase is gated by `cargo fmt --check`, `cargo clippy -D warnings`, `cargo t
 
 ## The crate graph (R8.1)
 
+`bench/` (the speed check, `bash bench/run.sh`) is its own workspace outside this graph; nothing depends on it.
+
 This is the graph `scripts/check-boundaries.sh` enforces. An arrow means "may depend on".
 
 ```mermaid

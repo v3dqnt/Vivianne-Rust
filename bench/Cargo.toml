@@ -1,0 +1,20 @@
+[package]
+name = "vivianne-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Its own workspace: `cargo build`, `test` and CI at the repository root never build this.
+[workspace]
+
+[dependencies]
+vivianne-core = { path = "../crates/core" }
+vivianne-facts = { path = "../crates/facts" }
+vivianne-providers = { path = "../crates/providers" }
+vivianne-runtime = { path = "../crates/runtime" }
+vivianne-tools = { path = "../crates/tools" }
+tokio = { version = "1", features = ["full"] }
+serde_json = "1"
+async-trait = "0.1"
+futures = "0.3"
+rusqlite = { version = "0.32", features = ["bundled"] }
