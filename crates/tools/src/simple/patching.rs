@@ -82,6 +82,19 @@ pub(super) fn apply(
     Ok((work, made, account))
 }
 
+/// In a file whose line endings are all CRLF, the asked-for texts get CRLF too, so that an `old_string` written with
+/// LF is found and new lines keep the file's ending.
+pub(super) fn in_crlf(text: &str, pairs: &mut [(String, String)]) {
+    if !text.contains("\r\n") || text.replace("\r\n", "").contains('\n') {
+        return;
+    }
+    for (old, new) in pairs {
+        for side in [old, new] {
+            *side = side.replace("\r\n", "\n").replace('\n', "\r\n");
+        }
+    }
+}
+
 const SHOWN_LINES: usize = 8;
 
 /// The lines taken out and put in, each side cut short.
