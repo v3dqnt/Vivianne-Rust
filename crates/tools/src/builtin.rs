@@ -152,8 +152,19 @@ pub(crate) fn glob_to_regex(glob: &str) -> Result<regex::Regex, regex::Error> {
     const REGEX_META: &str = r".+()|[]{}^$\";
     let mut out = String::from("^");
     let mut chars = glob.chars().peekable();
+    // `{a,b}` is a choice; only when its brace is closed, else the brace is itself.
+    let mut open = 0usize;
     while let Some(c) = chars.next() {
         match c {
+            '{' if glob.contains('}') => {
+                open += 1;
+                out.push_str("(?:");
+            }
+            '}' if open > 0 => {
+                open -= 1;
+                out.push(')');
+            }
+            ',' if open > 0 => out.push('|'),
             '*' => {
                 if chars.peek() == Some(&'*') {
                     chars.next();
@@ -380,8 +391,7 @@ impl Tool for GlobTool {
                     .unwrap_or(file_path)
                     .to_string_lossy()
                     .replace('\\', "/");
-                let name = file_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                if matcher.is_match(&rel) || matcher.is_match(&name) {
+                if matcher.is_match(&rel) {
                     total += 1;
                     if found.len() < MAX_GLOB_RESULTS {
                         found.push(display_path(file_path, &base));

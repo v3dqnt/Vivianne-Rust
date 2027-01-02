@@ -222,7 +222,7 @@ async fn a_wrong_edit_is_fixed_without_reading_the_file_again() {
     // The model remembers the function with the wrong indentation.
     let wrong = "pub fn pack(bytes: &[u8]) -> Result<Vec<u8>, String> {\nzstd::bulk::compress(bytes, LEVEL).map_err(|e| e.to_string())";
     let right_new = "pub fn pack(bytes: &[u8]) -> Result<Vec<u8>, String> {\n    zstd::bulk::compress(bytes, LEVEL).map_err(|e| e.to_string())";
-    // Before: the edit fails with a bare "not found", so the file is read, then the edit is made.
+    // Before: the model reads the file again after the miss, then edits.
     let mut old = Run::classic(&dir);
     let miss = old
         .call(
@@ -254,7 +254,7 @@ async fn a_wrong_edit_is_fixed_without_reading_the_file_again() {
         hint.contains("different spacing") && hint.contains("zstd::bulk::compress"),
         "{hint}"
     );
-    assert_eq!(miss, "`old_string` not found");
+    assert!(miss.contains("zstd::bulk::compress"), "{miss}");
     assert_eq!(old.cost.calls, 3);
     assert_eq!(new.cost.calls, 2);
 }

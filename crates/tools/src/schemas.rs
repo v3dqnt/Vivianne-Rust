@@ -70,7 +70,7 @@ pub fn definitions() -> Vec<serde_json::Value> {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "pattern": { "type": "string", "description": "Glob pattern (supports * and ?)" },
+                    "pattern": { "type": "string", "description": "Glob pattern, matched against the path under `path`: * and ? stay in one folder (so '*.rs' is only the top level), ** crosses folders, {a,b} is a choice" },
                     "path": { "type": "string", "description": "Directory to search in" }
                 },
                 "required": ["pattern"]

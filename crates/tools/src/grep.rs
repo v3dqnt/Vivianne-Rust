@@ -13,6 +13,8 @@ use crate::builtin::{
 
 /// The most lines shown around a match.
 const MAX_CONTEXT: usize = 5;
+/// Bigger binary files are not read to look for the pattern.
+const MAX_SKIPPED_READ: u64 = 20_000_000;
 
 #[derive(Debug)]
 pub struct GrepTool {
@@ -93,6 +95,8 @@ struct Found {
     /// The matching lines that are in `lines`.
     shown: usize,
     bytes: usize,
+    /// Binary or non-UTF-8 files that hold the pattern: not searched line by line, but not silently dropped.
+    skipped: Vec<String>,
 }
 
 impl Found {
@@ -182,6 +186,20 @@ impl Tool for GrepTool {
                          not exhaustive. Narrow `path` and retry to search the rest of the tree.]"
                     ));
                 }
+                if !found.skipped.is_empty() {
+                    let list: Vec<&str> =
+                        found.skipped.iter().take(10).map(String::as_str).collect();
+                    lines.push(format!(
+                        "[skipped {} binary or non-UTF-8 file(s) that contain the pattern: {}{}]",
+                        found.skipped.len(),
+                        list.join(", "),
+                        if found.skipped.len() > list.len() {
+                            ", …"
+                        } else {
+                            ""
+                        }
+                    ));
+                }
                 if lines.is_empty() {
                     lines.push(nothing);
                 }
@@ -212,10 +230,15 @@ fn grep_one_file(
     if !options.wants(&shown_path) {
         return;
     }
-    // A binary file (a zero byte near the start, or bytes that are not UTF-8) is skipped.
+    // A binary file (a zero byte near the start, or bytes that are not UTF-8) is not listed line by line; it is named.
     let Ok(crate::read_text::Scan::Text { lines: owned, .. }) =
         crate::read_text::scan(path, 0, None, usize::MAX)
     else {
+        let small = path.metadata().is_ok_and(|m| m.len() <= MAX_SKIPPED_READ);
+        if small && std::fs::read(path).is_ok_and(|b| regex.is_match(&String::from_utf8_lossy(&b)))
+        {
+            found.skipped.push(shown_path);
+        }
         return;
     };
     let lines: Vec<&str> = owned.iter().map(String::as_str).collect();

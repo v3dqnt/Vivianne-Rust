@@ -642,7 +642,7 @@ impl SimpleTool for EditFile {
         let path = self.0.resolve(string_arg(args, "path")?)?;
         // Judged from the project down: the project itself may sit under a folder of one of these names.
         writable(&self.1, path.strip_prefix(self.0.root()).unwrap_or(&path))?;
-        let pairs = patching::pairs_of(args)?;
+        let mut pairs = patching::pairs_of(args)?;
         for (old, new) in &pairs {
             no_marker(old)?;
             no_marker(new)?;
@@ -651,11 +651,12 @@ impl SimpleTool for EditFile {
         crate::files::guard::check_fresh(&path, &self.0.display(&path))
             .map_err(ToolError::Failed)?;
         let text = tokio::fs::read_to_string(&path).await.map_err(failed)?;
+        patching::in_crlf(&text, &mut pairs);
         let (edited, made, account) = patching::apply(
             &text,
             &pairs,
             args["replace_all"].as_bool().unwrap_or(false),
-            self.3.is_on(),
+            true,
         )?;
         let summary = format!(
             "edited {}: {made} replacement(s)\n{account}",
