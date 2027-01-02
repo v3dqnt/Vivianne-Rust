@@ -59,6 +59,7 @@ pub(super) fn bootstrap() -> String {
 
 /// What a spare would be started as now: the bootstrap's argv under `mode` (which carries the runner, the writable
 /// folders and the mode), and the project folder.
+#[derive(Clone, Debug)]
 pub(super) struct Plan {
     pub mode: Mode,
     pub argv: Vec<String>,
@@ -156,6 +157,16 @@ pub(super) struct Reserved {
     launched: Option<Launched>,
     permit: Option<Permit>,
     payload: String,
+    /// What it must still be right for when the command is sent, which is later than when it was set aside.
+    recheck: Option<Recheck>,
+}
+
+#[derive(Debug)]
+struct Recheck {
+    key: Key,
+    plan: Plan,
+    standing: Confinement,
+    gap: Duration,
 }
 
 /// What handing the call to its spare came to.
@@ -179,11 +190,27 @@ impl Reserved {
                 line(start.to_str().unwrap_or_default()),
                 line(command)
             ),
+            recheck: None,
         }
+    }
+
+    /// Whether the sandbox it was started under is still the one the call would get. The call may have waited to be
+    /// admitted since, and a protected folder may have appeared or the mode been switched meanwhile.
+    async fn still_right(&self) -> bool {
+        let Some(check) = &self.recheck else {
+            return true;
+        };
+        if !check.gap.is_zero() {
+            tokio::time::sleep(check.gap).await;
+        }
+        check.standing.get() == check.plan.mode && Key::of(&check.plan).as_ref() == Some(&check.key)
     }
 
     /// Gives the spare its command and closes its input.
     pub(super) async fn send(mut self) -> Sent {
+        if !self.still_right().await {
+            return Sent::Unused;
+        }
         let (Some(mut launched), permit) = (self.launched.take(), self.permit.take()) else {
             return Sent::Unused;
         };
@@ -193,19 +220,28 @@ impl Reserved {
         };
         let bytes = self.payload.as_bytes();
         // Until a byte has gone nothing has started, so a spare that cannot take it is simply not used.
-        let Ok(n @ 1..) = input.write(bytes).await else {
-            return Sent::Unused;
-        };
-        let lost = |e: std::io::Error| {
+        let lost = |e: &dyn std::fmt::Display| {
             Sent::Lost(format!(
                 "the shell stopped while the command was being handed to it ({e}); it may have started, and it was not run again. Check what it did before running it again"
             ))
         };
+        let n = match input.write(bytes).await {
+            Ok(n @ 1..) => n,
+            Ok(0) => return Sent::Unused,
+            // An error may come after bytes went: only a process known to be gone certainly got none.
+            Err(e) if launched.has_exited() => {
+                return {
+                    let _ = e;
+                    Sent::Unused
+                };
+            }
+            Err(e) => return lost(&e),
+        };
         if let Err(e) = input.write_all(&bytes[n..]).await {
-            return lost(e);
+            return lost(&e);
         }
         if let Err(e) = input.flush().await {
-            return lost(e);
+            return lost(&e);
         }
         drop(input);
         Sent::Running(Box::new(launched))
@@ -225,6 +261,7 @@ impl Drop for Reserved {
 pub(super) struct SpareSlot {
     state: Arc<Mutex<State>>,
     idle: Duration,
+    gap: Duration,
 }
 
 fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
@@ -298,7 +335,14 @@ impl SpareSlot {
         Self {
             state: Arc::default(),
             idle,
+            gap: Duration::ZERO,
         }
+    }
+
+    /// Waits this long between setting a spare aside and sending to it (for tests that change things in between).
+    pub(super) fn with_gap(mut self, gap: Duration) -> Self {
+        self.gap = gap;
+        self
     }
 
     /// The process id of the spare that is waiting, if one is.
@@ -310,7 +354,13 @@ impl SpareSlot {
     }
 
     /// Hands `command` to the waiting spare if it was started under exactly the sandbox `plan` now asks for.
-    pub(super) async fn claim(&self, plan: &Plan, start: &Path, command: &str) -> Claim {
+    pub(super) async fn claim(
+        &self,
+        plan: &Plan,
+        start: &Path,
+        command: &str,
+        standing: &Confinement,
+    ) -> Claim {
         if !eligible(command, start) {
             return Claim::Cold;
         }
@@ -330,7 +380,13 @@ impl SpareSlot {
             retire(launched, permit);
             return Claim::Cold;
         }
-        let spare = Reserved::new(launched, permit, start, command);
+        let mut spare = Reserved::new(launched, permit, start, command);
+        spare.recheck = Some(Recheck {
+            key,
+            plan: plan.clone(),
+            standing: standing.clone(),
+            gap: self.gap,
+        });
         Claim::Reserved(Box::new(spare))
     }
 

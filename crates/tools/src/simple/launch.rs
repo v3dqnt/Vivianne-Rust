@@ -61,6 +61,14 @@ impl Shell {
         self
     }
 
+    /// Waits `gap` between setting a spare aside and sending it the command (for tests).
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_spare_gap(mut self, gap: Duration) -> Self {
+        self.spare = self.spare.map(|slot| slot.with_gap(gap));
+        self
+    }
+
     /// The process id of the spare that is waiting, if one is.
     #[must_use]
     pub fn spare_pid(&self) -> Option<u32> {

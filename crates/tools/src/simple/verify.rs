@@ -66,17 +66,52 @@ pub(super) async fn run(shell: Option<&Shell>, root: &Path, args: &Value) -> Opt
     }
 }
 
-/// `PASS` and what the run said in a line, or `FAIL (exit N)` with its error lines and the source they name.
-fn summary(root: &Path, code: Option<i32>, body: &str) -> String {
-    if code == Some(0) {
-        return format!("PASS\n{}", compact::compact(body, true, RESULT_BYTES));
+/// The lines at the end of a result that the tool added itself (a sandbox denial, something moved aside, a warning
+/// about the shell), apart from the command's own output. They are not for shortening.
+fn split_notes(body: &str) -> (&str, &str) {
+    let mut start = body.len();
+    for line in body.split_inclusive('\n').rev() {
+        let text = line.trim();
+        let ours = text.starts_with("[sandbox:")
+            || text.starts_with("[the command ")
+            || text.starts_with("[the shell ");
+        if !(text.is_empty() || ours && text.ends_with(']')) {
+            break;
+        }
+        start -= line.len();
     }
-    let shown = compact::compact(body, false, RESULT_BYTES);
+    let (body, notes) = body.split_at(start);
+    (body, notes.trim())
+}
+
+/// `PASS` and what the run said in a line, or `FAIL (exit N)` with its error lines and the source they name. What the
+/// tool itself added at the end stays whole, and is never counted as output that was fine.
+fn summary(root: &Path, code: Option<i32>, body: &str) -> String {
+    let (body, notes) = split_notes(body);
+    let notes = if notes.is_empty() {
+        String::new()
+    } else {
+        format!("\n{notes}")
+    };
+    let said = !notes.is_empty() && body.trim().is_empty();
+    if code == Some(0) {
+        let shown = if said {
+            String::new()
+        } else {
+            format!("\n{}", compact::compact(body, true, RESULT_BYTES))
+        };
+        return format!("PASS{shown}{notes}");
+    }
+    let shown = if said {
+        String::new()
+    } else {
+        format!("\n{}", compact::compact(body, false, RESULT_BYTES))
+    };
     let code = code.map_or_else(|| "no exit code".to_owned(), |c| format!("exit {c}"));
     let source = hydrate::block(root, body, SOURCE_BYTES)
         .map(|b| format!("\n{b}"))
         .unwrap_or_default();
-    format!("FAIL ({code})\n{shown}{source}")
+    format!("FAIL ({code}){shown}{source}{notes}")
 }
 
 /// `shell`'s own result as `compact` asks for it. A command that moved to the background, or timed out, is as it was.
