@@ -19,6 +19,8 @@ pub enum Backend {
     Seatbelt,
     /// Writes and deletes only; reads and the network stay open.
     WindowsAcl,
+    /// A throwaway container from the image `VIV_SANDBOX_IMAGE` names (`container.rs`).
+    Container,
 }
 
 /// A command rewritten to run confined.
@@ -35,7 +37,7 @@ pub struct Confined {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConfineError {
     #[error(
-        "sandbox mode \"{0}\" is requested but no sandbox backend is usable on this host; refusing to run the command unconfined. Install bubblewrap (Linux) or check sandbox-exec (macOS); on Windows this program cannot act as the runner. Otherwise choose danger-full-access."
+        "sandbox mode \"{0}\" is requested but no sandbox backend is usable on this host; refusing to run the command unconfined. Install bubblewrap (Linux) or check sandbox-exec (macOS); on Windows this program cannot act as the runner. Or start Kiri, Docker or Podman and set VIV_SANDBOX_IMAGE to an image that holds your tools. Otherwise choose danger-full-access."
     )]
     Unavailable(&'static str),
     #[error("{0}")]
@@ -156,6 +158,16 @@ pub fn confine_with(
     if policy.mode == Mode::DangerFullAccess {
         return Err(ConfineError::NotConfinedMode);
     }
+    if backend == Backend::Container {
+        let image =
+            crate::container::image().ok_or(ConfineError::Unavailable(policy.mode.as_str()))?;
+        return Ok(Confined {
+            argv: crate::container::confine(argv, policy, &image)?,
+            enforcement: Enforcement::Full,
+            denial_signatures: crate::container::DENIAL_SIGNATURES,
+            failure_signatures: crate::container::FAILURE_SIGNATURES,
+        });
+    }
     if backend == Backend::WindowsAcl {
         let helper =
             crate::runner::helper().ok_or(ConfineError::Unavailable(policy.mode.as_str()))?;
@@ -173,7 +185,9 @@ pub fn confine_with(
             &["read-only file system"],
             &["bwrap: "],
         ),
-        Backend::WindowsAcl => return Err(ConfineError::Unavailable(policy.mode.as_str())),
+        Backend::WindowsAcl | Backend::Container => {
+            return Err(ConfineError::Unavailable(policy.mode.as_str()));
+        }
         Backend::Seatbelt => (
             "sandbox-exec",
             seatbelt_args(policy)?,
@@ -221,6 +235,10 @@ fn windows_acl(
 /// The backend this machine can use: the platform's runner, once it has actually run a trivial command confined.
 #[must_use]
 pub fn usable_backend() -> Option<Backend> {
+    // A person who named an image asked for containers; it wins over the native backend when an engine answers.
+    if crate::container::usable().is_some() {
+        return Some(Backend::Container);
+    }
     if cfg!(windows) {
         // Nothing to probe: a runner that cannot confine says so and runs nothing.
         return crate::runner::helper().map(|_| Backend::WindowsAcl);

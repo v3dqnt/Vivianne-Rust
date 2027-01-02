@@ -1027,6 +1027,10 @@ pub async fn wait_for_state(app: &Events) -> Arc<AuthState> {
         if let Some(state) = app.try_state::<Arc<AuthState>>() {
             return (*state).clone();
         }
+        // The app registers the store once for the whole program; a caller with another handle gets that one.
+        if let Some(state) = global() {
+            return state;
+        }
         tokio::time::sleep(POLL).await;
     }
     panic!("AuthState was still not registered 15s after startup — setup failed before app.manage(auth_state)");

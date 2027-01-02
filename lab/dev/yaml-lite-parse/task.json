@@ -1,0 +1,5 @@
+{
+  "request": "parse(text) in yamllite.py should read a flat document of key: value lines into a dict, with YAML's typing for simple scalars: true and false become bools, null or an empty value becomes None, and plain integers become ints. Quoted values lose their quotes and are not typed. A # that starts a comment (after whitespace, or at the start of the value) is dropped, but a # inside quotes or glued to a word such as b#c is data, and values may contain colons such as URLs.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

@@ -1,0 +1,5 @@
+{
+  "request": "Coupon totals on the cart come out wrong when more than one code is used. Percent codes should always be worked out from the pre-discount subtotal, so adding a fixed code must not change what a percent code is based on, and the total should be the same whichever order the codes are listed in. Percent discounts should round half up to the nearest cent (10% of 10.05 is 1.01, not 1.00). Minimum spend should be measured against the pre-discount subtotal too.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

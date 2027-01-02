@@ -6,7 +6,7 @@ use serde_json::Value;
 use vivianne_tools::git::time;
 
 use super::github::{Listing, call, hit_cap, n, s, under};
-use super::logs::{load_repos, log_tail, parse_repo, save_repos};
+use super::logs::{change_repos, load_repos, log_tail, parse_repo};
 
 /// Runs asked for in one page.
 const PER_PAGE: usize = 60;
@@ -20,18 +20,18 @@ pub fn watched(root: &str) -> Vec<String> {
 /// Adds `owner/repo`, from what was typed or pasted, and gives it.
 pub fn watch(root: &str, typed: &str) -> Result<String, String> {
     let repo = parse_repo(typed).ok_or("Type it as owner/repo.")?;
-    let mut all = load_repos(root);
-    if !all.contains(&repo) {
-        all.push(repo.clone());
-        save_repos(root, &all);
-    }
+    change_repos(root, |all| {
+        if !all.contains(&repo) {
+            all.push(repo.clone());
+        }
+    })?;
     Ok(repo)
 }
 
-pub fn unwatch(root: &str, repo: &str) {
-    let mut all = load_repos(root);
-    all.retain(|r| r != repo);
-    save_repos(root, &all);
+/// # Errors
+/// The list cannot be read or written.
+pub fn unwatch(root: &str, repo: &str) -> Result<(), String> {
+    change_repos(root, |all| all.retain(|r| r != repo))
 }
 
 /// `path` for the repository shown: `None` is the project's own. Only an `owner/repo` is taken.

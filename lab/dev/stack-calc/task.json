@@ -1,0 +1,5 @@
+{
+  "request": "evaluate in calc.py is a small arithmetic evaluator for strings like '2+3*4' or '(2+3)*4' using + - * / ^ and parentheses. It gets several cases wrong: ^ should be right-associative, unary minus is not supported, and precedence should follow normal math conventions. Fix it so those work, and so that division by zero and malformed input raise ValueError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

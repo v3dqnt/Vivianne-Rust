@@ -5,6 +5,7 @@ import { Thought } from './Thought'
 import type { ThreadState, ThreadStore } from './store'
 import { Approval, Notice } from './Notices'
 import { Asking } from './Asking'
+import { CallCard } from './CallCard'
 import { PlanCard } from './PlanCard'
 import { Tool } from './Tool'
 
@@ -32,6 +33,8 @@ export function Entry({ item, index, revealed, cards, plan, flipped, live, store
     case 'tool':
       if (item.value.name === 'present_plan') return <PlanCard tool={item.value} waiting={plan} store={store} />
       return <Tool tool={item.value} flipped={flipped.includes(`tool-${item.value.id}`)} store={store} />
+    case 'call':
+      return <CallCard call={item.value} />
     case 'approval':
       return <Approval {...item.value} store={store} />
     case 'question':

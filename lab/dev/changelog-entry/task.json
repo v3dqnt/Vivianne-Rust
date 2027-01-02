@@ -1,0 +1,5 @@
+{
+  "request": "Add a CHANGELOG.md entry for version 1.4.0, dated 2026-12-01, in the file's existing format, with the line \"Added: export to CSV\".",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

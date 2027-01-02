@@ -29,12 +29,23 @@ export async function mount(node: ReactNode, width = 1100, height = 800, window_
    * window size holds only when it runs alone: in a whole run the first window made fixes it for all. */
   const reveal = async (testId: string) => {
     await until(() => there(testId))
+    const painted = () => window.getByTestId(testId).bounds().catch(() => null)
+    // A block of a virtual list that is out of sight is in the tree but has no place yet: scroll down, then up, until it has.
+    const { width: across, height } = renderer.getWindowSize()
+    let first = await painted()
+    for (const by of [-height / 2, height / 2]) {
+      for (let tries = 0; !first && tries < 60; tries++) {
+        renderer.nativeSimulateScrollWheel(across / 2, height / 2, 0, by)
+        renderer.flush()
+        await Bun.sleep(5)
+        first = await painted()
+      }
+    }
     const middle = async () => {
       const box = await window.getByTestId(testId).bounds()
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     }
     const at = await middle()
-    const { height } = renderer.getWindowSize()
     if (at.y >= 0 && at.y <= height) return at
     renderer.nativeSimulateScrollWheel(at.x, height / 2, 0, height / 2 - at.y)
     renderer.flush()

@@ -58,6 +58,9 @@ pub enum AgentEvent {
     /// The older part of the conversation was condensed into a summary to make room, from `before` tokens to
     /// `after`.
     Compacted { before: u32, after: u32 },
+    /// The agent was told something by its own checks (the profiler's guidance and quality checks, the watch, the
+    /// keeper). It is already in the history as a reminder; this is so a surface can show it.
+    Nudge { from: String, text: String },
     /// The step ceiling was hit before the model finished.
     StepLimit,
     /// The run was stopped by the user.

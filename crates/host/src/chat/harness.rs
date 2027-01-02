@@ -37,8 +37,9 @@ impl HarnessTurn {
         let (acp_tx, mut acp_rx) = mpsc::unbounded_channel();
         let prompt = prompt_of(self.known.as_deref(), &self.text);
         // The agent gets Vivianne's own tools, and the MCP servers the user has added, beside its own.
-        let servers = super::own_tools::specs().await;
-        let own = super::own_tools::for_turn(std::path::Path::new(&self.cwd), self.plan_mode);
+        let (servers, kept) = super::own_tools::servers().await;
+        let own =
+            super::own_tools::for_turn(std::path::Path::new(&self.cwd), self.plan_mode, &kept);
         let request = TurnRequest {
             prompt: &prompt,
             earlier: &self.earlier,

@@ -19,13 +19,17 @@ import type { DevCalls } from './DevServerControl'
 import type { Session } from './session'
 import { SettingsDialog } from '../settings/Settings'
 import { Sidebar, SIDEBAR_WIDTH } from './Sidebar'
+import { Rail } from './Rail'
+import { RAIL_WIDTH } from './width'
 import { TitleStrip } from './TitleStrip'
 import { UnderTerminal } from './UnderTerminal'
 import { useMembers } from './useMembers'
 import { useShell } from './useShell'
 import { useShortcuts } from './useShortcuts'
 import { fill } from '../../ui/layout'
-import { Drawer, PageFade } from '../../ui/motion'
+import { Fold, PageFade } from '../../ui/motion'
+import { Onboarding } from '../onboarding/Onboarding'
+import type { OnboardingCalls } from '../onboarding/calls'
 
 interface Props {
   session: Session
@@ -41,6 +45,8 @@ interface Props {
   shared?: ExploreCalls
   /** The other machines and their threads, for the sidebar. */
   remote?: () => Machine[]
+  /** The first-run walk-through, shown in place of the window until it is over. Without it, never. */
+  onboarding?: { calls: OnboardingCalls; folder: string }
 }
 
 function Window({ session, at, pickFolder, pickPicture, shared, remote, devServer = bridgeDevServer, openAddress = bridgeOpenAddress }: Props) {
@@ -95,14 +101,22 @@ function Window({ session, at, pickFolder, pickPicture, shared, remote, devServe
   )
   const settingsOpen = inSettings && !!folder
   const closeSettings = () => setInSettings(false)
-  const side = <Drawer open={sidebarOpen} width={SIDEBAR_WIDTH}><Sidebar remote={remote} shell={shell} onLeft={onLeft} onCollapse={toggleSidebar} onSettings={() => setInSettings(true)} members={members} pickPicture={picture} pickFolder={pick} /></Drawer>
+  const side = (
+    <Fold
+      open={sidebarOpen}
+      width={SIDEBAR_WIDTH}
+      narrow={shell.sidebar ? RAIL_WIDTH : 0}
+      wide={<Sidebar remote={remote} shell={shell} onLeft={onLeft} onCollapse={toggleSidebar} onSettings={() => setInSettings(true)} members={members} pickPicture={picture} pickFolder={pick} />}
+      rail={<Rail shell={shell} onLeft={onLeft} onExpand={toggleSidebar} onSettings={() => setInSettings(true)} pickFolder={pick} />}
+    />
+  )
   return (
     <MessageBoxContext.Provider value={message}>
     <Surface>
       {onLeft && side}
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, height: '100%' }}>
         <>
-        <TitleStrip shell={shell} lights={framed && !(!onLeft && sidebarOpen && !!shell.sidebar)} sidebarOpen={sidebarOpen} onSidebar={toggleSidebar} terminalOpen={terminalOpen} onTerminal={toggleTerminal} devServer={devServer} openAddress={openAddress} />
+        <TitleStrip shell={shell} lights={framed && !(!onLeft && sidebarOpen && !!shell.sidebar)} sidebarOpen={sidebarOpen || !!shell.sidebar} onSidebar={toggleSidebar} terminalOpen={terminalOpen} onTerminal={toggleTerminal} devServer={devServer} openAddress={openAddress} />
         {shell.problem && (
           <div role="alert" aria-label={shell.problem} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, margin: 8, padding: 8, borderRadius: radius.control, backgroundColor: colors.surface1 }}>
             <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
@@ -115,7 +129,7 @@ function Window({ session, at, pickFolder, pickPicture, shared, remote, devServe
           <Body shell={shell} shared={shared} onSettings={() => setInSettings(true)} />
         </PageFade>
         </>
-        {terminalOpen && folder && <UnderTerminal folder={folder} open={shells.open} beside={sidebarOpen ? SIDEBAR_WIDTH : 0} onClose={closeTerminal} />}
+        {terminalOpen && folder && <UnderTerminal folder={folder} open={shells.open} beside={sidebarOpen ? SIDEBAR_WIDTH : RAIL_WIDTH} onClose={closeTerminal} />}
       </div>
       {!onLeft && side}
       {settingsOpen && <SettingsDialog folder={folder} onClose={closeSettings} />}
@@ -130,9 +144,17 @@ function pageKey(page: Page): string {
 }
 
 export function App(props: Props) {
+  const { onboarding } = props
+  const [walking, setWalking] = useState(() => !!onboarding && !onboarding.calls.done())
   return (
     <ThemeProvider>
-      <Window {...props} />
+      {walking && onboarding ? (
+        <Surface>
+          <Onboarding calls={onboarding.calls} folder={onboarding.folder} shared={props.shared} browse={props.openAddress ?? bridgeOpenAddress} onDone={() => setWalking(false)} />
+        </Surface>
+      ) : (
+        <Window {...props} />
+      )}
     </ThemeProvider>
   )
 }

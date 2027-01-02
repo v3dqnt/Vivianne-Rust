@@ -69,6 +69,37 @@ export function PageFade({ page, style, children }: { page: string; style?: Styl
 }
 
 /**
+ * A panel at the window's edge that folds between a wide face and a narrow one. The width slides and the face coming
+ * in fades up, keeping its own width and clipped, so it is not laid out again on each frame. The face going out is
+ * gone at once: two of every button would share the place, and a press could land on the one that is leaving.
+ */
+export function Fold({ open, width, narrow, wide, rail }: { open: boolean; width: number; narrow: number; wide: ReactNode; rail: ReactNode }) {
+  const takes = useLook().reducedMotion ? 0 : 0.26
+  const first = useRef(true)
+  useEffect(() => {
+    first.current = false
+  }, [])
+  return (
+    <motion.div
+      initial={false}
+      animate={{ width: open ? width : narrow }}
+      transition={{ duration: takes, ease: EASE_DRAWER }}
+      style={{ display: 'flex', flexDirection: 'row', flexShrink: 0, height: '100%', width: open ? width : narrow, overflow: 'hidden' }}
+    >
+      <motion.div
+        key={open ? 'wide' : 'rail'}
+        initial={first.current ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: takes, ease: EASE_OUT }}
+        style={{ display: 'flex', flexDirection: 'row', flexShrink: 0, height: '100%', width: open ? width : narrow }}
+      >
+        {open ? wide : rail}
+      </motion.div>
+    </motion.div>
+  )
+}
+
+/**
  * A panel at the window's edge that slides open and shut by its width. What is inside keeps its own width and is
  * clipped, so it is not laid out again on each frame. It is taken away once the slide's time is up: a timer, not the
  * renderer's word that the slide ended, so it goes even where no frames are drawn.

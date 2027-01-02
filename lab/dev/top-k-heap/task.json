@@ -1,0 +1,5 @@
+{
+  "request": "top_k(items, k, key=None) in topk.py should return the k largest items, largest first, with tied items in their original order, the same way heapq.nlargest(k, items, key=key) does. It must accept any iterable, including a generator, and it must skip items whose key is None. A k of zero or less gives an empty list. Right now k=0 returns everything and tied items come out reversed.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

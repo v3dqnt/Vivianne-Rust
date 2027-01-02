@@ -32,3 +32,4 @@ Controls and the look, shared by every screen. Colours come from Rust (`DESIGN.m
 | `spinner.tsx` | the busy mark |
 | `motion.tsx` | what moves as it appears, how far and for how long |
 | `loader.tsx` | the loading marks: the pixel-grid wave, a breathing label, running and spent times |
+| `shards.tsx` | glass shards for the chat's working mark, after the site's liquid-chrome hero: sharp metal facets that flow, four metals, one motion per state (thinking, running, writing, waiting); `shards.shots.test.tsx` draws them for review |

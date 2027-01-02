@@ -1,0 +1,5 @@
+{
+  "request": "encrypt and decrypt in cipher.py are supposed to implement a Caesar cipher but are wrong. Letters should shift within their own case, everything else (digits, punctuation, non-ASCII characters) should pass through untouched, shifts can be any integer, and decrypt should exactly undo encrypt for the same shift.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

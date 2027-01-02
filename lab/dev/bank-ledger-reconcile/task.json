@@ -1,0 +1,5 @@
+{
+  "request": "Bank reconciliation is flagging too many lines as unmatched, and sometimes it pairs one ledger entry with two bank lines. Statement amounts like (40.00) for a debit, or 1,234.50 with a thousands separator, either blow up or fail to match, and the ledger should read those the same way as the bank does. Once a ledger entry has been matched, it should not be available to match another bank line, while plain amounts and simple one-to-one matches keep working as they do now.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

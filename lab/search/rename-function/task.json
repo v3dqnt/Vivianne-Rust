@@ -1,0 +1,5 @@
+{
+  "request": "Rename calc_area to area everywhere in this project. Nothing should still be called calc_area.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

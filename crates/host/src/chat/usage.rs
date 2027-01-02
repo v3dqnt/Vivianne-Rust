@@ -35,6 +35,12 @@ pub fn line(usage: &DayUsage, agent: bool) -> Option<String> {
     Some(format!("this thread: {}", parts.join(" · ")))
 }
 
+/// "context 45.0K of 200.0K (22%)", as a coding agent reports it: only it knows what it holds.
+pub fn context(used: u64, size: u64) -> String {
+    let share = used.min(size) * 100 / size.max(1);
+    format!("context {} of {} ({share}%)", tokens(used), tokens(size))
+}
+
 fn tokens(n: u64) -> String {
     if n >= 1_000_000 {
         format!("{:.1}M", n as f64 / 1e6)
@@ -66,6 +72,12 @@ mod tests {
             has_unknown_cost: unknown,
             ..DayUsage::default()
         }
+    }
+
+    #[test]
+    fn how_full_an_agents_context_is_reads_as_a_share() {
+        assert_eq!(context(45_000, 200_000), "context 45.0K of 200.0K (22%)");
+        assert_eq!(context(300, 200), "context 300 of 200 (100%)");
     }
 
     #[test]

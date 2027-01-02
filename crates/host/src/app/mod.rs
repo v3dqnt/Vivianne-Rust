@@ -288,4 +288,5 @@ fn arrive(folder: &Path) {
         vivianne_core::debuglog::log("app", format!("project not remembered: {why}"));
     }
     crate::services::start_memory(vec![folder.display().to_string()]);
+    crate::services::start_bar();
 }

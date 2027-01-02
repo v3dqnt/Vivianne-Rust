@@ -6,6 +6,7 @@ pub mod attachment;
 pub mod context;
 pub mod council;
 pub mod debuglog;
+pub mod guarded;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -69,7 +70,9 @@ pub const APPROVE_PLAN_MESSAGE: &str = "Go ahead with the plan.";
 
 /// Tools that only look. Anything not named here (a new tool, an editing one such as `lsp_edit`) counts as one that
 /// changes things: a list of what is safe fails closed, a list of what is dangerous fails open.
-const LOOK_ONLY_TOOLS: [&str; 39] = [
+const LOOK_ONLY_TOOLS: [&str; 40] = [
+    // Shows the model more of the tools it has; each of those is still judged by its own name.
+    "more_tools",
     // Asking the person changes nothing; it is the one way Plan mode may reach them.
     "ask",
     "consult_advisor",
@@ -319,6 +322,18 @@ pub struct Timing {
     pub first_token_ms: u64,
     /// From that first thing to the end of the reply, in milliseconds.
     pub decode_ms: u64,
+    /// The version of the harness the reply was made under (`vivianne_lab::Harness::version`), so a score can be traced
+    /// to the harness that earned it. 0 on replies saved before harnesses had versions.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub harness: u64,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

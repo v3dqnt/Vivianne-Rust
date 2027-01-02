@@ -1,0 +1,5 @@
+{
+  "request": "Our audit log is storing passwords in clear text and then flagging its own events as tampered. A secret nested inside a list in the details, such as a token in a list of sessions, is not masked, and any event that carried a password fails verify() even though nothing was edited. Key names like \"Password\" or \"API_Key\" should be masked whatever their case, and filtering by the action 'user' is also returning 'users.delete' events.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

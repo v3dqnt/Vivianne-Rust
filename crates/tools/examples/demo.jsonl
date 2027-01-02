@@ -1,0 +1,18 @@
+{"tool":"working_directory","args":{"path":"","why":"see where I am"}}
+{"tool":"write","args":{"path":"totals.ps1","content":"$prices = 3, 4, 5\n$total = 0\nforeach ($p in $prices) { $total += $p }\nWrite-Output \"total: $total\"\n"}}
+{"tool":"write","args":{"path":"notes/todo.md","content":"# To do\n- check totals.ps1 adds up\n"}}
+{"tool":"read","args":{"path":"."}}
+{"tool":"grep","args":{"pattern":"total","path":"","why":"find where it adds"}}
+{"tool":"glob","args":{"pattern":"**/*.md"}}
+{"tool":"read","args":{"path":"totals.ps1","offset":"1","limit":"3"}}
+{"tool":"edit","args":{"path":"totals.ps1","old_string":"3, 4, 5","new_string":"3, 4, 5, 30","replace_all":"false","verify":"","edits":null}}
+{"tool":"shell","args":{"command":"./totals.ps1","justification":"","run_in_background":false,"sandbox_permissions":"workspace-write","timeout_secs":"60","why":"run it"}}
+{"tool":"shell","args":{"command":"Write-Output again"}}
+{"tool":"shell","args":{"command":"Write-Output again"}}
+{"tool":"skill","args":{"name":"testing","query":"","why":"near miss"}}
+{"tool":"terminal_open","args":{"type":"shell"}}
+{"tool":"terminal_send","args":{"text":"Write-Output from-the-terminal"}}
+{"tool":"terminal_send","args":{"text":"exit"}}
+{"tool":"present","args":{"files":["totals.ps1"]}}
+{"tool":"read","args":{"path":"totals.ps1"}}
+{"tool":"ls","args":{"path":""}}

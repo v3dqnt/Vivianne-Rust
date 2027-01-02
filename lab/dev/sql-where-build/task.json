@@ -1,0 +1,5 @@
+{
+  "request": "build_where(filters) in where.py should turn a dict of column filters into a parameterized SQL condition and its parameter list, using '?' placeholders and joining the conditions with AND. A plain value means equality and None means IS NULL. A dict of operators such as {'gte': 18} or {'in': [1, 2]} applies each one, where the operators are eq, ne, lt, lte, gt, gte and in, and {'ne': None} means IS NOT NULL. An empty 'in' list becomes 1=0 and empty filters give 1=1. A column name that is not a plain identifier should raise ValueError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

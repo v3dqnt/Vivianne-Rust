@@ -76,6 +76,11 @@ pub fn set_computer(on: bool) -> AsyncTask<Job> {
 
 #[allow(dead_code)]
 #[napi(catch_unwind)]
+pub fn set_computer_shortcut(keys: String) -> Result<()> {
+    computer::set_shortcut(&keys).map_err(napi::Error::from_reason)
+}
+
+#[napi(catch_unwind)]
 pub fn set_computer_auto(on: bool) {
     computer::set_auto(on);
 }

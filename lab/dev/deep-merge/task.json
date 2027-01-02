@@ -1,0 +1,5 @@
+{
+  "request": "merge(base, override) in config.py only merges the top level. Make nested dicts merge recursively (override wins for anything that is not a dict on both sides), without changing either argument.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

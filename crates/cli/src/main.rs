@@ -3,9 +3,18 @@
 //! - `viv [prompt]` chats here. Configuration is by environment, see `vivianne_providers::env`.
 //! - `viv machine ...` saves and checks machines; `viv --machine <label> --workspace <dir> <prompt>` runs a prompt on
 //!   one; `viv [--session S] server ...` and `viv [--session S] remote-client-bridge` are the machine's side.
+//! - `viv lab eval|compare` runs the task suite in `lab/` and compares runs (`lab_cli.rs`).
+//! - `viv apps ...` serves the micro-app API and approves, switches off or forgets apps (`apps_cli.rs`).
 
+mod apps_cli;
+mod computer_cli;
 mod inspect;
+mod lab_cli;
+mod lab_loop;
+mod lab_observe;
+mod lsp_cli;
 mod remote_cli;
+mod systemone_cli;
 mod thread_query;
 
 use std::io::{IsTerminal, Write};
@@ -67,6 +76,11 @@ async fn run() -> Result<(), String> {
         Some("machine") => return remote_cli::machine(args[1..].to_vec()).await,
         Some("server") => return remote_cli::server(&session, &args[1..]).await,
         Some("acp") => return serve_acp(&args[1..]).await,
+        Some("systemone") => return systemone_cli::systemone(args[1..].to_vec()).await,
+        Some("lsp") => return lsp_cli::lsp(args[1..].to_vec()).await,
+        Some("computer") => return computer_cli::computer(&args[1..]).await,
+        Some("apps") => return apps_cli::apps(args[1..].to_vec()).await,
+        Some("lab") => return lab_cli::lab(args[1..].to_vec()).await,
         Some("remote-client-bridge") => return remote_cli::bridge_host(&session, &args[1..]).await,
         _ => {}
     }
@@ -117,6 +131,7 @@ fn take_mode(args: &mut Vec<String>) -> Result<Mode, String> {
 async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
     let mode = take_mode(&mut args)?;
     let model = env::model()?;
+    lab_loop::install_profile(&model);
     let workdir = std::env::current_dir().map_err(|e| e.to_string())?;
     let settings = vivianne_runtime::config::resolve(&workdir, None);
     vivianne_tools::results::set_limit(settings.max_tool_result_bytes.value);
@@ -124,6 +139,9 @@ async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
     if let Some(warning) = vivianne_runtime::surface::prepare(&mut toolbox, &workdir, &settings) {
         eprintln!("viv: {warning}");
     }
+    let stored = vivianne_ai::host::settings_blocking();
+    vivianne_runtime::profiler::set_enabled(env::profiler_in(&stored));
+    vivianne_runtime::profiler::set_advice(env::profiler_advice_in(&stored));
     let provider = env::provider()?;
     let memory = ProjectMemory::new(&workdir, provider.id(), &model);
     memory.equip(&mut toolbox);
@@ -142,6 +160,7 @@ async fn chat_here(mut args: Vec<String>) -> Result<(), String> {
     {
         agent = agent.with_changes(std::sync::Arc::new(recorder));
     }
+    agent = vivianne_runtime::attachments::equip(agent);
     agent = memory.attach(vivianne_runtime::edits::attach(agent, &workdir));
     // A question needs a person at the keyboard; a piped run decides for itself.
     if std::io::stdin().is_terminal() {
@@ -275,6 +294,7 @@ fn print_event(event: &AgentEvent) {
         | AgentEvent::Done => {}
         AgentEvent::Approval { title, .. } => eprintln!("[asks] {title}"),
         AgentEvent::Question { .. } => {}
+        AgentEvent::Nudge { from, text } => eprintln!("\n[{from}] {text}"),
         AgentEvent::StepLimit => eprintln!("\n[stopped: step limit]"),
         AgentEvent::Stopped => eprintln!("\n[stopped]"),
         AgentEvent::Retrying {

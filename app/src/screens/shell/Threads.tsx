@@ -9,7 +9,7 @@ import { Text, Tip, useTip } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import { threadMoves, type PickFolder } from './threadMoves'
 import type { Shell } from './useShell'
-import { Arrive, Sliding, useDrawn } from './motion'
+import { Arrive, Finished, Sliding, useDrawn, useLeaving, Working, ROW } from './motion'
 import { fill } from '../../ui/layout'
 
 function Note({ children }: { children: string }) {
@@ -62,7 +62,8 @@ function Thread({ thread, shell, pickFolder }: { thread: ThreadRow; shell: Shell
   // Read from disk only once the pointer has rested on the row.
   const info = useMemo(() => (tip.side ? threadInfo(thread.id) : null), [tip.side, thread.id])
   return (
-    <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
+    <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} style={{ display: 'flex', flexDirection: 'column', position: 'relative', flexShrink: 0, height: ROW }}>
+    <Finished running={thread.running} color={colors.success} />
     <Menu grow entries={threadMoves(thread, shell, pickFolder)} trigger={press => (
       <Row
         onMenu={press}
@@ -87,19 +88,21 @@ function Thread({ thread, shell, pickFolder }: { thread: ThreadRow; shell: Shell
           ) : undefined
         }
       >
-        <div {...tip.on} style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
+        <div {...tip.on} style={{ display: 'flex', alignItems: 'center', flexGrow: 1, minWidth: 0, height: ROW }}>
           <Text tone={selected ? 'ink' : 'muted'} oneLine>{thread.title}</Text>
           {tip.side && info && <Tip side={tip.side} card={<Card info={info} testId={`thread-info-${thread.id}`} />} />}
         </div>
       </Row>
     )} />
+    {thread.running && <Working color={colors.accentText} />}
     </div>
   )
 }
 
 export function Threads({ sidebar, shell, pickFolder }: { sidebar: Sidebar; shell: Shell; pickFolder: PickFolder }) {
   const { colors } = useLook()
-  const rows = [...sidebar.open, ...sidebar.saved]
+  const all = [...sidebar.open, ...sidebar.saved]
+  const rows = useLeaving(all)
   const drawn = useDrawn()
   const picked = shell.page.name === 'thread' ? shell.page.id : null
   return (
@@ -109,13 +112,13 @@ export function Threads({ sidebar, shell, pickFolder }: { sidebar: Sidebar; shel
       </div>
       <Sliding at={rows.findIndex(thread => thread.id === picked)}>
         {rows.map((thread, at) => (
-          <Arrive key={thread.id} fresh={drawn.current} at={at}>
+          <Arrive key={thread.id} fresh={drawn.current} leaving={!!thread.leaving} at={at}>
             <Thread thread={thread} shell={shell} pickFolder={pickFolder} />
           </Arrive>
         ))}
       </Sliding>
       {sidebar.moreOpen && <Note>{sidebar.moreOpen}</Note>}
-      {rows.length === 0 && (
+      {all.length === 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 1, flexShrink: 0 }}>
           <Note>No threads in this project yet.</Note>
           <Row testId="threads-new" label="Start a thread" onPress={shell.newThread}>

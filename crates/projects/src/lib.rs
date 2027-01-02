@@ -4,6 +4,7 @@
 pub mod about;
 pub mod agent;
 pub mod audit;
+pub mod jobs;
 pub mod join;
 pub mod membership;
 pub mod memory;

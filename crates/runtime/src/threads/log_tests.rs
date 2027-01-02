@@ -205,3 +205,58 @@ fn a_line_kind_this_build_does_not_know_is_skipped_so_the_messages_stay_readable
     assert_eq!(read(&dir, ID).unwrap().unwrap().thread.history.len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn an_earlier_damaged_copy_of_a_log_is_not_written_over() {
+    let dir = dir("damaged-twice");
+    for bad in ["first\nbad\n", "second\nbad\n"] {
+        std::fs::write(path_of(&dir, ID), bad).expect("damaged");
+        write(&dir, &thread(&["a"])).expect("saves");
+    }
+    let kept = |name: &str| std::fs::read_to_string(dir.join(format!("{ID}.jsonl.{name}")));
+    assert_eq!(kept("damaged").expect("first"), "first\nbad\n");
+    assert_eq!(kept("damaged-2").expect("second"), "second\nbad\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_thread_is_saved_as_a_log_or_as_the_older_one_file() {
+    let dir = dir("saved-file");
+    assert_eq!(saved_file(&dir, ID), None);
+    let old = dir.join(format!("{ID}.json"));
+    std::fs::write(&old, "{}").expect("old");
+    assert_eq!(saved_file(&dir, ID), Some(old));
+    write(&dir, &thread(&["a"])).expect("log");
+    assert_eq!(saved_file(&dir, ID), Some(path_of(&dir, ID)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_log_that_cannot_be_read_is_left_where_it_is() {
+    let dir = dir("locked");
+    let path = path_of(&dir, ID);
+    // Written past `write`, so nothing is remembered about the file and the save has to read it.
+    std::fs::write(&path, "not a log\n").expect("written");
+    let mut open = std::fs::OpenOptions::new();
+    open.read(true);
+    // Share delete only: a second reader is refused, a rename is not.
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::share_mode(&mut open, 4);
+    let held = open.open(&path).expect("held");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0)).expect("locked");
+    }
+    let said = write(&dir, &thread(&["a"]));
+    drop(held);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("unlocked");
+    }
+    assert!(said.is_err());
+    assert_eq!(text(&dir), "not a log\n");
+    assert!(!dir.join(format!("{ID}.jsonl.damaged")).exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

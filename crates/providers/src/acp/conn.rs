@@ -10,11 +10,13 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::accounts;
+use super::child_env;
 use super::info::{self, SessionInfo};
+use super::lines;
 use super::local::NpxCache;
 use super::own_tools::{Bridge, Http, SERVER_NAME, serve};
 use super::permission::cancelled_outcome;
@@ -38,6 +40,8 @@ const STDERR_TAIL_CHARS: usize = 4096;
 /// How long `auth_state_soon` waits for the agent's word on its sign-in: this many looks, this far apart.
 const AUTH_STATE_LOOKS: u32 = 20;
 const AUTH_STATE_LOOK_EVERY: Duration = Duration::from_millis(50);
+/// How long the agent may leave a message unread. One that does is stuck: its pipe is full and nothing more reaches it.
+const WRITE_LIMIT: Duration = Duration::from_secs(30);
 const TRACE_LINES: usize = 400;
 const TRACE_LINE_CHARS: usize = 1500;
 
@@ -56,14 +60,14 @@ pub(super) fn trace(who: &str, line: impl AsRef<str>) {
     lines.push_back(format!("{} [{who}] {short}", clock()));
 }
 
-/// The trace so far, oldest first.
+/// The trace so far, oldest first, with keys and sign-in links taken out: people paste it into reports.
 #[must_use]
 pub fn trace_lines() -> Vec<String> {
     TRACE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .iter()
-        .cloned()
+        .map(|line| super::stderr::sanitize(line))
         .collect()
 }
 
@@ -132,6 +136,18 @@ impl From<String> for RpcError {
 // ── The connection ──────────────────────────────────────────────────────────
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>>>;
+
+/// A request that is waited for: dropping it, on an answer, a timeout or a cancelled turn, clears its slot.
+struct Waiting(Pending, u64);
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.1);
+    }
+}
 
 /// What the agent sends while a prompt runs: its updates, and its requests for permission and for answers
 /// to a form.
@@ -235,6 +251,8 @@ pub(super) struct Conn {
     pub mcp: Arc<Bridge>,
     /// The local endpoint for it, for an agent that reaches MCP over HTTP rather than over this connection.
     pub mcp_http: tokio::sync::Mutex<Option<Http>>,
+    /// When it was last asked for, to end one nobody uses.
+    pub used: Mutex<std::time::Instant>,
     /// What the agent was last told about where it runs, so it is said again only when it changes.
     pub told: Mutex<Option<String>>,
 }
@@ -243,12 +261,31 @@ impl Conn {
     async fn write(&self, msg: &Value) -> Result<(), String> {
         let mut line = serde_json::to_string(msg).map_err(|e| e.to_string())?;
         line.push('\n');
-        let mut stdin = self.stdin.lock().await;
-        stdin
-            .write_all(line.as_bytes())
-            .await
-            .map_err(|e| format!("the agent stopped listening: {e}"))?;
-        stdin.flush().await.map_err(|e| e.to_string())
+        let sent = tokio::time::timeout(WRITE_LIMIT, async {
+            let mut stdin = self.stdin.lock().await;
+            stdin
+                .write_all(line.as_bytes())
+                .await
+                .map_err(|e| format!("the agent stopped listening: {e}"))?;
+            stdin.flush().await.map_err(|e| e.to_string())
+        })
+        .await;
+        sent.unwrap_or_else(|_| {
+            // Part of the message may have gone, so the next one could not be told from it: this connection is over.
+            self.alive.store(false, Ordering::SeqCst);
+            if let Some(pid) = self.tree.pid {
+                kill_tree_now(pid);
+            }
+            Err(format!(
+                "the agent read nothing for {}s and was stopped",
+                WRITE_LIMIT.as_secs()
+            ))
+        })
+    }
+
+    /// Forgets the request `id` when whoever waits for its answer is gone.
+    fn waiting_for(&self, id: u64) -> Waiting {
+        Waiting(self.pending.clone(), id)
     }
 
     pub async fn request(
@@ -264,24 +301,12 @@ impl Conn {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, tx);
-        let sent = self
-            .write(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
-            .await;
-        if let Err(why) = sent {
-            self.pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&id);
-            return Err(why.into());
-        }
+        let _forget = self.waiting_for(id);
+        self.write(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
+            .await?;
         let answer = match timeout {
             Some(limit) => {
                 let Ok(answer) = tokio::time::timeout(limit, rx).await else {
-                    // Nothing will wait for this answer now, so its slot must not stay.
-                    self.pending
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .remove(&id);
                     return Err(RpcError::transport(format!(
                         "the agent didn't answer {method} in {}s",
                         limit.as_secs()
@@ -465,6 +490,27 @@ impl Conn {
             .clone()
     }
 
+    /// Notes that it was asked for.
+    pub fn touch(&self) {
+        *self.used.lock().unwrap_or_else(PoisonError::into_inner) = std::time::Instant::now();
+    }
+
+    /// How long nobody has asked for it, or `None` while a turn runs.
+    pub fn idle(&self) -> Option<Duration> {
+        let busy = self
+            .sink
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|sink| !sink.is_closed());
+        (!busy).then(|| {
+            self.used
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .elapsed()
+        })
+    }
+
     /// Whether the agent's process is still there.
     pub fn is_alive(&self) -> bool {
         self.alive.load(Ordering::SeqCst)
@@ -477,6 +523,8 @@ impl Conn {
 /// allow ACP v2. A value the user set wins.
 fn launch_env(harness: &Harness) -> HashMap<String, String> {
     let mut env = harness.env.clone();
+    // As when it is installed: nothing a package wants to run while it is fetched is run.
+    env.insert("npm_config_ignore_scripts".to_owned(), "true".to_owned());
     if harness.id == "claude-acp" {
         env.entry("CLAUDE_AGENT_ACP_EXPERIMENTAL_V2".to_owned())
             .or_insert_with(|| "1".to_owned());
@@ -529,6 +577,8 @@ pub(super) async fn spawn(harness: &Harness, cwd: &str) -> Result<Arc<Conn>, Str
     let mut command = quiet(&program);
     command
         .args(&args)
+        .env_clear()
+        .envs(child_env::base(&harness.id))
         .envs(launch_env(harness))
         .current_dir(cwd)
         .stdin(Stdio::piped())
@@ -569,8 +619,8 @@ pub(super) async fn spawn(harness: &Harness, cwd: &str) -> Result<Arc<Conn>, Str
     // reader holds it weakly: it must not keep a connection alive past the turn that ends it.
     let (name, weak) = (harness.name.clone(), Arc::downgrade(&conn));
     tokio::spawn(async move {
-        let mut lines = BufReader::new(stderr).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
+        let mut from = BufReader::new(stderr);
+        while let Ok(Some(line)) = lines::next(&mut from, lines::LONGEST).await {
             trace(&name, format!("stderr: {line}"));
             if let Some(conn) = weak.upgrade() {
                 conn.remember_stderr(&line);
@@ -623,6 +673,7 @@ pub(super) fn wire(
         ),
         mcp: Bridge::new(),
         mcp_http: tokio::sync::Mutex::new(None),
+        used: Mutex::new(std::time::Instant::now()),
         told: Mutex::new(None),
     });
     tokio::spawn(read_loop(
@@ -647,8 +698,21 @@ async fn read_loop(
     alive: Arc<AtomicBool>,
     who: String,
 ) {
-    let mut lines = reader.lines();
-    while let Ok(Some(line)) = lines.next_line().await {
+    let mut reader = reader;
+    let mut why = "the agent's output closed: it exited".to_owned();
+    loop {
+        let line = match lines::next(&mut reader, lines::LONGEST).await {
+            Ok(Some(line)) => line,
+            Ok(None) => break,
+            Err(error) => {
+                why = format!("the agent's output can't be read on: {error}");
+                // It would block on a pipe nobody reads.
+                if let Some(pid) = conn.upgrade().and_then(|c| c.tree.pid) {
+                    kill_tree_now(pid);
+                }
+                break;
+            }
+        };
         let Ok(msg) = serde_json::from_str::<Value>(&line) else {
             trace(&who, format!("stdout (not JSON): {line}"));
             continue;
@@ -674,8 +738,7 @@ async fn read_loop(
                     method,
                     id,
                     msg.get("params").cloned().unwrap_or(Value::Null),
-                )
-                .await
+                );
             }
             // A notification: the account the agent is signed in with.
             (Some("_auth/status_update"), None) => {
@@ -719,7 +782,7 @@ async fn read_loop(
         }
     }
     alive.store(false, Ordering::SeqCst);
-    trace(&who, "the agent's output closed: it exited");
+    trace(&who, why);
     // Whatever was waiting will never be answered now.
     for (_, waiting) in pending
         .lock()
@@ -756,7 +819,7 @@ fn answer(pending: &Pending, id: &Value, msg: &Value) {
 /// A request from the agent. A permission or a form goes to whoever is running the prompt; nothing else is
 /// offered (no file access, no terminal), and a permission or a form asked outside a prompt is answered as
 /// cancelled.
-async fn ask(conn: &Weak<Conn>, sink: &Sink, method: &str, id: Value, params: Value) {
+fn ask(conn: &Weak<Conn>, sink: &Sink, method: &str, id: Value, params: Value) {
     // The agent's own requests to Vivianne's tools: answered on their own, a call may take a while.
     if method.starts_with("mcp/") {
         let Some(conn) = conn.upgrade() else { return };
@@ -783,11 +846,15 @@ async fn ask(conn: &Weak<Conn>, sink: &Sink, method: &str, id: Value, params: Va
         }
     }
     let Some(conn) = conn.upgrade() else { return };
-    let _ = match method {
-        "session/request_permission" => conn.reply(id, cancelled_outcome()).await,
-        "elicitation/create" => conn.reply(id, json!({ "action": "cancel" })).await,
-        other => conn.refuse(id, other).await,
-    };
+    let method = method.to_owned();
+    // Not waited for: an agent that is itself waiting to write would never read this answer.
+    tokio::spawn(async move {
+        let _ = match method.as_str() {
+            "session/request_permission" => conn.reply(id, cancelled_outcome()).await,
+            "elicitation/create" => conn.reply(id, json!({ "action": "cancel" })).await,
+            other => conn.refuse(id, other).await,
+        };
+    });
 }
 
 // ── The first exchange ──────────────────────────────────────────────────────

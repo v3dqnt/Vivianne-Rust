@@ -3,7 +3,7 @@ use vivianne_runtime::schedule::board;
 use vivianne_runtime::schedule::domain::{CreateSpec, Target, Task, Timing};
 use vivianne_runtime::schedule::store::Store;
 
-use crate::{in_own_home, opened, until, world};
+use crate::{in_own_home, opened, say, until, world};
 
 fn task(id: &str, target: Target) -> Task {
     Task {
@@ -103,4 +103,37 @@ fn a_task_asked_to_run_now_is_sent_once_and_the_next_run_stays() {
     world.app.run_queued();
     assert!(!board::is_queued("gone"));
     until("it finishes", || !chat.is_running());
+}
+
+#[test]
+fn a_task_for_a_saved_thread_that_is_closed_goes_to_that_thread() {
+    if !in_own_home() {
+        return;
+    }
+    let mut world = world();
+    let chat = world.app.new_thread().unwrap();
+    let id = chat.thread_id();
+    say(&chat, "hello there");
+    assert!(world.app.close(&id));
+    opened(&mut world.updates);
+
+    let store = Store::standard();
+    store
+        .add(task(
+            "t1",
+            Target::Session {
+                session_id: id.clone(),
+            },
+        ))
+        .unwrap();
+    board::ask_to_run("t1");
+    world.app.run_queued();
+    let entry = store.view("t1").unwrap();
+    assert_eq!(entry.deliveries.len(), 1);
+    assert_eq!(entry.deliveries[0].session_id, id);
+    let chat = world.app.thread(&id).unwrap();
+    assert!(format!("{:?}", chat.items()).contains("hello there"));
+    until("it finishes", || !chat.is_running());
+    let list = vivianne_host::settings::tasks::list_in(&store, None, "", 1).unwrap();
+    assert!(list.rows[0].deliveries[0].kept, "the thread is still saved");
 }

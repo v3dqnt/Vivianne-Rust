@@ -19,6 +19,7 @@ fn reply(calls: Vec<ToolCall>, at: u64) -> Message {
         .timed(Timing {
             first_token_ms: 200,
             decode_ms: 300,
+            ..Timing::default()
         })
 }
 

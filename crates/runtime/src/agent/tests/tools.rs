@@ -284,3 +284,40 @@ async fn a_tool_with_a_condition_is_offered_and_callable_only_while_it_holds() {
         "and not callable either"
     );
 }
+
+/// A group's tool is left out of the request, runs all the same when it is called by name, and is sent from then on;
+/// Plan mode refuses it whether its group is open or not.
+#[tokio::test]
+async fn a_tool_on_demand_is_sent_once_it_is_wanted_and_never_slips_past_the_mode() {
+    let build = |mode: Mode| {
+        let mut tools = Toolbox::new(std::path::Path::new("."));
+        tools.add(Echo);
+        tools.add(Sleepy("repo_clone", None, Duration::from_millis(1)));
+        let groups = tools.on_demand().clone();
+        tools.add(vivianne_tools::on_demand::MoreTools(groups));
+        let provider = Scripted::new(vec![
+            vec![bare_call("a", "repo_clone"), ChatEvent::Done],
+            vec![ChatEvent::Text("ok".into()), ChatEvent::Done],
+        ]);
+        let agent = Agent::new(provider.clone(), "m", None, tools);
+        agent.set_mode(mode);
+        (agent, provider)
+    };
+    let sent = |provider: &Scripted, step: usize| {
+        provider.seen.lock().unwrap()[step]
+            .tools
+            .iter()
+            .any(|t| t.name == "repo_clone")
+    };
+    let (agent, provider) = build(Mode::Auto);
+    let mut history = user("go");
+    run_with(agent, &mut history).await;
+    assert_eq!(tool_answers(&history), ["finished"]);
+    assert!(!sent(&provider, 0) && sent(&provider, 1));
+
+    let (agent, provider) = build(Mode::Plan);
+    let mut history = user("go");
+    run_with(agent, &mut history).await;
+    assert_ne!(tool_answers(&history), ["finished"]);
+    assert!(!sent(&provider, 0) && !sent(&provider, 1));
+}

@@ -110,7 +110,7 @@ fn write_in(dir: &Path, profile: &Profile) -> Result<(), String> {
         bio: profile.bio.clone(),
         avatar: name_of(&profile.avatar),
         banner: name_of(&profile.banner),
-        ..saved_in(dir)
+        ..vivianne_runtime::damaged::read_to_change(&file(dir))?
     };
     vivianne_ai::paths::write_json_atomic(&file(dir), &saved)
 }
@@ -147,7 +147,7 @@ pub fn pending(kind: Kind) -> Pending {
 }
 
 fn mark_synced_in(dir: &Path, kind: Kind, sent: Option<&Path>) -> Result<(), String> {
-    let mut saved = saved_in(dir);
+    let mut saved: Saved = vivianne_runtime::damaged::read_to_change(&file(dir))?;
     let name = sent
         .and_then(Path::file_name)
         .map(|n| n.to_string_lossy().into_owned());
@@ -497,5 +497,21 @@ mod tests {
         assert_eq!((back.name.as_str(), back.avatar), ("Ada", Some(avatar)));
         assert!(back.banner.is_none(), "a picture that is gone is not shown");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn damaged_profile_is_kept_aside() {
+        let dir = std::env::temp_dir().join(format!(
+            "viv-damaged_prof-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let file = self::file(&dir);
+        std::fs::write(&file, "not json").expect("written");
+        write_in(&dir, &Profile::default()).expect("saved");
+        let mut aside = file.into_os_string();
+        aside.push(".damaged");
+        assert_eq!(std::fs::read(aside).expect("kept"), b"not json");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -15,12 +15,6 @@ const CLOSE: &str = "</compacted_history>";
 /// How many characters of a tool result the summariser sees: the first try, then a shorter one.
 pub const PREVIEW_CHARS: [usize; 2] = [500, 150];
 
-/// Start condensing when the conversation fills this share of the window.
-pub const THRESHOLD: f32 = 0.8;
-/// Keep about this share of the window, the newest part, word for word.
-pub const KEEP: f32 = 0.2;
-/// Too short to be worth condensing.
-pub const MIN_MESSAGES: usize = 6;
 /// What a model is taken to hold when its provider does not say (Anthropic's and OpenAI's model lists do not):
 /// condensing a little early costs a summary, condensing too late costs a rejected request.
 pub const UNKNOWN_WINDOW: u32 = 128_000;

@@ -111,6 +111,12 @@ pub struct WorkspaceContext {
 }
 
 impl WorkspaceContext {
+    /// The folder the conversation works in.
+    #[must_use]
+    pub fn cwd(&self) -> &Path {
+        &self.cwd
+    }
+
     /// Instructions from the files around `cwd`, the clock on the machine's zone, tmux when this process runs in it.
     #[must_use]
     pub fn new(cwd: &Path) -> Self {

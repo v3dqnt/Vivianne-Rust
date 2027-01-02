@@ -62,7 +62,7 @@ fn valid_id(id: &str) -> bool {
 /// Whether a conversation is still saved.
 #[must_use]
 pub fn exists(id: &str) -> bool {
-    default_dir().is_ok_and(|dir| dir.join(format!("{id}.json")).is_file())
+    valid_id(id) && default_dir().is_ok_and(|dir| log::saved_file(&dir, id).is_some())
 }
 
 fn default_dir() -> Result<PathBuf, String> {
@@ -95,6 +95,8 @@ pub struct ThreadInfo {
     pub turns: usize,
     pub updated_at: u64,
     pub workspace: String,
+    /// The start of the agent's last reply, on one line; empty when it has not replied.
+    pub last: String,
 }
 
 /// Which threads were brought in from a coding agent, and from which. Not a `.json`, so it is never read as a thread.
@@ -107,8 +109,9 @@ fn imports_in(dir: &Path) -> std::collections::HashMap<String, String> {
         .unwrap_or_default()
 }
 
-fn mark_imported_in(dir: &Path, id: &str, agent: &str) -> Result<(), String> {
-    let mut all = imports_in(dir);
+pub(crate) fn mark_imported_in(dir: &Path, id: &str, agent: &str) -> Result<(), String> {
+    let mut all: std::collections::HashMap<String, String> =
+        crate::damaged::read_to_change(&dir.join(IMPORTS))?;
     all.insert(id.to_owned(), agent.to_owned());
     let text = serde_json::to_string(&all).map_err(|e| e.to_string())?;
     std::fs::write(dir.join(IMPORTS), text).map_err(|e| e.to_string())
@@ -133,7 +136,18 @@ fn info_in(dir: &Path, id: &str) -> Option<ThreadInfo> {
         }
         None => "Created in Vivianne".to_owned(),
     };
+    let last = saved
+        .history
+        .iter()
+        .rev()
+        .find(|m| m.role == vivianne_core::Role::Assistant && !m.text.trim().is_empty())
+        .map(|m| {
+            let line = m.text.split_whitespace().collect::<Vec<_>>().join(" ");
+            line.chars().take(180).collect()
+        })
+        .unwrap_or_default();
     Some(ThreadInfo {
+        last,
         origin,
         provider: saved.provider.clone(),
         model: saved.model.clone(),
@@ -160,7 +174,19 @@ pub fn load(id: &str) -> Option<SavedThread> {
 }
 
 pub fn delete(id: &str) -> Result<(), String> {
-    delete_in(&default_dir()?, id)
+    delete_in(&default_dir()?, id)?;
+    // The recordings of live calls made in the thread go with it. A name that is not a plain id is no folder of ours.
+    if !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && id != "inbox"
+    {
+        let _ = std::fs::remove_dir_all(vivianne_ai::paths::viv_home_path(&[
+            "agent", "media", "calls", id,
+        ]));
+    }
+    Ok(())
 }
 
 /// Starts a new thread from `id` as it was before its turn `before_turn` (1 is the whole conversation left out), to take

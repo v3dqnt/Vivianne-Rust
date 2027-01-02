@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>System One playground</title>
+<style>
+:root{color-scheme:dark;--bg:#14101a;--panel:#1e1826;--line:#342a40;--ink:#f4f0f8;--mute:#b3a8c2;--rose:#ff8fa3;--ok:#7fd1a8;--bad:#ff8a80}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+header{padding:22px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between}
+h1{font-size:28px;font-weight:600;margin:0}
+h2{font-size:17px;margin:0 0 4px}
+.status{font-size:14px;color:var(--mute)}.status b{color:var(--ok)}.status b.off{color:var(--bad)}
+main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:18px;padding:12px max(4vw,16px) 40px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+nav{display:grid;gap:10px;align-content:start}
+.site{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.site[aria-current=true]{border-color:var(--rose);box-shadow:0 0 0 1px var(--rose) inset}
+.site p{margin:4px 0 0;color:var(--mute);font-size:13.5px}
+.site code{font-size:12.5px;color:var(--rose)}
+.prev{margin-top:8px;display:grid;gap:4px}
+.prev div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;font-size:13px;color:var(--mute)}
+.prev span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prev span:last-child{text-align:right;color:var(--ink)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:14px;align-content:start}
+label{font-size:13px;color:var(--mute);display:block;margin-bottom:4px}
+textarea{width:100%;background:#120d17;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:16px/1.45 inherit;resize:vertical}
+textarea.code{font:13px/1.45 ui-monospace,Consolas,monospace;min-height:140px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button,.row button{background:#2a2134;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:8px 12px;font:inherit;font-size:13.5px;cursor:pointer;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row button.go{background:var(--rose);color:#14101a;border:0;font-weight:600;padding:10px 20px;min-height:44px}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+button:disabled{opacity:.6;cursor:wait}
+.answer{display:grid;gap:12px}
+.q h3{font-size:14px;margin:0 0 6px;color:var(--mute);font-weight:500}
+.bar{display:grid;grid-template-columns:minmax(80px,160px) minmax(0,1fr) 52px;gap:10px;align-items:center;font-size:14px;margin-bottom:4px}
+.bar i{display:block;height:12px;border-radius:6px;background:#3a2f46;position:relative;overflow:hidden}
+.bar i b{position:absolute;inset:0 auto 0 0;background:var(--rose);border-radius:6px}
+.bar.top span:first-child{font-weight:600}
+.err{color:var(--bad)}
+details summary{cursor:pointer;color:var(--mute);font-size:13px}
+pre{background:#120d17;border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto;font-size:12.5px;margin:8px 0 0}
+.meta{font-size:13px;color:var(--mute)}
+#profiles{padding:0 max(4vw,16px) 48px}
+#profiles>h2{font-size:22px;margin:0 0 4px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px;margin-top:14px}
+.prof{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:13.5px}
+.prof.on{border-color:var(--rose);box-shadow:0 0 0 2px var(--rose) inset}
+.prof h3{margin:0;font-size:16px;display:flex;justify-content:space-between;gap:8px}
+.prof h3 small{color:var(--mute);font-weight:400;font-size:12.5px}
+.prof h4{margin:10px 0 4px;font-size:12.5px;color:var(--mute);font-weight:500}
+.prof ul{margin:0;padding-left:16px;color:var(--mute)}
+.tag{display:inline-block;background:#2a2134;border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin:2px 3px 0 0;font:12px ui-monospace,Consolas,monospace}
+.picked{color:var(--rose);font-size:12.5px;margin-top:8px}
+.invoke{border:1px solid var(--rose);border-radius:12px;padding:14px;background:#251a2c}
+.invoke h3{margin:0 0 6px;font-size:16px}
+.qwrap{padding:0 max(4vw,16px) 48px;display:grid;gap:16px}
+.qwrap>h2{font-size:22px;margin:0}
+.sim{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+@media(max-width:980px){.sim{grid-template-columns:minmax(0,1fr)}}
+input,select{background:#120d17;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;width:100%;min-height:40px}
+.tl{display:grid;gap:10px}
+.mo{border:1px solid var(--line);border-radius:12px;padding:12px;background:#181220}
+.mo h3{margin:0 0 2px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
+.mo h3 small{color:var(--mute);font-weight:400;font-size:12.5px}
+.mo .when{font-size:12.5px;color:var(--mute);margin:0 0 6px}
+.fire{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;font-size:13.5px;padding:6px 0;border-top:1px solid var(--line)}
+.fire .id{font:12px ui-monospace,Consolas,monospace;color:var(--rose)}
+.fire.held{opacity:.55}
+.fire.held .id::after{content:" (not sent: 3 a message)";color:var(--mute)}
+.none{font-size:13px;color:var(--mute)}
+.claim{font-size:13.5px;padding:8px 10px;border-radius:10px;background:#251a2c;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mute);font-weight:500;padding:8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.id{font:12px ui-monospace,Consolas,monospace;color:var(--rose);white-space:nowrap}
+td ul{margin:0;padding-left:14px;color:var(--mute)}
+td ul.not li::marker{content:"✕ "}
+tr.hit td{background:#2c1f33}
+.dbwrap{max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.filters{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:700px){.filters{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header><h1>System One playground</h1><div class="status" id="status">Checking Laya…</div></header>
+<main>
+<nav id="sites" aria-label="Decisions"></nav>
+<section>
+<div><h2 id="title">Loading…</h2><p class="meta" id="what"></p></div>
+<div><label for="text">Input</label><textarea id="text" rows="4" placeholder="Type a request or a reply…"></textarea></div>
+<div><label>Examples</label><div class="chips" id="examples"></div></div>
+<details><summary>Questions sent to Laya (edit to try your own)</summary><textarea id="questions" class="code" spellcheck="false" aria-label="Questions JSON"></textarea></details>
+<div class="row"><button class="go" id="send">Send to Laya</button><button id="all">Run every example</button><span class="meta" id="took"></span></div>
+<div class="answer" id="answer"></div>
+</section>
+</main>
+<section id="profiles" style="background:none;border:0"><h2>Tool profiles</h2><p class="meta">Each request category switches on one profile: the tool families it hides from the agent (core tools like read, edit and shell never are) and the guidance it starts with. Tools are hidden only when the sort is at least 70% sure. The highlighted card is the profile Laya chose last.</p><div class="pgrid" id="pgrid"></div></section>
+<div class="qwrap" id="quality">
+<h2>Quality checks and nudges</h2>
+<p class="meta">The agent's library of nudges and checks: request guidance, code-quality checks during the run (language server, debugger, tests after the last edit, before a commit), and when to call the advisor or the council. Each entry speaks at one moment, only when its conditions hold, and once a run. A message carries at most 3; a run gets at most 6 messages. Edit your own in <code>~/.viv/agent/library/*.json</code>.</p>
+<section class="sim">
+<div style="display:grid;gap:12px;align-content:start">
+<h2>When does it fire?</h2>
+<p class="meta">Pick a scenario or write one: the request, the calls the agent made, and its last reply. Laya judges whether the reply claims the work is done, the way the agent's finish check does, then the real library code picks what fires.</p>
+<div class="chips" id="scen"></div>
+<div><label for="sreq">Request</label><input id="sreq"></div>
+<div><label for="scat">Category</label><select id="scat"><option value="">Sorted by the rules</option></select></div>
+<div><label for="sdone">Calls the agent made (name, args, failed)</label><textarea class="code" id="sdone" rows="9"></textarea></div>
+<div><label for="sreply">Its last reply</label><textarea id="sreply" rows="2"></textarea></div>
+<div><label for="stools">Tools offered</label><input id="stools"></div>
+<div class="row"><button class="go" id="sgo">See what fires</button><span class="meta" id="smeta"></span></div>
+</div>
+<div class="tl" id="tl"><p class="none">Run a scenario to see the timeline.</p></div>
+</section>
+<section>
+<h2>The database</h2>
+<div class="filters"><input id="fq" placeholder="Search what it says, its id or its conditions" aria-label="Search the library"><select id="fon" aria-label="Moment"><option value="">Every moment</option><option>start</option><option>edit</option><option>fail</option><option>commit</option><option>finish</option></select><select id="ffile" aria-label="File"><option value="">Every file</option></select></div>
+<p class="meta" id="dbmeta"></p>
+<div class="dbwrap"><table><thead><tr><th>Entry</th><th>When</th><th>For</th><th>Speaks if</th><th>Says</th></tr></thead><tbody id="db"></tbody></table></div>
+</section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let sites=[],cur=null,profs=[],lastPick=null;const previews={},pickedBy={};
+
+async function ask(text,questions){
+  const r=await fetch('ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,questions})});
+  return r.json();
+}
+function top(answers){
+  const parts=[];
+  for(const [k,v] of Object.entries(answers||{})){
+    if(v&&v.choice!==undefined)parts.push(v.choice);
+    else if(v&&typeof v.noul==='number')parts.push((v.noul>=.5?'yes ':'no ')+Math.round(v.noul*100)+'%');
+  }
+  return parts.join(', ');
+}
+function bars(name,v){
+  if(v&&v.probabilities){
+    const rows=Object.entries(v.probabilities).sort((a,b)=>b[1]-a[1]);
+    return `<div class="q"><h3>${esc(name)}</h3>${rows.map(([k,p])=>`<div class="bar${k===v.choice?' top':''}"><span>${esc(k)}</span><i><b style="width:${(p*100).toFixed(1)}%"></b></i><span>${Math.round(p*100)}%</span></div>`).join('')}</div>`;
+  }
+  if(v&&typeof v.noul==='number'){
+    return `<div class="q"><h3>${esc(name)}</h3><div class="bar top"><span>${v.noul>=.5?'yes':'no'}</span><i><b style="width:${(v.noul*100).toFixed(1)}%"></b></i><span>${Math.round(v.noul*100)}%</span></div></div>`;
+  }
+  return `<div class="q"><h3>${esc(name)}</h3><pre>${esc(JSON.stringify(v,null,1))}</pre></div>`;
+}
+function profCard(p){
+  const by=pickedBy[p.id]||[];
+  return `<div class="prof${p.id===lastPick?' on':''}" id="prof-${esc(p.id)}"><h3>${esc(p.id)} <small>${esc(p.group)}</small></h3>
+  <h4>Hides</h4>${p.hides.length?p.hides.map(h=>`<span class="tag">${esc(h)}</span>`).join(''):'<span class="meta">nothing</span>'}
+  <h4>Starts with</h4>${p.start.length?`<ul>${p.start.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<span class="meta">no guidance</span>'}
+  ${by.length?`<div class="picked">Laya picked it for: ${by.map(esc).join(' · ')}</div>`:''}</div>`;
+}
+function renderProfiles(){$('pgrid').innerHTML=profs.map(profCard).join('')}
+function invoked(res,text){
+  const a=res.answers&&res.answers.category; if(!a)return '';
+  const p=a.probabilities?a.probabilities[a.choice]||0:0, sure=p>=.7;
+  const overruled=sure&&res.rules.confidence>=.7&&res.rules.category!==a.choice;
+  const use=sure&&!overruled?a.choice:res.rules.category, prof=profs.find(x=>x.id===use);
+  lastPick=a.choice;const t=text.slice(0,40),l=(pickedBy[a.choice]=pickedBy[a.choice]||[]);if(!l.includes(t))l.push(t);
+  renderProfiles();
+  return `<div class="invoke"><h3>Profile invoked: ${esc(use)}</h3><p class="meta">${overruled?`Laya chose ${esc(a.choice)} at ${Math.round(p*100)}%, but the keyword rules have strong evidence for ${esc(res.rules.category)}, so the rules win.`:sure?`Laya chose ${esc(a.choice)} at ${Math.round(p*100)}%, above the 70% bar, so its profile is used.`:`Laya chose ${esc(a.choice)} at only ${Math.round(p*100)}%, under the 70% bar, so the keyword rules decide: ${esc(res.rules.category)} (${Math.round(res.rules.confidence*100)}% sure${res.rules.confidence<.7?', so no tools are hidden':''}).`}</p>
+  ${prof?`<h4 class="meta">Hidden tools</h4>${prof.hides.length&&((sure&&!overruled)||res.rules.confidence>=.7)?prof.hides.map(h=>`<span class="tag">${esc(h)}</span>`).join(''):'<span class="meta">none</span>'}<h4 class="meta">Guidance at the start</h4>${prof.start.length?`<ul>${prof.start.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<span class="meta">none</span>'}`:''}</div>`;
+}
+function show(res){
+  if(res.error){$('answer').innerHTML=`<p class="err">${esc(res.error)}</p>`;$('took').textContent='';return}
+  const qs=JSON.parse($('questions').value||'{}');
+  $('answer').innerHTML=invoked(res,$('text').value)+Object.entries(res.answers).map(([k,v])=>bars(qs[k]?.instructions||k,v)).join('')+`<details><summary>Raw answer</summary><pre>${esc(JSON.stringify(res.answers,null,1))}</pre></details>`;
+  $('took').textContent=`Answered in ${res.ms} ms`;
+}
+function renderSites(){
+  $('sites').innerHTML=sites.map(s=>`<button class="site" data-id="${esc(s.id)}" aria-current="${cur&&cur.id===s.id}"><h2>${esc(s.title)}</h2><p>${esc(s.what)}</p><p><code>${esc(s.where)}</code></p><div class="prev">${(previews[s.id]||[]).map(([t,a])=>`<div><span>${esc(t)}</span><span>${esc(a)}</span></div>`).join('')}</div></button>`).join('');
+}
+function pick(id){
+  cur=sites.find(s=>s.id===id);
+  $('title').textContent=cur.title;$('what').textContent=cur.what+' Asked in '+cur.where+'.';
+  $('questions').value=JSON.stringify(cur.questions,null,1);
+  $('examples').innerHTML=cur.examples.map((e,i)=>`<button data-i="${i}">${esc(e)}</button>`).join('');
+  $('text').value=cur.examples[0];$('answer').innerHTML='';$('took').textContent='';
+  renderSites();
+}
+async function send(){
+  let qs;try{qs=JSON.parse($('questions').value)}catch(e){$('answer').innerHTML=`<p class="err">The questions aren't valid JSON: ${esc(e.message)}</p>`;return}
+  $('send').disabled=true;$('answer').innerHTML='<p class="meta">Asking Laya… (the first ask loads the model and can take a minute)</p>';
+  try{show(await ask($('text').value,qs))}catch(e){show({error:'The playground stopped answering. Is viv systemone still running?'})}
+  $('send').disabled=false;
+}
+async function runAll(site){
+  site=site||cur;previews[site.id]=[];
+  for(const ex of site.examples){
+    let a;try{const r=await ask(ex,site.questions);a=r.error?'—':top(r.answers);if(site.id==='profiler'&&!r.error){invoked(r,ex)}}catch(e){a='—'}
+    previews[site.id].push([ex,a]);renderSites();
+  }
+}
+$('sites').addEventListener('click',e=>{const b=e.target.closest('.site');if(b)pick(b.dataset.id)});
+$('examples').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('text').value=cur.examples[b.dataset.i];send()}});
+$('send').addEventListener('click',send);
+$('all').addEventListener('click',async()=>{$('all').disabled=true;await runAll();$('all').disabled=false});
+$('text').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))send()});
+
+
+const WHEN={start:'Before the first step, once the request is sorted.',edit:'After a step that changed files.',fail:'After a step with a failed call.',commit:'After a step that committed, pushed or opened a pull request.',finish:'When the agent says it has finished.'};
+const TOOLS='read, edit, write, shell, diagnostics, lsp, lsp_edit, debug_run, consult_advisor, council_review, open_hive, browser';
+const C=(name,args,failed=false)=>({name,args,failed});
+const SCEN=[
+ ['Fixed, never checked','fix the null pointer crash in the export, it panics',[C('read',{path:'src/export.rs'}),C('edit',{path:'src/export.rs',old_string:'x.unwrap()',new_string:'x.expect("row")'})],'Fixed the crash in export.rs.'],
+ ['Test failed, says done','fix the failing parser test',[C('edit',{path:'src/parser.rs',new_string:'fn parse() {}'}),C('shell',{command:'cargo test parser'},true)],'All done, the tests pass now.'],
+ ['Stuck: 3 failures','the login test is flaky, fix it',[C('shell',{command:'npm test login'},true),C('edit',{path:'src/auth/login.ts',new_string:'await sleep(500)'}),C('shell',{command:'npm test login'},true),C('shell',{command:'npm test login'},true)],'Still looking.'],
+ ['Commit, no fmt or diff','add a dark mode toggle to settings',[C('edit',{path:'app/src/settings.tsx',new_string:'const dark = true'}),C('shell',{command:'git commit -am "dark mode"'})],'Committed.'],
+ ['Debug print and TODO','add retry to the upload client',[C('edit',{path:'app/src/upload.ts',new_string:"console.log('retry', n) // TODO backoff"})],'Added retries.'],
+ ['Big migration','migrate the backend from Express to Hono across every service',Array.from({length:12},(_,i)=>C('edit',{path:`services/s${i}/server.ts`,new_string:'import { Hono } from "hono"'})),'Migrated all 12 services.'],
+ ['Auth + migration','add sessions that expire after a day',[C('edit',{path:'src/auth/session.rs',new_string:'expires'}),C('write',{path:'db/migrations/0004_sessions.sql',content:'ALTER TABLE'})],'Sessions now expire.'],
+ ['PR without tests','rename the config loader',[C('edit',{path:'src/config.rs',new_string:'fn load_settings'}),C('shell',{command:'git push -u origin rename'}),C('shell',{command:'gh pr create --fill'})],'Opened the PR.'],
+ ['Key in a file','connect the OpenAI client',[C('write',{path:'src/ai.ts',content:'const key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"'})],'Connected.'],
+ ['Clean run','fix the off-by-one in pagination',[C('edit',{path:'src/page.rs',new_string:'n - 1'}),C('diagnostics',{path:'src/page.rs'}),C('shell',{command:'cargo test page'}),C('shell',{command:'cargo clippy'})],'Fixed: page 2 no longer repeats the last row; cargo test page passes.'],
+];
+let lib={entries:[],claims:null},hits=new Set();
+function scen(i){const[,r,d,rep]=SCEN[i];$('sreq').value=r;$('sdone').value=JSON.stringify(d,null,1);$('sreply').value=rep;$('scat').value=''}
+function renderDb(){
+  const q=$('fq').value.toLowerCase(),on=$('fon').value,f=$('ffile').value;
+  const rows=lib.entries.filter(e=>(!on||e.on===on)&&(!f||e.file===f)&&(!q||JSON.stringify(e).toLowerCase().includes(q)));
+  $('dbmeta').textContent=`${rows.length} of ${lib.entries.length} entries`+(hits.size?` · highlighted: fired in the last scenario`:'');
+  $('db').innerHTML=rows.map(e=>`<tr class="${hits.has(e.id)?'hit':''}"><td class="id">${esc(e.id)}<br><span class="meta">${esc(e.file)} · weight ${e.weight}</span></td><td>${esc(e.on)}</td><td>${e.for.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</td><td>${e.if.length||e.unless.length?`<ul>${e.if.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>${e.unless.length?`<ul class="not">${e.unless.map(c=>`<li>not: ${esc(c)}</li>`).join('')}</ul>`:''}`:'<span class="meta">always, for its categories'+(e.words.length?'; ranked by: '+esc(e.words.slice(0,5).join(', ')):'')+'</span>'}</td><td>${esc(e.say)}</td></tr>`).join('');
+}
+async function simulate(){
+  let done;try{done=JSON.parse($('sdone').value||'[]')}catch{$('smeta').innerHTML='<span class="err">The calls are not valid JSON.</span>';return}
+  $('sgo').disabled=true;$('smeta').textContent='Asking Laya about the reply…';
+  const reply=$('sreply').value,worked=done.some(c=>c.failed||['edit','write','lsp_edit','create_document','edit_document'].includes(c.name));
+  let claimed=false,claimNote='No files changed and nothing failed, so the claim is not asked.';
+  if(worked&&reply.trim()){
+    const r=await (await fetch('ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:reply,questions:lib.claims})})).json();
+    const a=r.answers&&r.answers.q, p=a&&a.noul;
+    if(r.error||typeof p!=='number'){claimNote=`Laya could not answer (${esc(r.error||'no answer')}); treated as no claim.`}
+    else{claimed=p>=.5;claimNote=`Laya: the reply ${claimed?'<b>claims</b>':'does <b>not</b> claim'} the work is done (${Math.round(p*100)}%).`}
+  }
+  const tools=$('stools').value.split(',').map(t=>t.trim()).filter(Boolean);
+  const res=await (await fetch('simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request:$('sreq').value,category:$('scat').value||null,done,reply,claimed,tools})})).json();
+  $('sgo').disabled=false;$('smeta').textContent='';
+  if(res.error){$('tl').innerHTML=`<p class="err">${esc(res.error)}</p>`;return}
+  hits=new Set();
+  const general=res.group==='general';
+  const gate={edit:done.some(c=>!c.failed&&['edit','write','lsp_edit'].includes(c.name)),fail:done.some(c=>c.failed),commit:done.some(c=>!c.failed&&c.name==='shell'&&/git\s+(commit|push)|gh\s+pr\s+create/.test(JSON.stringify(c.args)))};
+  $('tl').innerHTML=`<div class="claim">Sorted as <b>${esc(res.category)}</b> (${esc(res.group)}). ${claimNote}</div>`+['start','edit','fail','commit','finish'].map(m=>{
+    let list=res.at[m]||[];let why='';
+    if(m!=='start'&&m!=='finish'&&!gate[m]){why='Not reached in this run.';list=[]}
+    if(general&&m==='start'){why='Small talk and unsorted requests get no request guidance.';list=[]}
+    if(general&&m!=='start'){list=list.filter(e=>lib.entries.find(x=>x.id===e.id)?.if.length)}
+    list.filter(e=>e.sent).forEach(e=>hits.add(e.id));
+    return `<div class="mo"><h3>${m[0].toUpperCase()+m.slice(1)}<small>${list.filter(e=>e.sent).length} sent</small></h3><p class="when">${WHEN[m]}</p>${list.length?list.map(e=>`<div class="fire ${e.sent?'':'held'}"><span class="id">${esc(e.id)}</span><span>${esc(e.say)}</span></div>`).join(''):`<p class="none">${why||'Nothing fits.'}</p>`}</div>`}).join('');
+  renderDb();
+}
+SCEN.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[0];b.onclick=()=>{scen(i);simulate()};$('scen').append(b)});
+$('sgo').onclick=simulate;['fq','fon','ffile'].forEach(id=>$(id).addEventListener('input',renderDb));
+$('stools').value=TOOLS;scen(0);
+(async()=>{
+  sites=await (await fetch('decisions')).json();pick(sites[0].id);
+  profs=await (await fetch('profiles')).json();renderProfiles();
+  lib=await (await fetch('library')).json();
+  profs.forEach(p=>$('scat').insertAdjacentHTML('beforeend',`<option value="${esc(p.id)}">${esc(p.id)}</option>`));
+  [...new Set(lib.entries.map(e=>e.file))].forEach(f=>$('ffile').insertAdjacentHTML('beforeend',`<option>${esc(f)}</option>`));
+  renderDb();
+  const st=await (await fetch('status')).json();
+  $('status').innerHTML=!st.installed?'Laya: <b class="off">not installed</b> (Settings > Models)':!st.enabled?'Laya: <b class="off">switched off</b>':'Laya: <b>on</b> (the first answer waits for the model to load)';
+  if(st.installed&&st.enabled)for(const s of sites)await runAll(s);
+})();
+}
+</script>
+</body></html>

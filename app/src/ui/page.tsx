@@ -1,5 +1,5 @@
 // The shapes pages are made of: a scrolling page, a section, a setting's line, and how an action went.
-import type { ReactNode } from 'react'
+import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react'
 import type { Resource } from './resource'
 import { Text } from './text'
 import { radius, useLook } from './theme'
@@ -11,15 +11,31 @@ import { span as spanOf, useGrid } from './grid'
  * margin around it and its gutter between blocks. A side panel, which is narrower than any grid, passes its own
  * `padding` and `gap`. `id` starts it at the top again when it changes.
  */
+/** The blocks a page holds, fragments opened up, so each is drawn only while in view. */
+function blocksOf(children: ReactNode): ReactNode[] {
+  return Children.toArray(children).flatMap(child =>
+    isValidElement(child) && child.type === Fragment ? blocksOf((child as ReactElement<{ children?: ReactNode }>).props.children) : child === '' || child === false ? [] : [child],
+  )
+}
+
 export function Scroll({ children, id, span, padding, gap }: { children: ReactNode; id?: string; span?: number; padding?: number; gap?: number }) {
   const { colors } = useLook()
   const grid = useGrid()
   const width = span === undefined ? undefined : spanOf(span)
   padding ??= grid.margin
   gap ??= grid.gutter
+  // A virtual list draws only the blocks in view, so a long page costs what a screenful does. It has no gap of its own:
+  // each block carries the space under it, and the column's width, centring and padding sit on the list itself.
+  const blocks = blocksOf(children)
   return (
-    <div key={id} style={{ display: 'flex', flexDirection: 'column', ...fill, overflowY: 'scroll', alignItems: 'center', scrollbarColor: colors.hairlineStrong }}>
-      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: width, gap, padding }}>{children}</div>
+    <div key={id} style={{ display: 'flex', flexDirection: 'column', ...fill, alignItems: 'center' }}>
+      <virtual-list estimatedItemHeight={120} style={{ width: '100%', maxWidth: width, ...fill, padding, scrollbarColor: colors.hairlineStrong }}>
+        {blocks.map((block, at) => (
+          <div key={at} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, paddingBottom: at < blocks.length - 1 ? gap : 0 }}>
+            <Fragment>{block}</Fragment>
+          </div>
+        ))}
+      </virtual-list>
     </div>
   )
 }

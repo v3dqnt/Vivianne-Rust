@@ -1,0 +1,21 @@
+[package]
+name = "vivianne-facts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version = "1.92"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+regex = "1.12.4"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+rusqlite = { version = "0.32", features = ["bundled", "serialize"] }
+chrono = "0.4"
+flate2 = "1"
+log = "0.4"
+
+[lints]
+workspace = true

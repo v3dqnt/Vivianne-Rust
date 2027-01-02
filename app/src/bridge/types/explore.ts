@@ -53,8 +53,27 @@ export interface Crowd {
   problem: string | null
 }
 
+/** One match in the people search. Pictures are public https addresses the host checked. */
+export interface FoundPerson { handle: string; name: string | null; avatar: string | null }
+export interface TheirProject { id: string; name: string; description: string; language: string | null }
+export type Relation = 'me' | 'friend' | 'they-asked' | 'you-asked' | 'none'
+export interface PersonPage {
+  handle: string
+  name: string | null
+  bio: string
+  avatar: string | null
+  banner: string | null
+  projects: TheirProject[]
+  relation: Relation
+}
+export interface Directory { query: string; found: FoundPerson[]; open: PersonPage | null; problem: string | null }
+
 export type ExploreCommand =
   | { call: 'crowd' }
+  | { call: 'syncProjects' }
+  | { call: 'findPeople'; query: string }
+  | { call: 'showPerson'; handle: string }
+  | { call: 'closePerson' }
   | { call: 'askFriend' | 'acceptFriend' | 'dropFriend'; handle: string }
   | { call: 'open' | 'connectIfSignedIn' | 'refresh' | 'more' | 'toggleConnecting' | 'back' | 'useDefault' }
   | { call: 'beginSignIn' | 'finishSignIn' | 'cancelSignIn' | 'signOut' | 'pushProfile' | 'newProject' | 'editProject' | 'cancelForm' }

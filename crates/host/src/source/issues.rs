@@ -7,7 +7,7 @@ use vivianne_tools::git::time;
 use super::github::{self, Listing, Said, at, call, get, hit_cap, list, n, s, under};
 
 /// Issues asked for in one page (pull requests among them, which are then left out).
-const PER_PAGE: usize = 50;
+pub(super) const PER_PAGE: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Label {
@@ -30,7 +30,23 @@ fn labels(issue: &Value) -> Vec<Label> {
         .collect()
 }
 
+/// A pull request that closes an issue, or a branch made for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Linked {
+    pub pulls: Vec<LinkedPull>,
+    pub branches: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LinkedPull {
+    pub number: i64,
+    pub title: String,
+    /// `open`, `draft`, `merged` or `closed`.
+    pub state: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Row {
     pub number: i64,
     pub title: String,
@@ -39,6 +55,12 @@ pub struct Row {
     pub comments: i64,
     pub updated: String,
     pub labels: Vec<Label>,
+    pub assignees: Vec<String>,
+    /// As GitHub wrote them, for sorting.
+    pub created_at: String,
+    pub updated_at: String,
+    /// What the issue is linked to; `None` when GitHub's GraphQL was out of reach.
+    pub linked: Option<Linked>,
 }
 
 fn row(issue: &Value, now: i64) -> Row {
@@ -50,6 +72,13 @@ fn row(issue: &Value, now: i64) -> Row {
         comments: n(issue, "comments"),
         updated: time::ago(s(issue, "updated_at"), now),
         labels: labels(issue),
+        assignees: under(issue, "assignees")
+            .iter()
+            .map(|a| s(a, "login").to_owned())
+            .collect(),
+        created_at: s(issue, "created_at").to_owned(),
+        updated_at: s(issue, "updated_at").to_owned(),
+        linked: None,
     }
 }
 
@@ -75,16 +104,27 @@ pub struct Detail {
     pub comments: Vec<Said>,
     /// Why the comments could not be read.
     pub problem: Option<String>,
+    /// Pull requests and branches linked to it; `None` when GitHub could not say.
+    pub linked: Option<Linked>,
 }
 
-pub async fn open_list(root: &str, closed: bool) -> Result<Listing<Row>, String> {
+/// The issues, open or closed, with what each is linked to when GraphQL can say it, else the plain list.
+pub async fn open_list(root: &str, closed: bool) -> Result<super::issues_graph::Page, String> {
+    if let Ok(found) = super::issues_graph::page(root, closed).await {
+        return Ok(found);
+    }
     let state = if closed { "closed" } else { "open" };
     let found = get(
         root,
         format!("/repos/{{repo}}/issues?state={state}&per_page={PER_PAGE}&sort=updated"),
     )
     .await?;
-    Ok(listing(&found, time::now()))
+    let plain = listing(&found, time::now());
+    Ok(super::issues_graph::Page {
+        rows: plain.rows,
+        capped: plain.capped,
+        viewer: None,
+    })
 }
 
 pub async fn read(root: &str, number: u64) -> Result<Detail, String> {
@@ -96,6 +136,7 @@ pub async fn read(root: &str, number: u64) -> Result<Detail, String> {
         ),
     );
     let (issue, now) = (issue?, time::now());
+    let linked = super::issues_graph::linked_of(root, number).await.ok();
     let (comments, problem) = match comments {
         Ok(v) => (
             list(&v).iter().map(|c| github::said(c, now)).collect(),
@@ -110,6 +151,7 @@ pub async fn read(root: &str, number: u64) -> Result<Detail, String> {
         body: s(&issue, "body").to_owned(),
         comments,
         problem,
+        linked,
     })
 }
 

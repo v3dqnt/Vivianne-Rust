@@ -1,0 +1,5 @@
+{
+  "request": "spiral_order in spiral.py should return the elements of a matrix (a list of equal-length rows) in clockwise spiral order starting at the top-left, the way the classic spiral-matrix walk does. It has to work for any rectangle, including a single row, a single column and empty input, and it must not modify the matrix.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

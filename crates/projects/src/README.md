@@ -8,6 +8,7 @@
 - `wire.rs`: the bodies of the hub's calls, shared with clients.
 - `permission.rs`: roles, permissions and the one `authorize` check. Deny by default.
 - `membership.rs`: membership states, role-change and removal rules, ownership transfer.
+- `jobs.rs`: jobs from the phone: what the service, the worker and the phone say to each other.
 - `join.rs`: join requests and who may make one.
 - `agent.rs`: what an agent run may do, always less than or equal to its initiator.
 - `sync.rs`: repository-access states, kept apart from membership.

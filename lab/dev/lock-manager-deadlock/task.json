@@ -1,0 +1,5 @@
+{
+  "request": "The lock table in table.py grants exclusive locks it should not: a writer gets an exclusive lock on a row while another transaction still holds a shared lock on it. The rule should be that readers share, an exclusive lock is granted only when nobody else holds the row, and a transaction that is the only holder of a shared lock can upgrade it to exclusive at once instead of waiting on itself. Requests that cannot be granted should queue in arrival order, and detect.py should report only real cycles between different transactions.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

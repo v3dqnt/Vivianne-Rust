@@ -18,7 +18,7 @@ struct Offered {
 }
 
 #[allow(dead_code)]
-#[napi]
+#[napi(catch_unwind)]
 pub fn characters_offered() -> Result<String> {
     json(&Offered {
         names: characters::NAMES,

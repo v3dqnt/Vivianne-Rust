@@ -1,0 +1,5 @@
+{
+  "request": "PriorityQueue in pq.py should pop the item with the smallest priority first, and items that share a priority should come out in the order they were pushed. Right now it crashes when two items share a priority and the items themselves cannot be compared, such as dicts. Fix push, pop and peek so items are never compared with each other, and pop and peek on an empty queue raise IndexError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

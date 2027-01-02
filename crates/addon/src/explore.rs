@@ -33,15 +33,21 @@ impl NativeExplore {
         }
     }
 
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn page(&self) -> Result<String> {
         json(&self.explore.page())
     }
 
     /// The Multiplayer page's people: your projects, friends and requests, as JSON.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn crowd(&self) -> Result<String> {
         json(&self.explore.crowd())
+    }
+
+    /// The People search and the person open from it, as JSON.
+    #[napi(catch_unwind)]
+    pub fn people(&self) -> Result<String> {
+        json(&self.explore.directory())
     }
 
     /// `command` is a JSON object with a `call`. The promise gives the page once it has been done.
@@ -59,7 +65,7 @@ impl NativeExplore {
 
     #[allow(clippy::needless_pass_by_value)]
     /// What to ask before a change, as JSON; `null` when nothing is asked.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn question(&self, action: String) -> Result<String> {
         let action: Action = serde_json::from_str(&action)
             .map_err(|_| failed("That is not a change.".to_owned()))?;

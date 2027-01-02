@@ -8,4 +8,6 @@ export interface SkillRow {
   on: boolean
   /** False for a skill meant for people only. */
   model_invocable: boolean
+  /** The group the skill is shown under. */
+  category: string
 }

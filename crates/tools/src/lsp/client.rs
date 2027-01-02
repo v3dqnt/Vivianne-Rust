@@ -76,6 +76,8 @@ pub struct LspClient {
     last_activity: StdMutex<Instant>,
     /// `$/progress` tokens that have begun and not ended: the server is still loading or indexing while there are any.
     progress: Arc<StdMutex<HashSet<String>>>,
+    /// The project was seen fully loaded once: an empty answer from now on means there is nothing.
+    loaded: std::sync::atomic::AtomicBool,
     stderr: Arc<StdMutex<VecDeque<String>>>,
     closed: Arc<AtomicBool>,
     child: Mutex<Option<Handle>>,
@@ -219,6 +221,7 @@ impl LspClient {
             in_flight: Arc::new(AtomicUsize::new(0)),
             last_activity: StdMutex::new(Instant::now()),
             progress,
+            loaded: std::sync::atomic::AtomicBool::new(false),
             stderr,
             closed,
             child: Mutex::new(child),
@@ -496,6 +499,29 @@ impl LspClient {
             }
             tokio::time::sleep(POLL).await;
         }
+    }
+
+    /// Wait until the project is loaded, for at most `limit`. A server loads in steps with short gaps between them, so it counts as loaded
+    /// after it has been idle for a moment. Known from then on, so only the first questions wait.
+    pub async fn settled(&self, limit: Duration) -> bool {
+        const IDLE: Duration = Duration::from_millis(1000);
+        if self.loaded.load(Ordering::SeqCst) {
+            return true;
+        }
+        let deadline = Instant::now() + limit;
+        let mut idle_since: Option<Instant> = None;
+        while Instant::now() < deadline && !self.is_closed() {
+            if self.progress.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+                if idle_since.get_or_insert_with(Instant::now).elapsed() >= IDLE {
+                    self.loaded.store(true, Ordering::SeqCst);
+                    return true;
+                }
+            } else {
+                idle_since = None;
+            }
+            tokio::time::sleep(POLL).await;
+        }
+        false
     }
 
     /// `workspace/didChangeWatchedFiles` for files changed on disk by something other than the server (type 1 created, 2 changed, 3 deleted).
@@ -1051,8 +1077,10 @@ mod tests {
         server.send(json!({ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "idx", "value": { "kind": "begin" } } })).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(!client.wait_until_loaded(Duration::from_millis(150)).await, "still indexing");
+        assert!(!client.settled(Duration::from_millis(150)).await);
         server.send(json!({ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "idx", "value": { "kind": "end" } } })).await;
         assert!(client.wait_until_loaded(Duration::from_secs(2)).await);
+        assert!(client.settled(Duration::from_secs(3)).await && client.settled(Duration::ZERO).await, "known from then on");
     }
 
     #[tokio::test]

@@ -8,14 +8,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::json;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use tokio_util::sync::CancellationToken;
 use vivianne_sandbox::confine;
 use vivianne_sandbox::output::{Collected, Spill};
 use vivianne_sandbox::policy::{self, Guard, Mode};
 use vivianne_sandbox::spawn::{self, Handle, Output, Spec};
 
-use super::spare::{self, Reserved, Sent};
+use super::spare;
 
 use super::{MAX_OUTPUT_BYTES, SimpleOutput, ToolError, truncate};
 use crate::jobs::{

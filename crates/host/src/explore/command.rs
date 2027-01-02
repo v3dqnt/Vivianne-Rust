@@ -98,6 +98,18 @@ pub enum Command {
     DropFriend {
         handle: String,
     },
+    /// Tells the service which projects are on this computer. A write nothing on the page waits for, so it is asked
+    /// for on its own after the page is up.
+    SyncProjects,
+    /// Looks people up by handle or name.
+    FindPeople {
+        query: String,
+    },
+    /// Opens one person's page.
+    ShowPerson {
+        handle: String,
+    },
+    ClosePerson,
     /// A reviewer's answer for a held project.
     Decide {
         id: String,
@@ -133,6 +145,10 @@ impl Explore {
             Command::DropFriend { handle } => {
                 self.change_friend(super::FriendChange::Drop, &handle).await;
             }
+            Command::SyncProjects => self.sync_pc_projects().await,
+            Command::FindPeople { query } => self.find_people(&query).await,
+            Command::ShowPerson { handle } => self.show_person(&handle).await,
+            Command::ClosePerson => self.close_person(),
             Command::Search { text, category } => self.search(&text, &category).await,
             Command::More => self.more().await,
             Command::Front { front } => self.set_front(front),

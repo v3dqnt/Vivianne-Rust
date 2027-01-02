@@ -186,6 +186,11 @@ pub struct Resolved {
     pub sandbox: Setting<Option<String>>,
     /// The shared task board for an agent and its subagents; never settable by a repository.
     pub team: Setting<bool>,
+    /// The experiment of fewer turns and smaller results in the tools (`edit` with `verify`, `read` of several files and
+    /// outlines, compact command output). Off unless turned on; never settable by a repository.
+    pub economy_tools: Setting<bool>,
+    /// How many tools the model is shown before it asks for more; never settable by a repository.
+    pub tool_profile: Setting<vivianne_tools::on_demand::Profile>,
     /// What the per-run change recorder may spend; none of these can be set by a repository's `.viv.json`.
     pub changes: ChangeSettings,
     /// The shell command's default timeout and the subagent limit: set in `settings.json` only (see `stored`).
@@ -285,26 +290,35 @@ pub fn resolve_with(
         ),
     };
     let on = |text: &str| matches!(text.trim(), "1" | "true" | "on");
-    let team = if let Some(value) = env("VIV_TEAM") {
+    // A switch: the environment, then the workspace's settings, then settings.json, then `default`.
+    let switch = |var: &str, key: &str, default: bool| {
+        let (value, origin) = if let Some(value) = env(var) {
+            (on(&value), Origin::Env(var.to_owned()))
+        } else if let Some(value) = settings["workspaces"][&ws][key].as_bool() {
+            (value, Origin::WorkspaceSettings)
+        } else if let Some(value) = settings[key].as_bool() {
+            (value, Origin::Settings)
+        } else {
+            (default, Origin::Default)
+        };
+        Setting { value, origin }
+    };
+    // Teamwork is on unless it was turned off in settings or the environment.
+    let team = switch("VIV_TEAM", "team", true);
+    let economy_tools = switch("VIV_ECONOMY_TOOLS", "economyTools", false);
+    let tool_profile = {
+        let (text, origin) = if let Some(value) = env("VIV_TOOL_PROFILE") {
+            (value, Origin::Env("VIV_TOOL_PROFILE".to_owned()))
+        } else if let Some(value) = settings["workspaces"][&ws]["toolProfile"].as_str() {
+            (value.to_owned(), Origin::WorkspaceSettings)
+        } else if let Some(value) = settings["toolProfile"].as_str() {
+            (value.to_owned(), Origin::Settings)
+        } else {
+            (String::new(), Origin::Default)
+        };
         Setting {
-            value: on(&value),
-            origin: Origin::Env("VIV_TEAM".to_owned()),
-        }
-    } else if let Some(value) = settings["workspaces"][&ws]["team"].as_bool() {
-        Setting {
-            value,
-            origin: Origin::WorkspaceSettings,
-        }
-    } else if let Some(value) = settings["team"].as_bool() {
-        Setting {
-            value,
-            origin: Origin::Settings,
-        }
-    } else {
-        // Teamwork is on unless it was turned off in settings or the environment.
-        Setting {
-            value: true,
-            origin: Origin::Default,
+            value: vivianne_tools::on_demand::Profile::parse(&text),
+            origin,
         }
     };
     let sandbox = if let Some(value) = env("VIV_SANDBOX") {
@@ -331,6 +345,8 @@ pub fn resolve_with(
     Resolved {
         sandbox,
         team,
+        economy_tools,
+        tool_profile,
         changes,
         shell_timeout_secs: Setting {
             value: stored::shell_timeout_in(settings),
@@ -376,6 +392,16 @@ pub fn list(resolved: &Resolved) -> Vec<(&'static str, String, String)> {
             "team",
             resolved.team.value.to_string(),
             resolved.team.origin.to_string(),
+        ),
+        (
+            "economy_tools",
+            resolved.economy_tools.value.to_string(),
+            resolved.economy_tools.origin.to_string(),
+        ),
+        (
+            "tool_profile",
+            resolved.tool_profile.value.id().to_owned(),
+            resolved.tool_profile.origin.to_string(),
         ),
         (
             "sandbox",
@@ -555,7 +581,7 @@ mod tests {
         );
         assert_eq!(low.max_tool_result_bytes.value, MIN_RESULT_BYTES);
         let listed = list(&low);
-        assert_eq!(listed.len(), 9);
+        assert_eq!(listed.len(), 11);
         assert!(listed.iter().any(|(k, ..)| *k == "sandbox"));
         assert!(
             listed.iter().any(|(k, _, o)| *k == "max_tool_result_bytes"

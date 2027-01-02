@@ -19,6 +19,7 @@ export interface BrowserPage {
 export interface ComputerPage {
   enabled: boolean
   auto: boolean
+  shortcut: string
   program: string | null
   release: FoundRelease | null
 }

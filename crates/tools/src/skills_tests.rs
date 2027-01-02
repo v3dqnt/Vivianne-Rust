@@ -141,6 +141,7 @@ fn roots_sort_own_then_project_then_claude() {
         claude: Some(claude),
         project: vec![project],
         plugins: Vec::new(),
+        ..Roots::default()
     };
     let skills = discover(&roots);
     assert_eq!(
@@ -259,6 +260,7 @@ fn duplicate_names_keep_the_first_and_prefix_a_later_origin() {
         claude: Some(claude),
         project: vec![other.clone()],
         plugins: Vec::new(),
+        ..Roots::default()
     };
     let skills = discover(&roots);
     assert_eq!(
@@ -326,6 +328,7 @@ fn hostile_bytes_and_missing_roots_never_panic() {
         claude: Some(scratch.path().join("missing")),
         project: vec![scratch.path().join("nowhere")],
         plugins: vec![scratch.path().join("gone")],
+        ..Roots::default()
     };
     let skills = discover(&roots);
     assert_eq!(skills.len(), 1);
@@ -337,6 +340,7 @@ fn hostile_bytes_and_missing_roots_never_panic() {
         path: scratch.path().join("absent.md"),
         model_invocable: true,
         user_invocable: true,
+        category: None,
     };
     assert!(read_body(&missing).is_err());
 }

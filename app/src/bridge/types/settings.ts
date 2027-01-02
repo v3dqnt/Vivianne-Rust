@@ -1,5 +1,11 @@
 // What the Settings pages show. Kept by hand beside `crates/host/src/settings`.
 
+/** The code GitHub's device sign-in has the person enter. */
+export interface GithubDevice {
+  user_code: string
+  verification_uri: string
+}
+
 export interface UpdateStatus {
   state: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'failed'
   current: string
@@ -11,6 +17,8 @@ export interface UpdateStatus {
   file: string
   message: string
 }
+
+export type ToolProfile = 'lean' | 'standard' | 'full'
 
 export interface Reliability {
   /** What to do about each kind of failure: tries, waits, and where to go after. */
@@ -29,11 +37,14 @@ export interface Reliability {
   toolTuning: boolean
   watch: boolean
   watchLedger: boolean
+  profiler: boolean
   hivemind: boolean
   hivemindModel: string
   hivemindRecords: number
   hivemindBytes: number
   reflectOnUse: boolean
+  economyTools: boolean
+  toolProfile: ToolProfile
   archiveOldThreads: boolean
   archived: { id: string; title: string; daysLeft: number }[]
   tuningModel: string

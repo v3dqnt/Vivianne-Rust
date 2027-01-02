@@ -13,6 +13,7 @@ members = [
     "crates/cli",
     "crates/ai",
     "crates/telemetry",
+    "crates/facts",
     "crates/memory",
     "crates/multiplayer",
     "crates/remote",
@@ -21,9 +22,15 @@ members = [
     "crates/projects",
     "crates/swarm",
     "crates/realtime",
-    "crates/hub",
+    "cloud/hub",
+    "crates/metering",
+    "crates/voice",
+    "crates/voice-io",
+    "crates/pointer",
+    "crates/pointer-win",
     "crates/sandbox",
     "crates/interaction",
+    "crates/lab",
 ]
 
 [workspace.package]
@@ -45,10 +52,12 @@ reqwest = { version = "0.13", features = ["json", "stream"] }
 
 vivianne-core = { path = "crates/core" }
 vivianne-runtime = { path = "crates/runtime" }
+vivianne-lab = { path = "crates/lab" }
 vivianne-providers = { path = "crates/providers" }
 vivianne-ai = { path = "crates/ai" }
 vivianne-telemetry = { path = "crates/telemetry" }
 vivianne-interaction = { path = "crates/interaction" }
+vivianne-facts = { path = "crates/facts" }
 vivianne-memory = { path = "crates/memory" }
 vivianne-multiplayer = { path = "crates/multiplayer" }
 vivianne-remote = { path = "crates/remote" }

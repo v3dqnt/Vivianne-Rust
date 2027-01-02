@@ -7,6 +7,9 @@ import { radius, useLook } from '../../ui/theme'
 /** Whether the page has room to set each card's name and purpose beside it, and not over it. */
 export const Split = createContext(false)
 
+/** Room to leave under each top-level block, where the page is a virtual list (which has no gap of its own). */
+export const ListGap = createContext(0)
+
 /** How wide that column of names is, before scaling. */
 const HEAD = 200
 
@@ -21,6 +24,7 @@ function rows(children: ReactNode): ReactNode[] {
 export function Headed({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
   const { scale } = useLook()
   const split = useContext(Split)
+  const under = useContext(ListGap)
   const head = (title || hint) && (
     <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4 }}>
       {title && <Text size="base" weight={500}>{title}</Text>}
@@ -28,7 +32,7 @@ export function Headed({ title, hint, children }: { title?: string; hint?: strin
     </div>
   )
   return (
-    <div style={{ display: 'flex', flexDirection: split ? 'row' : 'column', alignItems: split ? 'start' : undefined, flexShrink: 0, width: '100%', gap: (split ? 24 : 10) * scale }}>
+    <div style={{ display: 'flex', flexDirection: split ? 'row' : 'column', alignItems: split ? 'start' : undefined, flexShrink: 0, width: '100%', paddingBottom: under, gap: (split ? 24 : 10) * scale }}>
       {/* With no name the column is still kept, so every card starts on the same edge. */}
       {split ? <div style={{ display: 'flex', flexDirection: 'column', width: HEAD * scale, flexShrink: 0, paddingTop: 12 * scale }}>{head}</div> : head}
       <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, ...(split ? { flexGrow: 1, flexBasis: 0, minWidth: 0 } : {}) }}>{children}</div>
@@ -40,11 +44,12 @@ export function Headed({ title, hint, children }: { title?: string; hint?: strin
 export function Group({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
   const { scale, colors } = useLook()
   const lines = rows(children)
+  const under = useContext(ListGap)
   // `{a && <X />}` with an empty `a` leaves nothing to draw, and a card with nothing in it is not drawn.
   if (lines.length === 0) {
     if (!title && !hint) return null
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 4, paddingBottom: under }}>
         {title && <Text size="base" weight={500}>{title}</Text>}
         {hint && <Text size="xs" tone="subtle">{hint}</Text>}
       </div>

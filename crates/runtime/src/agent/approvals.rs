@@ -5,7 +5,7 @@ use super::*;
 #[must_use]
 #[allow(clippy::unnecessary_to_owned)]
 pub fn approval_title(call: &ToolCall) -> String {
-    let text = |k: &str| call.args[k].as_str().unwrap_or("").trim().to_owned();
+    let text = |k: &str| vivianne_core::guarded::seen(call.args[k].as_str().unwrap_or("").trim());
     let short = |t: &str, n: usize| {
         let mut cut: String = t.chars().take(n).collect();
         if t.chars().count() > n {
@@ -50,6 +50,14 @@ pub fn approval_title(call: &ToolCall) -> String {
                 } else {
                     format!(": {}", short(&prompt, 240))
                 }
+            )
+        }
+        // The check an edit runs afterwards is a command: the card says so, as it would for `shell`.
+        "edit" if !text("verify").is_empty() => {
+            format!(
+                "{}, then runs: {}",
+                text("path"),
+                short(&text("verify"), 400)
             )
         }
         "write" => {
@@ -116,5 +124,10 @@ mod approval_title_tests {
             serde_json::json!({ "path": "a.rs", "content": "x\ny\n" }),
         ));
         assert_eq!(write, "write a.rs (2 lines, 4 bytes)");
+        let edit = approval_title(&call(
+            "edit",
+            serde_json::json!({ "path": "a.rs", "old_string": "x", "new_string": "y", "verify": "cargo test" }),
+        ));
+        assert_eq!(edit, "edit a.rs, then runs: cargo test");
     }
 }

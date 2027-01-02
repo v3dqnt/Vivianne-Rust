@@ -10,7 +10,7 @@ import { Field } from '../../ui/field'
 import { Icon, type IconName } from '../../ui/icon'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
-import { Split } from './Group'
+import { ListGap, Split } from './Group'
 import { backend, type PageProps, type SettingsBackend } from './backend'
 import { AccountPage } from './pages/Account'
 import { AppearancePage } from './pages/Appearance'
@@ -141,7 +141,7 @@ export function SettingsView({ folder, api = backend, pages, start, end, drag, b
   const window = useWindowSize()
   const split = (boxed ? Math.min(1120, Math.round(window.width * 0.88)) : window.width) - 220 >= ROOMY
   // The page is built once per change of layout or page, so a resize that keeps the same layout does not draw it again.
-  const body = useMemo(() => <Split.Provider value={split}><Page api={api} folder={folder} /></Split.Provider>, [split, Page, api, folder])
+  const body = useMemo(() => <Split.Provider value={split}><ListGap.Provider value={32}><Page api={api} folder={folder} /></ListGap.Provider></Split.Provider>, [split, Page, api, folder])
   return (
     <div style={{ display: 'flex', flexDirection: 'column', ...fill, backgroundColor: colors.canvas, ...(boxed ? { borderTopRightRadius: 20, borderBottomRightRadius: 20 } : {}) }}>
       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, flexShrink: 0, paddingLeft: 12, paddingRight: end ? 4 : 12 }}>
@@ -149,16 +149,17 @@ export function SettingsView({ folder, api = backend, pages, start, end, drag, b
         {drag ? drag(empty) : empty}
         {end}
       </div>
-      <div testId="settings-room" key={shown.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', ...fill, overflowY: 'scroll' }}>
-        <div testId="settings-column" style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', maxWidth: shown.broad ? 1000 : split ? 960 : 720, minWidth: 0, gap: 32, paddingLeft: 32, paddingRight: 32, paddingBottom: 40 }}>
-          <Appear key={shown.id} as="menu" style={{ width: '100%', gap: 32, flexDirection: 'column' }}>
+      <div testId="settings-room" key={shown.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', ...fill }}>
+        {/* A virtual list draws only the blocks in view: a long page costs the same as a short one. */}
+        <div testId="settings-column" style={{ display: 'flex', flexDirection: 'column', width: '100%', maxWidth: shown.broad ? 1000 : split ? 960 : 720, minWidth: 0, ...fill }}>
+        <virtual-list estimatedItemHeight={140} style={{ ...fill, paddingLeft: 32, paddingRight: 32, paddingBottom: 40, scrollbarColor: colors.hairlineStrong }}>
           {/* Centred by the text itself: a box shrunk to its words measures them a letter to a line. */}
-          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, width: '100%', gap: 6, paddingBottom: 32 }}>
             <text testId="settings-title" style={{ width: '100%', color: colors.ink, fontSize: 22 * scale, fontWeight: 500 }}>{shown.title}</text>
             <text testId="settings-about" style={{ width: '100%', color: colors.inkSubtle, fontSize: 13 * scale, lineHeight: 19 * scale }}>{shown.about}</text>
           </div>
           {body}
-          </Appear>
+        </virtual-list>
         </div>
       </div>
     </div>

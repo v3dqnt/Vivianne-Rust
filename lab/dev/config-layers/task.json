@@ -1,0 +1,5 @@
+{
+  "request": "lookup(layers, dotted_key, default=None) in layers.py reads a setting from a list of config dicts ordered from lowest to highest priority, and returns the value from the highest layer that defines it. Dotted keys like 'db.port' walk nested dicts, and a layer only counts if it defines the whole dotted path. A value explicitly set to 0, False, an empty string or None still counts as defined. Right now falsy values in higher layers are ignored.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

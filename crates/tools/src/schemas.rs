@@ -12,12 +12,15 @@ pub fn definitions() -> Vec<serde_json::Value> {
                 "type": "object",
                 "properties": {
                     "path": { "type": "string", "description": "Relative path of the file" },
+                    "paths": { "type": "array", "items": { "type": "string" }, "description": "Several files in one call instead of path (at most 30; each may end in :first-last for a line range); they share one size limit" },
+                    "outline": { "type": "boolean", "description": "The file's symbols with their line ranges instead of its text, for a source file you only need the shape of" },
+                    "symbol": { "type": "string", "description": "Only the text of these symbols (comma-separated, Class.method works) instead of the whole file" },
                     "offset": { "type": "number", "description": "Start reading at this line (1-indexed) — text files only" },
                     "limit": { "type": "number", "description": "Maximum lines to read — text files only" },
                     "pages": { "type": "string", "description": "PDF page range, e.g. \"1-5\" or \"3\" — PDF files only" },
                     "ocr": { "type": "boolean", "description": "Not available yet: asking for OCR only adds a note saying so. The image is still shown to you." }
                 },
-                "required": ["path"]
+                "required": []
             }
         }),
         serde_json::json!({
@@ -195,12 +198,12 @@ pub fn definitions() -> Vec<serde_json::Value> {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "sessionId": { "type": "string", "description": "Terminal session id returned by terminal_open or terminal_list." },
+                    "sessionId": { "type": "string", "description": "Terminal session id returned by terminal_open or terminal_list. Not needed when only one is open." },
                     "text": { "type": "string", "description": "UTF-8 text to write to the terminal." },
                     "submit": { "type": "boolean", "description": "Submit Enter after text (default true). Set false for control characters or incomplete REPL input." },
                     "run_in_background": { "type": "boolean", "description": "Return a job id immediately; collect with job_output or stop with job_kill." }
                 },
-                "required": ["sessionId", "text"]
+                "required": ["text"]
             }
         }),
         serde_json::json!({

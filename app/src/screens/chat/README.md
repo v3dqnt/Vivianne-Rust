@@ -13,6 +13,7 @@ A thread.
 | `ToolView.tsx` | what is under a tool call's row, one view per tool |
 | `Notices.tsx` | notes, warnings, errors and asking to be allowed |
 | `QuoteCards.tsx` | the passages the next message replies to |
+| `Queued.tsx` | what was said during a turn and waits for it to end, each with Read now and a way to take it back |
 | `Panel.tsx` | the one card a plan, a question, an approval and another model's review sit in: a tinted mark, a heading, room around what is decided; the ones the person is asked about come in as they appear |
 | `kinds.ts` | the one table that places a tool call as looking, changing, running or reaching out, and gives it its icon; `Tool.tsx` tints a 24px tile with the kind's hue and sets the words 40px in, where the output below also starts |
 | `Lists.tsx`, `Tables.tsx`, `listing.ts` | lists and tables drawn by hand from the parsed markdown: dot, ring and square marks, numbers and task boxes in a hanging column; a table as a card with a header ground, hairline rows and the markdown's own alignment. `Inline.tsx` is the markdown element they share with `Reply` |
@@ -35,3 +36,7 @@ A thread.
 
 Exporting is on the thread's row in the sidebar. A tool's view opens and closes at once: the old app's folding movement is not reproduced.
 | `Media.tsx` | what generate_media made: pictures in place, clips and sounds as a card that opens in the system player |
+- `voice.ts`: the message box's voice: dictation puts words in the draft; live hands the voice's tasks to the agent as ordinary messages (`store.ask`) and gives the reply back. How loud the call is has a store of its own, so a new level redraws nothing.
+- `voiceTools.ts` and `voiceHelpers.ts`: what the live voice can do besides asking the agent (model, mode, reasoning, teamwork, advisor, council, plan, stop); each answers from what the store or the settings show afterwards. `callLog.ts` and `CallCard.tsx`: the words and tasks of a call, kept with the thread, and the card that shows them with a Play button for the recording.
+- `LiveCall.tsx`: what the message box shows during a call: what it is doing, the last words of each side, the end button, and the mode, model and thinking level.
+- `Waveform.tsx`, `wave.ts`: the light out of the top of the box during a call. `wave.ts` is pure (moods, heights, colours, pixels); `Waveform.tsx` sends the pixels to an `<img>` 60 times a second without React, or one still picture per mood under reduced motion.

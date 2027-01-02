@@ -1,0 +1,5 @@
+{
+  "request": "unique(items) in lists.py should drop repeated items but keep the first occurrence of each in its original order. Today it loses the order. Items may be unhashable (like lists).",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

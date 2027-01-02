@@ -1,0 +1,5 @@
+{
+  "request": "After a user is renamed through the service, the team and list views keep showing the old name until the process restarts, even though a direct record read is fresh. The same list query also goes back to the database each time callers pass the same filters in a different order. Fix list results so they stay correct after any update without throwing away the whole cache, and keep cached entries for other tables alive.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

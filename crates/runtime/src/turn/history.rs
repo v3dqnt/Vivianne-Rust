@@ -10,13 +10,6 @@ use crate::context::message_tokens;
 /// What a call that has no recorded result is answered with, so the provider accepts the history.
 const UNKNOWN_RESULT: &str = "error: no result was recorded for this call (the run was interrupted); its outcome is unknown, so check before assuming it did or did not happen";
 
-/// The newest tool results kept in full.
-const KEEP_RECENT_RESULTS: usize = 10;
-/// Results shorter than this stay: they are cheap and often the whole point ("tests passed").
-const MASK_MIN_CHARS: usize = 1_200;
-/// Old results are shrunk in one batch once this much has built up, not a little every step: each change to an
-/// old message makes every provider's prompt cache start over from that message.
-const MASK_BATCH_CHARS: usize = 80_000;
 const MASK_MARKER: &str = "[Earlier output elided";
 
 /// Every tool call in the history, in order, with its arguments and whether it worked (it has a result that is not an
@@ -123,12 +116,15 @@ fn mask_stale_snapshots(history: &mut [Message]) -> bool {
 
 #[allow(clippy::format_push_string)]
 fn mask_by_size(history: &mut [Message]) -> bool {
+    // The newest results kept in full; shorter ones stay too (cheap, often the whole point: "tests passed"); and the
+    // rest are shrunk in one batch once enough has built up, since each change to an old message restarts the cache.
+    let numbers = vivianne_lab::harness().masking;
     let results: Vec<usize> = (0..history.len())
         .filter(|&i| history[i].role == Role::Tool)
         .collect();
     let Some(old) = results
         .len()
-        .checked_sub(KEEP_RECENT_RESULTS)
+        .checked_sub(numbers.keep_recent)
         .map(|n| &results[..n])
     else {
         return false;
@@ -138,11 +134,11 @@ fn mask_by_size(history: &mut [Message]) -> bool {
         .copied()
         .filter(|&i| {
             !history[i].text.starts_with(MASK_MARKER)
-                && history[i].text.chars().count() > MASK_MIN_CHARS
+                && history[i].text.chars().count() > numbers.min_chars
         })
         .collect();
     let pending: usize = eligible.iter().map(|&i| history[i].text.len()).sum();
-    if pending < MASK_BATCH_CHARS {
+    if pending < numbers.batch_chars {
         return false;
     }
     for i in eligible {
@@ -178,6 +174,13 @@ pub fn without_desktop_content(history: &[Message]) -> Vec<Message> {
         .iter()
         .enumerate()
         .map(|(i, m)| {
+            if crate::seen::is_seen(m) {
+                return Message {
+                    text: DESKTOP_NOT_KEPT.to_owned(),
+                    attachments: Vec::new(),
+                    ..m.clone()
+                };
+            }
             let private = m.role == Role::Tool
                 && name_of(&history[..i], m.tool_call_id.as_deref())
                     .is_some_and(|n| vivianne_core::returns_desktop_content(&n));

@@ -2,6 +2,7 @@
 // from inside, and a message box to write in.
 import { useState, type ReactNode } from 'react'
 import { IconButton } from './button'
+import { useGrid } from './grid'
 import { lifted, paper, raised } from './raised'
 import { Text } from './text'
 import { radius, useLook } from './theme'
@@ -17,9 +18,12 @@ export function Panes({ children }: { children: ReactNode }) {
   )
 }
 
-/** `width` holds it to a side; without one it takes the room left. */
-export function Pane({ testId, width, children }: { testId: string; width?: number; children: ReactNode }) {
+/** `list` holds it to the side; without it the pane takes the room left. */
+export function Pane({ testId, list, children }: { testId: string; list?: boolean; children: ReactNode }) {
   const { colors } = useLook()
+  // One width for every page's list, less of it where the grid has dropped columns.
+  const grid = useGrid()
+  const width = list ? (grid.columns === 12 ? 380 : 300) : undefined
   // A column of the one surface `Panes` draws; one that is held to a side has a line on its edge.
   return (
     <div style={{ display: 'flex', flexDirection: 'row', ...(width ? { width, flexShrink: 0, minHeight: 0 } : fill) }}>

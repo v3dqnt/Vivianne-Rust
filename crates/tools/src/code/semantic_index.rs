@@ -25,9 +25,12 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+
+use super::word_match::{self, Counts};
 
 const CHUNK_LINES: usize = 40;
 const CHUNK_OVERLAP: usize = 8;
@@ -107,14 +110,43 @@ pub struct Chunk {
     pub text: String,
     #[serde(default)]
     pub vector: Vec<f32>,
+    /// Its words, counted once. Not saved: counting again is quicker than reading them back.
+    #[serde(skip)]
+    pub counts: Counts,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Index {
     embedder: Option<Embedder>,
     /// path → (size, mtime secs), to spot changed files.
     files: HashMap<String, (u64, u64)>,
     chunks: Vec<Chunk>,
+}
+
+/// The index last used, so that a search does not read it all from disk again. One project's, for [`KEEP_FOR`] after
+/// its last search: a big project's takes tens of megabytes.
+static LAST: Mutex<Option<Held>> = Mutex::new(None);
+const KEEP_FOR: Duration = Duration::from_secs(600);
+
+struct Held {
+    root: PathBuf,
+    index: Arc<Index>,
+    used: Instant,
+}
+
+fn last() -> MutexGuard<'static, Option<Held>> {
+    LAST.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn hold(root: &Path, index: Arc<Index>) {
+    *last() = Some(Held { root: root.to_path_buf(), index, used: Instant::now() });
+    tokio::spawn(async {
+        tokio::time::sleep(KEEP_FOR).await;
+        let mut held = last();
+        if held.as_ref().is_some_and(|h| h.used.elapsed() >= KEEP_FOR) {
+            *held = None;
+        }
+    });
 }
 
 fn index_path(root: &Path) -> Option<PathBuf> {
@@ -178,36 +210,6 @@ fn stem(w: &str) -> String {
     w.to_string()
 }
 
-fn bm25_scores(query: &[String], chunks: &[Chunk]) -> Vec<f32> {
-    const K1: f32 = 1.2;
-    const B: f32 = 0.75;
-    let docs: Vec<Vec<String>> = chunks.iter().map(|c| tokens(&format!("{} {}", c.path, c.text))).collect();
-    let n = docs.len().max(1) as f32;
-    let avg_len = docs.iter().map(|d| d.len()).sum::<usize>() as f32 / n;
-    let mut df: HashMap<&str, f32> = HashMap::new();
-    for q in query {
-        let count = docs.iter().filter(|d| d.iter().any(|t| t == q)).count() as f32;
-        df.insert(q.as_str(), count);
-    }
-    docs.iter()
-        .map(|d| {
-            let len = d.len() as f32;
-            query
-                .iter()
-                .map(|q| {
-                    let tf = d.iter().filter(|t| *t == q).count() as f32;
-                    if tf == 0.0 {
-                        return 0.0;
-                    }
-                    let dfq = df[q.as_str()];
-                    let idf = ((n - dfq + 0.5) / (dfq + 0.5) + 1.0).ln();
-                    idf * tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * len / avg_len.max(1.0)))
-                })
-                .sum()
-        })
-        .collect()
-}
-
 // ── Chunking ──────────────────────────────────────────────────────────────
 
 fn looks_like_definition(line: &str) -> bool {
@@ -233,7 +235,7 @@ pub fn chunk_file(path: &str, content: &str) -> Vec<Chunk> {
         }
         let text = lines[start..end].join("\n");
         if !text.trim().is_empty() {
-            chunks.push(Chunk { path: path.to_string(), start: start + 1, end, text, vector: Vec::new() });
+            chunks.push(Chunk { path: path.to_string(), start: start + 1, end, counts: Counts::of(path, &text), text, vector: Vec::new() });
         }
         if end >= lines.len() {
             break;
@@ -314,17 +316,26 @@ pub struct Status {
 }
 
 /// Bring the project's index up to date and return it with a status.
-async fn refresh(root: &Path, embedder: Option<(Embedder, String)>) -> (Index, Status) {
+async fn refresh(root: &Path, embedder: Option<(Embedder, String)>) -> (Arc<Index>, Status) {
     let path = index_path(root);
-    let mut index: Index = path
-        .as_ref()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
+    let held = last().take_if(|held| held.root == root).map(|held| held.index);
+    let mut index: Arc<Index> = held.unwrap_or_else(|| {
+        let mut read: Index = path
+            .as_ref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        for chunk in &mut read.chunks {
+            chunk.counts = Counts::of(&chunk.path, &chunk.text);
+        }
+        Arc::new(read)
+    });
+    let mut changed = false;
     let which = embedder.as_ref().map(|(e, _)| *e);
     if index.embedder != which {
         // Vectors from another model aren't comparable; start over.
-        index = Index { embedder: which, ..Default::default() };
+        index = Arc::new(Index { embedder: which, ..Default::default() });
+        changed = true;
     }
 
     // Walk the tree (gitignore-aware, same walker grep uses).
@@ -351,23 +362,29 @@ async fn refresh(root: &Path, embedder: Option<(Embedder, String)>) -> (Index, S
     .unwrap_or_default();
 
     let present: std::collections::HashSet<&str> = seen.iter().map(|(r, ..)| r.as_str()).collect();
-    index.chunks.retain(|c| present.contains(c.path.as_str()));
-    index.files.retain(|p, _| present.contains(p.as_str()));
-
-    for (rel, size, mtime, full) in &seen {
-        if index.files.get(rel) == Some(&(*size, *mtime)) {
-            continue;
+    // The index is only taken apart when a file is gone, new or changed.
+    let gone = index.files.keys().any(|p| !present.contains(p.as_str()));
+    let fresh: Vec<_> = seen
+        .iter()
+        .filter(|(rel, size, mtime, _)| index.files.get(rel) != Some(&(*size, *mtime)))
+        .collect();
+    if gone || !fresh.is_empty() {
+        changed = true;
+        let index = Arc::make_mut(&mut index);
+        let again: std::collections::HashSet<&str> = fresh.iter().map(|(rel, ..)| rel.as_str()).collect();
+        index.chunks.retain(|c| present.contains(c.path.as_str()) && !again.contains(c.path.as_str()));
+        index.files.retain(|p, _| present.contains(p.as_str()));
+        for (rel, size, mtime, full) in fresh {
+            if let Ok(content) = std::fs::read_to_string(full) {
+                index.chunks.extend(chunk_file(rel, &content));
+            }
+            index.files.insert(rel.clone(), (*size, *mtime));
+            if index.chunks.len() > MAX_CHUNKS {
+                break;
+            }
         }
-        index.chunks.retain(|c| &c.path != rel);
-        if let Ok(content) = std::fs::read_to_string(full) {
-            index.chunks.extend(chunk_file(rel, &content));
-        }
-        index.files.insert(rel.clone(), (*size, *mtime));
-        if index.chunks.len() > MAX_CHUNKS {
-            break;
-        }
+        index.chunks.truncate(MAX_CHUNKS);
     }
-    index.chunks.truncate(MAX_CHUNKS);
 
     let mut status = Status {
         embedder: which,
@@ -389,6 +406,8 @@ async fn refresh(root: &Path, embedder: Option<(Embedder, String)>) -> (Index, S
             let inputs: Vec<String> = batch.iter().map(|&i| embed_text(&index.chunks[i])).collect();
             match embed(e, &key, &inputs, false).await {
                 Ok(vectors) if vectors.len() == batch.len() => {
+                    changed = true;
+                    let index = Arc::make_mut(&mut index);
                     for (&i, v) in batch.iter().zip(vectors) {
                         index.chunks[i].vector = v;
                     }
@@ -406,10 +425,15 @@ async fn refresh(root: &Path, embedder: Option<(Embedder, String)>) -> (Index, S
         }
     }
 
-    if let Some(p) = path {
-        if let Ok(json) = serde_json::to_string(&index) {
-            let _ = crate::host::write_session_file_atomic(&p, &json);
-        }
+    hold(root, Arc::clone(&index));
+    if let Some(p) = path.filter(|_| changed) {
+        // The search need not wait for the disk. A save that is lost costs the next start a little indexing.
+        let saved = Arc::clone(&index);
+        tokio::task::spawn_blocking(move || {
+            if let Ok(json) = serde_json::to_string(&*saved) {
+                let _ = crate::host::write_session_file_atomic(&p, &json);
+            }
+        });
     }
     (index, status)
 }
@@ -427,7 +451,8 @@ pub async fn search(root: &Path, query: &str, limit: usize) -> (Vec<Hit>, Status
     let embedder = pick_embedder().await;
     let (index, mut status) = refresh(root, embedder.clone()).await;
     let q_tokens = tokens(query);
-    let lexical = bm25_scores(&q_tokens, &index.chunks);
+    let counts: Vec<&Counts> = index.chunks.iter().map(|c| &c.counts).collect();
+    let lexical = word_match::scores(&q_tokens, &counts);
     let max_lex = lexical.iter().cloned().fold(0.0f32, f32::max);
 
     let mut semantic = vec![0.0f32; index.chunks.len()];
@@ -511,12 +536,22 @@ mod tests {
         }
     }
 
-    #[test]
-    fn bm25_prefers_the_rare_matching_word() {
-        let mk = |p: &str, t: &str| Chunk { path: p.into(), start: 1, end: 1, text: t.into(), vector: vec![] };
-        let chunks = vec![mk("a.rs", "fn render() {}"), mk("b.rs", "fn parse_config() {} fn render() {}"), mk("c.rs", "fn render() {}")];
-        let s = bm25_scores(&tokens("parse config"), &chunks);
-        assert!(s[1] > s[0] && s[1] > s[2]);
+    #[tokio::test]
+    async fn a_file_that_changes_is_found_by_its_new_words_and_no_longer_by_the_old() {
+        let dir = crate::testing::scratch("code-search");
+        std::fs::write(dir.join("a.rs"), "fn parse_config() {}\n").unwrap();
+        std::fs::write(dir.join("b.rs"), "fn render() {}\n").unwrap();
+        let paths = |hits: Vec<Hit>| hits.into_iter().map(|h| h.path).collect::<Vec<_>>();
+        assert_eq!(paths(search(&dir, "parse config", 5).await.0), ["a.rs"]);
+        std::fs::write(dir.join("a.rs"), "fn launch_rocket_now() {}\n").unwrap();
+        std::fs::remove_file(dir.join("b.rs")).unwrap();
+        assert_eq!(paths(search(&dir, "rocket", 5).await.0), ["a.rs"]);
+        assert!(search(&dir, "parse config", 5).await.0.is_empty());
+        assert!(search(&dir, "render", 5).await.0.is_empty());
+        if let Some(p) = index_path(&dir) {
+            let _ = std::fs::remove_file(p);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Live: indexes a small project with the user's real embedding key and

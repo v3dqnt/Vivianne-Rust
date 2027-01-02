@@ -65,6 +65,10 @@ pub async fn set(key: &str, value: &Value) -> Result<(), String> {
         };
         // Said, not silent: a key that lands in the file instead of the keychain is worth knowing about.
         log::warn!("connections: the keychain refused a secret ({why}); keeping it in an owner-only file instead");
+        // An older keychain entry must not outrank the newer file one on the next read.
+        if let Some(e) = entry(&k) {
+            let _ = e.delete_credential();
+        }
         let mut map = read_file();
         map.insert(k, serde_json::from_str(&json).unwrap_or(Value::Null));
         write_file(&map)
@@ -73,16 +77,23 @@ pub async fn set(key: &str, value: &Value) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-pub async fn delete(key: &str) {
+/// Removes a secret from the keychain and the file. An error means it may still be there.
+pub async fn delete(key: &str) -> Result<(), String> {
     let k = key.to_string();
-    let _ = tokio::task::spawn_blocking(move || {
-        if let Some(e) = entry(&k) {
-            let _ = e.delete_credential();
+    tokio::task::spawn_blocking(move || {
+        let mut failed = None;
+        if let Some(e) = entry(&k)
+            && let Err(err) = e.delete_credential()
+            && !matches!(err, keyring::Error::NoEntry)
+        {
+            failed = Some(err.to_string());
         }
         let mut map = read_file();
         if map.remove(&k).is_some() {
-            let _ = write_file(&map);
+            write_file(&map)?;
         }
+        failed.map_or(Ok(()), Err)
     })
-    .await;
+    .await
+    .map_err(|e| e.to_string())?
 }

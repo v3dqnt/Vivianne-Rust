@@ -6,11 +6,66 @@
 use std::sync::Arc;
 
 use tokio_util::sync::CancellationToken;
+use vivianne_attachments::Cancel;
+pub use vivianne_attachments::Store;
 use vivianne_attachments::image::request::Target;
-use vivianne_attachments::{Cancel, Store};
+pub use vivianne_attachments::{Config, SaveImage};
 use vivianne_core::Message;
 use vivianne_core::attachment::{AttachmentRef, FileRef, ImageRef};
 use vivianne_providers::ImagePart;
+
+/// Whether a model takes pictures, by provider id and model id.
+#[derive(Clone)]
+pub struct Vision(Arc<dyn Fn(&str, &str) -> bool + Send + Sync>);
+
+impl Vision {
+    pub fn new(f: impl Fn(&str, &str) -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(f))
+    }
+
+    /// `true` when the model takes pictures.
+    #[must_use]
+    pub fn sees(&self, provider: &str, model: &str) -> bool {
+        (self.0)(provider, model)
+    }
+}
+
+impl std::fmt::Debug for Vision {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Vision")
+    }
+}
+
+/// The store under `home`, or `None` if it cannot be opened.
+#[must_use]
+pub fn store_at(home: &std::path::Path) -> Option<Arc<Store>> {
+    match Store::new(home, vivianne_attachments::Config::default()) {
+        Ok(store) => Some(Arc::new(store)),
+        Err(why) => {
+            vivianne_core::debuglog::log("attachments", format!("the store did not open: {why}"));
+            None
+        }
+    }
+}
+
+/// The one store of this computer, under `~/.viv` (or `$VIV_HOME`), opened once. `None` if it cannot be opened: the
+/// agent then runs without attachments rather than not at all.
+#[must_use]
+pub fn default_store() -> Option<Arc<Store>> {
+    static STORE: std::sync::OnceLock<Option<Arc<Store>>> = std::sync::OnceLock::new();
+    STORE
+        .get_or_init(|| store_at(&vivianne_ai::paths::viv_home().ok()?))
+        .clone()
+}
+
+/// `agent` with the store of this computer in its place, so what it is shown (and what a tool saw) reaches the model.
+#[must_use]
+pub fn equip(agent: crate::agent::Agent) -> crate::agent::Agent {
+    match default_store() {
+        Some(store) => agent.with_attachments(store),
+        None => agent,
+    }
+}
 
 /// Picture size and byte budget a route takes. Providers differ; this is a safe size for each family.
 #[must_use]
@@ -77,12 +132,20 @@ pub struct Extras {
 
 /// Resolves the attachments of one message for `provider`. An image that cannot be read is named in the text with
 /// the reason, so the model and the person both see it; it does not fail the whole conversation.
-pub fn extras_of(store: &Arc<Store>, message: &Message, provider: &str, cancel: &Cancel) -> Extras {
+pub fn extras_of(
+    store: &Arc<Store>,
+    message: &Message,
+    provider: &str,
+    sees: bool,
+    cancel: &Cancel,
+) -> Extras {
     let target = route_target(provider);
     let mut out = Extras::default();
     for attachment in &message.attachments {
         match attachment {
             AttachmentRef::File(file) => out.text.push(file_line(store, file)),
+            // A model that cannot see is told where the picture is, as it is for any file it can open.
+            AttachmentRef::Image(image) if !sees => out.text.push(image_label(store, image)),
             AttachmentRef::Image(image) => match store.read_image_request(image, &target, cancel) {
                 Ok(version) => out.images.push((
                     version.media_type.mime().to_owned(),
@@ -117,6 +180,7 @@ fn project_blocking(
     store: &Arc<Store>,
     history: &[Message],
     provider: &str,
+    sees: bool,
     cancel: &Cancel,
 ) -> Projection {
     let mut out = Projection {
@@ -128,7 +192,7 @@ fn project_blocking(
             out.messages.push(message.clone());
             continue;
         }
-        let extras = extras_of(store, message, provider, cancel);
+        let extras = extras_of(store, message, provider, sees, cancel);
         let mut text = message.text.clone();
         for line in &extras.text {
             text.push_str("\n\n");
@@ -160,6 +224,7 @@ pub async fn project(
     store: &Arc<Store>,
     history: &[Message],
     provider: &str,
+    sees: bool,
     cancel: &CancellationToken,
 ) -> Projection {
     if history.iter().all(|m| m.attachments.is_empty()) {
@@ -177,9 +242,14 @@ pub async fn project(
             stop.cancel();
         })
     };
-    let work =
-        tokio::task::spawn_blocking(move || project_blocking(&store, &history, &provider, &stop));
+    let work = tokio::task::spawn_blocking(move || {
+        project_blocking(&store, &history, &provider, sees, &stop)
+    });
     let outcome = work.await;
     watcher.abort();
     outcome.unwrap_or_default()
 }
+
+#[cfg(test)]
+#[path = "attachments_tests.rs"]
+mod tests;

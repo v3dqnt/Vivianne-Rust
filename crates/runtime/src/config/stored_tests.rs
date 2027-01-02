@@ -41,3 +41,38 @@ fn the_resolved_settings_carry_the_shell_timeout_and_the_subagent_limit() {
     assert_eq!(got.shell_timeout_secs.value, 30);
     assert_eq!(got.max_active_subagents.value, 3);
 }
+
+#[test]
+fn the_economy_experiment_is_off_unless_turned_on_and_a_repository_cannot_turn_it_on() {
+    let ws = std::path::Path::new("C:/work/app");
+    let project = crate::config::ProjectConfig::default();
+    let off = crate::config::resolve_with(ws, None, &|_| None, &json!({}), &project);
+    assert!(!off.economy_tools.value);
+    let saved = crate::config::resolve_with(
+        ws,
+        None,
+        &|_| None,
+        &json!({"economyTools": true}),
+        &project,
+    );
+    assert!(saved.economy_tools.value);
+    let env_off = crate::config::resolve_with(
+        ws,
+        None,
+        &|k| (k == "VIV_ECONOMY_TOOLS").then(|| "0".to_owned()),
+        &json!({"economyTools": true}),
+        &project,
+    );
+    assert!(
+        !env_off.economy_tools.value,
+        "the environment wins over settings.json"
+    );
+    let repo = crate::config::parse_project(r#"{"economyTools": true}"#);
+    assert_eq!(repo.warnings.len(), 1, "a repository's file may not set it");
+    let listed = crate::config::list(&saved);
+    assert!(
+        listed
+            .iter()
+            .any(|(k, v, _)| *k == "economy_tools" && v == "true")
+    );
+}

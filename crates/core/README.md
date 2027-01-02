@@ -13,3 +13,5 @@ A saved format stays readable: new `Message` fields are `#[serde(default)]` and 
 - **May depend on** (R1.1, `scripts/check-boundaries.sh`): no other workspace crate.
 - **State it owns** (R1.6): none: types only.
 - **Check it:** `cargo test -p vivianne-core` and `cargo clippy -p vivianne-core --all-targets`. Tests read no real `~/.viv` and need no network (R7.3).
+
+`guarded.rs`: the files that decide what runs next (MCP servers, hooks, editor tasks), which are asked about in every mode.

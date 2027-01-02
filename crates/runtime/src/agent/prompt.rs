@@ -52,7 +52,10 @@ impl Agent {
                 vivianne_context::file_ref::FILE_REFERENCE_PROMPT,
             );
         }
-        if self.tools.get("team_task_list").is_some() {
+        if self.tools.get("team_task_list").is_some()
+            && !(self.tools.get(vivianne_tools::on_demand::NAME).is_some()
+                && self.tools.on_demand().hides("team_task_list"))
+        {
             sections.set(
                 "team",
                 order::CONTEXT + 46,

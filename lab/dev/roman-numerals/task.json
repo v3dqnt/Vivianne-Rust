@@ -1,0 +1,5 @@
+{
+  "request": "Write to_roman(n) in roman.py returning the Roman numeral for 1 to 3999 (subtractive form, so 4 is IV). Anything else, including non-integers, raises ValueError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

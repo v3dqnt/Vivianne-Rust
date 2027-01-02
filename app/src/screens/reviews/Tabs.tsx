@@ -1,4 +1,5 @@
 // What a pull request holds: the conversation, the changed files and the checks.
+import { TYPE } from '../../ui/typeset'
 import type { PullDetail } from '../../bridge'
 import { Row } from '../../ui/button'
 import { WriteBox } from '../../ui/panes'
@@ -36,8 +37,8 @@ export function Files({ detail, state, store }: Shared) {
                 <Text oneLine>{file.name}</Text>
               </div>
               <Text size="xs" tone="subtle">{file.status}</Text>
-              <text style={{ color: colors.success, fontSize: 11 }}>{`+${file.added}`}</text>
-              <text style={{ color: colors.danger, fontSize: 11 }}>{`-${file.removed}`}</text>
+              <text style={{ color: colors.success, fontSize: TYPE.label }}>{`+${file.added}`}</text>
+              <text style={{ color: colors.danger, fontSize: TYPE.label }}>{`-${file.removed}`}</text>
             </Row>
             {open && (file.diff ? <Patch patch={file.diff} /> : <Text size="xs" tone="subtle">A binary file, or too large for GitHub to show.</Text>)}
           </div>
@@ -61,7 +62,7 @@ export function Checks({ detail }: { detail: PullDetail }) {
             <div style={{ display: 'flex', flexGrow: 1, minWidth: 0 }}>
               <Text oneLine>{check.name}</Text>
             </div>
-            <Text size="xs" tone={failed ? 'danger' : 'muted'}>{check.conclusion || check.status}</Text>
+            {check.conclusion === 'success' ? <text style={{ color: colors.success, fontSize: TYPE.label }}>success</text> : <Text size="xs" tone={failed ? 'danger' : 'muted'}>{check.conclusion || check.status}</Text>}
             <Text size="xs" tone="subtle">{check.took}</Text>
           </div>
         )

@@ -1,0 +1,5 @@
+{
+  "request": "The marginal rate in our tax report is wrong. marginal_rate(gross, filing) should report the rate of the bracket where the last taxable dollar lands, after the standard deduction: a single filer earning 45000 should show 12, not 22. Also, when taxable income lands exactly on a bracket's top edge (10000 for single), that dollar belongs to the lower bracket, so the rate should be the lower one. The tax amounts themselves are right, so keep them as they are.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

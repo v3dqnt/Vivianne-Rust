@@ -1,0 +1,5 @@
+{
+  "request": "extract_links in mdlinks.py should return a (label, url) tuple for each real inline link in a markdown string, in document order, the way a markdown renderer would see them: images are not links, nothing inside a fenced code block or an inline code span counts, and a link title after the URL is not part of the URL.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

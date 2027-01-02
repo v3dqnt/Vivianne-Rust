@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import { Text } from '../../ui/text'
 import { radius, useLook } from '../../ui/theme'
+import { TYPE } from '../../ui/typeset'
 import type { PullState } from '../../bridge'
 import type { Read } from './store'
 
@@ -18,7 +19,7 @@ export function StateBadge({ state }: { state: PullState }) {
   const tone = state === 'open' ? colors.success : state === 'merged' ? colors.accentText : state === 'closed' ? colors.danger : colors.inkSubtle
   return (
     <div style={{ display: 'flex', flexShrink: 0, paddingLeft: 8, paddingRight: 8, paddingTop: 2, paddingBottom: 2, borderRadius: 10, backgroundColor: colors.surface3 }}>
-      <text style={{ color: tone, fontSize: 11, fontWeight: 500 }}>{state}</text>
+      <text style={{ color: tone, fontSize: TYPE.label, fontWeight: 500 }}>{state}</text>
     </div>
   )
 }

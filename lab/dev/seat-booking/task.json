@@ -1,0 +1,5 @@
+{
+  "request": "Group bookings on our seat map are going wrong in two ways. A party of three where no row has three seats together is being spread over two rows, when it should be refused instead. Seats on either side of an aisle are also being counted as one block, so a pair can end up booked straddling the aisle.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

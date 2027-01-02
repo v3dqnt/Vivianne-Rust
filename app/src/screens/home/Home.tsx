@@ -6,6 +6,7 @@ import { Scroll } from '../../ui/page'
 import { Text } from '../../ui/text'
 import { Explore, type ExploreCalls } from '../explore/Explore'
 import { fill } from '../../ui/layout'
+import { FRAME, useGrid } from '../../ui/grid'
 import { Library } from './Library'
 import { Machines, type MachineCalls } from './Machines'
 
@@ -28,6 +29,7 @@ export function Home({ sidebar, onNewThread, onOpenThread, onProject, onAddProje
   at?: string
   tab?: HomeTab
 }) {
+  const grid = useGrid()
   const [tab, setTab] = useState<HomeTab>(at ? 'discover' : first)
   // A folder to start a marketplace listing from, picked in Your work.
   const [publishing, setPublishing] = useState<string | undefined>()
@@ -37,8 +39,11 @@ export function Home({ sidebar, onNewThread, onOpenThread, onProject, onAddProje
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', ...fill }}>
-      <div style={{ display: 'flex', flexDirection: 'row', flexShrink: 0, paddingLeft: 28, paddingTop: 8, paddingBottom: 12 }}>
-        <Choice testId="home" options={TABS} value={tab} onPick={setTab} />
+      {/* On the same frame and margin as the page under it, so the tabs and its left column share an edge. */}
+      <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'center', flexShrink: 0, paddingTop: 8, paddingBottom: grid.gutter }}>
+        <div style={{ display: 'flex', flexDirection: 'row', width: '100%', maxWidth: FRAME, paddingLeft: grid.margin }}>
+          <Choice testId="home" options={TABS} value={tab} onPick={setTab} />
+        </div>
       </div>
       {tab === 'library' ? (
         <Library sidebar={sidebar} onNewThread={onNewThread} onOpenThread={onOpenThread} onProject={onProject} onAddProject={onAddProject} onPublish={publish} />

@@ -1,0 +1,5 @@
+{
+  "request": "parse_ini in ini.py misreads real config files. Values may contain '=', trailing '#' or ';' comments should be dropped, quoted values should keep any '#' or ';' inside them and lose their quotes, and section names should be stripped of surrounding spaces. A line that is not blank, a comment, a section header, or key=value should raise ValueError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

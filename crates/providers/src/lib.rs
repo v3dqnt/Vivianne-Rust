@@ -99,4 +99,6 @@ pub type EventStream = Pin<Box<dyn Stream<Item = Result<ChatEvent, ProviderError
 pub trait Provider: Send + Sync {
     fn id(&self) -> &str;
     async fn stream(&self, request: &ChatRequest) -> Result<EventStream, ProviderError>;
+    /// Gets the connection ready while the request is still being put together. Sends nothing of the conversation.
+    async fn warm(&self) {}
 }

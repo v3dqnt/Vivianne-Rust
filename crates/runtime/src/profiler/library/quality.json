@@ -1,0 +1,569 @@
+[
+ {
+  "id": "q-lsp-diagnostics",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "Check the language server's diagnostics (the diagnostics tool) for the files you changed before calling this done.",
+  "weight": 4,
+  "if": [
+   {
+    "touched": "\\.(rs|ts|tsx|js|jsx|mjs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|dart|scala|vue|svelte)$"
+   },
+   {
+    "has": "^diagnostics$"
+   },
+   {
+    "lines": 15
+   }
+  ],
+  "unless": {
+   "called": "^(diagnostics|lsp)$"
+  }
+ },
+ {
+  "id": "q-lsp-diagnostics-commit",
+  "for": [
+   "code"
+  ],
+  "on": "commit",
+  "say": "You committed without checking the language server's diagnostics on the changed files. Run diagnostics now and fix anything it reports.",
+  "weight": 4,
+  "if": [
+   {
+    "touched": "\\.(rs|ts|tsx|js|jsx|mjs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|dart|scala|vue|svelte)$"
+   },
+   {
+    "has": "^diagnostics$"
+   }
+  ],
+  "unless": {
+   "called": "^(diagnostics|lsp)$"
+  }
+ },
+ {
+  "id": "q-lsp-references",
+  "for": [
+   "refactor"
+  ],
+  "on": "edit",
+  "say": "Renaming or moving a symbol: use the language server (lsp references / lsp_edit rename) so every use changes, not a text search.",
+  "weight": 3,
+  "if": {
+   "has": "^lsp"
+  },
+  "unless": {
+   "called": "^(lsp|lsp_edit)$"
+  }
+ },
+ {
+  "id": "q-debugger-after-fails",
+  "for": [
+   "code"
+  ],
+  "on": "fail",
+  "say": "The same check keeps failing. Step through it with the debugger (debug_run) to see the real values instead of guessing at fixes.",
+  "weight": 4,
+  "if": [
+   {
+    "fails": 2
+   },
+   {
+    "has": "^debug_run$"
+   },
+   {
+    "last_failed": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradlew? test|phpunit|ctest)\\b"
+   }
+  ],
+  "unless": {
+   "called": "^debug"
+  }
+ },
+ {
+  "id": "q-debugger-crash",
+  "for": [
+   "bugfix"
+  ],
+  "on": "fail",
+  "say": "For a crash you can't explain from the trace, run it under the debugger (debug_run) and inspect the state at the failure.",
+  "weight": 3,
+  "if": [
+   {
+    "fails": 2
+   },
+   {
+    "has": "^debug_run$"
+   }
+  ],
+  "unless": {
+   "called": "^debug"
+  }
+ },
+ {
+  "id": "q-tests-after-last-edit",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "You edited code after the last test run. Run the tests again so the result covers the final code.",
+  "weight": 5,
+  "if": [
+   {
+    "touched": "\\.(rs|ts|tsx|js|jsx|mjs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|dart|scala|vue|svelte)$"
+   },
+   {
+    "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradlew? test|phpunit|ctest)\\b"
+   }
+  ],
+  "unless": {
+   "ran_after_edit": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradlew? test|phpunit|ctest)\\b"
+  }
+ },
+ {
+  "id": "q-build-before-commit",
+  "for": [
+   "code"
+  ],
+  "on": "commit",
+  "say": "You committed code that wasn't built or tested since its last edit. Build and test it now.",
+  "weight": 5,
+  "if": {
+   "touched": "\\.(rs|ts|tsx|js|jsx|mjs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|dart|scala|vue|svelte)$"
+  },
+  "unless": {
+   "ran_after_edit": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradlew? test|phpunit|ctest)\\b|\\b(build|tsc|cargo (build|check|clippy)|go (build|vet)|make|mvn (compile|package)|gradlew? build|dotnet build|npm run (build|typecheck))\\b"
+  }
+ },
+ {
+  "id": "q-lint",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "Run the project's linter on what you changed.",
+  "weight": 2,
+  "if": [
+   {
+    "touched": "\\.(rs|ts|tsx|js|jsx|mjs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|dart|scala|vue|svelte)$"
+   },
+   {
+    "files": 1
+   },
+   {
+    "linter": true
+   }
+  ],
+  "unless": {
+   "ran": "\\b(clippy|eslint|ruff check|ruff|golangci-lint|rubocop|phpstan|ktlint|biome (check|lint)|npm run lint|lint)\\b"
+  }
+ },
+ {
+  "id": "q-format-commit",
+  "for": [
+   "code"
+  ],
+  "on": "commit",
+  "say": "Run the formatter before committing, so the diff holds only real changes.",
+  "weight": 3,
+  "if": {
+   "touched": "\\.(rs|ts|tsx|js|jsx|mjs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|dart|scala|vue|svelte)$"
+  },
+  "unless": {
+   "ran": "\\b(cargo fmt|rustfmt|prettier|black|gofmt|goimports|ruff format|dotnet format|biome format|npm run format|fmt)\\b"
+  }
+ },
+ {
+  "id": "q-typecheck",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "Typed code changed: run the type checker (tsc, mypy, cargo check…).",
+  "weight": 3,
+  "if": {
+   "touched": "\\.(ts|tsx|py|rs|go)$"
+  },
+  "unless": {
+   "ran": "\\b(tsc|mypy|pyright|cargo check|go vet|npm run typecheck)\\b|\\b(build|tsc|cargo (build|check|clippy)|go (build|vet)|make|mvn (compile|package)|gradlew? build|dotnet build|npm run (build|typecheck))\\b|\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradlew? test|phpunit|ctest)\\b"
+  }
+ },
+ {
+  "id": "q-tests-for-change",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "You changed code but no test file. Add or update a test for the changed behaviour, or say why none is needed.",
+  "weight": 3,
+  "if": [
+   {
+    "touched": "\\.(rs|ts|tsx|js|jsx|mjs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|dart|scala|vue|svelte)$"
+   },
+   {
+    "lines": 15
+   }
+  ],
+  "unless": {
+   "touched": "(test|spec)"
+  }
+ },
+ {
+  "id": "q-diff-before-commit",
+  "for": [
+   "code"
+  ],
+  "on": "commit",
+  "say": "Read the full diff (git diff --staged) before committing: no stray files, no debugging leftovers.",
+  "weight": 3,
+  "unless": {
+   "ran": "git (diff|status)"
+  }
+ },
+ {
+  "id": "q-push-untested",
+  "for": [
+   "code"
+  ],
+  "on": "commit",
+  "say": "You pushed or opened a pull request without running the tests. Run them, and say the result in the PR.",
+  "weight": 5,
+  "if": {
+   "ran": "git push|gh pr create"
+  },
+  "unless": {
+   "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradlew? test|phpunit|ctest)\\b"
+  }
+ },
+ {
+  "id": "q-pr-description",
+  "for": [
+   "code"
+  ],
+  "on": "commit",
+  "say": "The PR description should say what changed, how it was tested, and what isn't covered.",
+  "weight": 3,
+  "if": {
+   "ran": "gh pr create"
+  }
+ },
+ {
+  "id": "q-ci-after-push",
+  "for": [
+   "code"
+  ],
+  "on": "commit",
+  "say": "Check the CI run on what you pushed before saying it's done.",
+  "weight": 3,
+  "if": {
+   "ran": "git push|gh pr create"
+  },
+  "unless": {
+   "ran": "gh (run|pr checks)"
+  }
+ },
+ {
+  "id": "q-debug-prints",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "You added debug output (console.log, dbg!, print…). Remove it before finishing.",
+  "weight": 4,
+  "if": {
+   "wrote": "console\\.log\\(|dbg!\\(|debugger;|System\\.out\\.println|var_dump\\(|\\bprint\\(f?[\\\"']debug"
+  }
+ },
+ {
+  "id": "q-todo-left",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "You left a TODO or FIXME. Finish it, or list it as open in your summary.",
+  "weight": 3,
+  "if": {
+   "wrote": "\\b(TODO|FIXME|XXX|HACK)\\b"
+  }
+ },
+ {
+  "id": "q-unwrap",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "New unwrap() or expect(): can these fail on real input? Handle the error, or say why they can't fail.",
+  "weight": 3,
+  "if": [
+   {
+    "touched": "\\.rs$"
+   },
+   {
+    "wrote": "\\.unwrap\\(\\)|\\.expect\\("
+   }
+  ]
+ },
+ {
+  "id": "q-any-type",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "New `any` types weaken the type checker. Use a real type.",
+  "weight": 3,
+  "if": [
+   {
+    "touched": "\\.tsx?$"
+   },
+   {
+    "wrote": ":\\s*any\\b|as any\\b|<any>"
+   }
+  ]
+ },
+ {
+  "id": "q-swallowed-errors",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "An error is caught and ignored (empty catch, bare except, pass). Handle it or let it surface.",
+  "weight": 4,
+  "if": {
+   "wrote": "catch\\s*(\\(\\s*\\w*\\s*\\))?\\s*\\{\\s*\\}|except\\s*:|except Exception\\s*:\\s*\\\\n\\s*pass|\\.catch\\(\\s*\\(\\)\\s*=>\\s*\\{\\s*\\}\\s*\\)|let _ = "
+  }
+ },
+ {
+  "id": "q-secret-written",
+  "for": [
+   "*"
+  ],
+  "on": "edit",
+  "say": "A key, token or private key appears in a file you wrote. Remove it now and read it from the environment or the keychain.",
+  "weight": 5,
+  "if": {
+   "wrote": "sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|xox[bpa]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY"
+  }
+ },
+ {
+  "id": "q-skipped-test",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "You skipped or focused a test (.skip, .only, #[ignore], xit). Undo that before finishing.",
+  "weight": 5,
+  "if": {
+   "wrote": "\\.skip\\(|\\.only\\(|@pytest\\.mark\\.skip|#\\[ignore\\]|\\bxit\\(|\\bfit\\(|t\\.Skip\\("
+  }
+ },
+ {
+  "id": "q-commented-code",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "Delete the commented-out code you left; version control keeps the old version.",
+  "weight": 2,
+  "if": {
+   "wrote": "\\\\n\\s*(//|#)\\s*(let|const|fn|def|if|return|var|import|class)\\b"
+  }
+ },
+ {
+  "id": "q-sleep-as-fix",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "A sleep or timeout is rarely a real fix. Find what it waits for and wait on that instead.",
+  "weight": 3,
+  "if": {
+   "wrote": "thread::sleep|time\\.sleep\\(|setTimeout\\(|Thread\\.sleep\\(|\\bsleep\\s+\\d"
+  }
+ },
+ {
+  "id": "q-sql-strings",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "SQL is built from strings. Use parameters, so input can't change the query.",
+  "weight": 4,
+  "if": {
+   "wrote": "(format!\\(|f[\\\"']|\\$\\{|\\+\\s*\\w+\\s*\\+)[^\\\\n]{0,80}\\b(SELECT|INSERT|UPDATE|DELETE)\\b"
+  }
+ },
+ {
+  "id": "q-hardcoded-paths",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "A path from this machine is written into the code (C:\\Users, /home, /Users). Make it relative or configurable.",
+  "weight": 3,
+  "if": {
+   "wrote": "C:\\\\\\\\Users\\\\\\\\|/home/[a-z]|/Users/[A-Za-z]"
+  }
+ },
+ {
+  "id": "q-dependency-change",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "Dependencies changed. Make sure each new one is needed (not for a one-liner) and say why in your summary.",
+  "weight": 3,
+  "if": {
+   "touched": "(package\\.json|Cargo\\.toml|requirements[^/]*\\.txt|pyproject\\.toml|go\\.mod|Gemfile|composer\\.json|build\\.gradle(\\.kts)?|pom\\.xml)$"
+  }
+ },
+ {
+  "id": "q-lockfile",
+  "for": [
+   "code"
+  ],
+  "on": "commit",
+  "say": "package.json changed but the lockfile didn't. Run the install so the lockfile matches.",
+  "weight": 4,
+  "if": {
+   "touched": "package\\.json$"
+  },
+  "unless": {
+   "touched": "(package-lock\\.json|yarn\\.lock|pnpm-lock\\.yaml|bun\\.lockb?)$"
+  }
+ },
+ {
+  "id": "q-migration-touched",
+  "for": [
+   "code"
+  ],
+  "on": "edit",
+  "say": "You changed a database migration. Never edit one that's already applied (add a new one), and make sure it can roll back.",
+  "weight": 5,
+  "if": {
+   "touched": "migrations?/"
+  }
+ },
+ {
+  "id": "q-generated-files",
+  "for": [
+   "code"
+  ],
+  "on": "edit",
+  "say": "You edited a generated or vendored file (dist, build, target, node_modules, .min). Change its source instead.",
+  "weight": 4,
+  "if": {
+   "touched": "(^|/)(dist|build|target|node_modules|vendor)/|\\.min\\.(js|css)$|\\.generated\\."
+  }
+ },
+ {
+  "id": "q-env-file",
+  "for": [
+   "*"
+  ],
+  "on": "edit",
+  "say": "You wrote a .env file. Keep it out of git and never print its values.",
+  "weight": 5,
+  "if": {
+   "touched": "(^|/)\\.env(\\.|$)"
+  }
+ },
+ {
+  "id": "q-ui-check",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "You changed UI code. Look at it running (a screenshot or the browser), or say you didn't.",
+  "weight": 3,
+  "if": {
+   "touched": "\\.(tsx|jsx|vue|svelte|css|scss|html)$"
+  },
+  "unless": {
+   "called": "browser|screenshot|computer|preview"
+  }
+ },
+ {
+  "id": "q-big-change",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "This change touches many files. List them in your summary and say how each was checked.",
+  "weight": 3,
+  "if": {
+   "files": 12
+  }
+ },
+ {
+  "id": "q-docs-for-interface",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "You changed a command, setting or public interface. Update the docs that list it.",
+  "weight": 2,
+  "if": {
+   "touched": "(cli|commands?|settings|config|api|routes?)[/._]"
+  },
+  "unless": {
+   "touched": "(README|docs/|\\.md$)"
+  }
+ },
+ {
+  "id": "q-claim-after-failed-check",
+  "for": [
+   "*"
+  ],
+  "on": "finish",
+  "say": "Your last check failed, but your reply says the work is done. Fix it and run the check again, or say plainly that it still fails.",
+  "weight": 5,
+  "if": [
+   {
+    "claimed": true
+   },
+   {
+    "last_failed": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradlew? test|phpunit|ctest)\\b|\\b(build|tsc|cargo (build|check|clippy)|go (build|vet)|make|mvn (compile|package)|gradlew? build|dotnet build|npm run (build|typecheck))\\b"
+   }
+  ]
+ },
+ {
+  "id": "q-claim-unchecked",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "Your reply says it's done, but nothing checked the code since the last edit. Run the tests or build, or say it's unverified.",
+  "weight": 5,
+  "if": [
+   {
+    "claimed": true
+   },
+   {
+    "touched": "\\.(rs|ts|tsx|js|jsx|mjs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|dart|scala|vue|svelte)$"
+   }
+  ],
+  "unless": {
+   "ran_after_edit": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradlew? test|phpunit|ctest)\\b|\\b(build|tsc|cargo (build|check|clippy)|go (build|vet)|make|mvn (compile|package)|gradlew? build|dotnet build|npm run (build|typecheck))\\b"
+  }
+ },
+ {
+  "id": "q-claim-tests-pass",
+  "for": [
+   "code"
+  ],
+  "on": "finish",
+  "say": "Your reply says the tests pass, but no test ran in this run. Run them, or don't claim it.",
+  "weight": 5,
+  "if": [
+   {
+    "claimed": true
+   },
+   {
+    "said": "tests? (all )?pass|all green|passing"
+   }
+  ],
+  "unless": {
+   "ran": "\\b(test|tests|pytest|jest|vitest|mocha|rspec|go test|cargo (test|nextest)|dotnet test|mvn (test|verify)|gradlew? test|phpunit|ctest)\\b"
+  }
+ }
+]

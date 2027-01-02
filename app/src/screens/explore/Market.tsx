@@ -1,7 +1,6 @@
 // The marketplace's pieces: a project's tile, a card for each project, a wide card for the one shown first, and the
 // grid they sit in. Names and summaries are what their owners wrote, drawn as plain text. Flat surfaces only: no
 // gradients, no edges (DESIGN.md).
-import { span } from '../../ui/grid'
 import type { ReactNode } from 'react'
 import { Button } from '@gpuix/react'
 import type { ProjectChip } from '../../bridge'
@@ -154,34 +153,61 @@ export function AppCard({ testId, id, name, summary, chips, onOpen, side }: {
   )
 }
 
-/** The project shown first: a wide card, its cover taller, with room for its whole summary. */
+/** The project shown first: a band of its own colour across the page, the whole of it pressed to open. */
 export function Featured({ id, name, summary, chips, onOpen }: { id: string; name: string; summary: string; chips: ProjectChip[]; onOpen: () => void }) {
+  const { colors, scale, dark } = useLook()
+  const hue = hueOf(id)
   return (
-    <ProjectCardButton testId={`featured-${id}`} label={name} onPress={onOpen} grow={false}>
-      <Cover id={id} name={name} height={112} tile={56} />
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 16, paddingTop: 14 }}>
-        <Text size="lg" weight={600} oneLine>{name}</Text>
-        <div style={{ display: 'flex', flexDirection: 'column', maxWidth: span(7) }}>
-          <Text tone={summary ? 'muted' : 'subtle'}>{summary || 'No description yet.'}</Text>
-        </div>
+    <Button
+      testId={`featured-${id}`}
+      aria-label={name}
+      onClick={onOpen}
+      style={{
+        display: 'flex',
+        flexDirection: 'row',
+        alignItems: 'end',
+        flexShrink: 0,
+        gap: 20,
+        height: 208 * scale,
+        padding: 24,
+        borderRadius: radius.composer,
+        backgroundColor: dark ? `hsl(${hue}, 30%, 18%)` : `hsl(${hue}, 45%, 91%)`,
+        cursor: 'pointer',
+        hover: { backgroundColor: dark ? `hsl(${hue}, 30%, 21%)` : `hsl(${hue}, 45%, 88%)` },
+        focusVisible: { outlineWidth: 2, outlineColor: colors.accentText },
+      }}
+    >
+      <Tile name={name} seed={id} size={72} />
+      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 6 }}>
+        <Text size="title" weight={600} oneLine>{name}</Text>
+        <Text size="base" tone={summary ? 'muted' : 'subtle'} oneLine>{summary || 'No description yet.'}</Text>
         <Chips chips={chips} />
       </div>
-    </ProjectCardButton>
+      {/* Drawn, not a button of its own: the band is what is pressed. */}
+      <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0, height: 28 * scale, paddingLeft: 12, paddingRight: 12, borderRadius: radius.control, backgroundColor: colors.primary }}>
+        <text style={{ color: colors.onPrimary, fontSize: 13.5 * scale }}>Open</text>
+      </div>
+    </Button>
   )
 }
 
 /** Cards in rows of `columns`. A short last row keeps the same card width, with room left at its end. */
 export function Grid({ children, columns = 3 }: { children: ReactNode[]; columns?: number }) {
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flexShrink: 0 }}>{rowsOf(children, columns)}</div>
+}
+
+/** The rows of a grid, each its own element in a fragment, for a page that draws only the rows in view: a plain function, so the page can open the fragment. */
+export function rowsOf(children: ReactNode[], columns = 3) {
   const rows: ReactNode[][] = []
   for (let at = 0; at < children.length; at += columns) rows.push(children.slice(at, at + columns))
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flexShrink: 0 }}>
+    <>
       {rows.map((row, at) => (
         <div key={at} style={{ display: 'flex', flexDirection: 'row', alignItems: 'stretch', gap: 12 }}>
           {row}
           {Array.from({ length: columns - row.length }, (_, gap) => <div key={`room-${gap}`} style={{ display: 'flex', flexGrow: 1, flexBasis: 0 }} />)}
         </div>
       ))}
-    </div>
+    </>
   )
 }

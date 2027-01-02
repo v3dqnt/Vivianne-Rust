@@ -96,6 +96,16 @@ pub fn restore_archived_thread(id: String) -> AsyncTask<Job> {
 
 #[allow(dead_code)]
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_economy_tools(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_economy_tools(on))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_tool_profile(profile: String) -> AsyncTask<Job> {
+    change(move || reliability::set_tool_profile(profile))
+}
+
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn set_reflect_on_use(on: bool) -> AsyncTask<Job> {
     change(move || reliability::set_reflect_on_use(on))
 }
@@ -125,6 +135,11 @@ pub fn set_watch(on: bool) -> AsyncTask<Job> {
 }
 
 #[allow(dead_code)]
+#[napi(catch_unwind, ts_return_type = "Promise<string>")]
+pub fn set_profiler(on: bool) -> AsyncTask<Job> {
+    change(move || reliability::set_profiler(on))
+}
+
 #[napi(catch_unwind, ts_return_type = "Promise<string>")]
 pub fn set_watch_ledger(on: bool) -> AsyncTask<Job> {
     change(move || reliability::set_watch_ledger(on))

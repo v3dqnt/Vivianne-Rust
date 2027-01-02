@@ -1,0 +1,16 @@
+{"tool":"write","args":{"path":"Cargo.toml","content":"[package]\nname = \"timed\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"},"expect":"wrote"}
+{"tool":"write","args":{"path":"src/main.rs","content":"fn total(prices: &[u32]) -> u32 {\n    prices.iter().sum()\n}\n\nfn main() {\n    println!(\"total: {}\", total(&[3, 4, 5]));\n}\n"},"expect":"wrote"}
+{"tool":"write","args":{"path":"notes.md","content":"# To do\n- one\n"},"expect":"wrote","runs":20}
+{"tool":"edit","args":{"path":"notes.md","edits":[{"old_string":"- one","new_string":"- two"},{"old_string":"- two","new_string":"- one"}]},"expect":"edited","runs":20}
+{"tool":"lsp","args":{"operation":"symbols","path":"src/main.rs"},"expect":"total","runs":10}
+{"tool":"lsp","args":{"operation":"goToDefinition","path":"src/main.rs","line":6,"symbol":"total#2"},"expect":"main.rs","runs":10}
+{"tool":"diagnostics","args":{"path":"src/main.rs"},"expect":"main.rs","runs":5}
+{"tool":"edit","args":{"path":"src/main.rs","old_string":"&[3, 4, 5]","new_string":"&[3, 4, 5, 30]"},"expect":"edited"}
+{"tool":"shell","args":{"command":"cargo run -q"},"expect":"total: 42"}
+{"tool":"shell","args":{"command":"cargo run -q"},"expect":"total: 42","runs":5}
+{"tool":"present","args":{"files":["notes.md"]},"expect":"Presented","runs":50}
+{"tool":"shell","args":{"command":"Write-Output started; Start-Sleep 60","run_in_background":true},"expect":"started background job"}
+{"tool":"job_list","args":{},"expect":"bash-","runs":50}
+{"tool":"job_output","args":{"job_id":"{job}"},"expect":"running","runs":20}
+{"tool":"job_kill","args":{"job_id":"{job}"},"expect":"cancel"}
+{"tool":"job_output","args":{"job_id":"{job}","wait":true},"expect":"status"}

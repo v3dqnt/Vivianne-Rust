@@ -110,6 +110,27 @@ fn summarise(events: &[TelemetryEvent], crashes: Vec<CrashRecord>) -> Summary {
     }
 }
 
+/// What a record of a failure outside Rust (the interface's uncaught error, a bad exit) holds: cut to the same limits as a panic.
+fn outside_record(message: &str, location: &str, backtrace: &str) -> CrashRecord {
+    CrashRecord {
+        ts: now_ms(),
+        message: message.chars().take(MAX_MESSAGE_CHARS).collect(),
+        location: location.chars().take(MAX_MESSAGE_CHARS).collect(),
+        backtrace: backtrace.chars().take(MAX_BACKTRACE_CHARS).collect(),
+        app_version: version().to_owned(),
+        os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+    }
+}
+
+/// Records a failure that did not come from a Rust panic: the interface's uncaught error or unhandled rejection, or the
+/// program leaving with a failing code. Best-effort, like every record.
+pub fn record_crash(message: &str, location: &str, backtrace: &str) {
+    let record = outside_record(message, location, backtrace);
+    if let Err(e) = Store::standard().and_then(|store| store.write_crash(&record)) {
+        log::error!("[telemetry] could not record crash: {e}");
+    }
+}
+
 /// Records every panic to disk. The record is written before the panic goes on, so a crash that takes the
 /// process down still leaves evidence. Call once, first thing in `main`.
 pub fn install_panic_hook(app_version: &str) {
@@ -164,6 +185,15 @@ mod tests {
             kind: kind.to_owned(),
             props: Value::Null,
         }
+    }
+
+    #[test]
+    fn a_failure_from_outside_rust_is_cut_to_the_same_limits_as_a_panic() {
+        let long = "x".repeat(MAX_BACKTRACE_CHARS + 50);
+        let record = outside_record(&"m".repeat(900), "app.tsx:1", &long);
+        assert_eq!(record.message.chars().count(), MAX_MESSAGE_CHARS);
+        assert_eq!(record.location, "app.tsx:1");
+        assert_eq!(record.backtrace.chars().count(), MAX_BACKTRACE_CHARS);
     }
 
     #[test]

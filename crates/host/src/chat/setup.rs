@@ -137,6 +137,8 @@ fn build_agent(
     let mut tools = Toolbox::coding_under(workspace, access.clone().unwrap_or_default());
     let stored = vivianne_ai::host::settings_blocking();
     vivianne_runtime::watch::set_enabled(env::watch_in(&stored));
+    vivianne_runtime::profiler::set_enabled(env::profiler_in(&stored));
+    vivianne_runtime::profiler::set_advice(env::profiler_advice_in(&stored));
     vivianne_runtime::watch::ledger::set_enabled(env::watch_ledger_in(&stored));
     if env::tool_tuning() {
         tools = tools.with_tuning(vivianne_tools::tuning::Tuning::load());
@@ -212,6 +214,7 @@ fn build_agent(
         vivianne_core::debuglog::log("app", warning.clone());
     }
     let agent = Agent::new(provider, model, Some(system), tools)
+        .with_vision(super::pictures::vision())
         .with_max_steps(settings.max_agent_steps.value)
         .with_context(ContextSource::new(move || {
             let root = root.clone();
@@ -246,6 +249,11 @@ fn build_agent(
                 },
             }
         }
+    };
+    // Attached pictures and the ones a tool saw reach the model through the store under `~/.viv`.
+    let agent = match vivianne_runtime::attachments::default_store() {
+        Some(store) => agent.with_attachments(store),
+        None => agent,
     };
     // Every change a run makes is kept in the project's edit history.
     let agent = vivianne_runtime::edits::attach(agent, workspace);

@@ -9,8 +9,6 @@ use std::collections::HashMap;
 
 use vivianne_core::ToolCall;
 
-/// Failures of one key before the model is shown the record.
-const SHOW_AFTER: usize = 2;
 /// Errors remembered per key, newest last, and the characters kept of each.
 const KEEP_ERRORS: usize = 3;
 const ERROR_CHARS: usize = 200;
@@ -36,7 +34,7 @@ impl Attempts {
         let errors = self.0.entry(Self::key(call)).or_default();
         errors.push(error.chars().take(ERROR_CHARS).collect());
         let tries = errors.len();
-        if tries < SHOW_AFTER {
+        if tries < vivianne_lab::harness().attempts.show_after {
             return None;
         }
         let recent = errors

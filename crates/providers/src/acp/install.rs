@@ -215,7 +215,17 @@ pub(super) async fn install_managed(
     command
         .args(["install", "--prefix"])
         .arg(&dir)
-        .args(["--no-audit", "--no-fund", "--loglevel=http", package])
+        // A package's install scripts are not run: they are how a hijacked package takes over a computer, before it is
+        // ever started. The agents here need none.
+        .args([
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            "--loglevel=http",
+            package,
+        ])
+        .env_clear()
+        .envs(super::child_env::base("npm"))
         .envs(&harness.env)
         .current_dir(&dir)
         .stdin(Stdio::null())

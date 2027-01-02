@@ -32,11 +32,13 @@ import dashboard from './icons/layout-dashboard.svg' with { type: 'text' }
 import page from './icons/file.svg' with { type: 'text' }
 import folderOpen from './icons/folder-open.svg' with { type: 'text' }
 import network from './icons/network.svg' with { type: 'text' }
+import refresh from './icons/refresh-cw.svg' with { type: 'text' }
 import replace from './icons/replace.svg' with { type: 'text' }
 import warning from './icons/triangle-alert.svg' with { type: 'text' }
 import ok from './icons/circle-check.svg' with { type: 'text' }
 import failed from './icons/circle-x.svg' with { type: 'text' }
 import mic from './icons/mic.svg' with { type: 'text' }
+import audioLines from './icons/audio-lines.svg' with { type: 'text' }
 import check from './icons/check.svg' with { type: 'text' }
 import user from './icons/user.svg' with { type: 'text' }
 import palette from './icons/palette.svg' with { type: 'text' }
@@ -63,7 +65,7 @@ import github from './icons/brand-github.svg' with { type: 'text' }
 import leetcode from './icons/brand-leetcode.svg' with { type: 'text' }
 import kaggle from './icons/brand-kaggle.svg' with { type: 'text' }
 
-const ICONS = { minus, link, trophy, chatBubble, rocket, share, medal, github, leetcode, kaggle, knob, user, palette, frame, heart, bookOpen, star, calendar, asterisk, bell, pencil, check, mic, arrowUp, square, stop, failed, bot, dashboard, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
+const ICONS = { refresh, minus, link, trophy, chatBubble, rocket, share, medal, github, leetcode, kaggle, knob, user, palette, frame, heart, bookOpen, star, calendar, asterisk, bell, pencil, check, mic, audioLines, arrowUp, square, stop, failed, bot, dashboard, page, folderOpen, network, replace, warning, ok, chevronRight, file, copy, eye, info, quote, rewind, back, more, newChat, panelLeft, terminal, chart, chevronDown, changes, close, explore, git, home, inbox, issues, pair, panel, plus, reviews, search, settings }
 
 export type IconName = keyof typeof ICONS
 

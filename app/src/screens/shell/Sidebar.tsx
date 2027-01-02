@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { IconButton, Row } from '../../ui/button'
 import { framed } from '../../ui/frame'
-import { Icon, type IconName } from '../../ui/icon'
+import { Icon } from '../../ui/icon'
 import { Text } from '../../ui/text'
 import { useLook } from '../../ui/theme'
 import { LISTED } from './page'
@@ -15,17 +15,10 @@ import { Sliding } from './motion'
 import { Banner, type Member, type PickPicture } from './Banner'
 import { fill } from '../../ui/layout'
 import { CollapseButton } from './CollapseButton'
+import { PAGE_ICONS } from './pageIcons'
 import { SIDEBAR_WIDTH } from './width'
 
 export { SIDEBAR_WIDTH }
-
-const PAGE_ICONS: Record<(typeof LISTED)[number]['name'], IconName> = {
-  inbox: 'inbox',
-  issues: 'issues',
-  reviews: 'reviews',
-  changes: 'changes',
-  pair: 'pair',
-}
 
 export function Sidebar({ remote, shell, onLeft, onCollapse, onSettings, members, pickPicture, pickFolder }: {
   remote?: () => Machine[]

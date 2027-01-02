@@ -10,7 +10,6 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use vivianne_sandbox::confine;
 use vivianne_sandbox::policy::{self, Guard, Mode, Policy};
 
 use crate::builtin::{Tool, ToolResult};
@@ -18,6 +17,7 @@ use crate::confinement::Confinement;
 use crate::jobs::Jobs;
 
 mod background;
+mod launch;
 mod patching;
 mod spare;
 mod workspace;
@@ -106,7 +106,8 @@ pub fn definitions() -> Vec<Value> {
                 "properties": {
                     "command": {"type": "string"},
                     "timeout_secs": {"type": "integer", "description": "default 120, max 600. On expiry the command moves to the background as a job instead of being killed."},
-                    "run_in_background": {"type": "boolean", "description": "Run in the background and return a job id immediately (collect with job_output, stop with job_kill). No timeout applies."}
+                    "run_in_background": {"type": "boolean", "description": "Run in the background and return a job id immediately (collect with job_output, stop with job_kill). No timeout applies."},
+                    "compact": {"type": "boolean", "description": "For a build, test or lint run: a pass comes back as one line, a failure as its error lines with the source they name. Not for commands whose output you want to read."}
                 },
                 "required": ["command"]
             }
@@ -126,11 +127,13 @@ pub fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": "edit",
-            "description": "Replace text in a file. Each old_string must match the file's content EXACTLY, including indentation, and must appear exactly once (include enough surrounding lines to make it unique), unless replace_all is set. To make several changes in one file at once, pass edits: they apply in order, and if any one cannot be made none is. The result shows what was taken out and put in, and lists new errors a running language server finds in the file, and says when it checked and found none. If it says nothing about the file, nothing checked it: run the project's own build or test with shell, or call diagnostics.",
+            "description": "Replace text in a file. Each old_string must match the file's content EXACTLY, including indentation, and must appear exactly once (include enough surrounding lines to make it unique), unless replace_all is set. To make several changes in one file at once, pass edits: they apply in order, and if any one cannot be made none is. The result shows what was taken out and put in, and lists new errors a running language server finds in the file, and says when it checked and found none. If it says nothing about the file, nothing checked it: pass verify, or run the build with shell. When an old_string is not found or matches more than once, the error says where and what is really written there.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string", "description": "Relative path of the file"},
+                    "verify": {"type": "string", "description": "A shell command (the project's build or test) run right after the edit, as shell would; its result comes back in this call, a pass as one line and a failure as the error lines with the source around them"},
+                    "verify_timeout_secs": {"type": "integer", "description": "default 60, max 100"},
                     "old_string": {"type": "string", "description": "Exact existing text to replace (must be unique in the file)"},
                     "new_string": {"type": "string", "description": "New content to insert"},
                     "replace_all": {"type": "boolean", "description": "Change every occurrence of old_string, not only a unique one"},
@@ -159,6 +162,7 @@ pub(crate) fn requested_secs(args: &Value, default: u64) -> u64 {
 
 #[derive(Debug)]
 pub struct Shell {
+    economy: crate::economy::Switch,
     workspace: Workspace,
     confinement: Confinement,
     jobs: Option<Jobs>,
@@ -172,41 +176,13 @@ impl Shell {
     #[must_use]
     pub fn new(workspace: Workspace) -> Self {
         Self {
+            economy: crate::economy::Switch::default(),
             workspace,
             confinement: Confinement::default(),
             jobs: None,
             default_secs: Arc::new(AtomicU64::new(DEFAULT_TIMEOUT_SECS)),
             spare: None,
         }
-    }
-
-    /// Keeps the next call's PowerShell started and waiting (Windows; elsewhere nothing changes), so a call returns in
-    /// tens of milliseconds, not hundreds. A spare serves one call and only one run under the same sandbox.
-    #[must_use]
-    pub fn with_spare(self) -> Self {
-        self.with_spare_idle(spare::IDLE)
-    }
-
-    /// [`Self::with_spare`], retiring an unused spare after `idle`.
-    #[must_use]
-    pub fn with_spare_idle(mut self, idle: Duration) -> Self {
-        self.spare = cfg!(windows).then(|| spare::SpareSlot::new(idle));
-        self
-    }
-
-    /// The process id of the spare that is waiting, if one is.
-    #[must_use]
-    pub fn spare_pid(&self) -> Option<u32> {
-        self.spare.as_ref().and_then(spare::SpareSlot::waiting)
-    }
-
-    fn spare_plan(&self, mode: Mode) -> Option<spare::Plan> {
-        (mode != Mode::ReadOnly).then_some(())?; // read-only is constrained language: cold
-        Some(spare::Plan {
-            mode,
-            argv: self.argv(&spare::bootstrap(), mode).ok()?.argv,
-            root: std::path::absolute(self.workspace.root()).ok()?,
-        })
     }
 
     /// The default timeout is the one `secs` holds (the settings' `shellTimeoutSecs`).
@@ -219,6 +195,13 @@ impl Shell {
     #[must_use]
     pub fn confined(mut self, confinement: Confinement) -> Self {
         self.confinement = confinement;
+        self
+    }
+
+    /// Follows the experiment's switch: `compact` is honoured only while it is on.
+    #[must_use]
+    pub fn with_economy(mut self, switch: crate::economy::Switch) -> Self {
+        self.economy = switch;
         self
     }
 
@@ -289,41 +272,14 @@ impl SimpleTool for Shell {
                 slot.refill(plan, self.confinement.clone());
             }
         }
-        result
-    }
-}
-
-impl Shell {
-    /// The platform's shell running `command`, wrapped for `mode`. A mode this machine cannot enforce is refused.
-    fn argv(&self, command: &str, mode: Mode) -> Result<ShellArgv, ToolError> {
-        let plain: Vec<String> = if cfg!(windows) {
-            [
-                "powershell",
-                "-NoProfile",
-                "-NonInteractive",
-                "-Command",
-                command,
-            ]
-            .map(str::to_owned)
-            .to_vec()
-        } else {
-            ["sh", "-c", command].map(str::to_owned).to_vec()
-        };
-        if mode == Mode::DangerFullAccess {
-            return Ok(ShellArgv {
-                argv: plain,
-                denial_signatures: &[],
-                failure_signatures: &[],
-            });
-        }
-        let root = std::path::absolute(self.workspace.root()).map_err(failed)?;
-        let wanted = Policy::new(mode, &root, &[]).map_err(failed)?;
-        let confined = confine::confine(&plain, &wanted).map_err(failed)?;
-        Ok(ShellArgv {
-            argv: confined.argv,
-            denial_signatures: confined.denial_signatures,
-            failure_signatures: confined.failure_signatures,
-        })
+        let out = result?;
+        Ok(
+            if self.economy.is_on() && args["compact"].as_bool() == Some(true) {
+                verify::compacted(self.workspace.root(), out)
+            } else {
+                out
+            },
+        )
     }
 }
 
@@ -347,12 +303,6 @@ pub(crate) fn moved_note(moved: &[PathBuf]) -> Option<String> {
             names.join(", ")
         )
     })
-}
-
-struct ShellArgv {
-    argv: Vec<String>,
-    denial_signatures: &'static [&'static str],
-    failure_signatures: &'static [&'static str],
 }
 
 /// Keep the tail: errors and results are at the end.
@@ -528,12 +478,31 @@ impl SimpleTool for WriteFile {
 }
 
 #[derive(Debug)]
-pub struct EditFile(Workspace, Confinement);
+pub struct EditFile(
+    Workspace,
+    Confinement,
+    Option<Shell>,
+    crate::economy::Switch,
+);
 
 impl EditFile {
     #[must_use]
     pub fn new(ws: Workspace) -> Self {
-        Self(ws, Confinement::default())
+        Self(
+            ws,
+            Confinement::default(),
+            None,
+            crate::economy::Switch::default(),
+        )
+    }
+
+    /// Lets a call's `verify` run, while the experiment's switch is on: the shell it runs in, held to the same sandbox
+    /// mode as `shell`. The switch also turns on the where-is-it errors and the longer time limit.
+    #[must_use]
+    pub fn with_verify(mut self, shell: Shell, switch: crate::economy::Switch) -> Self {
+        self.2 = Some(shell);
+        self.3 = switch;
+        self
     }
 
     #[must_use]
@@ -549,8 +518,10 @@ impl SimpleTool for EditFile {
         "edit"
     }
 
+    /// The edit itself is quick; the rest is room for a `verify` command.
     fn timeout(&self) -> Option<Duration> {
-        Some(crate::builtin::FILE_TOOL_LIMIT)
+        let room = if self.3.is_on() { 100 } else { 0 };
+        Some(crate::builtin::FILE_TOOL_LIMIT + Duration::from_secs(room))
     }
 
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError> {
@@ -570,12 +541,18 @@ impl SimpleTool for EditFile {
             &text,
             &pairs,
             args["replace_all"].as_bool().unwrap_or(false),
+            self.3.is_on(),
         )?;
         let summary = format!(
             "edited {}: {made} replacement(s)\n{account}",
             self.0.display(&path)
         );
-        let text = commit(&path, &edited, summary, self.0.root()).await?;
+        let mut text = commit(&path, &edited, summary, self.0.root()).await?;
+        if self.3.is_on()
+            && let Some(block) = verify::run(self.2.as_ref(), self.0.root(), args).await
+        {
+            text = format!("{text}\n{block}");
+        }
         let mut details = json!({"path": self.0.display(&path), "replacements": made});
         if let [(old, new)] = pairs.as_slice() {
             details["old"] = json!(old);
@@ -587,6 +564,13 @@ impl SimpleTool for EditFile {
         })
     }
 }
+
+mod near;
+mod verify;
+
+#[cfg(test)]
+#[path = "simple/verify_tests.rs"]
+mod verify_tests;
 
 #[cfg(test)]
 #[path = "simple/file_tests.rs"]

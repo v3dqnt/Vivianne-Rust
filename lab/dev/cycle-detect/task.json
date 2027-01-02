@@ -1,0 +1,5 @@
+{
+  "request": "find_cycle(graph) in graph.py should return one directed cycle as a list of nodes that starts and ends on the same node (for example ['a', 'b', 'a']), or None when the graph has no cycle. The graph is a dict mapping each node to an iterable of its successors, and a node may appear only as someone's successor. Right now it fails on some valid graphs; it must also leave the graph unmodified.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

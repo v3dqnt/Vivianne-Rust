@@ -1,0 +1,5 @@
+{
+  "request": "Orders that cannot be completed leave stock wrong. If a later line of an order is short, the lines already reserved should be put back, and Stock.allocate should take nothing when it cannot cover the whole quantity. Shipping is also too cheap for heavy parcels: a 1.5 kg parcel should pay for two started kilograms. Orders split across warehouses should still go out as one parcel per warehouse.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

@@ -1,0 +1,5 @@
+{
+  "request": "levenshtein in edit.py returns wrong distances: substitutions cost too much. Fix that, and add an optional limit argument: when the edit distance is greater than limit, return limit + 1 instead so callers can stop early. Without limit it should return the plain edit distance.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

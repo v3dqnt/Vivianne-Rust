@@ -8,6 +8,7 @@ use vivianne_runtime::config::stored::{
     DEFAULT_MAX_ACTIVE_SUBAGENTS, DEFAULT_SHELL_TIMEOUT_SECS, MAX_ACTIVE_KEY, MAX_ACTIVE_RANGE,
     SHELL_TIMEOUT_KEY, SHELL_TIMEOUT_RANGE, max_active_in, shell_timeout_in,
 };
+use vivianne_tools::on_demand::Profile;
 
 const NOT_A_FALLBACK: &str = "Write it as provider/model-id, for example openai/gpt-5-nano.";
 
@@ -46,8 +47,13 @@ pub struct Reliability {
     pub tool_tuning: bool,
     pub watch: bool,
     pub watch_ledger: bool,
+    pub profiler: bool,
     pub archive_old_threads: bool,
     pub reflect_on_use: bool,
+    /// The experiment of fewer turns and smaller results in the tools (`economyTools`, off until turned on).
+    pub economy_tools: bool,
+    /// How many tools the model is shown: `lean`, `standard` or `full` (`toolProfile`).
+    pub tool_profile: String,
     pub hivemind: bool,
     pub hivemind_model: String,
     pub hivemind_records: u64,
@@ -180,8 +186,13 @@ pub fn read_in(settings: &Value) -> Reliability {
         tool_tuning: env::tool_tuning_in(settings),
         watch: env::watch_in(settings),
         watch_ledger: env::watch_ledger_in(settings),
+        profiler: env::profiler_in(settings),
         archive_old_threads: env::archive_old_threads_in(settings),
         reflect_on_use: env::reflect_on_use_in(settings),
+        economy_tools: settings["economyTools"].as_bool().unwrap_or(false),
+        tool_profile: Profile::parse(settings["toolProfile"].as_str().unwrap_or_default())
+            .id()
+            .to_owned(),
         hivemind: env::hivemind_in(settings),
         hivemind_model: env::hivemind_model_in(settings)
             .map(|m| format!("{}/{}", m.provider, m.model))
@@ -222,6 +233,13 @@ pub async fn set_watch(on: bool) -> Result<(), String> {
 
 /// # Errors
 /// When it could not be written.
+pub async fn set_profiler(on: bool) -> Result<(), String> {
+    vivianne_runtime::profiler::set_enabled(on);
+    super::save(move |s| env::set_profiler_in(s, on)).await
+}
+
+/// # Errors
+/// When it could not be written.
 pub async fn set_watch_ledger(on: bool) -> Result<(), String> {
     vivianne_runtime::watch::ledger::set_enabled(on);
     super::save(move |s| env::set_watch_ledger_in(s, on)).await
@@ -237,6 +255,29 @@ pub async fn set_tool_tuning(on: bool) -> Result<(), String> {
 /// When it could not be written.
 pub async fn set_archive_old_threads(on: bool) -> Result<(), String> {
     super::save(move |s| env::set_archive_old_threads_in(s, on)).await
+}
+
+/// # Errors
+/// When it could not be written.
+pub async fn set_economy_tools(on: bool) -> Result<(), String> {
+    super::save(move |s| {
+        if let Some(object) = s.as_object_mut() {
+            object.insert("economyTools".to_owned(), serde_json::Value::Bool(on));
+        }
+    })
+    .await
+}
+
+/// # Errors
+/// When it could not be written.
+pub async fn set_tool_profile(profile: String) -> Result<(), String> {
+    let id = Profile::parse(&profile).id();
+    super::save(move |s| {
+        if let Some(object) = s.as_object_mut() {
+            object.insert("toolProfile".to_owned(), id.into());
+        }
+    })
+    .await
 }
 
 /// # Errors

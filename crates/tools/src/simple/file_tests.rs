@@ -124,13 +124,23 @@ async fn text_with_a_hidden_secret_marker_is_not_written_back() {
 #[test]
 fn the_file_tools_have_a_default_time_limit_and_a_command_keeps_its_own() {
     let toolbox = crate::Toolbox::coding(&std::env::temp_dir());
-    for name in ["ls", "glob", "grep", "write", "edit"] {
+    for name in ["ls", "glob", "grep", "write"] {
         assert_eq!(
             toolbox.timeout_of(name),
             Some(std::time::Duration::from_secs(60)),
             "{name}"
         );
     }
+    // An edit may run a check after it, so it has that much more while the experiment is on.
+    assert_eq!(
+        toolbox.timeout_of("edit"),
+        Some(std::time::Duration::from_secs(60))
+    );
+    toolbox.set_economy(true);
+    assert_eq!(
+        toolbox.timeout_of("edit"),
+        Some(std::time::Duration::from_secs(160))
+    );
     assert_eq!(
         toolbox.timeout_of("read"),
         Some(std::time::Duration::from_secs(180)),

@@ -1,17 +1,18 @@
 // The marketplace's front: search and categories over the directory, the first project wide, and the rest as cards;
 // or the projects you are in and the ones you asked to join.
 import { useState, type ReactNode } from 'react'
-import { PressButton } from '../../ui/button'
+import { IconButton, PressButton } from '../../ui/button'
 import { Choice } from '../../ui/controls'
-import { raised } from '../../ui/raised'
 import { SearchBar } from '../../ui/search'
-import { radius, useLook } from '../../ui/theme'
+import { useLook } from '../../ui/theme'
 import { Line } from '../../ui/page'
 import { Text } from '../../ui/text'
 import { Empty, Group } from '../settings/Group'
 import type { Shared } from './Explore'
-import { AppCard, Featured, Grid } from './Market'
+import { AppCard, Featured, rowsOf } from './Market'
 import { Queue } from './Checks'
+import { PeopleView } from './PeopleView'
+import { YouView } from './YouView'
 
 /** A section's name in the label style, with how many are in it. */
 function Heading({ title, count }: { title: string; count?: string }) {
@@ -23,15 +24,18 @@ function Heading({ title, count }: { title: string; count?: string }) {
   )
 }
 
-export function Front({ shared, account }: { shared: Shared; account?: ReactNode }) {
-  const { colors, dark } = useLook()
+/** The front's blocks. A hook, not a component, so the page's scrolling column can open the fragment and draw each row of cards only while it is in view. */
+export function useFront({ shared, account }: { shared: Shared; account?: ReactNode }) {
+  const { scale } = useLook()
   const { page, run, act } = shared
   const front = page.front
   const [category, setCategory] = useState(front.category)
+  // Projects or people: people are looked up by username and have no tab of their own on the host.
+  const [kind, setKind] = useState<'projects' | 'people' | 'you'>('projects')
   const searching = front.search.trim() !== '' || front.category !== ''
   // The first project is shown wide only on the plain front, with enough others to fill the grid under it.
   const [first, ...rest] = front.listings
-  const featured = !searching && first && rest.length >= 3 ? first : null
+  const featured = !searching && first ? first : null
   const cards = featured ? rest : front.listings
   const browsing = front.tab === 'discover'
   const pick = (picked: string) => {
@@ -40,20 +44,23 @@ export function Front({ shared, account }: { shared: Shared; account?: ReactNode
   }
   return (
     <>
-      <div testId="explore-header" style={{ display: 'flex', flexDirection: 'column', gap: 20, flexShrink: 0, padding: 24, borderRadius: radius.composer, backgroundColor: colors.surface1, boxShadow: raised(dark) }}>
-        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'start', gap: 16 }}>
+      <div testId="explore-header" style={{ display: 'flex', flexDirection: 'column', gap: 16, flexShrink: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, gap: 4 }}>
-            <Text size="title" weight={600}>Shared projects</Text>
-            <Text tone="muted">{browsing ? 'Find a project to join or copy, or share one of yours.' : front.tab === 'review' ? 'Projects the check held for a reviewer. Approve to let the owner list it.' : 'The projects you are in, and the ones you asked to join.'}</Text>
+            <Text size="title" weight={600}>Explore</Text>
+            {!browsing && <Text tone="muted">{front.tab === 'review' ? 'Projects the check held for a reviewer. Approve to let the owner list it.' : 'The projects you are in, and the ones you asked to join.'}</Text>}
           </div>
           {account}
         </div>
-        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           {browsing ? <SearchBar testId="project-search" label="Search projects" placeholder="Search projects by name or what they do" initial={front.search} onSearch={text => run({ call: 'search', text, category })} /> : <div style={{ display: 'flex', flexGrow: 1 }} />}
-          <PressButton testId="new-project" kind="primary" onPress={() => run({ call: 'newProject' })}>New project</PressButton>
+          <IconButton testId="new-project" icon="plus" label="New project" primary box={36 * scale} onPress={() => run({ call: 'newProject' })} />
         </div>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, flexShrink: 0 }}>
+      <Choice testId="kind" value={kind} onPick={setKind} options={[{ id: 'projects', label: 'Projects' }, { id: 'people', label: 'People' }, { id: 'you', label: 'You' }] as { id: 'projects' | 'people' | 'you'; label: string }[]} />
+      {kind === 'you' ? <YouView shared={shared} onPerson={handle => { run({ call: 'showPerson', handle }); setKind('people') }} /> : kind === 'people' ? <PeopleView shared={shared} /> : (
+      <>
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 24, flexShrink: 0 }}>
         <Choice testId="front" value={front.tab} onPick={tab => run({ call: 'front', front: tab })} options={[{ id: 'discover', label: 'Browse' }, { id: 'yours', label: 'Joined' }, ...(page.queue ? [{ id: 'review', label: page.queue.length ? `Review (${page.queue.length})` : 'Review' }] : [])] as { id: 'discover' | 'yours' | 'review'; label: string }[]} />
         {browsing && front.categories.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 2, minWidth: 0 }}>
@@ -67,22 +74,15 @@ export function Front({ shared, account }: { shared: Shared; account?: ReactNode
         <Queue shared={shared} />
       ) : front.tab === 'discover' ? (
         <>
-          {featured && (
-            <>
-              <Heading title="Featured" />
-              <Featured id={featured.id} name={featured.name} summary={featured.summary} chips={featured.chips} onOpen={() => run({ call: 'show', id: featured.id })} />
-            </>
-          )}
+          {featured && <Featured id={featured.id} name={featured.name} summary={featured.summary} chips={featured.chips} onOpen={() => run({ call: 'show', id: featured.id })} />}
           {front.listings.length === 0 ? (
             <Group>
-              <Empty>{front.looking ? 'Looking…' : searching ? 'No project matches. Try other words, or All.' : 'No projects shared yet. Yours could be the first: press New project.'}</Empty>
+              <Empty>{front.looking ? 'Looking…' : searching ? 'No project matches. Try other words, or All.' : 'No projects shared yet. Yours could be the first: share one with the + button.'}</Empty>
             </Group>
           ) : (
             <>
-              <Heading title={searching ? 'Results' : featured ? 'More projects' : 'Projects'} count={`${front.listings.length}${front.more ? '+' : ''}`} />
-              <Grid>
-                {cards.map(card => <AppCard key={card.id} testId={`project-${card.id}`} id={card.id} name={card.name} summary={card.summary} chips={card.chips} onOpen={() => run({ call: 'show', id: card.id })} />)}
-              </Grid>
+              {searching && <Heading title="Results" count={`${front.listings.length}${front.more ? '+' : ''}`} />}
+              {rowsOf(cards.map(card => <AppCard key={card.id} testId={`project-${card.id}`} id={card.id} name={card.name} summary={card.summary} chips={card.chips} onOpen={() => run({ call: 'show', id: card.id })} />))}
             </>
           )}
           {front.more && (
@@ -95,13 +95,13 @@ export function Front({ shared, account }: { shared: Shared; account?: ReactNode
         <>
           {front.yours.length === 0 ? (
             <Group title="Your projects">
-              <Empty>None yet. Start one with New project, or join one from Browse.</Empty>
+              <Empty>None yet. Start one with the + button, or join one from Browse.</Empty>
             </Group>
           ) : (
             <>
               <Heading title="Your projects" count={String(front.yours.length)} />
-              <Grid>
-                {front.yours.map(mine => (
+              {rowsOf(
+                front.yours.map(mine => (
                   <AppCard
                     key={mine.id}
                     testId={`show-${mine.id}`}
@@ -110,8 +110,8 @@ export function Front({ shared, account }: { shared: Shared; account?: ReactNode
                     chips={mine.chips}
                     onOpen={() => run({ call: 'show', id: mine.id })}
                   />
-                ))}
-              </Grid>
+                )),
+              )}
             </>
           )}
           {/* Answered in a list of their own: a button inside a card would also open the card. */}
@@ -134,6 +134,8 @@ export function Front({ shared, account }: { shared: Shared; account?: ReactNode
             </Group>
           )}
         </>
+      )}
+      </>
       )}
     </>
   )

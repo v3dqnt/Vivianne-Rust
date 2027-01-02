@@ -77,9 +77,10 @@ export function Soon() {
   )
 }
 
-/** The page's column of lists, evenly apart. */
+/** The page's lists, one after another. A fragment, so each list is its own block of the page's virtual list, which
+ * puts the space between them (`ListGap`). */
 export function Lists({ children }: { children: ReactNode }) {
-  return <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 32 }}>{children}</div>
+  return <>{children}</>
 }
 
 /** The few colours marks come in, so pages read as one set. */

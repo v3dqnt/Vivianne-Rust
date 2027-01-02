@@ -1,7 +1,7 @@
 # runtime/src/query
 
 Reading, filtering, tracing and searching saved conversations. Port of the original `session-query` and
-`session-query-sqlite`; the gaps are in `docs/session-query-gaps.md`.
+`session-query-sqlite`; the gaps are in `TODO.md`.
 
 - `mod.rs`: records, errors and the reads (`Query`): list, filter, one event with its neighbours, lineage and event traces.
 - `filters.rs`: the filter vocabulary and its checks. Pure.

@@ -1,0 +1,5 @@
+{
+  "request": "Plugin startup in this folder is wrong once plugins depend on other plugins through more than one step. If A needs B and B needs C, C can still be set up after B, so B's setup runs before its requirement is ready. When a plugin's setup fails, the plugins that need it still get set up and blow up later. Fix the ordering so every requirement is set up first, including indirect ones, skip anything that needs a failed plugin and list it in loader.failed, and make a loop in the requirements raise CycleError.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

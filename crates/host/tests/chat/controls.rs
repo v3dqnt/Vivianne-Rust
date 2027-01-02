@@ -85,6 +85,8 @@ fn models_do_not_change_under_a_run() {
     let mut w = world(Arc::new(Demo));
     w.chat
         .set_models(vec![ModelChoice::new("demo", "plain", "Plain")]);
+    // A chat names its model as it opens.
+    while w.updates.try_recv().is_ok() {}
     w.chat.send(text("hi"));
     w.chat.select_model("demo", "plain");
     assert!(w.chat.items().contains(&Item::Notice(

@@ -1,0 +1,5 @@
+{
+  "request": "DisjointSet in disjoint.py should be a union-find structure with find(x), union(a, b), connected(a, b) and groups(). Any element is its own set the first time it is mentioned, including by find or connected. union returns True when it joins two different sets and False when they were already together, and groups() returns the current sets as a list of set objects. Right now unions give wrong results and find fails on elements it has not seen.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

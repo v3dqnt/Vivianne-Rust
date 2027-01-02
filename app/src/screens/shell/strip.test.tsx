@@ -10,12 +10,18 @@ import { createSession } from './session'
 
 const workspace = () => mkdtempSync(join(tmpdir(), 'viv-strip-'))
 
-test('the sidebar is hidden from its own button and brought back from the strip over the page', async () => {
+test('the sidebar folds to a rail from its own button and opens again from the rail', async () => {
   const screen = await mount(<App session={createSession(workspace())} />)
   await screen.until(() => screen.there('workspace'))
 
   await screen.press('toggle-sidebar')
   await screen.until(async () => !(await screen.there('workspace')))
+  expect(await screen.there('rail')).toBe(true)
+  expect(await screen.there('page-inbox')).toBe(true)
+
+  await screen.press('rail-threads')
+  await screen.until(() => screen.there('rail-peek'))
+  await screen.press('rail-threads')
 
   await screen.press('toggle-sidebar')
   await screen.until(() => screen.there('workspace'))

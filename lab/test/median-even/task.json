@@ -1,0 +1,5 @@
+{
+  "request": "The tests in test_stats.py fail. Fix the code, not the tests.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

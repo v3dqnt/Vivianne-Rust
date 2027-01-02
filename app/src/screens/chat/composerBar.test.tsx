@@ -19,7 +19,7 @@ async function open() {
 
 test('the empty box says who it writes to, and in plan mode what to describe', async () => {
   const { screen, store } = await open()
-  await screen.shows('Message Vivianne…')
+  await screen.shows('Message Vivianne…  @ adds a file, / runs a command')
   store.apply([{ kind: 'controls', value: { mode: 'plan', sandbox: 'workspace-write', team: null } }])
   await screen.shows('Describe your task to generate a plan')
   screen.unmount()
@@ -259,5 +259,20 @@ test('while a run works Enter says the words to it, files and quotes wait, and w
   await screen.until(() => sent().length === 2)
   expect(store.snapshot().draft).toBe('go')
   expect(store.snapshot().attachments).toEqual(['C:/work/notes.txt'])
+  screen.unmount()
+}, 120_000)
+
+test('what was said during a turn waits above the box, and Read now or the cross answers it', async () => {
+  const { screen, store, asked } = await open()
+  store.apply([{ kind: 'running', value: true }, { kind: 'queue', value: [{ id: 1, text: 'also the tests' }, { id: 2, text: 'and the docs' }] }])
+  await screen.shows('Queue a message for when the agent is done…')
+  await screen.shows('also the tests')
+  await screen.press('read-now-1')
+  expect(asked.at(-1)).toEqual(['readNow', 1])
+  await screen.press('unqueue-2')
+  expect(asked.at(-1)).toEqual(['unqueue', 2])
+  // The thread says what is left: the list is its, not the screen's.
+  store.apply([{ kind: 'queue', value: [] }])
+  await screen.until(async () => !(await screen.there('queued')))
   screen.unmount()
 }, 120_000)

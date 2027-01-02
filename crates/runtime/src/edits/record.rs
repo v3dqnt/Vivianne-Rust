@@ -78,6 +78,8 @@ pub(crate) struct Turn {
     within: Within,
     /// Held while the run works, a subagent's too: it can outlive the turn that started it.
     running: Mutex<Option<Running>>,
+    /// The look for what the last command changed, going on while the model reads the answer.
+    looking: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 impl std::fmt::Debug for Turn {
@@ -93,6 +95,13 @@ impl Turn {
     /// in them means the same file here.
     pub async fn around<F: Future>(&self, tool: &str, args: &Value, work: F) -> F::Output {
         let edited = crate::changes::edited_paths(tool, args);
+        let changes =
+            !edited.is_empty() || Mode::Ask.needs_approval(tool) || CHANGES_MORE.contains(&tool);
+        if changes {
+            // What the last command did is written down before anything else changes. A tool that only reads need not
+            // wait for that.
+            self.looked().await;
+        }
         self.recording.before(&edited).await;
         let mut child = self.recording.clone();
         child.within = Some(self.within.clone());
@@ -102,9 +111,19 @@ impl Turn {
         }
         // A command, or a tool that changes more than it names (a rename in every file that uses a symbol).
         if (edited.is_empty() && Mode::Ask.needs_approval(tool)) || CHANGES_MORE.contains(&tool) {
-            self.recording.sweep(&self.within.origin).await;
+            // The model does not wait for this: in a large project it takes longer than most commands.
+            let (recording, origin) = (self.recording.clone(), self.within.origin.clone());
+            *self.looking.lock().await =
+                Some(tokio::spawn(async move { recording.sweep(&origin).await }));
         }
         done
+    }
+
+    /// Waits for the look the last command started, if it is still going on.
+    async fn looked(&self) {
+        if let Some(looking) = self.looking.lock().await.take() {
+            let _ = looking.await;
+        }
     }
 
     fn end(&self) -> Option<Running> {
@@ -116,6 +135,7 @@ impl Turn {
 
     /// The run is over: what it changed and no tool call showed is taken in.
     pub async fn finish(&self) {
+        self.looked().await;
         if let Some(running) = self.end() {
             self.recording.sweep(&self.within.origin).await;
             drop(running);
@@ -224,6 +244,7 @@ impl Recording {
             recording: self.clone(),
             within,
             running: Mutex::new(Some(running)),
+            looking: tokio::sync::Mutex::default(),
         }
     }
 

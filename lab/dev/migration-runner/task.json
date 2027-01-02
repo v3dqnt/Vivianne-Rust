@@ -1,0 +1,5 @@
+{
+  "request": "Our migration runner has started doing odd things as the migration count grows. Files numbered 10 and up run before 2 through 9, and a `target` version is compared as text, so it stops in the wrong place. When a migration fails partway through a run, the ones that already succeeded are not recorded, so the next run applies them all again. Fix it so migrations apply in numeric order, target works on numeric versions, and each successful migration is recorded as it goes.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

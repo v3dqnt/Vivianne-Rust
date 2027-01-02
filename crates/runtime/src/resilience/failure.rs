@@ -42,6 +42,14 @@ impl Failure {
         }
     }
 
+    /// How long the provider said to wait (`; retry after 12s`, put there by `ai::http::wait_said`).
+    #[must_use]
+    pub fn wait_said(&self) -> Option<std::time::Duration> {
+        let (_, after) = self.message.split_once("; retry after ")?;
+        let seconds = after.split_once('s')?.0.parse().ok()?;
+        Some(std::time::Duration::from_secs(seconds))
+    }
+
     /// Which of the person's rules this failure falls under.
     #[must_use]
     pub fn scenario(&self) -> Scenario {

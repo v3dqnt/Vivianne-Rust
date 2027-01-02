@@ -263,6 +263,7 @@ mod tests {
         let timing = |first, decode| vivianne_core::Timing {
             first_token_ms: first,
             decode_ms: decode,
+            ..vivianne_core::Timing::default()
         };
         let mut history = timed();
         history[2] = history[2].clone().timed(timing(300, 200));

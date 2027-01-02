@@ -1,0 +1,5 @@
+{
+  "request": "Orders in this folder can be shipped with no address, and a ship that the guard refuses still moves the order to shipped and writes it into its history and the state counts. A refused transition should leave the order exactly as it was. A field that is missing from an order should count as not set, the same as None, so the address rule blocks shipping. Legal transitions and the error for an unknown transition should keep working as they do now.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

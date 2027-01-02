@@ -1,0 +1,5 @@
+{
+  "request": "step in life.py should compute one generation of Conway's Game of Life for a grid given as a list of lists of 0 and 1. Live cells with fewer than two or more than three live neighbours die, and dead cells with exactly three live neighbours become alive. By default cells outside the grid are dead; with wrap=True the edges connect. Fix step so it does this, returns a new grid, and leaves the input grid unchanged.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 600
+}

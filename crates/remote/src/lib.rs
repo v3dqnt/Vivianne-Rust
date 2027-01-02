@@ -7,6 +7,7 @@
 //! rules for terminal agents. See the README.
 
 pub mod acp;
+pub mod apps;
 pub mod bridge;
 pub mod catalog;
 pub mod check;
@@ -20,6 +21,7 @@ pub mod pane;
 pub mod panes;
 pub mod persist;
 pub mod protocol;
+pub mod run;
 pub mod server;
 pub mod socket;
 pub mod ssh;

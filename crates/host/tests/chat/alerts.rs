@@ -118,6 +118,8 @@ fn clicking_a_notification_asks_the_window_to_come_forward() {
         return;
     }
     let mut w = world(Arc::new(WritesOnce));
+    // A chat names its model as it opens.
+    while w.updates.try_recv().is_ok() {}
     w.chat.chosen("any", Choice::Open);
     assert_eq!(w.updates.try_recv(), Ok(ChatUpdate::Front));
 }

@@ -2,6 +2,7 @@
 
 pub mod attachments;
 pub mod bodies;
+pub mod calls;
 pub mod cards;
 pub mod controller;
 pub mod demo;
@@ -10,6 +11,7 @@ pub mod headers;
 pub mod items;
 pub mod models;
 mod own_tools;
+pub mod pictures;
 mod remembering;
 pub use remembering::forget_memory;
 pub mod session;

@@ -1,0 +1,5 @@
+{
+  "request": "After importing a Windows-exported CSV, any cell that spans several lines comes back with plain \\n line endings instead of the \\r\\n that was in the file, so the text is changed. The same happens with semicolon-delimited files. Parsing chunks as they arrive from a network stream should give exactly the same rows as parsing the whole text at once, and writing a row with format_row and parsing it back should return the original values.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}

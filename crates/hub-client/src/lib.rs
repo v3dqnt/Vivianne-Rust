@@ -279,6 +279,18 @@ impl<T: Transport> Client<T> {
             .await
     }
 
+    /// People whose handle or name contains `query`, as the service answers (`{"people": [...]}`).
+    pub async fn find_people(&self, query: &str) -> Result<Value, Error> {
+        let path = format!("/v1/people?q={}", encoded(query));
+        self.call(Request::get(path), true).await
+    }
+
+    /// One person's page by handle: name, bio, picture addresses and their public projects.
+    pub async fn person(&self, handle: &str) -> Result<Value, Error> {
+        let path = format!("/v1/people/{}", segment(handle));
+        self.call(Request::get(path), true).await
+    }
+
     /// Friends, and requests either way.
     pub async fn friends(&self) -> Result<vivianne_projects::wire::Friends, Error> {
         self.call(Request::get("/v1/friends".to_owned()), true)

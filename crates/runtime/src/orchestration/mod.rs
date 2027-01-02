@@ -32,6 +32,7 @@ use crate::Agent;
 
 pub use coding::{CodingAgents, CodingJob, Installed};
 pub use comb::CombRead;
+pub use hive::OpenHive;
 pub(crate) use profiles::REVIEWER;
 pub use profiles::{Profile, profiles};
 pub use spawner::Standard as StandardSpawner;

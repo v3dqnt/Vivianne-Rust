@@ -1,0 +1,5 @@
+{
+  "request": "Admins are getting 'forbidden' when they open records for their own team, even though their role should include reading. Records that have no team set are also refused to ordinary team members who only have viewer access. A deny on a user should beat anything their roles give them, and the grant and deny helpers must not change the user record you pass in.",
+  "check": "python \"{task}/check.py\"",
+  "timeout_secs": 900
+}
