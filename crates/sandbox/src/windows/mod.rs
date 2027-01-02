@@ -12,6 +12,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
+use windows_sys::Win32::System::Console::{GetConsoleOutputCP, SetConsoleOutputCP};
 
 use crate::policy::Mode;
 
@@ -133,6 +134,33 @@ impl Drop for PrivateTemp {
     }
 }
 
+/// The console this runner shares with the command writes UTF-8 while the command runs, so a program that writes in
+/// the console's code page (Windows PowerShell, even in constrained language, which cannot be told otherwise) is read
+/// as UTF-8. The code page it had is put back afterwards, for a runner started from someone's terminal.
+struct Utf8Console(u32);
+
+impl Utf8Console {
+    fn set() -> Self {
+        // SAFETY: both calls only read or set the console's output code page; with no console they return 0.
+        unsafe {
+            let before = GetConsoleOutputCP();
+            if before != 0 {
+                SetConsoleOutputCP(65001);
+            }
+            Self(before)
+        }
+    }
+}
+
+impl Drop for Utf8Console {
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            // SAFETY: as in `set`.
+            unsafe { SetConsoleOutputCP(self.0) };
+        }
+    }
+}
+
 /// Any failure here ends without the command having run.
 pub(crate) fn run(args: Vec<OsString>) -> Result<i32, String> {
     let request = parse(args)?;
@@ -169,7 +197,9 @@ pub(crate) fn run(args: Vec<OsString>) -> Result<i32, String> {
         temp = Some(private);
     }
     let restricted = token::restricted(&sids)?;
+    let console = Utf8Console::set();
     let code = process::run(&restricted, &request.command);
+    drop(console);
     drop(temp);
     code
 }

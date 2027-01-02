@@ -216,3 +216,30 @@ async fn first_call_and_spare_call_medians() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn text_that_is_not_ascii_is_exact_in_every_sandbox_mode_and_exit_codes_survive() {
+    let _turn = begin().await;
+    let scratch = Scratch::new();
+    let text = "caf\u{e9} \u{65e5}\u{672c}\u{8a9e} \u{2713}";
+    for mode in [Mode::WorkspaceWrite, Mode::ReadOnly] {
+        let (shell, _) = confined(&scratch.ws(), mode);
+        for _ in 0..2 {
+            let out = run(&shell, &format!("echo '{text}'")).await;
+            assert!(out.content.contains(text), "{mode:?}: {}", out.content);
+            let out = run(&shell, "exit 7").await;
+            assert!(
+                out.content.starts_with("exit 7"),
+                "{mode:?}: {}",
+                out.content
+            );
+            let out = run(&shell, "Get-Item nowhere-at-all").await;
+            assert!(
+                out.content.starts_with("exit 1"),
+                "{mode:?}: {}",
+                out.content
+            );
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    }
+}

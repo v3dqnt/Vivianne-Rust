@@ -188,7 +188,7 @@ impl Reserved {
             payload: format!(
                 "{}\n{}\nEND\n",
                 line(start.to_str().unwrap_or_default()),
-                line(command)
+                line(&format!("\n{command}"))
             ),
             recheck: None,
         }
@@ -288,6 +288,7 @@ fn eligible(command: &str, start: &Path) -> bool {
         && !command.contains('\0')
         && start.to_str().is_some()
         && start.is_dir()
+        && !super::launch::starts_the_script(command)
         && !["return", "$input", "$myinvocation", "write-error"]
             .iter()
             .any(|word| low.contains(word))

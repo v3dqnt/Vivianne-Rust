@@ -222,7 +222,7 @@ impl SimpleTool for Shell {
     async fn call(&self, args: &Value) -> Result<SimpleOutput, ToolError> {
         let command = string_arg(args, "command")?;
         let secs = requested_secs(args, self.default_secs.load(Ordering::Relaxed))
-            .clamp(5, MAX_TIMEOUT_SECS);
+            .clamp(1, MAX_TIMEOUT_SECS);
         // Where the command starts: the working directory the toolbox gave it, if that is inside the project.
         let start = args["cwd"]
             .as_str()

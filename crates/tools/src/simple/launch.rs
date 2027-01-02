@@ -18,12 +18,22 @@ impl Shell {
     /// The platform's shell running `command`, wrapped for `mode`. A mode this machine cannot enforce is refused.
     pub(super) fn argv(&self, command: &str, mode: Mode) -> Result<ShellArgv, ToolError> {
         let plain: Vec<String> = if cfg!(windows) {
+            // Windows PowerShell writes its output in the OEM code page unless told otherwise. Read-only mode runs it in
+            // constrained language, which refuses that setting; there the runner sets the console's code page.
+            // On a line of its own, so an error shows the command's line, not this one (the command is on line 2, here and in a spare).
+            let text = if starts_the_script(command) {
+                command.to_owned()
+            } else {
+                format!(
+                    "if($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage'){{[Console]::OutputEncoding=[Text.Encoding]::UTF8}}\n{command}"
+                )
+            };
             [
                 "powershell",
                 "-NoProfile",
                 "-NonInteractive",
                 "-Command",
-                command,
+                &text,
             ]
             .map(str::to_owned)
             .to_vec()
@@ -83,4 +93,29 @@ impl Shell {
             root: std::path::absolute(self.workspace.root()).ok()?,
         })
     }
+}
+
+#[cfg(test)]
+#[path = "short_tests.rs"]
+mod short_tests;
+
+/// Whether the command opens with `using`, `param` or `[CmdletBinding`, which PowerShell only accepts as a script's
+/// first statement (after comments and blank lines). Such a command gets nothing put before it, and no spare.
+pub(super) fn starts_the_script(command: &str) -> bool {
+    let mut rest = command.trim_start();
+    loop {
+        if rest.starts_with('#') {
+            rest = rest.split_once('\n').map_or("", |(_, r)| r).trim_start();
+        } else if rest.starts_with("<#") {
+            rest = rest.split_once("#>").map_or("", |(_, r)| r).trim_start();
+        } else {
+            break;
+        }
+    }
+    let low = rest.to_lowercase();
+    let word = |w: &str| {
+        low.strip_prefix(w)
+            .is_some_and(|r| r.starts_with(|c: char| c.is_whitespace() || c == '(') || r.is_empty())
+    };
+    word("using") || word("param") || low.starts_with("[cmdletbinding")
 }
