@@ -1,6 +1,7 @@
 //! The shell tool's pre-started PowerShell when the sandbox changes between setting it aside and sending it the command.
 #![cfg(windows)]
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::pedantic)] // tests assert by panicking
+#![allow(dead_code)] // helpers shared by copy with shell_spare.rs; each file uses some
 
 use std::path::{Path, PathBuf};
 use std::sync::Once;

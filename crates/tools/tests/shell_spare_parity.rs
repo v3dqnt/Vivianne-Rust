@@ -1,6 +1,7 @@
 //! The shell tool's pre-started PowerShell answers as a cold one does, and how much faster it is (by hand).
 #![cfg(windows)]
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::pedantic)] // tests assert by panicking
+#![allow(dead_code)] // helpers shared by copy with shell_spare.rs; each file uses some
 
 use std::path::{Path, PathBuf};
 use std::sync::Once;
