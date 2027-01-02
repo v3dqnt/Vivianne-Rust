@@ -126,13 +126,25 @@ pub fn find_program(
     which::which_in(program, path, cwd).map_err(|_| missing())
 }
 
-/// Starts the program.
-pub fn spawn(spec: Spec) -> Result<Handle, SpawnError> {
+/// A started process that nobody reads or waits on yet: it is owned (dropping it ends it and everything it started),
+/// and [`Launched::attach`] makes it an ordinary [`Handle`]. A process can be started ahead of the work it will do.
+#[derive(Debug)]
+pub struct Launched {
+    pub stdin: Option<ChildStdin>,
+    pub stdout: Option<ChildStdout>,
+    pub stderr: Option<ChildStderr>,
+    child: Child,
+    tree: Tree,
+}
+
+/// Starts the program and takes ownership of its tree; what its output means, and when it must end, is decided later.
+/// Output asked for as `Collect` is piped here and read once attached. Input given as `Data` is not written yet.
+pub fn launch(spec: &Spec) -> Result<Launched, SpawnError> {
     let Some(program) = spec.argv.first() else {
         return Err(SpawnError::Empty);
     };
     if !spec.cwd.is_dir() {
-        return Err(SpawnError::NotAFolder(spec.cwd));
+        return Err(SpawnError::NotAFolder(spec.cwd.clone()));
     }
     let env = child_env(&spec.env);
     let found = find_program(program, &env, &spec.cwd)?;
@@ -159,46 +171,87 @@ pub fn spawn(spec: Spec) -> Result<Handle, SpawnError> {
             return Err(e.into());
         }
     };
-
-    let mut stdin = child.stdin.take();
-    if let Input::Data(data) = spec.stdin
-        && let Some(mut pipe) = stdin.take()
-    {
-        tokio::spawn(async move {
-            // A program that does not read its input closes the pipe; that is not an error.
-            let _ = pipe.write_all(&data).await;
-            let _ = pipe.shutdown().await;
-        });
-    }
-    let (stdout, collected_out, out_task) =
-        take_output(child.stdout.take(), &spec.stdout, "stdout");
-    let (stderr, collected_err, err_task) =
-        take_output(child.stderr.take(), &spec.stderr, "stderr");
-
-    let stop = spec
-        .cancel
-        .as_ref()
-        .map_or_else(CancellationToken::new, CancellationToken::child_token);
-    let (finished, done) = watch::channel(None);
-    let pid = child.id();
-    tokio::spawn(supervise(
+    Ok(Launched {
+        stdin: child.stdin.take(),
+        stdout: child.stdout.take(),
+        stderr: child.stderr.take(),
         child,
         tree,
-        stop.clone(),
-        spec.grace,
-        [out_task, err_task],
-        finished,
-    ));
-    Ok(Handle {
-        stdin,
-        stdout,
-        stderr,
-        collected_out,
-        collected_err,
-        stop,
-        done,
-        pid,
     })
+}
+
+/// Starts the program.
+pub fn spawn(spec: Spec) -> Result<Handle, SpawnError> {
+    Ok(launch(&spec)?.attach(spec))
+}
+
+impl Launched {
+    /// The process id, for a caller that has to name it to someone else.
+    #[must_use]
+    pub fn pid(&self) -> Option<u32> {
+        self.child.id()
+    }
+
+    /// Whether it has already ended.
+    pub fn has_exited(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(None))
+    }
+
+    /// Ends a process that was never given work: its input is closed so it can finish and clean up after itself, and it
+    /// is killed if it has not finished within `grace`. Returns when it is gone.
+    pub async fn retire(mut self, grace: Duration) {
+        drop(self.stdin.take());
+        if tokio::time::timeout(grace, self.child.wait())
+            .await
+            .is_err()
+        {
+            self.tree.kill();
+            let _ = self.child.wait().await;
+        }
+    }
+
+    /// Starts reading its output and watching for its end, as `spec` says (its program, folder and environment are
+    /// not used again). Input of `Data` is written now.
+    pub fn attach(mut self, spec: Spec) -> Handle {
+        let mut stdin = self.stdin.take();
+        if let Input::Data(data) = spec.stdin
+            && let Some(mut pipe) = stdin.take()
+        {
+            tokio::spawn(async move {
+                // A program that does not read its input closes the pipe; that is not an error.
+                let _ = pipe.write_all(&data).await;
+                let _ = pipe.shutdown().await;
+            });
+        }
+        let (stdout, collected_out, out_task) =
+            take_output(self.stdout.take(), &spec.stdout, "stdout");
+        let (stderr, collected_err, err_task) =
+            take_output(self.stderr.take(), &spec.stderr, "stderr");
+        let stop = spec
+            .cancel
+            .as_ref()
+            .map_or_else(CancellationToken::new, CancellationToken::child_token);
+        let (finished, done) = watch::channel(None);
+        let pid = self.child.id();
+        tokio::spawn(supervise(
+            self.child,
+            self.tree,
+            stop.clone(),
+            spec.grace,
+            [out_task, err_task],
+            finished,
+        ));
+        Handle {
+            stdin,
+            stdout,
+            stderr,
+            collected_out,
+            collected_err,
+            stop,
+            done,
+            pid,
+        }
+    }
 }
 
 fn stdio(mode: &Output) -> Stdio {
@@ -392,3 +445,7 @@ impl Drop for Handle {
 #[cfg(test)]
 #[path = "spawn_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "launch_tests.rs"]
+mod launch_tests;

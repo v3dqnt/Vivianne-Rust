@@ -8,11 +8,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::json;
+use std::sync::atomic::Ordering;
 use tokio_util::sync::CancellationToken;
 use vivianne_sandbox::confine;
 use vivianne_sandbox::output::{Collected, Spill};
 use vivianne_sandbox::policy::{self, Guard, Mode};
 use vivianne_sandbox::spawn::{self, Handle, Output, Spec};
+
+use super::spare;
 
 use super::{MAX_OUTPUT_BYTES, SimpleOutput, ToolError, truncate};
 use crate::jobs::{
@@ -23,8 +26,14 @@ use crate::jobs::{
 /// A job's whole stream is kept on disk up to this size, so what falls out of memory can still be read.
 const SPILL_BYTES: u64 = 64 * 1024 * 1024;
 
+#[path = "ahead.rs"]
+mod ahead;
+pub(in crate::simple) use ahead::{Taken, hold};
+use ahead::{begin, reported, reserved, warm_note};
+
 #[derive(Clone)]
 pub(super) struct Command<'a> {
+    pub spare: Taken,
     pub command: &'a str,
     pub argv: Vec<String>,
     pub start: PathBuf,
@@ -77,6 +86,9 @@ impl Command<'_> {
             };
             text.insert_str(0, &note);
         }
+        let silent = text.trim().is_empty();
+        let warm = self.spare.warm.load(Ordering::SeqCst);
+        let (raw, exit_code) = (exit_code, reported(warm, exit_code));
         let mut text = format!("exit {}\n{}", exit_code.unwrap_or(-1), truncate(text));
         let errors = stderr.map(|s| s.text).unwrap_or_default();
         let note = sandbox_note(
@@ -86,7 +98,8 @@ impl Command<'_> {
             exit_code,
             &errors,
         );
-        for note in [note, super::moved_note(&self.guard.release())]
+        let warm = warm_note(warm, raw, silent);
+        for note in [note, warm, super::moved_note(&self.guard.release())]
             .into_iter()
             .flatten()
         {
@@ -109,7 +122,8 @@ pub(super) async fn foreground(
     call: Command<'_>,
     limit: Duration,
 ) -> Result<SimpleOutput, ToolError> {
-    let mut handle = spawn::spawn(call.spec(None)).map_err(|e| ToolError::Failed(e.to_string()))?;
+    let held = reserved(&call.spare);
+    let mut handle = begin(&call.spare, held, call.spec(None)).await?;
     // Dropping the handle (a cancelled turn) ends the command and everything it started.
     if !handle.wait_for_exit(limit).await {
         handle.terminate();
@@ -212,6 +226,7 @@ fn job(call: &Command<'_>, slot: &Slot, jobs: &Jobs) -> JobSpec {
     spec.cancel = Some(stop.clone());
     let (mode, signatures, failures) = (call.mode, call.denial_signatures, call.failure_signatures);
     let guard = Arc::clone(&call.guard);
+    let taken = Arc::clone(&call.spare);
     let source = |errors| {
         Box::new(Stream {
             slot: Arc::clone(slot),
@@ -224,32 +239,49 @@ fn job(call: &Command<'_>, slot: &Slot, jobs: &Jobs) -> JobSpec {
             let stop = stop.clone();
             Arc::new(move |_: Option<&str>| stop.cancel())
         };
-        let done: futures::future::BoxFuture<'static, JobOutcome> = match spawn::spawn(spec) {
-            Ok(handle) => {
+        let watch = {
+            let (into, guard, stop) = (Arc::clone(&into), Arc::clone(&guard), stop.clone());
+            let warm = Arc::clone(&taken);
+            move |handle: Handle| -> futures::future::BoxFuture<'static, JobOutcome> {
                 let exited = handle.exited();
                 lock(&into).handle = Some(handle);
+                let (into, guard, stop, warm) = (
+                    Arc::clone(&into),
+                    Arc::clone(&guard),
+                    stop.clone(),
+                    Arc::clone(&warm),
+                );
                 Box::pin(async move {
                     let ended = exited.await;
                     let killed = stop.is_cancelled();
-                    let mut detail = match (killed, ended.signal, ended.exit_code) {
+                    let hot = warm.warm.load(Ordering::SeqCst);
+                    let code = reported(hot, ended.exit_code);
+                    let mut detail = match (killed, ended.signal, code) {
                         (true, Some(signal), _) => format!("signal: {signal}"),
                         (true, None, _) => "killed before exit".to_owned(),
                         (false, _, code) => format!("exit code: {}", code.unwrap_or(-1)),
                     };
-                    let errors = lock(&into)
+                    let (out, errors) = lock(&into)
                         .handle
                         .as_ref()
-                        .and_then(|handle| handle.collected().1)
-                        .map(|stream| stream.text)
+                        .map(|handle| handle.collected())
+                        .map(|(o, e)| (o.map(|s| s.text), e.map(|s| s.text)))
                         .unwrap_or_default();
-                    let note = sandbox_note(mode, signatures, failures, ended.exit_code, &errors);
-                    if let Some(note) = note.filter(|_| !killed) {
+                    let silent = out.as_deref().unwrap_or_default().trim().is_empty()
+                        && errors.as_deref().unwrap_or_default().trim().is_empty();
+                    let errors = errors.unwrap_or_default();
+                    let note = sandbox_note(mode, signatures, failures, code, &errors);
+                    let warm = warm_note(hot, ended.exit_code, silent);
+                    for note in [
+                        note.filter(|_| !killed),
+                        warm,
+                        super::moved_note(&guard.release()),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
                         detail.push_str("; ");
                         detail.push_str(&note.replace('\n', " "));
-                    }
-                    if let Some(note) = super::moved_note(&guard.release()) {
-                        detail.push_str("; ");
-                        detail.push_str(&note);
                     }
                     JobOutcome {
                         status: if killed {
@@ -262,11 +294,30 @@ fn job(call: &Command<'_>, slot: &Slot, jobs: &Jobs) -> JobSpec {
                     }
                 })
             }
-            Err(error) => {
-                let why = error.to_string();
+        };
+        let failed = {
+            let into = Arc::clone(&into);
+            move |why: String| -> futures::future::BoxFuture<'static, JobOutcome> {
                 lock(&into).not_started = Some(why.clone());
                 Box::pin(async move { JobOutcome::failed(why) })
             }
+        };
+        // The job is admitted by now. A command for a spare is sent only here, inside the running job, so a call the
+        // registry refused has run nothing.
+        let done: futures::future::BoxFuture<'static, JobOutcome> = match reserved(&taken) {
+            Some(held) => {
+                let taken = Arc::clone(&taken);
+                Box::pin(async move {
+                    match begin(&taken, Some(held), spec).await {
+                        Ok(handle) => watch(handle).await,
+                        Err(error) => failed(error.to_string()).await,
+                    }
+                })
+            }
+            None => match spawn::spawn(spec) {
+                Ok(handle) => watch(handle),
+                Err(error) => failed(error.to_string()),
+            },
         };
         JobHooks { done, cancel }
     };

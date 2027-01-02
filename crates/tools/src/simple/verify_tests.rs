@@ -1,5 +1,6 @@
 use serde_json::json;
 
+use super::verify::compacted;
 use super::*;
 use crate::builtin::Tool;
 use crate::testing::scratch as scratch_dir;
@@ -170,4 +171,40 @@ async fn shell_compact_turns_a_pass_into_a_line_and_a_failure_into_its_errors() 
     // Not asked for: the output is left as it was.
     let plain = shell.execute(&json!({"command": "echo done"}), "").await;
     assert!(plain.content.starts_with("exit 0\n"), "{}", plain.content);
+}
+
+#[test]
+fn notes_after_a_long_result_are_kept_whole_and_the_result_is_not_called_ok_over_them() {
+    let body = "line of output that goes on\n".repeat(40);
+    let denied = "[sandbox: file access denied under workspace-write mode]\n[sandbox: escalation available — retry this exact command once with sandbox_permissions (the narrowest wider mode that suffices) + justification; the approval prompt asks the user]";
+    let partly = "[the command ended with no output in a shell started ahead of the call. If that is not what it should do, the shell may have been stopped and the command may have partly run: check what it did before running it again]";
+    for (code, note) in [(0, partly), (1, denied), (0, denied)] {
+        let text = format!("exit {code}\n{body}\n{note}");
+        let out = compacted(
+            Path::new("."),
+            SimpleOutput {
+                text,
+                details: None,
+            },
+        );
+        assert!(out.text.ends_with(note), "{}", out.text);
+        assert!(
+            !out.text.contains(&format!("ok: {}", &note[..10])),
+            "{}",
+            out.text
+        );
+    }
+    // With nothing else to say, a note is not put after "ok".
+    let only = compacted(
+        Path::new("."),
+        SimpleOutput {
+            text: format!("exit 0\n\n{partly}"),
+            details: None,
+        },
+    );
+    assert!(
+        only.text.ends_with(partly) && !only.text.contains("ok"),
+        "{}",
+        only.text
+    );
 }

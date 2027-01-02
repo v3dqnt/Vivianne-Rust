@@ -6,5 +6,6 @@
 - `env.rs`: the scrubbed environment every child starts from.
 - `output.rs`: bounded output tails with private spill files.
 - `tree.rs`: owning a process and everything it starts (job object or process group).
-- `spawn.rs`: starting a program and terminating it; `spawn_tests.rs` runs real processes.
+- `spawn.rs`: starting a program and terminating it; `launch` starts one without reading it yet (`attach` does), `spawn` does both; `spawn_tests.rs` runs real processes, `launch_tests.rs` the split.
+- `identity.rs`: which file a path names (volume and file number), to tell a recreated folder from the original.
 - `runner.rs`, `windows/`: the Windows confinement runner; `bin/` builds it alone for tests.

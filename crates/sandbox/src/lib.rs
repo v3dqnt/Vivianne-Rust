@@ -5,6 +5,7 @@
 pub mod confine;
 pub mod container;
 pub mod env;
+pub mod identity;
 pub mod output;
 pub mod policy;
 pub mod runner;
