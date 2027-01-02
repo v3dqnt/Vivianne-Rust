@@ -62,7 +62,7 @@ fn valid_id(id: &str) -> bool {
 /// Whether a conversation is still saved.
 #[must_use]
 pub fn exists(id: &str) -> bool {
-    default_dir().is_ok_and(|dir| dir.join(format!("{id}.json")).is_file())
+    valid_id(id) && default_dir().is_ok_and(|dir| log::saved_file(&dir, id).is_some())
 }
 
 fn default_dir() -> Result<PathBuf, String> {
@@ -109,8 +109,9 @@ fn imports_in(dir: &Path) -> std::collections::HashMap<String, String> {
         .unwrap_or_default()
 }
 
-fn mark_imported_in(dir: &Path, id: &str, agent: &str) -> Result<(), String> {
-    let mut all = imports_in(dir);
+pub(crate) fn mark_imported_in(dir: &Path, id: &str, agent: &str) -> Result<(), String> {
+    let mut all: std::collections::HashMap<String, String> =
+        crate::damaged::read_to_change(&dir.join(IMPORTS))?;
     all.insert(id.to_owned(), agent.to_owned());
     let text = serde_json::to_string(&all).map_err(|e| e.to_string())?;
     std::fs::write(dir.join(IMPORTS), text).map_err(|e| e.to_string())

@@ -147,8 +147,8 @@ impl NativeRepository {
 
     #[allow(clippy::needless_pass_by_value)]
     #[napi(catch_unwind)]
-    pub fn unwatch(&self, repo: String) {
-        actions::unwatch(self.repository.root(), &repo);
+    pub fn unwatch(&self, repo: String) -> Result<()> {
+        actions::unwatch(self.repository.root(), &repo).map_err(failed)
     }
 
     /// `target` is a watched `owner/repo`; none is the folder's own.

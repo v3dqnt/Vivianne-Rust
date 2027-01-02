@@ -17,6 +17,9 @@ pub mod checkpoints;
 pub mod config;
 mod controls;
 pub mod council;
+pub mod damaged;
+#[cfg(test)]
+mod damaged_tests;
 pub mod deliverables;
 pub mod dormant;
 pub mod edits;

@@ -2,6 +2,7 @@
 //! cleaning log lines.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 pub fn repos_file() -> std::path::PathBuf {
     vivianne_ai::paths::viv_home_path(&["agent", "git_action_repos.json"])
@@ -16,18 +17,22 @@ pub fn load_repos(root: &str) -> Vec<String> {
     all.get(root).cloned().unwrap_or_default()
 }
 
-pub fn save_repos(root: &str, repos: &[String]) {
-    let mut all: HashMap<String, Vec<String>> = std::fs::read_to_string(repos_file())
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
-    all.insert(root.to_owned(), repos.to_vec());
-    if let Ok(text) = serde_json::to_string(&all) {
-        if let Some(folder) = repos_file().parent() {
-            let _ = std::fs::create_dir_all(folder);
-        }
-        let _ = std::fs::write(repos_file(), text);
-    }
+/// Changes the repositories kept for `root` and saves them.
+///
+/// # Errors
+/// The file cannot be read or written.
+pub fn change_repos(root: &str, change: impl FnOnce(&mut Vec<String>)) -> Result<(), String> {
+    change_repos_at(&repos_file(), root, change)
+}
+
+fn change_repos_at(
+    path: &Path,
+    root: &str,
+    change: impl FnOnce(&mut Vec<String>),
+) -> Result<(), String> {
+    let mut all: HashMap<String, Vec<String>> = vivianne_runtime::damaged::read_to_change(path)?;
+    change(all.entry(root.to_owned()).or_default());
+    vivianne_ai::paths::write_json_atomic(path, &all)
 }
 
 /// `owner/repo` from what was typed or pasted.
@@ -135,5 +140,60 @@ mod tests {
             "build ok"
         );
         assert_eq!(strip_stamp("plain"), "plain");
+    }
+}
+
+#[cfg(test)]
+mod kept_tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    /// Holds `path` so it cannot be read, while a rename over it would still succeed.
+    fn unreadable(path: &Path) -> impl Drop {
+        // The fields are only read where unlocking needs them.
+        #[allow(dead_code)]
+        struct Held(std::fs::File, PathBuf);
+        impl Drop for Held {
+            fn drop(&mut self) {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt as _;
+                    let _ =
+                        std::fs::set_permissions(&self.1, std::fs::Permissions::from_mode(0o600));
+                }
+            }
+        }
+        let mut open = std::fs::OpenOptions::new();
+        open.read(true);
+        // Share delete only: a second reader is refused.
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut open, 4);
+        let file = open.open(path).expect("held");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0)).expect("locked");
+        }
+        Held(file, path.to_owned())
+    }
+
+    #[test]
+    fn watched_repositories_are_kept_when_their_file_is_damaged_or_unreadable() {
+        let dir = std::env::temp_dir().join(format!("viv-repos-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let file = dir.join("repos.json");
+        let add = || change_repos_at(&file, "/p", |r| r.push("o/r".to_owned()));
+        std::fs::write(&file, "not json").expect("written");
+        add().expect("saves over a damaged file");
+        let aside = dir.join("repos.json.damaged");
+        assert_eq!(std::fs::read(aside).expect("kept"), b"not json");
+        let before = std::fs::read(&file).expect("read");
+        let held = unreadable(&file);
+        let said = add();
+        drop(held);
+        assert!(said.is_err());
+        assert_eq!(std::fs::read(&file).expect("read"), before);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

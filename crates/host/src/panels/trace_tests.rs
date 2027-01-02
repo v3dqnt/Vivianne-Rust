@@ -42,3 +42,28 @@ async fn a_conversation_that_cannot_be_read_says_why_once() {
     assert!(trace.detail(0).is_none());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_thread_saved_as_a_log_is_read() {
+    let dir = std::env::temp_dir().join(format!("viv-trace-log-{}", std::process::id()));
+    let thread = vivianne_runtime::store::SavedThread {
+        id: "t".to_owned(),
+        workspace: "/w".to_owned(),
+        title: "t".to_owned(),
+        title_source: "auto".to_owned(),
+        provider: "p".to_owned(),
+        model: "m".to_owned(),
+        mode: vivianne_core::Mode::Ask,
+        updated_at: 1,
+        history: vec![vivianne_core::Message::new(
+            vivianne_core::Role::User,
+            "hello",
+        )],
+        parent: None,
+    };
+    vivianne_runtime::log::write(&dir, &thread).expect("saved");
+    let (stamp, got) = read(&Query::new(&dir), "t", false, None).expect("read");
+    assert!(stamp.is_some());
+    assert_eq!(got.expect("records").len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}

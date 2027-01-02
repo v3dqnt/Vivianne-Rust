@@ -6,6 +6,7 @@
 - `event.rs`: `AgentEvent`.
 - `controls.rs`: what a person changes about a thread's agent: file access mode, task board.
 - `mentions.rs`: what the composer offers for `@` and `/`.
+- `damaged.rs`: reading a file that will be saved over: a damaged one is set aside, an unreadable one stops the save.
 - `secrets.rs`: which parts of a text are credentials, and how the screen masks them.
 - `dormant/`: threads untouched for 90 days shrink to a context file and a summary; see its README.
 - `hivemind/`: idle sessions cleaned into training records on this machine (scrubbed, never sent); see its README.

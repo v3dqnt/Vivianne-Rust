@@ -39,8 +39,9 @@ pub fn read(
     running: bool,
     seen: Option<Stamp>,
 ) -> Option<(Option<Stamp>, Result<Vec<Record>, String>)> {
-    let file = query.dir().join(format!("{thread}.json"));
-    let Ok(changed) = std::fs::metadata(&file).and_then(|m| m.modified()) else {
+    let Some(changed) = vivianne_runtime::log::saved_file(query.dir(), thread)
+        .and_then(|file| std::fs::metadata(file).and_then(|m| m.modified()).ok())
+    else {
         // Never saved: an empty trace, not a failure.
         return Some((None, Ok(Vec::new())));
     };
