@@ -1,6 +1,6 @@
 # facts
 
-The memory itself (docs/plans/memory-rebuild.md): facts, who they are about, and finding them.
+The memory itself (TODO.md): facts, who they are about, and finding them.
 
 - `mod.rs`: what a fact is and the rules for keeping one.
 - `slots.rs`: the fixed list of what can be known, and how many values each holds.

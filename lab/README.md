@@ -1,6 +1,6 @@
 # lab
 
-The task suite the harness is scored on (`docs/plans/harness-evolution.md`, phase 1). Run it with `viv lab eval`.
+The task suite the harness is scored on (`TODO.md`, phase 1). Run it with `viv lab eval`.
 
 - `seed`: fixes which split each task belongs to. `split_of` in `crates/lab/src/suite.rs` hashes the seed and the task id; `viv lab eval` refuses a task in any other folder, so nobody picks which tasks are held out.
 - `search/`, `dev/`, `test/`: the three splits. Changes are tuned on dev; a proposer may read search and dev; test is held out and only reported.

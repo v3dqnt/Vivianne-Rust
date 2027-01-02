@@ -1,10 +1,6 @@
-# Micro-apps
+# micro-apps
 
-How to build a program that works inside Vivianne through the micro-app API.
+- `sdk.mjs`: a small client for the micro-app API (Node 22+, no dependencies).
+- `example-app.mjs`: a complete micro-app that pairs with Vivianne and offers one tool. Run it with `node docs/micro-apps/example-app.mjs`.
 
-- `building-apps.md`: the guide. Written to be read by people and by coding agents: short sections, exact field names, copy-paste examples, every limit and error code in one place.
-- `example-app.mjs`: a complete runnable app (Node 22, no dependencies) that pairs, registers a tool and answers calls.
-- `sdk.mjs`: a dependency-free client (connect, pair, tools, models, memory, sessions, panels).
-- The wire reference is `docs/cli-shape.md` (App API); the code is `crates/app-api`. If this guide and `cli-shape.md` disagree, `cli-shape.md` wins (R5.1).
-
-Agents: start with the "Agent quick reference" at the top of `building-apps.md`.
+The protocol is the App API in `../cli-shape.md`; the crate is `crates/app-api`.

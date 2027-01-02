@@ -1,6 +1,6 @@
 # hub/src
 
-- `jobs.rs`, `jobs_api.rs`, `postgres_jobs.rs`: jobs from the phone to a worker (`docs/plans/phone-jobs.md`).
+- `jobs.rs`, `jobs_api.rs`, `postgres_jobs.rs`: jobs from the phone to a worker (`TODO.md`).
 - `threads.rs`, `threads_api.rs`, `postgres_threads.rs`: synced conversations, each reachable only by its owner.
 - `devices.rs`: the phones that may give a person's computers work, with their public keys. `keys.rs`: a provider key for the person's other devices, sealed with `HUB_KEYS_SECRET`.
 - `apps.rs`: other apps through Composio. `search.rs`: searching the web through Tavily. `outside.rs`: calls to a paid service with the operator's key. `uses.rs`: what a day allows of one.

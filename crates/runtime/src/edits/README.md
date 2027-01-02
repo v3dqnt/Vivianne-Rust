@@ -1,6 +1,6 @@
 # runtime/src/edits
 
-The edit history: every change to a project's files, with what caused it. Design: `docs/plans/change-history.md`.
+The edit history: every change to a project's files, with what caused it. Design: `TODO.md`.
 Kept on this computer only, one per repository, under `~/.viv/agent/edit-history/`.
 
 - `store.rs`: the append-only log and the contents beside it, with a format number, a lock for writers and a size cap.

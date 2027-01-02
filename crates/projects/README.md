@@ -1,6 +1,6 @@
 # vivianne-projects
 
-Shared projects: who can do what, where and why. The roadmap is in `docs/plans/projects.md`. No UI, network or disk.
+Shared projects: who can do what, where and why. The roadmap is in `TODO.md`. No UI, network or disk.
 
 - **May depend on** (R1.1): `core`.
 - **State it owns** (R1.6): the role table, what a listing says and how it is searched, the wire bodies, the project, membership, join-request and provider-sync state machines, and the audit event.

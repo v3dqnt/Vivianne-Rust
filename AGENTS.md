@@ -7,7 +7,7 @@
 - `crates/ai`: the AI layer from the old app: providers' API clients, keys, models, paths (`~/.viv`).
 - `crates/providers`: the `Provider` trait, the adapters over `ai`, and the ACP coding agents.
 - `crates/tools`: the agent's tools (with background jobs and terminals), the MCP client, git, the browser and computer-use wrappers.
-- `crates/lab`: the harness as one value, every number the agent loop works by grouped by mechanism and seam, and its version (`docs/plans/harness-evolution.md`).
+- `crates/lab`: the harness as one value, every number the agent loop works by grouped by mechanism and seam, and its version (`TODO.md`).
 - `crates/runtime`: the one agent loop, saved threads, checkpoints, automations, orchestration (subagents, the task board), the ledger.
 - `crates/memory`, `crates/multiplayer`, `crates/remote` (machines, and the `viv acp` server), `crates/telemetry`: features on top.
 - `crates/cli` (`viv`) and `app/` (the TypeScript GPUIX app): the two surfaces. They only wire. `crates/host` is the app's logic with no drawing code; `crates/addon` is the bindings `app/` loads.

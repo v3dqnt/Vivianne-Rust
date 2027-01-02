@@ -1,10 +1,7 @@
 # docs
 
-- `architecture.md`: crate map, phase plan and the crate graph.
-- `adr/`: one record per big decision.
-- `spikes.md`: Phase 1 spike results and what they leave open.
-- `plans/`: plans for work not built yet.
-- `*-gaps.md`: for each ported package group, what is here, what is not, and what was tested.
-- `cli-shape.md`: the commands, flags, files and exit codes of `viv` (R5.1).
+- `architecture.md`: the crate graph, as a diagram; `scripts/check-boundaries.sh` enforces it.
+- `cli-shape.md`: every command, flag, setting, environment variable and exit code (R5.1).
+- `micro-apps/`: the SDK and an example for micro-app processes.
 
-- `micro-apps/`: how to build a micro-app on the app API (a guide for people and coding agents, plus a runnable example).
+Open work is in `../TODO.md`.
