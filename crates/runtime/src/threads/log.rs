@@ -135,6 +135,14 @@ pub fn path_of(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.jsonl"))
 }
 
+/// The file thread `id` is saved in: its log, or the one file an older build wrote. None when it has neither.
+#[must_use]
+pub fn saved_file(dir: &Path, id: &str) -> Option<PathBuf> {
+    [path_of(dir, id), dir.join(format!("{id}.json"))]
+        .into_iter()
+        .find(|path| path.is_file())
+}
+
 fn generation_path(dir: &Path, id: &str, generation: u32) -> PathBuf {
     dir.join(format!("{id}.g{generation}.jsonl.gz"))
 }
@@ -274,6 +282,8 @@ enum Unusable {
     Newer(String),
     /// Damaged: set aside before a fresh one is written.
     Damaged,
+    /// Could not be read at all: never touched.
+    Unread(String),
 }
 
 fn disk_state(path: &Path) -> Result<Option<Disk>, Unusable> {
@@ -289,7 +299,14 @@ fn disk_state(path: &Path) -> Result<Option<Disk>, Unusable> {
     {
         return Ok(Some(known.clone()));
     }
-    let text = std::fs::read_to_string(path).map_err(|_| Unusable::Damaged)?;
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        // Not text is damage; anything else (locked, no permission) says nothing about what the file holds.
+        if e.kind() == std::io::ErrorKind::InvalidData {
+            Unusable::Damaged
+        } else {
+            Unusable::Unread(format!("{} cannot be read: {e}", path.display()))
+        }
+    })?;
     let parsed = parse(&text).map_err(|why| {
         if why.contains("newer Vivianne") {
             Unusable::Newer(why)
@@ -407,10 +424,10 @@ pub fn write(dir: &Path, thread: &SavedThread) -> Result<(), String> {
     let hashes: Vec<u64> = lines.iter().map(|l| hash_line(l)).collect();
     let disk = match disk_state(&path) {
         Ok(disk) => disk,
-        Err(Unusable::Newer(why)) => return Err(why),
+        Err(Unusable::Newer(why) | Unusable::Unread(why)) => return Err(why),
         Err(Unusable::Damaged) => {
             // What cannot be read is kept for a person to look at; the conversation in memory is written fresh.
-            let _ = std::fs::rename(&path, dir.join(format!("{}.jsonl.damaged", thread.id)));
+            crate::damaged::set_aside(&path)?;
             forget(&path);
             None
         }

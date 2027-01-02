@@ -74,8 +74,8 @@ fn same(a: &str, b: &Path) -> bool {
     Path::new(a) == b
 }
 
-fn add_folder_in(path: &Path, folder: &Path) -> Result<Project, String> {
-    let mut data = read(path);
+pub(crate) fn add_folder_in(path: &Path, folder: &Path) -> Result<Project, String> {
+    let mut data: Data = crate::damaged::read_to_change(path)?;
     if let Some(found) = data
         .projects
         .iter()
@@ -194,7 +194,7 @@ fn pair_in(
     project
         .rest
         .insert("multiplayer".to_owned(), pairing.clone());
-    let mut data = read(path);
+    let mut data: Data = crate::damaged::read_to_change(path)?;
     if let Some(stored) = data.projects.iter_mut().find(|p| p.id == project.id) {
         stored.rest.insert("multiplayer".to_owned(), pairing);
     }

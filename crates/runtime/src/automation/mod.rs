@@ -179,32 +179,6 @@ fn read(path: &std::path::Path) -> Vec<Automation> {
 /// One writer at a time: the list is read, changed and written back under this.
 static LOCK: Mutex<()> = Mutex::new(());
 
-/// The list as `read` has it, but a file that is there and cannot be understood is moved aside first, so the next
-/// write does not replace the person's automations with an empty list.
-#[allow(clippy::single_match_else)]
-fn read_keeping_a_bad_file(path: &std::path::Path) -> Vec<Automation> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    match serde_json::from_str(&text) {
-        Ok(items) => items,
-        Err(_) => {
-            let aside = path.with_extension(format!("json.bad-{}", now_ms()));
-            if std::fs::rename(path, &aside).is_ok() {
-                vivianne_core::debuglog::log(
-                    "automation",
-                    format!(
-                        "{} could not be read and was moved to {}",
-                        path.display(),
-                        aside.display()
-                    ),
-                );
-            }
-            Vec::new()
-        }
-    }
-}
-
 /// Changes the list at `path` under the lock and saves it. A list that cannot be saved is an error, so the caller can
 /// say so rather than act as if the change were kept.
 fn change<R>(
@@ -212,7 +186,7 @@ fn change<R>(
     f: impl FnOnce(&mut Vec<Automation>) -> R,
 ) -> Result<R, String> {
     let _one_at_a_time = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut items = read_keeping_a_bad_file(path);
+    let mut items: Vec<Automation> = crate::damaged::read_to_change(path)?;
     let result = f(&mut items);
     vivianne_ai::paths::write_json_atomic(path, &items)?;
     Ok(result)
@@ -254,7 +228,7 @@ pub fn create(new: New) -> Result<Automation, String> {
     create_in(&file(), new)
 }
 
-fn create_in(path: &std::path::Path, new: New) -> Result<Automation, String> {
+pub(crate) fn create_in(path: &std::path::Path, new: New) -> Result<Automation, String> {
     if new.name.trim().is_empty() || new.prompt.trim().is_empty() {
         return Err("name and prompt are required".to_owned());
     }
@@ -502,7 +476,7 @@ mod tests {
         let aside: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
             .map(|e| e.unwrap().path())
-            .filter(|p| p.to_string_lossy().contains(".bad-"))
+            .filter(|p| p.to_string_lossy().contains(".damaged"))
             .collect();
         assert_eq!(aside.len(), 1, "{aside:?}");
         assert!(

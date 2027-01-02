@@ -65,7 +65,13 @@ pub fn load() -> State {
 }
 
 fn update_at(path: &std::path::Path, change: impl FnOnce(&mut State)) {
-    let mut state = read_at(path);
+    let mut state = match vivianne_runtime::damaged::read_to_change(path) {
+        Ok(state) => state,
+        Err(why) => {
+            vivianne_core::debuglog::log("app", why);
+            return;
+        }
+    };
     change(&mut state);
     // Remembering is a nicety: a file that cannot be written costs only the memory.
     let _ = vivianne_ai::paths::write_json_atomic(path, &state);
@@ -224,5 +230,21 @@ mod tests {
         std::fs::write(&path, "not json").expect("writes");
         assert_eq!(read_at(&path), State::default());
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn damaged_settings_are_kept_aside() {
+        let dir = std::env::temp_dir().join(format!(
+            "viv-damaged_sett-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let file = dir.join("ui.json");
+        std::fs::write(&file, "not json").expect("written");
+        update_at(&file, |s| s.onboarded = Some(true));
+        let mut aside = file.into_os_string();
+        aside.push(".damaged");
+        assert_eq!(std::fs::read(aside).expect("kept"), b"not json");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

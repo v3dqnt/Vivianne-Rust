@@ -119,14 +119,14 @@ pub fn set_settings(project: &Path, settings: &Settings) -> Result<(), String> {
     })
 }
 
-fn put<T: Serialize + DeserializeOwned>(
+pub(crate) fn put<T: Serialize + DeserializeOwned>(
     dir: &Path,
     file: &str,
     pull: &PullRef,
     value: T,
 ) -> Result<(), String> {
     let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut all: BTreeMap<String, T> = read(dir, file);
+    let mut all: BTreeMap<String, T> = crate::damaged::read_to_change(&dir.join(file))?;
     all.insert(key(pull), value);
     write(dir, file, &all)
 }
@@ -169,7 +169,8 @@ pub(super) fn set_review(pull: &PullRef, review: Review) -> Result<(), String> {
 /// Keeps the newest [`MOST_LOCAL`] working-tree reviews.
 fn trim_local(dir: &Path) -> Result<(), String> {
     let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut all: BTreeMap<String, Review> = read(dir, "local.json");
+    let mut all: BTreeMap<String, Review> =
+        crate::damaged::read_to_change(&dir.join("local.json"))?;
     if all.len() <= MOST_LOCAL {
         return Ok(());
     }

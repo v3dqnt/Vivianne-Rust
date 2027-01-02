@@ -182,13 +182,22 @@ pub fn github_allowed(folder: &Path) -> Result<(), String> {
 /// # Errors
 /// The file cannot be written.
 pub fn update(project: Option<&str>, change: impl FnOnce(&mut Layer)) -> Result<(), String> {
-    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut all = load();
-    all.change(project, change);
-    vivianne_ai::paths::write_json_atomic(
+    update_in(
         &file().ok_or("There is no home folder to keep settings in.")?,
-        &all,
+        project,
+        change,
     )
+}
+
+pub(crate) fn update_in(
+    path: &Path,
+    project: Option<&str>,
+    change: impl FnOnce(&mut Layer),
+) -> Result<(), String> {
+    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all: All = crate::damaged::read_to_change(path)?;
+    all.change(project, change);
+    vivianne_ai::paths::write_json_atomic(path, &all)
 }
 
 #[cfg(test)]

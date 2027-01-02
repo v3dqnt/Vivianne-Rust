@@ -97,7 +97,8 @@ fn remember_folder(
     project: &ProjectId,
     folder: &str,
 ) -> Result<(), String> {
-    let mut known = folders(dir);
+    let mut known: BTreeMap<String, String> =
+        vivianne_runtime::damaged::read_to_change(&folders_file(dir))?;
     known.insert(key(address, project), folder.to_owned());
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(&known).map_err(|e| e.to_string())?;
@@ -319,6 +320,22 @@ mod tests {
             Some(PathBuf::from("C:/work/charts"))
         );
         assert_eq!(folder_of(&dir, "https://b", &p), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn damaged_folders_list_is_kept_aside() {
+        let dir = std::env::temp_dir().join(format!(
+            "viv-damaged_fold-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let file = folders_file(&dir);
+        std::fs::write(&file, "not json").expect("written");
+        remember_folder(&dir, "a", &ProjectId("p".into()), "f").expect("saved");
+        let mut aside = file.into_os_string();
+        aside.push(".damaged");
+        assert_eq!(std::fs::read(aside).expect("kept"), b"not json");
         let _ = std::fs::remove_dir_all(dir);
     }
 }
