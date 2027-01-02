@@ -17,6 +17,7 @@ use crate::backend::Backend;
 use crate::outside::{Outside, part};
 use crate::page_answer::blocking;
 use crate::signin::SignIns;
+use crate::slim::slim;
 use crate::uses::{Most, take};
 
 const ADDRESS: &str = "https://backend.composio.dev";
@@ -328,7 +329,9 @@ impl Apps {
             }));
         }
         if said["result_type"] == "completed" && (said["error"].is_null() || said["error"] == "") {
-            return Ok(json!({ "ok": true, "text": cut(said["data"].to_string(), MOST_TEXT) }));
+            let data = &said["data"];
+            let text = slim(data, MOST_TEXT).unwrap_or_else(|| cut(data.to_string(), MOST_TEXT));
+            return Ok(json!({ "ok": true, "text": text }));
         }
         let why = words(&said["error"]).or_else(|| words(&said["message"]));
         let text = cut(

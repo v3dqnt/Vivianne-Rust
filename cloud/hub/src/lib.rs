@@ -63,6 +63,7 @@ mod showcase_api;
 mod showcase_tests;
 pub mod signin;
 #[cfg(feature = "sqlite")]
+mod slim;
 pub mod sqlite;
 #[cfg(feature = "sqlite")]
 mod sqlite_showcase;
