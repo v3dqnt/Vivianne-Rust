@@ -45,7 +45,7 @@ impl Scripted {
 
 #[async_trait]
 impl Provider for Scripted {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "scripted"
     }
     async fn stream(&self, request: &ChatRequest) -> Result<EventStream, ProviderError> {
@@ -131,6 +131,7 @@ async fn a_message_with_an_image_reaches_the_provider_as_a_picture() {
 }
 
 #[tokio::test]
+#[allow(clippy::await_holding_lock)] // TURN serialises whole turns on purpose
 async fn a_picture_a_tool_saw_reaches_the_next_request() {
     let _turn = TURN
         .lock()

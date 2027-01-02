@@ -238,7 +238,7 @@ async fn ask(body: &[u8]) -> Value {
         return json!({ "error": "Laya isn't installed. Install it from Settings, then try again." });
     }
     // The first ask after a start loads the model; wait for it here, which an agent never does.
-    if !vivianne_ai::ai::laya::ensure_running(Duration::from_secs(180)).await {
+    if !vivianne_ai::ai::laya::ensure_running(Duration::from_mins(3)).await {
         return json!({ "error": "Laya didn't start. It may still be downloading its model; try again in a minute." });
     }
     let started = Instant::now();

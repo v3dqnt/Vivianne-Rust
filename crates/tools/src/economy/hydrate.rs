@@ -3,6 +3,7 @@
 //! Finds `file:line` in what a command printed (rustc, tsc, Python, and the common `file:line:col:` form), and returns
 //! a few lines around each of the first sites inside the project. Files that look private are never shown.
 
+use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -60,8 +61,12 @@ pub fn sites(text: &str) -> Vec<(String, usize)> {
 fn private(name: &str) -> bool {
     let low = name.to_lowercase();
     low.starts_with(".env")
-        || low.ends_with(".pem")
-        || low.ends_with(".key")
+        || matches!(
+            std::path::Path::new(&low)
+                .extension()
+                .and_then(|e| e.to_str()),
+            Some("pem" | "key")
+        )
         || low.starts_with("id_rsa")
         || low.starts_with("id_ed25519")
         || low.contains("secret")
@@ -117,10 +122,11 @@ pub fn block(root: &Path, text: &str, budget: usize) -> Option<String> {
         let mut piece = format!("{path}:{line}\n");
         for n in from..=to {
             let mark = if n == line { '>' } else { ' ' };
-            piece.push_str(&format!(
-                "{mark}{n:>5} | {}\n",
+            let _ = writeln!(
+                piece,
+                "{mark}{n:>5} | {}",
                 clip(lines[n - 1], MAX_LINE_CHARS)
-            ));
+            );
         }
         if out.len() + piece.len() + 40 > budget {
             break;

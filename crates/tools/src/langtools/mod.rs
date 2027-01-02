@@ -29,9 +29,9 @@ pub enum How {
     Go(&'static str),
     /// A crate, built into `~/.viv/tools/bin`.
     Cargo(&'static str),
-    /// A PyPI package, into Vivianne's own virtual environment `~/.viv/tools/py`.
+    /// A `PyPI` package, into Vivianne's own virtual environment `~/.viv/tools/py`.
     Pip(&'static str),
-    /// A PyPI package for the user's own Python (`pip install --user`): debugpy has to sit beside the program it debugs.
+    /// A `PyPI` package for the user's own Python (`pip install --user`): debugpy has to sit beside the program it debugs.
     PipUser(&'static str),
     /// A gem, into `~/.viv/tools/gem` with its programs in `~/.viv/tools/bin`.
     Gem(&'static str),
@@ -388,10 +388,10 @@ pub fn plan(tool: &Tool) -> Option<Vec<Vec<String>>> {
     };
     // `python` in a plan means whichever Python is on PATH; the others are found the same way when run.
     for step in &mut steps {
-        if step[0] == "python" {
-            if let Some(p) = python() {
-                step[0] = s(p);
-            }
+        if step[0] == "python"
+            && let Some(p) = python()
+        {
+            step[0] = s(p);
         }
     }
     Some(steps)
@@ -516,7 +516,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("viv-langtools-{}", std::process::id()));
         let hit = dir.join(if cfg!(windows) { "zls.exe" } else { "zls" });
         let exists = |p: &Path| p == hit;
-        assert_eq!(find_in("zls", &[dir.clone()], &exists), Some(hit.clone()));
+        assert_eq!(
+            find_in("zls", std::slice::from_ref(&dir), &exists),
+            Some(hit.clone())
+        );
         assert_eq!(find_in("gopls", &[dir], &exists), None);
     }
 }

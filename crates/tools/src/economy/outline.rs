@@ -4,6 +4,7 @@
 //! one ends, so a model can see the shape of a file in a few lines and then read exactly the range it needs. A file
 //! type it does not know gives no symbols; the caller says so rather than guessing.
 
+use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -47,6 +48,7 @@ fn family(path: &str) -> Option<Family> {
     })
 }
 
+#[allow(clippy::expect_used)] // the patterns are literals, each compiled by a test
 fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a fixed pattern")
 }
@@ -169,8 +171,7 @@ fn raw(family: Family, lines: &[&str]) -> Vec<Symbol> {
                     let is_fn = line.contains("=>") || line.contains("function");
                     let kind = match &c[1] {
                         "const" | "let" if !is_fn => continue,
-                        "const" | "let" => "fn",
-                        "function" | "function*" => "fn",
+                        "const" | "let" | "function" | "function*" => "fn",
                         k => ["class", "interface", "enum", "type", "namespace"]
                             .into_iter()
                             .find(|x| *x == k)
@@ -282,12 +283,13 @@ pub fn render(path: &str, total_lines: usize, symbols: &[Symbol]) -> String {
         } else {
             format!("L{}", s.start)
         };
-        out.push_str(&format!(
-            "{}{span} [{}] {}\n",
+        let _ = writeln!(
+            out,
+            "{}{span} [{}] {}",
             "  ".repeat(s.depth),
             s.kind,
             s.name
-        ));
+        );
     }
     out
 }

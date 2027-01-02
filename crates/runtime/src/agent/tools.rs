@@ -124,11 +124,11 @@ impl Agent {
         }
         // A picture a tool saw goes to the model after every result of this turn (a user message must not come between
         // a call and its answer), as one message from the app.
-        if let (Some(store), false) = (&self.attachments, seen.is_empty()) {
-            if let Some(mut message) = crate::seen::message(store, seen) {
-                message.at = Some(crate::workspace_context::now_ms());
-                history.push(message);
-            }
+        if let (Some(store), false) = (&self.attachments, seen.is_empty())
+            && let Some(mut message) = crate::seen::message(store, seen)
+        {
+            message.at = Some(crate::workspace_context::now_ms());
+            history.push(message);
         }
         stopped
     }

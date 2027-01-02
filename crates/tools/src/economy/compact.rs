@@ -5,6 +5,7 @@
 //! keeping more of the end, where a build or test run says what went wrong.
 
 use super::budget::clip;
+use std::fmt::Write as _;
 
 /// A passing output at or under this many bytes is returned as it is.
 const WHOLE_BYTES: usize = 300;
@@ -106,7 +107,7 @@ fn failed(body: &str, budget: usize) -> String {
     for (line, kept) in lines.iter().zip(&keep) {
         if *kept {
             if folded > 0 {
-                out.push_str(&format!("[… {folded} lines folded]\n"));
+                let _ = writeln!(out, "[… {folded} lines folded]");
                 folded = 0;
             }
             out.push_str(line);
@@ -116,7 +117,7 @@ fn failed(body: &str, budget: usize) -> String {
         }
     }
     if folded > 0 {
-        out.push_str(&format!("[… {folded} lines folded]\n"));
+        let _ = writeln!(out, "[… {folded} lines folded]");
     }
     fit(out.trim_end(), budget)
 }
@@ -166,7 +167,7 @@ mod tests {
     fn a_failure_keeps_the_error_with_its_neighbours_and_folds_the_rest() {
         let mut text = String::new();
         for i in 0..200 {
-            text.push_str(&format!("noise line {i}\n"));
+            let _ = writeln!(text, "noise line {i}");
             if i == 100 {
                 text.push_str("error[E0308]: mismatched types\n --> src/a.rs:5:9\n  |\n");
             }

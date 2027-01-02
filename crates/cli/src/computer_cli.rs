@@ -49,10 +49,9 @@ fn parse_bar(args: &[String]) -> Result<BarCmd, String> {
         match arg.as_str() {
             "--foreground" => foreground = true,
             "--shortcut" => {
-                shortcut = rest
-                    .next()
+                rest.next()
                     .ok_or("--shortcut needs a value, like Ctrl+Alt+K")?
-                    .clone()
+                    .clone_into(&mut shortcut);
             }
             other => {
                 return Err(format!(
